@@ -47,6 +47,7 @@ object ArchiveExtractor {
         // zip thường: bộ giải Java nhanh, không cần tải thêm gì.
         if (parts.size == 1 && parts[0].extension.equals("zip", ignoreCase = true)) {
             stage?.at("zip4j")
+            // diag: bỏ qua — lỗi giữ lại để rơi về 7-Zip (PasswordException ném lại) ngay dưới.
             val e = runCatching { ZipExtractor.extract(parts[0], target, passwords, progress, stage) }.exceptionOrNull() ?: return
             stage?.at("don-tam")
             target.listFiles()?.forEach { it.deleteRecursively() }
@@ -54,6 +55,7 @@ object ArchiveExtractor {
             // zip lạ mà zip4j không đọc được (nén kiểu hiếm, hỏng nhẹ…) → thử 7-Zip.
             stage?.at("7zip")
         }
+        // diag: bỏ qua — lỗi được đổi thành NeedsExtractorPackException/IOException cho tầng trên, không nuốt.
         val e7 = runCatching { SevenZipNative.extract(parts, target, passwords, progress, stage) }.exceptionOrNull() ?: return
         stage?.at("don-tam")
         target.listFiles()?.forEach { it.deleteRecursively() }

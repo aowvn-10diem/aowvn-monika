@@ -38,7 +38,7 @@ object ZipExtractor {
                 }
                 tracker.set(100)
                 return
-            } catch (e: ZipException) {
+            } catch (e: ZipException) { // diag: bỏ qua — nhánh mật khẩu ném PasswordException, lỗi khác đổi thành IOException cho tầng trên.
                 if (e.type == ZipException.Type.WRONG_PASSWORD || e.message.orEmpty().contains("password", ignoreCase = true)) {
                     sawPassword = true
                     stage?.at("mat-khau-sai")

@@ -22,7 +22,7 @@ object SevenZipExtractor {
             try {
                 extractOnce(parts, target, password, progress, stage)
                 return
-            } catch (e: IOException) {
+            } catch (e: IOException) { // diag: bỏ qua — giữ lỗi cuối rồi đổi thành PasswordException ở dưới, không nuốt.
                 last = e
                 stage?.at("thu-lai-sau-loi")
                 target.listFiles()?.forEach { it.deleteRecursively() }
