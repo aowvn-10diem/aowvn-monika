@@ -98,12 +98,26 @@ class ZipExtractorTest {
         assertTrue("dọn tạm không được đè bước hỏng: $stages", "don-tam" !in stages)
     }
 
-    @Test fun successfulExtractReportsTheWritingStage() {
+    @Test fun successfulExtractEndsOnTheWritingStage() {
         val out = tmp.newFolder()
         val stages = mutableListOf<String>()
 
         ZipExtractor.extract(makeZip(null, null), out, emptyList(), null) { stages += it }
         check(out)
-        assertTrue("phải ghi bước ghi ra đích: $stages", stages.contains("ghi-ra-dich"))
+        assertEquals("bước cuối của lần giải nén thành công phải là bước ghi: $stages", "ghi-ra-dich", stages.last())
+    }
+
+    // Đầy đĩa / mất quyền xảy ra bên trong vòng lặp ghi: bước cuối phải là ghi-ra-dich, không phải kiem-ten-tep
+    // (trước đây ghi-ra-dich chỉ đặt một lần trước vòng lặp nên không bao giờ là bước cuối).
+    @Test fun failedWriteEndsOnTheWritingStage() {
+        val out = tmp.newFolder()
+        // Chỗ của tệp đã bị một thư mục chiếm: mở luồng ghi ra đó hỏng trên mọi hệ điều hành.
+        File(out, "game.nds").mkdirs()
+        val stages = mutableListOf<String>()
+
+        val e = runCatching { ZipExtractor.extract(makeZip(null, null), out, emptyList(), null) { stages += it } }.exceptionOrNull()
+
+        assertTrue("ghi hỏng phải ném lỗi: $e", e is java.io.IOException)
+        assertEquals("bước cuối phải là bước ghi: $stages", "ghi-ra-dich", stages.last())
     }
 }

@@ -26,12 +26,13 @@ object ZipExtractor {
                 val total = headers.filter { !it.isDirectory }.sumOf { it.uncompressedSize }.coerceAtLeast(1)
                 val tracker = ArchiveExtractor.Tracker(progress)
                 var done = 0L
-                stage?.at("ghi-ra-dich")
                 for (h in headers) {
                     stage?.at("kiem-ten-tep")
                     val out = SafeZipPath.resolve(target, h.fileName)
                         ?: throw IOException("File nén không hợp lệ: ${h.fileName}")
                     if (h.isDirectory) { out.mkdirs(); continue }
+                    // Đặt ngay trước lệnh ghi: lỗi đĩa/quyền trong vòng lặp phải báo đúng bước ghi, không phải bước kiểm tên.
+                    stage?.at("ghi-ra-dich")
                     zip.extractFile(h, target.absolutePath)
                     done += h.uncompressedSize
                     tracker.set(done * 100 / total)
@@ -42,7 +43,7 @@ object ZipExtractor {
                 if (e.type == ZipException.Type.WRONG_PASSWORD || e.message.orEmpty().contains("password", ignoreCase = true)) {
                     sawPassword = true
                     stage?.at("mat-khau-sai")
-                    target.listFiles()?.forEach { it.deleteRecursively() }
+                    ArchiveExtractor.clearExtractTarget(target, stage)
                     continue
                 }
                 throw IOException("Không giải nén được zip: ${e.message}", e)

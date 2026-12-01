@@ -348,6 +348,18 @@ class DiagnosticsOpTest {
         assertEquals("IOException <- FileNotFoundException", Diagnostics.errorCode(e))
     }
 
+    // Gói nén vài nghìn tệp: mỗi tệp gọi lại cùng một bước, mà step() ghi tệp thật mỗi lần.
+    @Test fun repeatedIdenticalStepIsWrittenOnce() {
+        Diagnostics.op(app, Op.EXTRACT) {
+            step("ghi-ra-dich")
+            step("ghi-ra-dich")
+            step("ghi-ra-dich")
+        }
+
+        val crumbs = vn.aow.monika.diag.Breadcrumbs.read(app, android.os.Process.myPid())
+        assertEquals("cùng một bước chỉ được ghi một vệt: $crumbs", 1, crumbs.count { it.contains("giai-nen: ghi-ra-dich") })
+    }
+
     @Test fun importerExtractFailureLeavesOneOpFailButPasswordPromptDoesNot() {
         // Không chạy giải nén thật: SevenZipNative nạp thư viện native vào sandbox Robolectric và làm hỏng RarTest chạy sau trong cùng JVM.
         val err = Importer.extractOp(app, "Hong.zip") { throw IOException("file nén hỏng") }
