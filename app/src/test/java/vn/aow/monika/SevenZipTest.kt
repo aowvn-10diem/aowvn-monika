@@ -112,6 +112,20 @@ class SevenZipTest {
         assertEquals("bước cuối phải là kiểm tên, không phải ghi: $stages", "kiem-ten-tep", stages.last())
     }
 
+    // Khoá **thứ tự**: hỏng giữa chừng (khối dữ liệu đầu không giải được vì sai mật khẩu) phải dừng ở bước
+    // đọc danh sách, không được báo bước ghi. Đảo `ghi-ra-dich` lên trước `zip.read` là ca này đỏ.
+    @Test fun wrongPasswordStopsAtListingNotWriting() {
+        val stages = mutableListOf<String>()
+
+        val e = runCatching {
+            SevenZipExtractor.extract(listOf(res("pass.7z")), tmp.newFolder(), listOf("sai-1"), stage = { stages += it })
+        }.exceptionOrNull()
+
+        assertTrue("sai mật khẩu vẫn là luồng báo người chơi nhập lại: $e", e is ArchiveExtractor.PasswordException)
+        assertEquals("hỏng giữa chừng phải dừng ở bước đọc: $stages", "doc-danh-sach", stages.last())
+        assertTrue("không được báo bước ghi: $stages", "ghi-ra-dich" !in stages)
+    }
+
     @Test fun detect7z() {
         assertTrue(ArchiveExtractor.is7z(File("Game.7z")))
         assertTrue(ArchiveExtractor.is7z(File("Game.7Z.001")))
