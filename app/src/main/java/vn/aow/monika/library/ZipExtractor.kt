@@ -27,10 +27,19 @@ object ZipExtractor {
                 val tracker = ArchiveExtractor.Tracker(progress)
                 var done = 0L
                 for (h in headers) {
-                    stage?.at("kiem-ten-tep")
-                    val out = SafeZipPath.resolve(target, h.fileName)
-                        ?: throw IOException("File nén không hợp lệ: ${h.fileName}")
-                    if (h.isDirectory) { out.mkdirs(); continue }
+                    // Chỉ đánh dấu bước kiểm tên khi nó thật sự hỏng: gọi mỗi tệp sẽ tạo thêm một vệt vô ích
+                    // (và xen kẽ với bước ghi nên chống trùng không bắt được).
+                    val out = SafeZipPath.resolve(target, h.fileName) ?: run {
+                        stage?.at("kiem-ten-tep")
+                        throw IOException("File nén không hợp lệ: ${h.fileName}")
+                    }
+                    if (h.isDirectory) {
+                        if (!out.mkdirs() && !out.isDirectory) {
+                            stage?.at("ghi-ra-dich")
+                            throw IOException("Không tạo được thư mục: ${h.fileName}")
+                        }
+                        continue
+                    }
                     // Đặt ngay trước lệnh ghi: lỗi đĩa/quyền trong vòng lặp phải báo đúng bước ghi, không phải bước kiểm tên.
                     stage?.at("ghi-ra-dich")
                     zip.extractFile(h, target.absolutePath)

@@ -98,6 +98,18 @@ class ZipExtractorTest {
         assertTrue("dọn tạm không được đè bước hỏng: $stages", "don-tam" !in stages)
     }
 
+    // Entry thư mục không tạo được (chỗ đó đã bị một tệp chiếm): phải báo bước ghi, không phải bước kiểm tên.
+    @Test fun failedDirectoryCreationEndsOnTheWritingStage() {
+        val out = tmp.newFolder()
+        File(out, "sub").writeText("da bi chiem")
+        val stages = mutableListOf<String>()
+
+        val e = runCatching { ZipExtractor.extract(makeZip(null, null), out, emptyList(), null) { stages += it } }.exceptionOrNull()
+
+        assertTrue("tạo thư mục hỏng phải ném lỗi: $e", e is java.io.IOException)
+        assertEquals("bước cuối phải là bước ghi: $stages", "ghi-ra-dich", stages.last())
+    }
+
     @Test fun successfulExtractEndsOnTheWritingStage() {
         val out = tmp.newFolder()
         val stages = mutableListOf<String>()

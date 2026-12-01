@@ -47,13 +47,14 @@ object SevenZipExtractor {
             val tracker = ArchiveExtractor.Tracker(progress)
             var done = 0L
             val buf = ByteArray(256 * 1024)
-            stage?.at("ghi-ra-dich")
             while (true) {
                 val entry = zip.nextEntry ?: break
                 val out = SafeZipPath.resolve(target, entry.name)
                     ?: throw IOException("File nén không hợp lệ: ${entry.name}")
                 if (entry.isDirectory) { out.mkdirs(); continue }
                 out.parentFile?.mkdirs()
+                // Ngay trước lệnh ghi: lỗi đọc giữa chừng hay tên thoát thư mục không bị báo nhầm thành bước ghi.
+                stage?.at("ghi-ra-dich")
                 out.outputStream().use { os ->
                     while (true) {
                         val n = zip.read(buf)
