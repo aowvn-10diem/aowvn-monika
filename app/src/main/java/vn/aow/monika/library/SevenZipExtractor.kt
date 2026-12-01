@@ -49,19 +49,22 @@ object SevenZipExtractor {
             val buf = ByteArray(256 * 1024)
             while (true) {
                 val entry = zip.nextEntry ?: break
-                val out = SafeZipPath.resolve(target, entry.name)
-                    ?: throw IOException("File nén không hợp lệ: ${entry.name}")
+                // Tên thoát thư mục: cùng một bước với bộ giải zip để đọc báo cáo không phải đoán bộ giải.
+                val out = SafeZipPath.resolve(target, entry.name) ?: run {
+                    stage?.at("kiem-ten-tep")
+                    throw IOException("File nén không hợp lệ: ${entry.name}")
+                }
                 if (entry.isDirectory) { out.mkdirs(); continue }
                 out.parentFile?.mkdirs()
-                // Ngay trước lệnh ghi: lỗi đọc giữa chừng hay tên thoát thư mục không bị báo nhầm thành bước ghi.
+                // Đọc khối đầu trước khi đánh dấu bước ghi: lỗi giải nén/mật khẩu ở khối này vẫn là bước đọc.
+                var n = zip.read(buf)
                 stage?.at("ghi-ra-dich")
                 out.outputStream().use { os ->
-                    while (true) {
-                        val n = zip.read(buf)
-                        if (n < 0) break
+                    while (n >= 0) {
                         os.write(buf, 0, n)
                         done += n
                         tracker.set(done * 100 / total)
+                        n = zip.read(buf)
                     }
                 }
             }
