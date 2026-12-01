@@ -58,7 +58,7 @@ class ImporterOpStepTest {
      */
     @Test fun giaiNenHongThiBaoCaoCoBuocNhoBenTrong() {
         val err = Importer.extractOp(app, "Game.zip") { stage ->
-            stage.at("zip4j-doc-danh-sach")
+            stage.at("doc-danh-sach")
             throw java.io.IOException("file nén hỏng")
         }
 
@@ -66,7 +66,7 @@ class ImporterOpStepTest {
         val report = Diagnostics.list(app).single { it.kind == "op-fail" && it.component == "op:giai-nen" }
         assertTrue(
             "báo cáo phải nêu bước nhỏ, không chỉ tên thao tác: " + report.detail,
-            report.detail.contains("bước: giai-nen:zip/zip4j-doc-danh-sach"),
+            report.detail.contains("bước: giai-nen:zip/doc-danh-sach"),
         )
     }
 }

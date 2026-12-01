@@ -83,6 +83,21 @@ class ZipExtractorTest {
         assertTrue("phải ghi bước thử mật khẩu: $stages", stages.contains("mat-khau-sai"))
     }
 
+    // Đi qua đường thật (ArchiveExtractor → zip4j): bước dọn tạm không được đè bước hỏng. Trước đây mã gọi
+    // at("don-tam") vô điều kiện ngay trước khi ném lỗi, nên báo cáo của ca sai mật khẩu chỉ còn "don-tam".
+    @Test fun archiveExtractorKeepsPasswordStageInsteadOfCleanup() {
+        val out = tmp.newFolder()
+        val stages = mutableListOf<String>()
+
+        val e = runCatching {
+            ArchiveExtractor.extract(makeZip(EncryptionMethod.ZIP_STANDARD, "đúng"), out, listOf("sai-1"), null) { stages += it }
+        }.exceptionOrNull()
+
+        assertTrue("sai mật khẩu vẫn là luồng báo người chơi nhập lại", e is ArchiveExtractor.PasswordException)
+        assertEquals("bước cuối phải là bước hỏng thật: $stages", "mat-khau-sai", stages.last())
+        assertTrue("dọn tạm không được đè bước hỏng: $stages", "don-tam" !in stages)
+    }
+
     @Test fun successfulExtractReportsTheWritingStage() {
         val out = tmp.newFolder()
         val stages = mutableListOf<String>()

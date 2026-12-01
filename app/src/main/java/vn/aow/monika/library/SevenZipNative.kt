@@ -70,11 +70,10 @@ object SevenZipNative {
                 Result.NEED_PASSWORD -> {
                     sawPassword = true
                     stage?.at("mat-khau-sai")
-                    target.listFiles()?.forEach { it.deleteRecursively() }
+                    ArchiveExtractor.clearExtractTarget(target, stage)
                 }
                 is Result.Error -> {
-                    stage?.at("don-tam")
-                    target.listFiles()?.forEach { it.deleteRecursively() }
+                    ArchiveExtractor.clearExtractTarget(target, stage)
                     throw IOException(r.message)
                 }
             }

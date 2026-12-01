@@ -24,8 +24,7 @@ object SevenZipExtractor {
                 return
             } catch (e: IOException) { // diag: bỏ qua — giữ lỗi cuối rồi đổi thành PasswordException ở dưới, không nuốt.
                 last = e
-                stage?.at("thu-lai-sau-loi")
-                target.listFiles()?.forEach { it.deleteRecursively() }
+                ArchiveExtractor.clearExtractTarget(target, stage)
             }
         }
         throw if (candidates.size == 1 || last is org.apache.commons.compress.PasswordRequiredException) {

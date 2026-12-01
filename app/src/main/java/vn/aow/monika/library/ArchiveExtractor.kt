@@ -46,29 +46,24 @@ object ArchiveExtractor {
         target.mkdirs()
         // zip thường: bộ giải Java nhanh, không cần tải thêm gì.
         if (parts.size == 1 && parts[0].extension.equals("zip", ignoreCase = true)) {
-            stage?.at("zip4j")
             // diag: bỏ qua — lỗi giữ lại để rơi về 7-Zip (PasswordException ném lại) ngay dưới.
             val e = runCatching { ZipExtractor.extract(parts[0], target, passwords, progress, stage) }.exceptionOrNull() ?: return
-            stage?.at("don-tam")
-            target.listFiles()?.forEach { it.deleteRecursively() }
+            clearExtractTarget(target, stage)
             if (e is PasswordException) throw e
             // zip lạ mà zip4j không đọc được (nén kiểu hiếm, hỏng nhẹ…) → thử 7-Zip.
-            stage?.at("7zip")
         }
         // diag: bỏ qua — lỗi được đổi thành NeedsExtractorPackException/IOException cho tầng trên, không nuốt.
         val e7 = runCatching { SevenZipNative.extract(parts, target, passwords, progress, stage) }.exceptionOrNull() ?: return
-        stage?.at("don-tam")
-        target.listFiles()?.forEach { it.deleteRecursively() }
+        clearExtractTarget(target, stage)
         if (e7 is PasswordException) throw e7
         // 7-Zip native không nạp/tải được (máy lạ, mất mạng) và là 7z → bộ giải 7z thuần Java.
         if (e7 is UnsatisfiedLinkError || e7 is net.sf.sevenzipjbinding.SevenZipNativeInitializationException) {
             if (is7z(parts.first())) {
-                stage?.at("7z-java")
                 try {
                     SevenZipExtractor.extract(parts, target, passwords, progress, stage)
                     return
                 } catch (e3: IOException) {
-                    target.listFiles()?.forEach { it.deleteRecursively() }
+                    clearExtractTarget(target, stage)
                     if (e3 is PasswordException) throw e3
                 }
             }
@@ -84,6 +79,15 @@ object ArchiveExtractor {
     fun is7z(file: File): Boolean {
         val n = file.name.lowercase()
         return n.endsWith(".7z") || Regex("""\.7z\.\d{3}$""").containsMatchIn(n)
+    }
+
+    /**
+     * Dọn phần đã ghi dở trong [target]. Chỉ đánh dấu bước `don-tam` khi **chính việc dọn** hỏng:
+     * đánh dấu vô điều kiện sẽ đè lên bước đang hỏng (bước sau thắng) và báo cáo mất thông tin.
+     */
+    internal fun clearExtractTarget(target: File, stage: ExtractStage?) {
+        val failed = target.listFiles()?.any { !it.deleteRecursively() } == true
+        if (failed) stage?.at("don-tam")
     }
 
     /** Gọi [ExtractProgress] chỉ khi % tăng, tránh cập nhật thông báo quá dày. */

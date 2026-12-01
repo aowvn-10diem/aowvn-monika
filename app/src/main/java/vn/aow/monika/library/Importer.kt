@@ -36,7 +36,7 @@ object Importer {
         return vn.aow.monika.diag.Diagnostics.op(context, vn.aow.monika.diag.Diagnostics.Op.EXTRACT, name,
             expected = { it is ArchiveExtractor.PasswordException || it is ArchiveExtractor.NeedsExtractorPackException }) {
             step(stepName)
-            // Bước cuối trước khi lỗi là bước được ghi vào báo cáo: "giai-nen:rar/7zip-mo-tep" đọc là biết hỏng ở đâu.
+            // Bước cuối trước khi lỗi là bước được ghi vào báo cáo: "giai-nen:rar/mo-tep" đọc là biết hỏng ở đâu.
             block(ExtractStage { s -> step("$stepName/$s") })
         }.exceptionOrNull()
     }
