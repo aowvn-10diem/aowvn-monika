@@ -8,12 +8,14 @@ import vn.aow.monika.util.SafeZipPath
 
 /** Giải nén .zip bằng zip4j (Java thuần): ZipCrypto + AES-256, tên file tiếng Việt, chặn đường dẫn thoát khỏi thư mục đích. */
 object ZipExtractor {
-    fun extract(source: File, target: File, passwords: List<String>, progress: ExtractProgress? = null) {
+    fun extract(source: File, target: File, passwords: List<String>, progress: ExtractProgress? = null, stage: ExtractStage? = null) {
         val candidates = listOf<String?>(null) + passwords.filter { it.isNotEmpty() }.distinct()
         var sawPassword = false
         for (pw in candidates) {
+            stage?.at("mo-tep")
             val zip = ZipFile(source, pw?.toCharArray())
             // Tên file: ưu tiên UTF-8; nếu giải mã ra ký tự lỗi (zip tạo trên Windows tiếng Việt, không có cờ UTF-8) → Windows-1258.
+            stage?.at("doc-danh-sach")
             zip.charset = Charsets.UTF_8
             if (zip.fileHeaders.any { '\uFFFD' in it.fileName }) {
                 zip.charset = runCatching { java.nio.charset.Charset.forName("windows-1258") }.getOrDefault(Charsets.ISO_8859_1)
@@ -25,19 +27,32 @@ object ZipExtractor {
                 val tracker = ArchiveExtractor.Tracker(progress)
                 var done = 0L
                 for (h in headers) {
-                    val out = SafeZipPath.resolve(target, h.fileName)
-                        ?: throw IOException("File nén không hợp lệ: ${h.fileName}")
-                    if (h.isDirectory) { out.mkdirs(); continue }
+                    // Chỉ đánh dấu bước kiểm tên khi nó thật sự hỏng: gọi mỗi tệp sẽ tạo thêm một vệt vô ích
+                    // (và xen kẽ với bước ghi nên chống trùng không bắt được).
+                    val out = SafeZipPath.resolve(target, h.fileName) ?: run {
+                        stage?.at("kiem-ten-tep")
+                        throw IOException("File nén không hợp lệ: ${h.fileName}")
+                    }
+                    if (h.isDirectory) {
+                        if (!out.mkdirs() && !out.isDirectory) {
+                            stage?.at("ghi-ra-dich")
+                            throw IOException("Không tạo được thư mục: ${h.fileName}")
+                        }
+                        continue
+                    }
+                    // Đặt ngay trước lệnh ghi: lỗi đĩa/quyền trong vòng lặp phải báo đúng bước ghi, không phải bước kiểm tên.
+                    stage?.at("ghi-ra-dich")
                     zip.extractFile(h, target.absolutePath)
                     done += h.uncompressedSize
                     tracker.set(done * 100 / total)
                 }
                 tracker.set(100)
                 return
-            } catch (e: ZipException) {
+            } catch (e: ZipException) { // diag: bỏ qua — nhánh mật khẩu ném PasswordException, lỗi khác đổi thành IOException cho tầng trên.
                 if (e.type == ZipException.Type.WRONG_PASSWORD || e.message.orEmpty().contains("password", ignoreCase = true)) {
                     sawPassword = true
-                    target.listFiles()?.forEach { it.deleteRecursively() }
+                    stage?.at("mat-khau-sai")
+                    ArchiveExtractor.clearExtractTarget(target, stage)
                     continue
                 }
                 throw IOException("Không giải nén được zip: ${e.message}", e)
