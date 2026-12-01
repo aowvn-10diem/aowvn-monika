@@ -24,7 +24,7 @@ class SevenZipTest {
     @Test fun passwordFromList() {
         val out = tmp.newFolder()
         val seen = mutableListOf<Int>()
-        SevenZipExtractor.extract(listOf(res("pass.7z")), out, listOf("sai", "aowvn.org")) { seen += it }
+        SevenZipExtractor.extract(listOf(res("pass.7z")), out, listOf("sai", "aowvn.org"), progress = { seen += it })
         check(out)
         assertEquals(100, seen.last())
         assertTrue("% phải tăng dần", seen.zipWithNext().all { (a, b) -> b > a })

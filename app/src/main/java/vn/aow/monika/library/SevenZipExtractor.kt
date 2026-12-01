@@ -14,16 +14,17 @@ import vn.aow.monika.util.SafeZipPath
  */
 object SevenZipExtractor {
 
-    fun extract(parts: List<File>, target: File, passwords: List<String>, progress: ExtractProgress? = null) {
+    fun extract(parts: List<File>, target: File, passwords: List<String>, progress: ExtractProgress? = null, stage: ExtractStage? = null) {
         // Thử không mật khẩu trước (file 7z thường mà libarchive đọc lỗi), rồi lần lượt từng mật khẩu.
         val candidates = listOf<String?>(null) + passwords.filter { it.isNotEmpty() }.distinct()
         var last: IOException? = null
         for (password in candidates) {
             try {
-                extractOnce(parts, target, password, progress)
+                extractOnce(parts, target, password, progress, stage)
                 return
             } catch (e: IOException) {
                 last = e
+                stage?.at("thu-lai-sau-loi")
                 target.listFiles()?.forEach { it.deleteRecursively() }
             }
         }
@@ -34,17 +35,20 @@ object SevenZipExtractor {
         }
     }
 
-    private fun extractOnce(parts: List<File>, target: File, password: String?, progress: ExtractProgress?) {
+    private fun extractOnce(parts: List<File>, target: File, password: String?, progress: ExtractProgress?, stage: ExtractStage?) {
+        stage?.at("mo-tep")
         target.mkdirs()
         val channel = if (parts.size == 1) FileChannel.open(parts[0].toPath(), StandardOpenOption.READ)
         else MultiReadOnlySeekableByteChannel.forFiles(*parts.toTypedArray())
         val builder = SevenZFile.builder().setSeekableByteChannel(channel)
         if (password != null) builder.setPassword(password.toCharArray())
         builder.get().use { zip ->
+            stage?.at("doc-danh-sach")
             val total = zip.entries.sumOf { if (it.isDirectory) 0L else it.size }.coerceAtLeast(1)
             val tracker = ArchiveExtractor.Tracker(progress)
             var done = 0L
             val buf = ByteArray(256 * 1024)
+            stage?.at("ghi-ra-dich")
             while (true) {
                 val entry = zip.nextEntry ?: break
                 val out = SafeZipPath.resolve(target, entry.name)

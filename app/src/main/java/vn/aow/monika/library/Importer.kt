@@ -30,11 +30,15 @@ object Importer {
      * Cần mật khẩu, và máy thiếu gói 7-Zip mà không có mạng để tải, là luồng bình thường → chỉ ghi vệt, không báo.
      * Tên bước kèm định dạng file (`giai-nen:7z`) để đọc báo cáo là biết hỏng ở bộ giải nào.
      */
-    internal fun extractOp(context: Context?, name: String, block: () -> Unit): Throwable? {
-        if (context == null) return runCatching(block).exceptionOrNull() // diag: bỏ qua — gọi từ nơi không có Context (test/tiện ích)
+    internal fun extractOp(context: Context?, name: String, block: (ExtractStage) -> Unit): Throwable? {
+        if (context == null) return runCatching { block(ExtractStage {}) }.exceptionOrNull() // diag: bỏ qua — gọi từ nơi không có Context (test/tiện ích)
         val stepName = "giai-nen:" + archiveFormat(name)
         return vn.aow.monika.diag.Diagnostics.op(context, vn.aow.monika.diag.Diagnostics.Op.EXTRACT, name,
-            expected = { it is ArchiveExtractor.PasswordException || it is ArchiveExtractor.NeedsExtractorPackException }) { step(stepName); block() }.exceptionOrNull()
+            expected = { it is ArchiveExtractor.PasswordException || it is ArchiveExtractor.NeedsExtractorPackException }) {
+            step(stepName)
+            // Bước cuối trước khi lỗi là bước được ghi vào báo cáo: "giai-nen:rar/7zip-mo-tep" đọc là biết hỏng ở đâu.
+            block(ExtractStage { s -> step("$stepName/$s") })
+        }.exceptionOrNull()
     }
 
     /** Đuôi file nén cho tên bước: chỉ chữ/số, không lộ tên file. Bộ nhiều phần `game.7z.001` → `7z`. */
@@ -66,7 +70,7 @@ object Importer {
             }.getOrThrow()
             return ImportResult(dir)
         }
-        val error = extractOp(context, src.name) { ArchiveExtractor.extract(src, dir, passwords, progress) }
+        val error = extractOp(context, src.name) { stage -> ArchiveExtractor.extract(src, dir, passwords, progress, stage) }
         if (error == null) {
             if (deleteSource) src.delete()
             return ImportResult(dir)
@@ -91,7 +95,7 @@ object Importer {
         if (!MultiPart.looksContiguous(parts)) return pending("Đã nhận ${parts.size} phần của \"${piece.base}\". Đang chờ các phần còn lại.")
 
         val dir = newGameDir(context, piece.base)
-        val error = extractOp(context, piece.base) { ArchiveExtractor.extractParts(parts, dir, passwords, progress) }
+        val error = extractOp(context, piece.base) { stage -> ArchiveExtractor.extractParts(parts, dir, passwords, progress, stage) }
         if (error == null) {
             // Giữ thông tin bài viết (ảnh bìa...) đã ghi lúc nhận các phần trước.
             File(staging, ".monika.json").takeIf { it.exists() }?.copyTo(File(dir, ".monika.json"), overwrite = true)
@@ -138,7 +142,7 @@ object Importer {
         val archive = dir.listFiles().orEmpty().firstOrNull { it.isFile && ArchiveExtractor.isArchive(it) }
             ?: return ImportResult(dir, "Không tìm thấy file nén trong thư mục game.")
         val work = File(dir, ".dang-giai-nen").apply { deleteRecursively(); mkdirs() }
-        val error = extractOp(context, archive.name) { ArchiveExtractor.extract(archive, work, passwords, progress) }
+        val error = extractOp(context, archive.name) { stage -> ArchiveExtractor.extract(archive, work, passwords, progress, stage) }
         if (error != null) {
             work.deleteRecursively()
             return ImportResult(dir, error.message)

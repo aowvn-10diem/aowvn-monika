@@ -8,12 +8,14 @@ import vn.aow.monika.util.SafeZipPath
 
 /** Giải nén .zip bằng zip4j (Java thuần): ZipCrypto + AES-256, tên file tiếng Việt, chặn đường dẫn thoát khỏi thư mục đích. */
 object ZipExtractor {
-    fun extract(source: File, target: File, passwords: List<String>, progress: ExtractProgress? = null) {
+    fun extract(source: File, target: File, passwords: List<String>, progress: ExtractProgress? = null, stage: ExtractStage? = null) {
         val candidates = listOf<String?>(null) + passwords.filter { it.isNotEmpty() }.distinct()
         var sawPassword = false
         for (pw in candidates) {
+            stage?.at("mo-tep")
             val zip = ZipFile(source, pw?.toCharArray())
             // Tên file: ưu tiên UTF-8; nếu giải mã ra ký tự lỗi (zip tạo trên Windows tiếng Việt, không có cờ UTF-8) → Windows-1258.
+            stage?.at("doc-danh-sach")
             zip.charset = Charsets.UTF_8
             if (zip.fileHeaders.any { '\uFFFD' in it.fileName }) {
                 zip.charset = runCatching { java.nio.charset.Charset.forName("windows-1258") }.getOrDefault(Charsets.ISO_8859_1)
@@ -24,7 +26,9 @@ object ZipExtractor {
                 val total = headers.filter { !it.isDirectory }.sumOf { it.uncompressedSize }.coerceAtLeast(1)
                 val tracker = ArchiveExtractor.Tracker(progress)
                 var done = 0L
+                stage?.at("ghi-ra-dich")
                 for (h in headers) {
+                    stage?.at("kiem-ten-tep")
                     val out = SafeZipPath.resolve(target, h.fileName)
                         ?: throw IOException("File nén không hợp lệ: ${h.fileName}")
                     if (h.isDirectory) { out.mkdirs(); continue }
@@ -37,6 +41,7 @@ object ZipExtractor {
             } catch (e: ZipException) {
                 if (e.type == ZipException.Type.WRONG_PASSWORD || e.message.orEmpty().contains("password", ignoreCase = true)) {
                     sawPassword = true
+                    stage?.at("mat-khau-sai")
                     target.listFiles()?.forEach { it.deleteRecursively() }
                     continue
                 }

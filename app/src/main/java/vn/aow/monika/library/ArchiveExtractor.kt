@@ -9,6 +9,15 @@ fun interface ExtractProgress {
 }
 
 /**
+ * Bước nhỏ bên trong một lần giải nén (V207). Báo cáo `op-fail` chỉ ghi một bước — bước cuối cùng trước khi lỗi —
+ * nên mỗi bộ giải phải điểm tên việc đang làm: mở tệp, đọc danh sách, thử mật khẩu, ghi ra đích, dọn tạm.
+ * Nhờ vậy đọc báo cáo là biết hỏng ở đâu, không chỉ biết "giai-nen:rar".
+ */
+fun interface ExtractStage {
+    fun at(stage: String)
+}
+
+/**
  * Giải nén zip / rar (cả RAR5) / 7z. Không còn libarchive (tiết kiệm ~2 MB APK):
  * - .zip → zip4j (Java thuần; ZipCrypto + AES, mật khẩu thử lần lượt).
  * - rar / 7z / zip lạ → 7-Zip native (gói tải khi cần, xem SevenZipNative) → lỗi thì 7z có bộ giải thuần Java.
@@ -29,27 +38,32 @@ object ArchiveExtractor {
     /** Như [isArchive] nhưng chỉ theo tên: dùng khi chưa có tệp (chọn từ máy) mà vẫn phải biết là gói nén. */
     fun isArchiveName(name: String) = name.substringAfterLast('.', "").lowercase() in EXTENSIONS || MultiPart.parse(name) != null
 
-    fun extract(source: File, target: File, passwords: List<String>, progress: ExtractProgress? = null) =
-        extractParts(listOf(source), target, passwords, progress)
+    fun extract(source: File, target: File, passwords: List<String>, progress: ExtractProgress? = null, stage: ExtractStage? = null) =
+        extractParts(listOf(source), target, passwords, progress, stage)
 
     /** 1 file, hoặc file nén chia nhiều phần (part1.rar, part2.rar… / .7z.001, .002…) theo đúng thứ tự. */
-    fun extractParts(parts: List<File>, target: File, passwords: List<String>, progress: ExtractProgress? = null) {
+    fun extractParts(parts: List<File>, target: File, passwords: List<String>, progress: ExtractProgress? = null, stage: ExtractStage? = null) {
         target.mkdirs()
         // zip thường: bộ giải Java nhanh, không cần tải thêm gì.
         if (parts.size == 1 && parts[0].extension.equals("zip", ignoreCase = true)) {
-            val e = runCatching { ZipExtractor.extract(parts[0], target, passwords, progress) }.exceptionOrNull() ?: return
+            stage?.at("zip4j")
+            val e = runCatching { ZipExtractor.extract(parts[0], target, passwords, progress, stage) }.exceptionOrNull() ?: return
+            stage?.at("don-tam")
             target.listFiles()?.forEach { it.deleteRecursively() }
             if (e is PasswordException) throw e
             // zip lạ mà zip4j không đọc được (nén kiểu hiếm, hỏng nhẹ…) → thử 7-Zip.
+            stage?.at("7zip")
         }
-        val e7 = runCatching { SevenZipNative.extract(parts, target, passwords, progress) }.exceptionOrNull() ?: return
+        val e7 = runCatching { SevenZipNative.extract(parts, target, passwords, progress, stage) }.exceptionOrNull() ?: return
+        stage?.at("don-tam")
         target.listFiles()?.forEach { it.deleteRecursively() }
         if (e7 is PasswordException) throw e7
         // 7-Zip native không nạp/tải được (máy lạ, mất mạng) và là 7z → bộ giải 7z thuần Java.
         if (e7 is UnsatisfiedLinkError || e7 is net.sf.sevenzipjbinding.SevenZipNativeInitializationException) {
             if (is7z(parts.first())) {
+                stage?.at("7z-java")
                 try {
-                    SevenZipExtractor.extract(parts, target, passwords, progress)
+                    SevenZipExtractor.extract(parts, target, passwords, progress, stage)
                     return
                 } catch (e3: IOException) {
                     target.listFiles()?.forEach { it.deleteRecursively() }

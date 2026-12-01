@@ -50,4 +50,23 @@ class ImporterOpStepTest {
             reports.first().detail.contains("bước: chep-file"),
         )
     }
+
+    /**
+     * V207: trước đây báo cáo giải nén chỉ có "bước: giai-nen:zip" — biết định dạng mà không biết hỏng ở đâu.
+     * Nay bước nhỏ bên trong bộ giải (mở tệp, đọc danh sách, mật khẩu, ghi ra đích) phải vào báo cáo.
+     * Không gọi bộ giải thật: 7-Zip native nạp thư viện vào sandbox Robolectric và làm hỏng RarTest trong cùng JVM.
+     */
+    @Test fun giaiNenHongThiBaoCaoCoBuocNhoBenTrong() {
+        val err = Importer.extractOp(app, "Game.zip") { stage ->
+            stage.at("zip4j-doc-danh-sach")
+            throw java.io.IOException("file nén hỏng")
+        }
+
+        assertTrue("lỗi vẫn phải trả về cho giao diện", err is java.io.IOException)
+        val report = Diagnostics.list(app).single { it.kind == "op-fail" && it.component == "op:giai-nen" }
+        assertTrue(
+            "báo cáo phải nêu bước nhỏ, không chỉ tên thao tác: " + report.detail,
+            report.detail.contains("bước: giai-nen:zip/zip4j-doc-danh-sach"),
+        )
+    }
 }

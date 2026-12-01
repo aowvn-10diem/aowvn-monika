@@ -59,15 +59,24 @@ object SevenZipNative {
     }
 
     /** [parts]: 1 file, hoặc các phần của file nén nhiều phần (phần đầu tiên đứng trước). */
-    fun extract(parts: List<File>, target: File, passwords: List<String>, progress: ExtractProgress? = null) {
+    fun extract(parts: List<File>, target: File, passwords: List<String>, progress: ExtractProgress? = null, stage: ExtractStage? = null) {
+        stage?.at("nap-thu-vien")
         init()
         val candidates = listOf<String?>(null) + passwords.filter { it.isNotEmpty() }.distinct()
         var sawPassword = false
         for (pw in candidates) {
-            when (val r = tryOnce(parts, target, pw, progress)) {
+            when (val r = tryOnce(parts, target, pw, progress, stage)) {
                 Result.OK -> return
-                Result.NEED_PASSWORD -> { sawPassword = true; target.listFiles()?.forEach { it.deleteRecursively() } }
-                is Result.Error -> { target.listFiles()?.forEach { it.deleteRecursively() }; throw IOException(r.message) }
+                Result.NEED_PASSWORD -> {
+                    sawPassword = true
+                    stage?.at("mat-khau-sai")
+                    target.listFiles()?.forEach { it.deleteRecursively() }
+                }
+                is Result.Error -> {
+                    stage?.at("don-tam")
+                    target.listFiles()?.forEach { it.deleteRecursively() }
+                    throw IOException(r.message)
+                }
             }
         }
         throw ArchiveExtractor.PasswordException(
@@ -82,7 +91,8 @@ object SevenZipNative {
         class Error(val message: String) : Result()
     }
 
-    private fun tryOnce(parts: List<File>, target: File, password: String?, progress: ExtractProgress?): Result {
+    private fun tryOnce(parts: List<File>, target: File, password: String?, progress: ExtractProgress?, stage: ExtractStage?): Result {
+        stage?.at("mo-tep")
         target.mkdirs()
         val root = target.canonicalPath + File.separator
         val volumes = VolumeCallback(parts, password)
@@ -95,8 +105,10 @@ object SevenZipNative {
                 return if (volumes.askedPassword) Result.NEED_PASSWORD else Result.Error("Không đọc được file nén: ${e.message}")
             }
             archive.use { a ->
+                stage?.at("doc-danh-sach")
                 val tracker = ArchiveExtractor.Tracker(progress)
                 val cb = ExtractCallback(a, target, root, password, tracker)
+                stage?.at("ghi-ra-dich")
                 try {
                     a.extract(null, false, cb)
                 } catch (e: SevenZipException) {
