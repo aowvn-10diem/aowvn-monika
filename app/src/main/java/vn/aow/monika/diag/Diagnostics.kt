@@ -560,7 +560,13 @@ object Diagnostics {
     class OpScope internal constructor(private val c: Context, val name: String) {
         @Volatile var stepName: String = ""
             private set
-        fun step(s: String) { stepName = s; Breadcrumbs.add(c, "op", "$name: $s") }
+        fun step(s: String) {
+            // Bước lặp lại y hệt (mỗi tệp trong gói nén gọi lại) không ghi thêm: step() ghi tệp thật mỗi lần,
+            // gói vài nghìn tệp sẽ thành vài nghìn lượt ghi đĩa trong khi báo cáo chỉ cần bước cuối.
+            if (s == stepName) return
+            stepName = s
+            Breadcrumbs.add(c, "op", "$name: $s")
+        }
     }
 
     /** Tên thao tác dùng chung để báo cáo `op-fail` gom đúng nhóm (khớp `component = "op:<tên>"`). */

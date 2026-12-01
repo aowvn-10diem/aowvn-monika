@@ -24,7 +24,7 @@ class RarTest {
     @Test fun rar5Password() {
         val out = tmp.newFolder()
         val seen = mutableListOf<Int>()
-        SevenZipNative.extract(listOf(res("pass5.rar")), out, listOf("sai", "aowvn.org")) { seen += it }
+        SevenZipNative.extract(listOf(res("pass5.rar")), out, listOf("sai", "aowvn.org"), progress = { seen += it })
         check(out)
         assertEquals(100, seen.last())
     }
