@@ -67,7 +67,7 @@ object SevenZipNative {
             when (val r = tryOnce(parts, target, pw, progress)) {
                 Result.OK -> return
                 Result.NEED_PASSWORD -> { sawPassword = true; target.listFiles()?.forEach { it.deleteRecursively() } }
-                is Result.Error -> { target.listFiles()?.forEach { it.deleteRecursively() }; throw IOException(r.message) }
+                is Result.Error -> { target.listFiles()?.forEach { it.deleteRecursively() }; throw IOException(r.message, r.cause) }
             }
         }
         throw ArchiveExtractor.PasswordException(
@@ -79,7 +79,8 @@ object SevenZipNative {
     private sealed class Result {
         object OK : Result()
         object NEED_PASSWORD : Result()
-        class Error(val message: String) : Result()
+        /** [cause] giữ lại ngoại lệ gốc để mã lỗi trong báo cáo phân biệt được hỏng file / hết dung lượng / sai ABI. */
+        class Error(val message: String, val cause: Throwable? = null) : Result()
     }
 
     private fun tryOnce(parts: List<File>, target: File, password: String?, progress: ExtractProgress?): Result {
@@ -92,7 +93,7 @@ object SevenZipNative {
                 SevenZip.openInArchive(null, first, volumes)
             } catch (e: SevenZipException) {
                 // Mã hóa cả tên file (rar -hp) mà sai/thiếu mật khẩu → không mở được.
-                return if (volumes.askedPassword) Result.NEED_PASSWORD else Result.Error("Không đọc được file nén: ${e.message}")
+                return if (volumes.askedPassword) Result.NEED_PASSWORD else Result.Error("Không đọc được file nén: ${e.message}", e)
             }
             archive.use { a ->
                 val tracker = ArchiveExtractor.Tracker(progress)
@@ -100,12 +101,12 @@ object SevenZipNative {
                 try {
                     a.extract(null, false, cb)
                 } catch (e: SevenZipException) {
-                    if (cb.failure == null) cb.failure = e.message ?: "Lỗi giải nén"
+                    if (cb.failure == null) { cb.failure = e.message ?: "Lỗi giải nén"; cb.failureCause = e }
                 } finally {
                     cb.closeCurrent()
                 }
                 if (cb.wrongPassword) return Result.NEED_PASSWORD
-                cb.failure?.let { return Result.Error(it) }
+                cb.failure?.let { return Result.Error(it, cb.failureCause) }
                 tracker.set(100)
                 return Result.OK
             }
@@ -155,6 +156,7 @@ object SevenZipNative {
         private var total = 1L
         var wrongPassword = false
         var failure: String? = null
+        var failureCause: Throwable? = null
 
         override fun setTotal(total: Long) { this.total = total.coerceAtLeast(1) }
         override fun setCompleted(complete: Long) { tracker.set(complete * 100 / total) }
