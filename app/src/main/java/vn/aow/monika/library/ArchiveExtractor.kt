@@ -62,7 +62,7 @@ object ArchiveExtractor {
                 try {
                     SevenZipExtractor.extract(parts, target, passwords, progress, stage)
                     return
-                } catch (e3: IOException) {
+                } catch (e3: IOException) { // diag: bỏ qua — PasswordException ném lại, lỗi khác đổi thành thông báo cho người chơi ngay dưới.
                     clearExtractTarget(target, stage)
                     if (e3 is PasswordException) throw e3
                 }
