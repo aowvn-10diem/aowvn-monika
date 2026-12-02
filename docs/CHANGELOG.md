@@ -4,7 +4,7 @@ Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản
 
 ## v0.8.17 (Bản thử)
 <!-- bien-tap: v0.8.17 -->
-> Phát hành ngày (sẽ điền khi cắt tag) (UTC), bản thử nghiệm.
+> Phát hành ngày 01/12/2026 (UTC), bản thử nghiệm.
 
 - Nội bộ: báo cáo lỗi giữ được thông tin khi app bị treo rồi mở lại ngay, và dữ liệu chẩn đoán cũ được dọn gọn ([#698](https://github.com/aowvn-10diem/aowvn-monika/pull/698)).
 - Nội bộ: bản chính thức sẽ chỉ nhận thiết lập mới tải về khi chắc chắn do nhóm phát hành gửi, giúp tránh bị đổi thiết lập trái phép ([#700](https://github.com/aowvn-10diem/aowvn-monika/pull/700), [#706](https://github.com/aowvn-10diem/aowvn-monika/pull/706), [#721](https://github.com/aowvn-10diem/aowvn-monika/pull/721)).
