@@ -54,6 +54,8 @@ class RetroActivity : ComponentActivity() {
     private var retroView: GLRetroView? = null
     private var saveTransferLease: java.io.Closeable? = null
     private lateinit var sramFile: File
+    /** #714: có tệp .srm nhưng đọc không được → báo người chơi sau khi game đã lên khung hình đầu. */
+    private var sramWarning = false
     private lateinit var stateFile: File
     private lateinit var root: FrameLayout
     private val ui = InGameState()
@@ -391,7 +393,17 @@ class RetroActivity : ComponentActivity() {
                 )?.also { raWanted = AppGraph.ra.hardcore }
                 systemDirectory = AppGraph.cores.systemDir().absolutePath
                 savesDirectory = sramFile.parentFile!!.absolutePath
-                saveRAMState = sramFile.takeIf { it.exists() }?.readBytes()
+                // #714 (phòng ngừa): đọc .srm lỗi (mất quyền, đang bị ghi, tệp bị thay bằng thư mục) trước đây
+                // ném ra coroutine không có CoroutineExceptionHandler → báo cáo `java`, giết tiến trình lúc mở game.
+                // Giờ lỗi thành vệt chẩn đoán + vào game với bộ nhớ save trống, không chặn người chơi.
+                when (val sram = SramLoad.read(sramFile)) {
+                    is SramLoad.Outcome.Loaded -> saveRAMState = sram.bytes
+                    SramLoad.Outcome.Absent -> Unit
+                    is SramLoad.Outcome.Unreadable -> {
+                        Diagnostics.crumb(this@RetroActivity, "sram-read", "bước=doc-sram · " + sram.reason)
+                        sramWarning = true
+                    }
+                }
                 // Bộ lọc hình + âm thanh độ trễ thấp theo config (hệ điểm ảnh dùng "sharp" cho nét, không nhòe).
                 shader = shaderFor(style?.shader ?: AppGraph.config.current.cores[coreId]?.shader)
                 val def = AppGraph.config.current.cores[coreId]
@@ -416,7 +428,16 @@ class RetroActivity : ComponentActivity() {
             gridView = LcdGridView(this@RetroActivity).also { root.addView(it, 1, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
             applyLayout()
             Diagnostics.stage(this@RetroActivity, "view-created")
-            launch { if (cheats.prepare()) showToast("Đã tìm thấy mã cheat cho game này (Menu → Mã cheat)", 2800) }
+            launch {
+                // #714 (phòng ngừa): tự tìm/tải mã cheat là việc phụ; lỗi Java ở đây (mạng, đệm .cht hỏng)
+                // trước đây thoát ra coroutine không có CoroutineExceptionHandler → giết tiến trình. Lỗi = vào game không mã.
+                // diag: bỏ qua lỗi tìm mã cheat tại đây — việc phụ, ghi vệt "cheat-prepare" ngay dưới rồi vào game không mã.
+                val added = runCatching { cheats.prepare() }.getOrElse { error ->
+                    Diagnostics.crumb(this@RetroActivity, "cheat-prepare", "bước=tu-tim-ma · " + error.javaClass.simpleName + ": " + error.message.orEmpty().take(120))
+                    false
+                }
+                if (added) showToast("Đã tìm thấy mã cheat cho game này (Menu → Mã cheat)", 2800)
+            }
             launch { while (true) { delay(15_000); Diagnostics.heartbeat(this@RetroActivity) } }
             launch {
                 view.getGLRetroEvents().collect { e ->
@@ -427,7 +448,13 @@ class RetroActivity : ComponentActivity() {
                         Diagnostics.stage(this@RetroActivity, "first-frame")
                         if (!raWanted) cheats.applyAll() // lõi đã nạp game → áp các mã đang bật (hardcore: không áp cheat)
                     }
-                    if (e is GLRetroView.GLRetroEvents.FrameRendered) dismissLoading()
+                    if (e is GLRetroView.GLRetroEvents.FrameRendered) {
+                        dismissLoading()
+                        if (sramWarning) {
+                            sramWarning = false
+                            showToast("Không đọc được tệp lưu cũ — game đang chạy với bộ nhớ save trống", 4000)
+                        }
+                    }
                 }
             }
             launch {
