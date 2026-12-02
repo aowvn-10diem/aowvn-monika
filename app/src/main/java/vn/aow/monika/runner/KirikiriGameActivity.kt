@@ -29,9 +29,21 @@ class KirikiriGameActivity : KR2Activity() {
 
     /** Thay cách nạp lõi gốc (System.loadLibrary từ APK) bằng nạp file trong gói đã tải. */
     override fun onLoadNativeLibraries() {
-        val lib = File(packDir(), vn.aow.monika.pack.PackManager.KIRIKIRI_LIB)
+        val pack = packDir()
+        val lib = File(pack, vn.aow.monika.pack.PackManager.KIRIKIRI_LIB)
         try {
-            System.load(lib.absolutePath)
+            // Gói có thể hỏng sau khi cài (cắt/gỡ dở): kiểm .so trước khi dlopen để không chết trong linker
+            // (SIGBUS/SIGSEGV, báo cáo lỗi chỉ hiện "native"). Hỏng thì báo người chơi và không nạp.
+            val sha = vn.aow.monika.pack.KirikiriSoCheck.sha256InManifest(File(pack, "manifest.json"), lib.name)
+            val bad = vn.aow.monika.pack.KirikiriLibLoader.load(lib, sha) { System.load(it.absolutePath) }
+            if (bad != null) {
+                android.util.Log.e("MonikaGame", "kirikiri-lib-unusable " + bad.code + ": " + bad.detail)
+                Diagnostics.stage(this, "lib-bad:" + bad.code)
+                Diagnostics.recordHandled(this, "engine:kirikiri", bad.message, null)
+                android.widget.Toast.makeText(this, bad.message, android.widget.Toast.LENGTH_LONG).show()
+                finish()
+                return
+            }
             Diagnostics.stage(this, "lib-loaded")
             android.util.Log.i("MonikaGame", "kirikiri-lib-loaded") // CI (scripts/ci-emulator-games.sh) đợi dòng này
         } catch (t: Throwable) {
