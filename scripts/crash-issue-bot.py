@@ -49,6 +49,17 @@ def component(value):
     return value if isinstance(value, str) and COMPONENT_RE.fullmatch(value) else ""
 
 
+# Bước cuối của phiên chơi do app ghi qua `Diagnostics.stage` (#714: ca `java` đầu tiên của
+# desmume chỉ có chữ ký, không biết chết ở bước nào). Chỉ nhận token máy đọc được
+# (`retro:chuan-bi-loi`, `core-error-2`, `loading-game`…). Mọi chuỗi có khoảng trắng, chữ hoa
+# hoặc dấu chấm là văn bản tự do (tên file, thông báo lỗi) nên bị bỏ, không đưa vào issue.
+STAGE_RE = re.compile(r"[a-z][a-z0-9-]{0,23}(?::[a-z0-9-]{1,16}){0,2}")
+
+
+def stage_label(value):
+    return value if isinstance(value, str) and STAGE_RE.fullmatch(value) else ""
+
+
 # Chứng thư ký APK phát hành — một nguồn duy nhất trong bot, khớp
 # `officialCertSha256` trong `config/monika-config.json` (nguồn chuẩn; test chặn lệch),
 # `MonikaConfig.OFFICIAL_CERT_SHA256` (`app/src/main/java/vn/aow/monika/config/MonikaConfig.kt:182`)
@@ -157,13 +168,18 @@ def group_reports(records):
         count = report.get("count", 1)
         if type(count) is not int or not 1 <= count <= 1000000:
             raise ValueError("invalid report count")
-        group = groups.setdefault(signature, {"signature": signature, "core": core, "kind": kind, "seen": {}, "components": set(), "views": []})
+        group = groups.setdefault(signature, {"signature": signature, "core": core, "kind": kind, "seen": {}, "components": set(), "stages": set(), "views": []})
         group["seen"][digest(row["id"])[:32]] = count
         # Chỉ số liệu an toàn để dọn issue: bản app, chứng thư (đủ 64 hex để so), mốc thời gian.
         group["views"].append((report.get("time"), app_label(report.get("app")), cert_hash(report.get("certSha256"))))
         label = component(report.get("component", ""))
         if label:
             group["components"].add(label)
+        # Bước in ra issue nhưng KHÔNG vào chữ ký: `frames()`/`digest` chỉ đọc detail+log+core+kind,
+        # nên thêm dòng này không tách nhóm cũ (#714 vẫn giữ nguyên chữ ký 4f94aff08db0).
+        stage = stage_label(session.get("stage", ""))
+        if stage:
+            group["stages"].add(stage)
     return groups
 
 
@@ -224,10 +240,13 @@ def _plan(records, issues, owners, rewrite):
         role = "Sonnet" if any(x in group["core"].lower() for x in ("azahar", "kirikiri", "mkxp")) else "Sol"
         labels = sorted(group["components"])
         label = (f"`{labels[0]}`" + (f" (+{len(labels) - 1})" if len(labels) > 1 else "")) if labels else ""
+        steps = sorted(group["stages"])
+        step = (", ".join(f"`{s}`" for s in steps[:3]) + (f" (+{len(steps) - 3})" if len(steps) > 3 else "")) if steps else ""
         section = ("<!-- " + MARKER + json.dumps(saved, separators=(",", ":")) + " -->\n"
                    + f"Lõi: `{group['core']}` · Loại: `{group['kind']}` · Chữ ký: `{signature}`\n"
                    + "".join(line + "\n" for line in describe(group["views"]))
                    + (f"Thành phần: {label}\n" if label else "")
+                   + (f"Bước cuối: {step}\n" if step else "")
                    + f"Số lần quan sát đã thông báo: {saved['count']} (+{delta}). Phụ trách: {role}.\n"
                    + ("Issue này đã đóng: số trên là **cộng dồn lịch sử**, \"(+N)\" là lượt mới kể từ lần thông báo "
                       "trước — không phải mức tăng hiện tại. Bot vẫn cộng dồn để thấy tái diễn; mở lại issue nếu "

@@ -5,6 +5,7 @@ import contextlib
 import io
 import json
 import pathlib
+import re
 import unittest
 import urllib.parse
 from unittest.mock import patch
@@ -179,6 +180,39 @@ class BotTest(unittest.TestCase):
         self.assertEqual(a["title"], b["title"])
         for row in [record(3, core="other"), record(4, kind="lowmem"), record(5, detail="at other.fn(F.java:1)")]:
             self.assertNotEqual(a["title"], bot.plan([row], [], OWNERS)[0]["title"])
+
+    def test_java_crash_names_last_step_and_keeps_signature(self):
+        """#714: báo cáo `java` phải nói chết ở bước nào, mà chữ ký không được đổi."""
+        plain = record(1, kind="java", core="desmume")
+        at_step = copy.deepcopy(plain)
+        at_step["report"]["session"]["stage"] = "retro:chuan-bi-loi"
+        body = bot.plan([at_step], [], OWNERS)[0]
+        # Chữ ký (tiêu đề issue) tính từ core+kind+3 frame, không phải từ bước.
+        self.assertEqual(bot.plan([plain], [], OWNERS)[0]["title"], body["title"])
+        self.assertIn("Bước cuối: `retro:chuan-bi-loi`", body["body"])
+
+    def test_step_omitted_when_session_has_no_stage(self):
+        self.assertNotIn("Bước cuối", bot.plan([record(1, kind="java")], [], OWNERS)[0]["body"])
+
+    def test_free_text_step_never_reaches_body(self):
+        """Tên file/thông báo lỗi từng lọt vào `stage` (Azahar ghi "install <tên tệp>") phải bị bỏ."""
+        row = record(1, kind="java")
+        row["report"]["session"]["stage"] = "engine-failed: install foo.rar"
+        body = bot.plan([row], [], OWNERS)[0]["body"]
+        self.assertNotIn("Bước cuối", body)
+        self.assertNotIn("foo.rar", body)
+        self.assertNotIn("engine-failed", body)
+
+    def test_every_literal_step_in_app_passes_whitelist(self):
+        """Bước ghi bằng chuỗi hằng trong app phải qua được whitelist, nếu không issue lại im lặng."""
+        root = pathlib.Path(__file__).resolve().parents[1] / "app" / "src" / "main" / "java" / "vn" / "aow" / "monika"
+        stages = set()
+        for path in root.rglob("*.kt"):
+            for value in re.findall(r'Diagnostics\.stage\([^,]+,\s*"([^"]*)"', path.read_text(encoding="utf-8")):
+                if "$" not in value:
+                    stages.add(value)
+        self.assertIn("retro:chuan-bi-loi", stages)
+        self.assertEqual([], sorted(s for s in stages if not bot.stage_label(s)))
 
     def test_only_first_three_frames_contribute(self):
         a = record(1, detail="\n".join(f"at p.c.f{i}(F.java:1)" for i in range(4)))
