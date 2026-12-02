@@ -6,9 +6,10 @@ Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản
 <!-- bien-tap: v0.8.17 -->
 > Phát hành ngày 01/12/2026 (UTC), bản thử nghiệm.
 
-- Nội bộ: báo cáo lỗi giữ được thông tin khi app bị treo rồi mở lại ngay, và dữ liệu chẩn đoán cũ được dọn gọn ([#698](https://github.com/aowvn-10diem/aowvn-monika/pull/698)).
-- Nội bộ: bản chính thức sẽ chỉ nhận thiết lập mới tải về khi chắc chắn do nhóm phát hành gửi, giúp tránh bị đổi thiết lập trái phép ([#700](https://github.com/aowvn-10diem/aowvn-monika/pull/700), [#706](https://github.com/aowvn-10diem/aowvn-monika/pull/706), [#721](https://github.com/aowvn-10diem/aowvn-monika/pull/721)).
-- Nội bộ: báo cáo khi giải nén lỗi nay ghi rõ hỏng ở bước nào (mở tệp, đọc danh sách, mật khẩu, ghi ra đích) ([#718](https://github.com/aowvn-10diem/aowvn-monika/pull/718)).
+- **Sửa lỗi:** Khi app bị treo rồi bạn mở lại ngay, báo lỗi gửi về nhóm không còn mất thông tin, nên lỗi treo máy được tìm ra nhanh hơn ([#698](https://github.com/aowvn-10diem/aowvn-monika/pull/698)).
+- **Sửa lỗi:** Khi giải nén game bị lỗi, báo lỗi gửi về nhóm nay chỉ rõ hỏng ở khâu nào (mở tệp, đọc danh sách, mật khẩu, ghi ra thư mục), giúp nhóm sửa đúng chỗ ([#718](https://github.com/aowvn-10diem/aowvn-monika/pull/718)).
+- **Mới:** Bản chính thức chỉ nhận link tải và hướng dẫn trong app khi đúng do nhóm phát hành gửi, tránh bị kẻ xấu đổi nội dung ([#700](https://github.com/aowvn-10diem/aowvn-monika/pull/700), [#706](https://github.com/aowvn-10diem/aowvn-monika/pull/706), [#721](https://github.com/aowvn-10diem/aowvn-monika/pull/721)).
+- Nội bộ: dữ liệu chẩn đoán cũ được dọn gọn, không tích dần trong máy ([#698](https://github.com/aowvn-10diem/aowvn-monika/pull/698)).
 
 ## [v0.8.16](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.16) (Bản ổn định)
 <!-- bien-tap: v0.8.16 -->
