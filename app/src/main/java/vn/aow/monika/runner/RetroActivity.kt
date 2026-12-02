@@ -129,6 +129,9 @@ class RetroActivity : ComponentActivity() {
         val systemName = intent.getStringExtra(EXTRA_SYSTEM).orEmpty()
         // Ghi "phiên chơi" để nếu lõi native sập thì lần mở Monika kế tiếp có đủ thông tin lập báo cáo (xem Diagnostics).
         Diagnostics.begin(this, "libretro", coreId, AppGraph.cores.info(coreId), File(gamePath).name, systemName)
+        // #714: lỗi Java lúc dựng giao diện trước đây vẫn mang bước "start" nên báo cáo không nói được
+        // chết ở đâu. Đặt bước ngay sau `begin` để mọi exception từ đây tới lúc chuẩn bị lõi đều đọc được.
+        Diagnostics.stage(this, "retro:dung-giao-dien")
         val title = intent.getStringExtra(EXTRA_TITLE) ?: File(gamePath).nameWithoutExtension
         val layout = padFor(coreId, intent.getStringExtra(EXTRA_PAD))
         padLayout = layout
@@ -345,6 +348,9 @@ class RetroActivity : ComponentActivity() {
                 }
             }
             // V112: tải/chuẩn bị lõi là bước mở game → lỗi thật để lại op-fail; mất mạng chỉ ghi vệt.
+            // #714: bước riêng cho đoạn chuẩn bị/tải lõi — lỗi Java ở đây (mạng, giải nén, ghi đĩa) trước
+            // đây vẫn báo "start", giờ báo đúng bước; lỗi riêng của core vẫn do `core-download-failed` ghi sau.
+            Diagnostics.stage(this@RetroActivity, "retro:chuan-bi-loi")
             val core = Diagnostics.opSuspend(this@RetroActivity, Diagnostics.Op.OPEN_GAME, expected = Diagnostics::isOffline) {
                 step("tai-loi:$coreId")
                 AppGraph.cores.ensureCore(coreId, onProgress = { updateStartup(it.stage, it.text) })
