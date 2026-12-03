@@ -2,9 +2,9 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
-## v0.8.17 (Bản thử)
+## [v0.8.17](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.17) (Bản ổn định)
 <!-- bien-tap: v0.8.17 -->
-> Phát hành ngày 01/12/2026 (UTC), bản thử nghiệm.
+> Phát hành ngày 01/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 03/12/2026 (UTC).
 
 - **Sửa lỗi:** Khi app bị treo rồi bạn mở lại ngay, báo lỗi gửi về nhóm không còn mất thông tin, nên lỗi treo máy được tìm ra nhanh hơn ([#698](https://github.com/aowvn-10diem/aowvn-monika/pull/698)).
 - **Sửa lỗi:** Khi giải nén game bị lỗi, báo lỗi gửi về nhóm nay chỉ rõ hỏng ở khâu nào (mở tệp, đọc danh sách, mật khẩu, ghi ra thư mục), giúp nhóm sửa đúng chỗ ([#718](https://github.com/aowvn-10diem/aowvn-monika/pull/718)).
