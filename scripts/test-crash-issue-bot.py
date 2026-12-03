@@ -212,7 +212,10 @@ class BotTest(unittest.TestCase):
                 if "$" not in value:
                     stages.add(value)
         self.assertIn("retro:chuan-bi-loi", stages)
-        self.assertEqual([], sorted(s for s in stages if not bot.stage_label(s)))
+        # Chuỗi hằng có thể mới là *đầu* của bước ghép lúc chạy (ví dụ `"lib-bad:" + bad.code`
+        # ở `KirikiriGameActivity`): bot chỉ thấy bước đầy đủ, nên tiền tố được chấp nhận khi ghép
+        # thêm một ký tự là ra bước hợp lệ. Chuỗi tự do ("Tải game", "Game: ") vẫn bị bắt.
+        self.assertEqual([], sorted(s for s in stages if not (bot.stage_label(s) or bot.stage_label(s + "0"))))
 
     def test_only_first_three_frames_contribute(self):
         a = record(1, detail="\n".join(f"at p.c.f{i}(F.java:1)" for i in range(4)))
