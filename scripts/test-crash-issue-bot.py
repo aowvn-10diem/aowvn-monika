@@ -203,6 +203,28 @@ class BotTest(unittest.TestCase):
         self.assertNotIn("foo.rar", body)
         self.assertNotIn("engine-failed", body)
 
+    def test_op_fail_names_failing_step_and_error_code(self):
+        """#731/#709: `detail` của op-fail có `bước:`/`mã lỗi:` thì issue phải hiện, chữ ký giữ nguyên."""
+        detail = ("thao tác: nhap-game\nbước: chep-file\nmã lỗi: IOException errno=28"
+                  "\nat a.b.f(File.java:9)\nat x.y.g(File.java:10)")
+        plain = record(1, kind="op-fail", core="unknown")
+        named = copy.deepcopy(plain)
+        named["report"]["detail"] = detail
+        action = bot.plan([named], [], OWNERS)[0]
+        self.assertEqual(bot.plan([plain], [], OWNERS)[0]["title"], action["title"])
+        self.assertIn("Bước hỏng: `chep-file`", action["body"])
+        self.assertIn("Mã lỗi: `IOException errno=28`", action["body"])
+
+    def test_op_fail_ignores_free_text_detail_labels(self):
+        """Dòng `bước`/`mã lỗi` có văn bản tự do (tên tệp, câu lỗi) không được lọt vào issue."""
+        row = record(1, kind="op-fail", core="unknown")
+        row["report"]["detail"] = ("bước: tải game từ /storage/emulated/0/foo.rar\n"
+                                   "mã lỗi: Không đủ chỗ trống")
+        body = bot.plan([row], [], OWNERS)[0]["body"]
+        self.assertNotIn("Bước hỏng", body)
+        self.assertNotIn("Mã lỗi", body)
+        self.assertNotIn("foo.rar", body)
+
     def test_every_literal_step_in_app_passes_whitelist(self):
         """Bước ghi bằng chuỗi hằng trong app phải qua được whitelist, nếu không issue lại im lặng."""
         root = pathlib.Path(__file__).resolve().parents[1] / "app" / "src" / "main" / "java" / "vn" / "aow" / "monika"
