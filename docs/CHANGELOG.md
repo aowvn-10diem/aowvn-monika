@@ -2,9 +2,9 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
-## v0.8.18 (Bản thử)
+## [v0.8.18](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.18) (Bản ổn định)
 <!-- bien-tap: v0.8.18 -->
-> Phát hành ngày (sẽ điền khi cắt tag) (UTC), bản thử nghiệm.
+> Phát hành ngày 04/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 06/12/2026 (UTC).
 
 - **Sửa lỗi:** Mở game Kirikiri khi bộ cài trên máy bị hỏng: app nay báo rõ và hướng dẫn cài lại, không còn tự văng. ([#724](https://github.com/aowvn-10diem/aowvn-monika/pull/724))
 - **Sửa lỗi:** Một số máy mở game bị văng ngay khi đang vào do tệp lưu cũ đọc lỗi; nay app vẫn vào game và báo rõ tệp lưu cũ không đọc được. ([#727](https://github.com/aowvn-10diem/aowvn-monika/pull/727))
