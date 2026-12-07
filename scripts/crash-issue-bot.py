@@ -60,6 +60,30 @@ def stage_label(value):
     return value if isinstance(value, str) and STAGE_RE.fullmatch(value) else ""
 
 
+# Thao tác người dùng hỏng: `Diagnostics.opFail` ghi `bước:` và `mã lỗi:` vào `detail`; đưa hai dòng đó
+# vào issue để đọc được hỏng ở bước nào, mã lỗi gì — không phải chờ người chơi gửi lại (#731, #709).
+# Chỉ nhận token máy đọc được; mọi chuỗi có khoảng trắng, chữ hoa tự do, đường dẫn đều bị bỏ.
+OP_STEP_RE = re.compile(r"[a-z][a-z0-9-]{0,23}(?::[a-z0-9-]{1,16})?(?:/[a-z0-9-]{1,16})?")
+OP_CODE_RE = re.compile(r"[A-Za-z][A-Za-z0-9$_.]{0,40}(?: errno=\d{1,5})?(?: <- [A-Za-z][A-Za-z0-9$_.]{0,40})?")
+
+
+def detail_labels(value):
+    """Lấy (`bước`, `mã lỗi`) từ `detail` của báo cáo op-fail; thiếu hoặc sai dạng → ""."""
+    step = code = ""
+    if not isinstance(value, str):
+        return step, code
+    for line in value.splitlines():
+        if line.startswith("bước: "):
+            candidate = line[len("bước: "):].strip()
+            if candidate and candidate != "-" and OP_STEP_RE.fullmatch(candidate):
+                step = candidate
+        elif line.startswith("mã lỗi: "):
+            candidate = line[len("mã lỗi: "):].strip()
+            if OP_CODE_RE.fullmatch(candidate):
+                code = candidate
+    return step, code
+
+
 # Chứng thư ký APK phát hành — một nguồn duy nhất trong bot, khớp
 # `officialCertSha256` trong `config/monika-config.json` (nguồn chuẩn; test chặn lệch),
 # `MonikaConfig.OFFICIAL_CERT_SHA256` (`app/src/main/java/vn/aow/monika/config/MonikaConfig.kt:182`)
@@ -168,7 +192,7 @@ def group_reports(records):
         count = report.get("count", 1)
         if type(count) is not int or not 1 <= count <= 1000000:
             raise ValueError("invalid report count")
-        group = groups.setdefault(signature, {"signature": signature, "core": core, "kind": kind, "seen": {}, "components": set(), "stages": set(), "views": []})
+        group = groups.setdefault(signature, {"signature": signature, "core": core, "kind": kind, "seen": {}, "components": set(), "stages": set(), "op_steps": set(), "op_codes": set(), "views": []})
         group["seen"][digest(row["id"])[:32]] = count
         # Chỉ số liệu an toàn để dọn issue: bản app, chứng thư (đủ 64 hex để so), mốc thời gian.
         group["views"].append((report.get("time"), app_label(report.get("app")), cert_hash(report.get("certSha256"))))
@@ -180,6 +204,11 @@ def group_reports(records):
         stage = stage_label(session.get("stage", ""))
         if stage:
             group["stages"].add(stage)
+        op_step, op_code = detail_labels(report.get("detail", ""))
+        if op_step:
+            group["op_steps"].add(op_step)
+        if op_code:
+            group["op_codes"].add(op_code)
     return groups
 
 
@@ -242,11 +271,17 @@ def _plan(records, issues, owners, rewrite):
         label = (f"`{labels[0]}`" + (f" (+{len(labels) - 1})" if len(labels) > 1 else "")) if labels else ""
         steps = sorted(group["stages"])
         step = (", ".join(f"`{s}`" for s in steps[:3]) + (f" (+{len(steps) - 3})" if len(steps) > 3 else "")) if steps else ""
+        op_steps = sorted(group["op_steps"])
+        op_step = (", ".join(f"`{s}`" for s in op_steps[:3]) + (f" (+{len(op_steps) - 3})" if len(op_steps) > 3 else "")) if op_steps else ""
+        op_codes = sorted(group["op_codes"])
+        op_code = (", ".join(f"`{s}`" for s in op_codes[:2]) + (f" (+{len(op_codes) - 2})" if len(op_codes) > 2 else "")) if op_codes else ""
         section = ("<!-- " + MARKER + json.dumps(saved, separators=(",", ":")) + " -->\n"
                    + f"Lõi: `{group['core']}` · Loại: `{group['kind']}` · Chữ ký: `{signature}`\n"
                    + "".join(line + "\n" for line in describe(group["views"]))
                    + (f"Thành phần: {label}\n" if label else "")
                    + (f"Bước cuối: {step}\n" if step else "")
+                   + (f"Bước hỏng: {op_step}\n" if op_step else "")
+                   + (f"Mã lỗi: {op_code}\n" if op_code else "")
                    + f"Số lần quan sát đã thông báo: {saved['count']} (+{delta}). Phụ trách: {role}.\n"
                    + ("Issue này đã đóng: số trên là **cộng dồn lịch sử**, \"(+N)\" là lượt mới kể từ lần thông báo "
                       "trước — không phải mức tăng hiện tại. Bot vẫn cộng dồn để thấy tái diễn; mở lại issue nếu "
