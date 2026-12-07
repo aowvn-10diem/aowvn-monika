@@ -88,11 +88,11 @@ class ConfigRepositoryValidationTest {
         assertTrue(current.systems.single { it.id == "kirikiri" }.experimental)
     }
 
-    @Test fun cache55WithStable088FallsBackToBundledTrial0817() {
+    @Test fun cache55WithStable088FallsBackToBundledTrial0818() {
         cache.writeText("""{"configVersion":55,"app":{"latestVersionCode":53,"latestVersionName":"0.8.8","minVersionCode":1,"apkUrl":"https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.8/AowVN-Monika-v0.8.8.apk"}}""")
         val current = repo().current
         assertEquals(69, current.configVersion)
-        assertEquals(62, current.app.latestVersionCode)
+        assertEquals(63, current.app.latestVersionCode)
         assertEquals("0.8.18", current.app.latestVersionName)
         assertEquals(1, current.app.minVersionCode)
         assertEquals("https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.18/AowVN-Monika-v0.8.18.apk", current.app.apkUrl)
