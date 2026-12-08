@@ -7,7 +7,7 @@
     "latestVersionName": "0.8.18",
     "minVersionCode": 1,
     "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.18/AowVN-Monika-v0.8.18.apk",
-    "changelog": "Bản thử 0.8.18: Mở game Kirikiri khi bộ cài trên máy bị hỏng nay báo rõ và hướng dẫn cài lại, không còn tự văng; máy có tệp lưu cũ đọc lỗi không còn văng ngay khi vào game."
+    "changelog": "Bản 0.8.18: Mở game Kirikiri khi bộ cài trên máy bị hỏng nay báo rõ và hướng dẫn cài lại, không còn tự văng; máy có tệp lưu cũ đọc lỗi không còn văng ngay khi vào game."
   },
   "security": {
     "officialCertSha256": "c46902e97029a96593f43c38abd9871170a7519d90992a0b5466c752d45ab20c"

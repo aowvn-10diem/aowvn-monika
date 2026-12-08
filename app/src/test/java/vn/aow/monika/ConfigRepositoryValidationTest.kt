@@ -73,7 +73,7 @@ class ConfigRepositoryValidationTest {
         assertTrue(current.systems.single { it.id == "kirikiri" }.experimental)
     }
 
-    @Test fun cache47WithoutConsoleSaveProfilesFallsBackToBundled68() {
+    @Test fun cache47WithoutConsoleSaveProfilesFallsBackToBundled69() {
         cache.writeText("""{"configVersion":47,"saveTransfer":{"systems":{}}}""")
         val current = repo().current
         assertEquals(69, current.configVersion)
@@ -96,8 +96,8 @@ class ConfigRepositoryValidationTest {
         assertEquals("0.8.18", current.app.latestVersionName)
         assertEquals(1, current.app.minVersionCode)
         assertEquals("https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.18/AowVN-Monika-v0.8.18.apk", current.app.apkUrl)
-        assertTrue(current.app.changelog.contains("Bản thử"))
-        assertEquals("Bản thử 0.8.18: Mở game Kirikiri khi bộ cài trên máy bị hỏng nay báo rõ và hướng dẫn cài lại, không còn tự văng; máy có tệp lưu cũ đọc lỗi không còn văng ngay khi vào game.", current.app.changelog)
+        assertTrue(current.app.changelog.contains("Bản 0.8.18"))
+        assertEquals("Bản 0.8.18: Mở game Kirikiri khi bộ cài trên máy bị hỏng nay báo rõ và hướng dẫn cài lại, không còn tự văng; máy có tệp lưu cũ đọc lỗi không còn văng ngay khi vào game.", current.app.changelog)
     }
 
     @Test fun downgradeFromRunningVersionIsRejectedAndOldBytesAreKept() = runBlocking {
