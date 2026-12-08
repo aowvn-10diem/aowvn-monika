@@ -1,14 +1,14 @@
-v1:1d08b22d3ec3d7302a59c24c71202edb6999181c4a3fa61a5fbd06766fd36d18d67b1aece1cb7b133b60468912a930c723f90ce4e580f1b7b55281ceea8cfd0b
+v1:aa539ff523466aa83a845bfe70a65bc228390717068e124d72cdddbec9fe87320792015c6099d99a6f14c3bfb5bbf57d6f66b88b4519f5abd3d249d57522d500
 {
   "documentExtensions": ["pdf", "doc", "docx", "txt", "epub"],
-  "configVersion": 68,
+  "configVersion": 69,
   "_huong_dan": "Sửa file này rồi push lên nhánh main là app tự cập nhật (không cần phát hành APK mới). Chi tiết: docs/CAP-NHAT.md",
   "app": {
-    "latestVersionCode": 62,
-    "latestVersionName": "0.8.17",
+    "latestVersionCode": 63,
+    "latestVersionName": "0.8.18",
     "minVersionCode": 1,
-    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.17/AowVN-Monika-v0.8.17.apk",
-    "changelog": "Bản thử 0.8.17: Báo cáo lỗi giữ được thông tin khi app bị treo rồi mở lại ngay; khi giải nén game lỗi, báo cáo ghi rõ hỏng ở bước nào."
+    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.18/AowVN-Monika-v0.8.18.apk",
+    "changelog": "Bản 0.8.18: Mở game Kirikiri khi bộ cài trên máy bị hỏng nay báo rõ và hướng dẫn cài lại, không còn tự văng; máy có tệp lưu cũ đọc lỗi không còn văng ngay khi vào game."
   },
   "security": {
     "officialCertSha256": "c46902e97029a96593f43c38abd9871170a7519d90992a0b5466c752d45ab20c"
