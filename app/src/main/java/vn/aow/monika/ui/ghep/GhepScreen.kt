@@ -36,7 +36,7 @@ object GhepText {
     const val CHOOSE_BODY = "Chọn một tệp để ghép. ROM gốc luôn được giữ nguyên."
     const val READY_TITLE = "Đã thấy ROM đúng bản"
     const val READY_BODY = "Bản Việt hóa sẽ được lưu thành game mới trong Thư viện, ROM gốc giữ nguyên."
-    const val APPLY = "Ghép bản Việt hóa"
+    const val APPLY = "Ghép ngay"
     const val PATCHING = "Đang ghép bản Việt hóa…"
     const val DONE_TITLE = "Xong rồi"
     const val FAILED_TITLE = "Chưa ghép được"
