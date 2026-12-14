@@ -1,0 +1,14 @@
+{
+  "formatVersion": 1,
+  "id": "aow-mau-snes-vi",
+  "game": "Game mẫu (SNES)",
+  "system": "snes",
+  "patchFormat": "BPS",
+  "patchFile": "patch.bps",
+  "patchSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "version": "1.0.0",
+  "outputName": "Game mẫu (Việt hóa).sfc",
+  "sources": [
+    { "crc32": "00000000", "sha1": "0000000000000000000000000000000000000000", "size": 1048576, "headerless": false, "disc": 1, "nameHint": "Game mẫu (USA).sfc" }
+  ]
+}
