@@ -78,9 +78,12 @@ internal object XdeltaPatcher {
                 if (deltaInd != 0 && secondary != LZMA_ID) throw PatchException("Bản vá xdelta dùng nén thứ cấp ${secondaryName(secondary)}: chưa hỗ trợ. Hãy tạo lại bản vá với tùy chọn -S none.")
                 val dataLen = p.varintBE(); val instLen = p.varintBE(); val addrLen = p.varintBE()
                 val adler = if (winInd and VCD_ADLER32 != 0) p.u32be() else null
-                val data = section(p.bytes(dataLen), deltaInd and 0x01 != 0)
-                val inst = section(p.bytes(instLen), deltaInd and 0x02 != 0)
-                val addr = section(p.bytes(addrLen), deltaInd and 0x04 != 0)
+                // Giới hạn theo độ dài cửa sổ: dữ liệu ADD/RUN không thể dài hơn đích; mã lệnh và địa chỉ
+                // của bản vá thật nhỏ hơn đích nhiều. Bản vá tự khai số lớn hơn thì coi là hỏng, không cấp mảng.
+                val data = section(p.bytes(dataLen), deltaInd and 0x01 != 0, targetLen)
+                val inst = section(p.bytes(instLen), deltaInd and 0x02 != 0, 2 * targetLen + 64)
+                val addr = section(p.bytes(addrLen), deltaInd and 0x04 != 0, 4 * targetLen + 64)
+                PatchApplier.requireMemory(targetLen)
                 val target = ByteArray(targetLen.toInt())
                 Window(source, out, fromTarget, segPos, segLen, data, inst, addr, target).run()
                 if (adler != null) {
@@ -102,8 +105,11 @@ internal object XdeltaPatcher {
      * Mục nén LZMA của xdelta3: số nguyên VCDIFF = độ dài sau giải nén, rồi một luồng .xz bị cắt sau lần xả đồng bộ
      * (không có chỉ mục/chân luồng). Chỉ đọc đúng số byte đã khai, không đòi hết luồng.
      */
-    private fun section(raw: ByteArray, compressed: Boolean): ByteArray {
-        if (!compressed) return raw
+    private fun section(raw: ByteArray, compressed: Boolean, max: Long): ByteArray {
+        if (!compressed) {
+            if (raw.size > max) throw PatchException("Bản vá xdelta bị hỏng (khối quá lớn).")
+            return raw
+        }
         var i = 0; var size = 0L
         while (true) {
             if (i >= raw.size || i >= 9) throw PatchException("Bản vá xdelta bị hỏng.")
@@ -111,7 +117,8 @@ internal object XdeltaPatcher {
             size = (size shl 7) or (x and 0x7F).toLong()
             if (x and 0x80 == 0) break
         }
-        if (size > MAX_TARGET_WINDOW * 2) throw PatchException("Bản vá xdelta bị hỏng (khối quá lớn).")
+        if (size > max) throw PatchException("Bản vá xdelta bị hỏng (khối quá lớn).")
+        PatchApplier.requireMemory(size)
         val out = ByteArray(size.toInt())
         try {
             org.tukaani.xz.SingleXZInputStream(java.io.ByteArrayInputStream(raw, i, raw.size - i), XZ_MEMORY_KB).use { xz ->

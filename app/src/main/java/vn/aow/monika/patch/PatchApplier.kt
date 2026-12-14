@@ -47,6 +47,21 @@ object PatchApplier {
     const val MAX_IN_MEMORY = 256L * 1024 * 1024
     /** Chừa thêm dung lượng trống ngoài kích thước đầu ra dự kiến. */
     private const val SPACE_MARGIN = 16L * 1024 * 1024
+    /** Chừa thêm RAM cho phần còn lại của app khi cấp mảng lớn. */
+    private const val HEAP_MARGIN = 16L * 1024 * 1024
+
+    /** RAM heap còn cấp được (byte). Test thay để giả máy ít RAM. */
+    internal var availableMemory: () -> Long = {
+        val rt = Runtime.getRuntime()
+        rt.maxMemory() - (rt.totalMemory() - rt.freeMemory())
+    }
+
+    /** Báo lỗi đọc được trước khi cấp [bytes] byte nếu máy không đủ RAM, thay vì để OutOfMemoryError làm sập app. */
+    internal fun requireMemory(bytes: Long) {
+        if (bytes + HEAP_MARGIN > availableMemory()) throw PatchException(NO_MEMORY + " (cần khoảng ${(bytes + HEAP_MARGIN) / (1024 * 1024)} MB RAM trống).")
+    }
+
+    private const val NO_MEMORY = "Máy không đủ bộ nhớ để vá bản này. Hãy đóng bớt ứng dụng rồi thử lại"
 
     /**
      * Áp [patch] lên [source], ghi kết quả vào [out] (qua tệp `.part`, đổi tên khi xong; [out] đã có thì báo lỗi).
@@ -66,8 +81,11 @@ object PatchApplier {
         if (out.exists()) throw IOException("Tệp đầu ra đã có: ${out.name}")
         val dir = out.absoluteFile.parentFile ?: throw IOException("Không có thư mục ghi.")
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Không tạo được thư mục ghi.")
-        val need = source.size + SPACE_MARGIN
-        if (dir.usableSpace in 1 until need) throw PatchException("Không đủ dung lượng trống (cần khoảng ${need / (1024 * 1024)} MB).")
+        val reserve: (Long) -> Unit = { bytes ->
+            val need = bytes + SPACE_MARGIN
+            if (dir.usableSpace in 1 until need) throw PatchException("Không đủ dung lượng trống (cần khoảng ${need / (1024 * 1024)} MB).")
+        }
+        reserve(source.size)
 
         val tmp = File(dir, out.name + ".part")
         tmp.delete()
@@ -81,9 +99,9 @@ object PatchApplier {
                 else -> RandomAccessFile(tmp, "rw").use { raf ->
                     when (format) {
                         PatchFormat.XDELTA -> XdeltaPatcher.apply(source, patch, raf, progress)
-                        PatchFormat.PPF -> PpfPatcher.apply(source, patch, raf, progress)
-                        PatchFormat.APS -> ApsPatcher.apply(source, patch, raf, progress)
-                        PatchFormat.RUP -> RupPatcher.apply(source, patch, raf, progress)
+                        PatchFormat.PPF -> PpfPatcher.apply(source, patch, raf, progress, reserve)
+                        PatchFormat.APS -> ApsPatcher.apply(source, patch, raf, progress, reserve)
+                        PatchFormat.RUP -> RupPatcher.apply(source, patch, raf, progress, reserve)
                         else -> error("không tới")
                     }
                 }
@@ -92,6 +110,9 @@ object PatchApplier {
             ok = true
             progress(100)
             return format
+        } catch (e: OutOfMemoryError) {
+            // Lưới an toàn: OutOfMemoryError không phải Exception nên bộ nối không bắt được.
+            throw PatchException("$NO_MEMORY.")
         } finally {
             if (!ok) tmp.delete()
         }
@@ -100,6 +121,8 @@ object PatchApplier {
     private fun applyInMemory(source: SeekableSource, patch: File, tmp: File) {
         if (source.size > MAX_IN_MEMORY || patch.length() > MAX_IN_MEMORY)
             throw PatchException("ROM quá lớn để vá bằng IPS/BPS/UPS (tối đa ${MAX_IN_MEMORY / (1024 * 1024)} MB).")
+        // ROM + tệp vá + kết quả (cỡ ROM) cùng nằm trong RAM.
+        requireMemory(source.size * 2 + patch.length())
         val rom = ByteArray(source.size.toInt())
         if (source.read(0, rom, 0, rom.size) != rom.size) throw IOException("Không đọc đủ ROM.")
         tmp.writeBytes(RomPatcher.apply(rom, patch.readBytes()))

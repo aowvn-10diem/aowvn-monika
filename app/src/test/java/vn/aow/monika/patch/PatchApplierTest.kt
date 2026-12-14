@@ -182,11 +182,12 @@ class PatchApplierTest {
     private fun window(
         out: ByteArrayOutputStream, winInd: Int, segLen: Long, segPos: Long, target: ByteArray,
         data: ByteArray, inst: ByteArray, addr: ByteArray, adler: Long? = Adler32().also { it.update(target) }.value,
+        deltaInd: Int = 0,
     ) = with(out) {
         u8(winInd or if (adler != null) 0x04 else 0)
         if (winInd and 3 != 0) { vint(segLen); vint(segPos) }
         val body = bytes {
-            vint(target.size.toLong()); u8(0); vint(data.size.toLong()); vint(inst.size.toLong()); vint(addr.size.toLong())
+            vint(target.size.toLong()); u8(deltaInd); vint(data.size.toLong()); vint(inst.size.toLong()); vint(addr.size.toLong())
             if (adler != null) be32(adler)
             write(data); write(inst); write(addr)
         }
@@ -236,6 +237,60 @@ class PatchApplierTest {
         val i = 5 + 1 + 1 + 1 + 1 + 1 // header 5, winInd, segLen, segPos, deltaLen, targetLen → Delta_Indicator
         compressed[i] = 1
         assertFails("nén thứ cấp") { run(src, compressed) }
+    }
+
+    /** Bản vá lạ tự khai khối lớn: báo hỏng trước khi cấp mảng, không để OutOfMemoryError làm sập app. */
+    @Test fun vcdiffSelfDeclaredHugeSectionsAreRejectedBeforeAllocating() {
+        val src = rom(100)
+        // Khối dữ liệu nén LZMA khai 100 MB sau giải nén cho cửa sổ đích 4 byte.
+        val hugeLzma = bytes {
+            u8(0xD6); u8(0xC3); u8(0xC4); u8(0); u8(0x01); u8(2)
+            window(this, 0x01, 100, 0, src.copyOf(4), bytes { vint(100L * 1024 * 1024); u8(0xFD); u8(0x37) },
+                bytes { u8(19 + 1) }, bytes { vint(0) }, deltaInd = 0x01)
+        }
+        assertFails("khối quá lớn") { run(src, hugeLzma) }
+        // Khối khai 50 MB nhưng cả tệp vá chỉ vài chục byte.
+        val longerThanFile = bytes {
+            vcdHeader(this)
+            u8(0x01); vint(100); vint(0); vint(20); vint(4); u8(0); vint(50L * 1024 * 1024); vint(1); vint(1)
+            u8(19 + 1); vint(0)
+        }
+        assertFails("cắt cụt") { run(src, longerThanFile) }
+        // Cửa sổ đích quá lớn.
+        val hugeWindow = bytes {
+            vcdHeader(this)
+            u8(0x01); vint(100); vint(0); vint(20); vint(XdeltaPatcher.MAX_TARGET_WINDOW + 1); u8(0); vint(0); vint(0); vint(0)
+        }
+        assertFails("quá lớn") { run(src, hugeWindow) }
+    }
+
+    /** Máy ít RAM: báo lỗi tiếng Việt thay vì OutOfMemoryError, không để lại tệp dở. */
+    @Test fun lowMemoryReportsReadableErrorInsteadOfCrashing() {
+        val saved = PatchApplier.availableMemory
+        PatchApplier.availableMemory = { 1L * 1024 * 1024 }
+        try {
+            val ips = bytes { s("PATCH"); u8(0); u8(0); u8(0); u8(0); u8(1); u8(0x42); s("EOF") }
+            assertFails("không đủ bộ nhớ") { run(rom(1024), ips) }
+            assertFails("không đủ bộ nhớ") { run(xdSource(), Base64.getDecoder().decode(XDELTA3_DEFAULT)) }
+        } finally {
+            PatchApplier.availableMemory = saved
+        }
+        assertArrayEquals(xdTarget(), run(xdSource(), Base64.getDecoder().decode(XDELTA3_DEFAULT)))
+    }
+
+    /** Kích thước đầu ra do bản vá khai: chặn số vô lý và kiểm dung lượng trống theo số đó. */
+    @Test fun declaredOutputSizeIsCheckedBeforeWriting() {
+        val f = tmp.newFile()
+        java.io.RandomAccessFile(f, "rw").use { raf ->
+            SeekableSource.of(rom(100)).use { src ->
+                assertFails("vô lý") { PatchIo.copyInto(src, raf, PatchIo.MAX_OUTPUT + 1) }
+                var asked = -1L
+                PatchIo.copyInto(src, raf, 5000, reserve = { asked = it })
+                assertEquals(5000L, asked)
+                assertEquals(5000L, raf.length())
+                assertFails("dung lượng") { PatchIo.copyInto(src, raf, 200, reserve = { throw PatchException("Không đủ dung lượng trống") }) }
+            }
+        }
     }
 
     // ---------- PPF ----------

@@ -123,6 +123,7 @@ internal class PatchInput(file: File, private val limit: Long = file.length()) :
 
     fun bytes(len: Long, max: Long = 64L * 1024 * 1024): ByteArray {
         if (len < 0 || len > max) throw PatchException("Bản vá bị hỏng (khối quá lớn).")
+        if (len > remaining) throw truncated() // không cấp mảng theo số tự khai lớn hơn chính tệp vá
         return ByteArray(len.toInt()).also { readFully(it) }
     }
 
@@ -145,7 +146,16 @@ internal object PatchIo {
     const val CHUNK = 1 shl 20
 
     /** Chép [length] byte đầu của [source] vào [out] từ vị trí 0 (phần vượt cuối nguồn điền 0), rồi đặt độ dài [length]. */
-    fun copyInto(source: SeekableSource, out: RandomAccessFile, length: Long, onBytes: (Long) -> Unit = {}) {
+    /** Kích thước đầu ra tối đa một bản vá được khai (lớn hơn đĩa Blu-ray 2 lớp: coi là bản vá hỏng) [CHƯA KIỂM]. */
+    const val MAX_OUTPUT = 64L * 1024 * 1024 * 1024
+
+    /**
+     * Chép [source] vào đầu [out] rồi đặt độ dài đầu ra = [length] (bản vá khai). [reserve] được gọi trước với [length]
+     * để kiểm dung lượng trống theo kích thước bản vá khai, không chỉ theo ROM nguồn.
+     */
+    fun copyInto(source: SeekableSource, out: RandomAccessFile, length: Long, reserve: (Long) -> Unit = {}, onBytes: (Long) -> Unit = {}) {
+        if (length < 0 || length > MAX_OUTPUT) throw PatchException("Bản vá khai kích thước đầu ra vô lý. Gói hỏng hoặc bị sửa.")
+        reserve(length)
         out.setLength(0)
         out.seek(0)
         val buf = ByteArray(CHUNK)

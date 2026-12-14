@@ -12,7 +12,7 @@ internal object PpfPatcher {
     private const val BEGIN_DIZ = "@BEGIN_FILE_ID.DIZ"
     private const val END_DIZ = "@END_FILE_ID.DIZ"
 
-    fun apply(source: SeekableSource, patch: File, out: RandomAccessFile, onProgress: (Int) -> Unit) {
+    fun apply(source: SeekableSource, patch: File, out: RandomAccessFile, onProgress: (Int) -> Unit, reserve: (Long) -> Unit = {}) {
         val len = patch.length()
         val head = ByteArray(minOf(len, 1084L).toInt())
         RandomAccessFile(patch, "r").use { it.readFully(head) }
@@ -53,7 +53,7 @@ internal object PpfPatcher {
         val dataEnd = len - dizLength(patch, len, version)
         if (dataEnd < dataStart) throw PatchException("Bản vá PPF bị hỏng.")
 
-        PatchIo.copyInto(source, out, source.size)
+        PatchIo.copyInto(source, out, source.size, reserve)
         PatchInput(patch, dataEnd).use { p ->
             p.skip(dataStart.toLong())
             val buf = ByteArray(255)
@@ -105,17 +105,17 @@ internal object ApsPatcher {
     fun isN64(head: ByteArray) = head.size >= 6 && String(head, 0, 5, Charsets.ISO_8859_1) == "APS10" && head[5].toInt() in 0..1
     fun isGba(head: ByteArray) = head.size >= 4 && String(head, 0, 4, Charsets.ISO_8859_1) == "APS1"
 
-    fun apply(source: SeekableSource, patch: File, out: RandomAccessFile, onProgress: (Int) -> Unit) {
+    fun apply(source: SeekableSource, patch: File, out: RandomAccessFile, onProgress: (Int) -> Unit, reserve: (Long) -> Unit = {}) {
         val head = ByteArray(minOf(patch.length(), 8L).toInt())
         RandomAccessFile(patch, "r").use { it.readFully(head) }
         when {
-            isN64(head) -> applyN64(source, patch, out, onProgress)
-            isGba(head) -> applyGba(source, patch, out, onProgress)
+            isN64(head) -> applyN64(source, patch, out, onProgress, reserve)
+            isGba(head) -> applyGba(source, patch, out, onProgress, reserve)
             else -> throw PatchException("Không phải bản vá APS.")
         }
     }
 
-    private fun applyN64(source: SeekableSource, patch: File, out: RandomAccessFile, onProgress: (Int) -> Unit) {
+    private fun applyN64(source: SeekableSource, patch: File, out: RandomAccessFile, onProgress: (Int) -> Unit, reserve: (Long) -> Unit) {
         PatchInput(patch).use { p ->
             p.skip(5)
             val type = p.u8()
@@ -130,7 +130,7 @@ internal object ApsPatcher {
                 ) throw PatchException("ROM không đúng bản mà bản vá APS này yêu cầu (sai mã cart hoặc CRC).")
             }
             val outSize = p.u32le()
-            PatchIo.copyInto(source, out, outSize)
+            PatchIo.copyInto(source, out, outSize, reserve)
             val total = patch.length().coerceAtLeast(1)
             val buf = ByteArray(255)
             while (p.remaining > 0) {
@@ -151,12 +151,12 @@ internal object ApsPatcher {
         }
     }
 
-    private fun applyGba(source: SeekableSource, patch: File, out: RandomAccessFile, onProgress: (Int) -> Unit) {
+    private fun applyGba(source: SeekableSource, patch: File, out: RandomAccessFile, onProgress: (Int) -> Unit, reserve: (Long) -> Unit) {
         PatchInput(patch).use { p ->
             p.skip(4)
             val srcSize = p.u32le(); val outSize = p.u32le()
             if (srcSize != source.size) throw PatchException("ROM không đúng bản mà bản vá APS này yêu cầu (sai kích thước).")
-            PatchIo.copyInto(source, out, outSize)
+            PatchIo.copyInto(source, out, outSize, reserve)
             val total = patch.length().coerceAtLeast(1)
             val src = ByteArray(GBA_BLOCK); val xor = ByteArray(GBA_BLOCK)
             while (p.remaining > 0) {
@@ -197,7 +197,7 @@ internal object RupPatcher {
     const val MAGIC = "NINJA2"
     private const val HEADER = 0x800
 
-    fun apply(source: SeekableSource, patch: File, out: RandomAccessFile, onProgress: (Int) -> Unit) {
+    fun apply(source: SeekableSource, patch: File, out: RandomAccessFile, onProgress: (Int) -> Unit, reserve: (Long) -> Unit = {}) {
         val srcMd5 = md5(source.size) { pos, buf, n -> source.read(pos, buf, 0, n) }
         onProgress(10)
         var applied = false
@@ -223,7 +223,7 @@ internal object RupPatcher {
                         if (inSize != outSize) { overflowMode = p.u8(); overflowLen = vlv(p) }
                         if (inSize == source.size && inMd5.contentEquals(srcMd5)) {
                             active = true; applied = true; targetSize = outSize; targetMd5 = outMd5
-                            PatchIo.copyInto(source, out, outSize)
+                            PatchIo.copyInto(source, out, outSize, reserve)
                             if (overflowMode == 'A'.code) {
                                 // Phần nối thêm khi đích dài hơn nguồn: dữ liệu lưu dạng XOR 0xFF.
                                 if (inSize + overflowLen > outSize) throw corrupt()
