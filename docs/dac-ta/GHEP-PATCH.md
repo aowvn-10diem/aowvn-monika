@@ -9,7 +9,7 @@ Người chơi mở một gói patch Việt hóa bằng Monika. Monika tự qué
 
 ### 2. Ngoài phạm vi (G0)
 - Không viết mã app. Chỉ tài liệu, hợp đồng Kotlin (chữ ký), tệp test mẫu.
-- Không làm Monika Pack (G4) và bản PC (G5): chờ sếp trả lời noibo#20.
+- Không làm Monika Pack (G4) và trang web chạy trình duyệt (G5): PM chỉ định G5 sau G0 và tài liệu hash, dùng chung manifest với app. G0 chỉ chừa chỗ cho hai mục này.
 - Không làm xdelta/PPF (G1b). Hợp đồng chỉ chừa chỗ `XDELTA`, `PPF`.
 - Không có link tải ROM ở bất kỳ đâu trong gói, manifest hay chuỗi hiển thị.
 
@@ -52,7 +52,7 @@ ten-game.monikapatch
 Quy tắc trường:
 - `formatVersion`: bắt buộc, hiện là `1`. Bản đọc được số lớn hơn thì từ chối và báo "cần cập nhật Monika".
 - `system`: id hệ máy trong `config/monika-config.json`. Không biết id thì từ chối.
-- `patchFormat`: `IPS` | `BPS` | `UPS` | `XDELTA` | `PPF`. Nhận diện theo chữ ký đầu tệp, đuôi chỉ để gợi ý.
+- `patchFormat`: `IPS` | `BPS` | `UPS` | `XDELTA` | `PPF` | `APS` | `RUP`. `XDELTA` là xdelta/VCDIFF. Nhận diện theo chữ ký đầu tệp, đuôi chỉ để gợi ý. Định dạng nào chưa có bộ áp thì G1/G1b báo "chưa hỗ trợ", không đoán.
 - `patchSha256`: bắt buộc. Băm tệp patch sau khi giải nén, sai thì không ghép.
 - `sources`: danh sách ROM được chấp nhận, ít nhất 1 mục. Mỗi mục cần ít nhất `crc32` hoặc `sha1`. `size` nên có.
 - `headerless`: `true` nếu hash tính trên ROM đã bỏ header (xem mục 4).
@@ -83,7 +83,7 @@ Hash luôn viết chữ thường, CRC32 đúng 8 ký tự hex, SHA-1 đúng 40 
 Đặt trong `vn.aow.monika.patch`. Chỉ là chữ ký, phần thân do G1 viết.
 
 ```kotlin
-enum class PatchFormat { IPS, BPS, UPS, XDELTA, PPF }
+enum class PatchFormat { IPS, BPS, UPS, XDELTA, PPF, APS, RUP }
 
 data class RomSource(
     val crc32: String?,        // 8 hex chữ thường, có thể null
@@ -182,6 +182,8 @@ Tài liệu: `docs/HUONG-DAN-TIM-ROM-THEO-HASH.md`. Nội dung chỉ gồm:
 | G1 | Lõi: `PatchPack`, `RomIndex`, `PatchMatcher` (OpenCode) | G0 duyệt | — |
 | G2 | Giao diện luồng 1 (Sonnet) | G0 duyệt | — |
 | G3 | Config `patches` + thông báo (Sonnet) | G1 | — |
+| G4 | Monika Pack: đọc `assets/monika-pack.json` trong APK (chỉ chừa chỗ, chưa làm) | G3 | — |
+| G5 | Trang web chạy trình duyệt: ghép patch/tạo gói, dùng chung manifest với app (chưa làm, PM chỉ định sau G0) | G0 + tài liệu hash | — |
 
 ### 10. Config
 Trường mới: `downloadHosts` (danh sách host được phép cho `patchUrl`), `patches` (hash ROM → gói patch, G3). Giá trị mặc định rỗng. Sửa config thì tăng `configVersion`. G0 chưa sửa config.
