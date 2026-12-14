@@ -57,7 +57,8 @@ object RomIndex {
             for (c in candidates.values) {
                 ctx.ensureActive()
                 val key = c.uri.toString()
-                val cached = cache.get(key, c.size, c.mtime)
+                // Không có mtime thì không dùng cache: sửa tệp mà giữ nguyên kích thước vẫn phải băm lại.
+                val cached = if (c.mtime >= 0) cache.get(key, c.size, c.mtime) else null
                 if (cached != null) { out += cached; report(c.size.coerceAtLeast(0)); continue }
                 val info: RomInfo? = try {
                     open(context, c)?.use { input ->
@@ -69,7 +70,7 @@ object RomIndex {
                     null
                 }
                 if (info == null) continue
-                cache.put(info, c.mtime)
+                if (c.mtime >= 0) cache.put(info, c.mtime)
                 out += info
             }
         } finally {
