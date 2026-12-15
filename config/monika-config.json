@@ -1,6 +1,6 @@
 {
   "documentExtensions": ["pdf", "doc", "docx", "txt", "epub"],
-  "configVersion": 69,
+  "configVersion": 70,
   "_huong_dan": "Sửa file này rồi push lên nhánh main là app tự cập nhật (không cần phát hành APK mới). Chi tiết: docs/CAP-NHAT.md",
   "app": {
     "latestVersionCode": 63,
@@ -1447,6 +1447,7 @@
     "defaultWidth": 240,
     "defaultHeight": 320
   },
+  "patches": [],
   "saveTransfer": {
     "systems": {
       "java": {

@@ -122,8 +122,18 @@ data class MonikaConfig(
     val j2meScreen: J2meScreenConfig = J2meScreenConfig(),
     /** [A78] V154: tự kiểm chứng thư ký APK lúc mở app để cảnh báo bản giả mạo. */
     val security: SecurityConfig = SecurityConfig(),
+    /** G3 "Ghép bản Việt hóa": kho gợi ý bản vá theo ROM gốc (nhận diện bằng hash, không chứa ROM/link ROM). */
+    val patches: List<PatchEntry> = emptyList(),
 ) {
     fun system(id: String): SystemDef? = systems.firstOrNull { it.id == id }
+
+    /** Bản vá khớp ROM có CRC32 + kích thước này (so không phân biệt hoa/thường; kích thước 0 = không ràng buộc). */
+    fun patchesForRom(crc32: String, size: Long): List<PatchEntry> {
+        val c = crc32.trim().lowercase().trimStart('0')
+        if (c.isEmpty()) return emptyList()
+        return patches.filter { it.romCrc32.trim().lowercase().trimStart('0') == c && (it.romSize <= 0L || it.romSize == size) }
+    }
+
     fun externalApp(id: String): ExternalApp? = externalApps.firstOrNull { it.id == id }
 
     /** Nhãn blog dùng làm bộ lọc, giữ thứ tự khai báo, bỏ trùng. */
@@ -463,3 +473,43 @@ data class J2meScreenConfig(
     val defaultWidth: Int = 240,
     val defaultHeight: Int = 320,
 )
+
+
+/**
+ * G3: 1 bản Việt hóa cho 1 ROM gốc. Chỉ khai báo hash để nhận diện — KHÔNG ghi tên tệp/link tải ROM
+ * (luật bảo vệ repo, A65: bản Play không dẫn link ngoài). [patchUrl] rỗng = người chơi tự có tệp vá (mở `.monikapatch`/`.ips`/`.bps`/`.ups`).
+ */
+@Serializable
+data class PatchEntry(
+    val id: String,
+    /** Tên game hiện cho người chơi, vd "Pokémon Fire Red". */
+    val title: String,
+    /** Id hệ máy trong `systems` (gba, nes, snes…). */
+    val system: String = "",
+    /** CRC32 ROM gốc, hex không phân biệt hoa/thường. */
+    val romCrc32: String,
+    val romSha1: String = "",
+    /** Kích thước ROM gốc (byte), sau khi bỏ header SNES 512B/iNES; 0 = không kiểm. */
+    val romSize: Long = 0,
+    val patchUrl: String = "",
+    val patchSha256: String = "",
+    /** Phiên bản Việt hóa, vd "1.2". */
+    val version: String = "",
+    /** Lời nhắn ngắn cho người chơi (không chứa link ROM). */
+    val note: String = "",
+) {
+    /**
+     * URL tải patch đã qua kiểm: bản Play ([allowDownload] = false) và URL rỗng/sai → null. Chỉ `https://` và
+     * host + đường dẫn nằm trong danh sách cứng của APK (`ALLOWED_DOWNLOAD_HOSTS`, config từ xa không mở rộng được).
+     */
+    fun safePatchUrl(allowDownload: Boolean): String? {
+        if (!allowDownload || patchUrl.isBlank()) return null
+        val uri = runCatching { java.net.URI(patchUrl.trim()) }.getOrNull() ?: return null
+        if (uri.scheme != "https" || uri.userInfo != null || uri.port != -1) return null
+        val host = uri.host?.lowercase() ?: return null
+        if (!isAllowedDownloadHost(host) || isRedirectOnlyDownloadHost(host)) return null
+        val path = uri.normalize().path.orEmpty()
+        if (!isAllowedDownloadPath(host, path) || path.contains("..")) return null
+        return patchUrl.trim()
+    }
+}
