@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                vn.aow.monika.ui.ghep.GhepHost(AppGraph.http)
             }
         }
     }
@@ -85,6 +86,8 @@ class MainActivity : ComponentActivity() {
         }
     }
     private fun acceptFiles(intent: Intent?) {
+        // Ghép bản Việt hóa: gói .monikapatch hoặc thông báo "có bản Việt hóa" đi vào luồng ghép, không nhập như game.
+        if (vn.aow.monika.ghep.GhepRequests.take(intent, ::patchEntry)) return
         val uris = when (intent?.action) {
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
             Intent.ACTION_SEND -> listOfNotNull(if (Build.VERSION.SDK_INT >= 33)
@@ -94,6 +97,9 @@ class MainActivity : ComponentActivity() {
         }
         if (uris.isNotEmpty()) { AppGraph.pendingImports.value = uris; intent?.action = null }
     }
+    /** Mục `patches` (config + gói Pack) theo id, cho thông báo "có bản Việt hóa". */
+    private fun patchEntry(id: String) =
+        (AppGraph.config.current.patches + vn.aow.monika.ghep.PackFile.read(applicationContext)).firstOrNull { it.id == id }
     private fun takeGameIntent(intent: Intent?) {
         val key = intent?.getStringExtra(EXTRA_GAME_KEY)?.takeIf { it.isNotBlank() } ?: return
         intent.removeExtra(EXTRA_GAME_KEY) // xoay màn hình không mở lại lần nữa
