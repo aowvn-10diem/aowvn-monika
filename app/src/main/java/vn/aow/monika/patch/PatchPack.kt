@@ -18,6 +18,9 @@ import java.nio.charset.CodingErrorAction
 import java.security.MessageDigest
 import java.util.zip.ZipException
 import java.util.zip.ZipFile
+import vn.aow.monika.config.isAllowedDownloadHost
+import vn.aow.monika.config.isAllowedDownloadPath
+import vn.aow.monika.config.isRedirectOnlyDownloadHost
 
 /** Lỗi đọc gói `.monikapatch`: thông điệp tiếng Việt, hiện thẳng cho người chơi. */
 class PatchPackException(message: String) : IOException(message)
@@ -50,8 +53,8 @@ object PatchPack {
 
     /**
      * Đọc manifest từ zip. Ném [PatchPackException] khi sai cấu trúc, quá giới hạn, hoặc thiếu trường bắt buộc.
-     * [knownSystems]: id hệ máy trong config (null = không kiểm, bộ nối nên truyền). [allowedHosts]: host trong
-     * `downloadHosts` cho `patchUrl`; mặc định rỗng nên `patchUrl` luôn null (bản Play truyền rỗng).
+     * [knownSystems]: id hệ máy trong config (null = không kiểm, bộ nối nên truyền). [allowedHosts]: host cho `patchUrl`,
+     * chỉ thu hẹp danh sách cứng trong APK (xem [safeUrl]); mặc định rỗng nên `patchUrl` luôn null (bản Play truyền rỗng).
      */
     fun readManifest(
         zip: File,
@@ -176,14 +179,22 @@ object PatchPack {
         )
     }
 
-    /** Chỉ `https://`, không userinfo, không cổng lạ, host (chữ thường) nằm trong [allowedHosts]. Sai thì bỏ qua (null), không từ chối cả gói. */
+    /**
+     * Cùng luật với `PatchEntry.safePatchUrl` (#767) và mọi URL tải gói khác của app: chỉ `https://`, không userinfo,
+     * không ghi cổng, host nằm trong danh sách cứng của APK ([isAllowedDownloadHost], không phải host chỉ dùng làm
+     * đích redirect), đường dẫn đúng tiền tố chủ sở hữu ([isAllowedDownloadPath]). [allowedHosts] (config) chỉ thu hẹp
+     * danh sách đó, không mở rộng được; rỗng thì luôn null (bản Play). Sai thì bỏ qua (null), không từ chối cả gói.
+     */
     internal fun safeUrl(url: String, allowedHosts: Collection<String>): String? {
         if (allowedHosts.isEmpty()) return null
         val uri = try { URI(url) } catch (e: Exception) { return null }
-        if (!uri.scheme.equals("https", ignoreCase = false)) return null
-        if (uri.rawUserInfo != null || (uri.port != -1 && uri.port != 443)) return null
+        if (uri.scheme != "https" || uri.rawUserInfo != null || uri.port != -1) return null
         val host = uri.host?.lowercase() ?: return null
-        return url.takeIf { host in allowedHosts.map { it.lowercase() } }
+        if (host !in allowedHosts.map { it.lowercase() }) return null
+        if (!isAllowedDownloadHost(host) || isRedirectOnlyDownloadHost(host)) return null
+        val path = uri.normalize().path.orEmpty()
+        if (!isAllowedDownloadPath(host, path) || path.contains("..")) return null
+        return url
     }
 
     // ---------- zip ----------
