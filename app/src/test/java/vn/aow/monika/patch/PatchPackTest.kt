@@ -155,14 +155,21 @@ class PatchPackTest {
     @Test fun patchUrlOnlyHttpsAndAllowedHost() {
         fun url(u: String, hosts: List<String>) =
             PatchPack.parseManifest(manifest(patchUrl = u).toByteArray(), null, hosts).patchUrl
-        val hosts = listOf("pixeldrain.com")
-        assertEquals("https://pixeldrain.com/api/file/abc", url("https://pixeldrain.com/api/file/abc", hosts))
-        assertNull(url("https://pixeldrain.com/api/file/abc", emptyList())) // bản Play / mặc định
-        assertNull(url("http://pixeldrain.com/a", hosts))
-        assertNull(url("https://evil.example/a", hosts))
-        assertNull(url("https://pixeldrain.com.evil.example/a", hosts))
-        assertNull(url("https://user@pixeldrain.com/a", hosts))
-        assertNull(url("https://pixeldrain.com:8443/a", hosts))
+        val hosts = listOf("github.com", "monika.aow.vn", "pixeldrain.com", "objects.githubusercontent.com")
+        val ok = "https://github.com/aowvn-10diem/packs/releases/download/v1/x.bps"
+        assertEquals(ok, url(ok, hosts))
+        assertEquals("https://monika.aow.vn/patch/x.bps", url("https://monika.aow.vn/patch/x.bps", hosts))
+        assertNull(url(ok, emptyList())) // bản Play / mặc định
+        assertNull(url(ok, listOf("monika.aow.vn"))) // config chỉ thu hẹp
+        assertNull(url("http://monika.aow.vn/a", hosts))
+        assertNull(url("https://evil.example/a", listOf("evil.example"))) // config không mở rộng được danh sách APK
+        assertNull(url("https://pixeldrain.com/api/file/abc", hosts)) // host tệp người dùng, không phải host gói
+        assertNull(url("https://monika.aow.vn.evil.example/a", hosts))
+        assertNull(url("https://user@monika.aow.vn/a", hosts))
+        assertNull(url("https://monika.aow.vn:443/a", hosts))
+        assertNull(url("https://github.com/nguoi-khac/repo/x.bps", hosts)) // sai chủ sở hữu
+        assertNull(url("https://github.com/aowvn-10diem/../nguoi-khac/x.bps", hosts))
+        assertNull(url("https://objects.githubusercontent.com/x.bps", hosts)) // chỉ dùng làm đích redirect
     }
 
     @Test fun jsonDepthIgnoresBracketsInStrings() {
