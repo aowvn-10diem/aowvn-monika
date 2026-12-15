@@ -1,0 +1,109 @@
+package vn.aow.monika.ui.ghep
+
+import android.net.Uri
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * Máy trạng thái của luồng ghép. Không giữ Context/Activity: [scope] do màn hình cấp (rememberCoroutineScope hoặc viewModelScope).
+ * Mọi chuyển trạng thái đi qua đây để test được bằng [GhepEngine] giả.
+ */
+class GhepController(private val engine: GhepEngine, private val scope: CoroutineScope) {
+    private val _state = MutableStateFlow<GhepState>(GhepState.Idle)
+    val state: StateFlow<GhepState> = _state.asStateFlow()
+
+    private val extraRoots = mutableListOf<Uri>()
+    private var job: Job? = null
+
+    /** Mở gói patch → đọc → quét ROM. [label] là tên tệp hiện trong lúc đọc. */
+    fun open(source: Uri, label: String = "") {
+        extraRoots.clear()
+        run {
+            _state.value = GhepState.Reading(label)
+            val info = engine.open(source)
+            scan(info)
+        }
+    }
+
+    /** G4a/G3: mở từ lời mời (gói Pack hoặc thông báo "có bản Việt hóa"). */
+    fun openEntry(entry: vn.aow.monika.config.PatchEntry) {
+        extraRoots.clear()
+        run {
+            _state.value = GhepState.Reading(entry.title)
+            scan(engine.openEntry(entry))
+        }
+    }
+
+    /** Người chơi chọn thêm thư mục (SAF) rồi quét lại cùng gói patch. */
+    fun addFolderAndRescan(folder: Uri) {
+        val info = infoOrNull() ?: return
+        if (folder !in extraRoots) extraRoots += folder
+        run(failInfo = info) { scan(info) }
+    }
+
+    fun rescan() {
+        val info = infoOrNull() ?: return
+        run(failInfo = info) { scan(info) }
+    }
+
+    /** Chọn 1 trong nhiều ROM trùng hash. */
+    fun choose(rom: FoundRom) {
+        val s = _state.value as? GhepState.Choose ?: return
+        _state.value = GhepState.Ready(s.info, rom)
+    }
+
+    /** Bấm "Ghép". Chỉ chạy được từ [GhepState.Ready] (chặn bấm đúp). */
+    fun apply() {
+        val s = _state.value as? GhepState.Ready ?: return
+        _state.value = GhepState.Patching(s.info)
+        run(failInfo = s.info) { _state.value = GhepState.Done(s.info, engine.apply(s.info, s.rom)) }
+    }
+
+    fun close() {
+        job?.cancel()
+        extraRoots.clear()
+        _state.value = GhepState.Idle
+    }
+
+    private suspend fun scan(info: PatchInfo) {
+        _state.value = GhepState.Scanning(info, 0)
+        val roms = engine.findRoms(info, extraRoots.toList()) { p ->
+            // Chỉ ghi đè khi vẫn đang quét: tiến độ muộn không được kéo màn về lại sau khi đã có kết quả.
+            (_state.value as? GhepState.Scanning)?.let { _state.value = it.copy(percent = p.coerceIn(0, 100)) }
+        }
+        _state.value = when (roms.size) {
+            0 -> GhepState.NeedRom(info)
+            1 -> GhepState.Ready(info, roms.single())
+            else -> GhepState.Choose(info, roms)
+        }
+    }
+
+    private fun infoOrNull(): PatchInfo? = when (val s = _state.value) {
+        is GhepState.NeedRom -> s.info
+        is GhepState.Choose -> s.info
+        is GhepState.Ready -> s.info
+        is GhepState.Failed -> s.info
+        else -> null
+    }
+
+    private fun run(failInfo: PatchInfo? = null, block: suspend () -> Unit) {
+        job?.cancel()
+        job = scope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: GhepException) {
+                _state.value = failInfo?.let { GhepState.Failed(it, e.message ?: "Không ghép được.") } ?: GhepState.Invalid(e.message ?: "Không đọc được gói patch.")
+            } catch (e: Exception) {
+                // Lỗi bất ngờ: không lộ chi tiết kỹ thuật cho người chơi; bộ nối thật đã ghi Diagnostics.
+                _state.value = failInfo?.let { GhepState.Failed(it, "Không ghép được. Thử lại hoặc báo lỗi trong Cài đặt.") } ?: GhepState.Invalid("Không đọc được gói patch này.")
+            }
+        }
+    }
+}

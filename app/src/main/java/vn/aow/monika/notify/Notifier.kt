@@ -20,12 +20,14 @@ object Notifier {
     private const val CH_POSTS = "posts"
     private const val CH_DOWNLOADS = "downloads"
     const val CH_ADB = "adb_pairing"
+    private const val CH_PATCH = "patch_available"
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_POSTS, "Bài viết mới trên aow.vn", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(CH_DOWNLOADS, "Tải game", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CH_PATCH, "Có bản Việt hóa", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(CH_ADB, "Ghép đôi gỡ lỗi không dây", NotificationManager.IMPORTANCE_HIGH))
     }
 
@@ -34,6 +36,14 @@ object Notifier {
             .putExtra(MainActivity.EXTRA_POST_ID, post.id)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         show(context, CH_POSTS, post.id.hashCode(), "Bài mới trên AowVN", post.title, open)
+    }
+
+    /** G3/G4a: "có bản Việt hóa" — chạm vào mở luồng ghép của đúng mục [entryId]. Không gọi mạng, không chứa link ROM. */
+    fun patchAvailable(context: Context, entryId: String, title: String, text: String) {
+        val open = Intent(context, MainActivity::class.java)
+            .putExtra(vn.aow.monika.ghep.GhepIntents.EXTRA_PATCH_ENTRY_ID, entryId)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        show(context, CH_PATCH, ("patch:" + entryId).hashCode(), title, text, open)
     }
 
     fun downloadDone(context: Context, title: String, text: String, intent: Intent) =

@@ -1,0 +1,131 @@
+package vn.aow.monika.ui.ghep
+
+import android.net.Uri
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import vn.aow.monika.ui.TestApp
+
+/** G2: máy trạng thái luồng ghép, chạy trên JVM với lõi giả (G1 ở thư mục patch do OpenCode làm). */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(application = TestApp::class, sdk = [34])
+class GhepControllerTest {
+    private val info = PatchInfo(
+        id = "aow-a-vi", game = "Game A", system = "snes", version = "1.0",
+        wanted = listOf(WantedRom("Game A (USA).sfc", crc32 = "a1b2c3d4", size = 1024)),
+    )
+    private val romA = FoundRom("content://rom/a", "a.sfc", 1024)
+    private val romB = FoundRom("content://rom/b", "b.sfc", 1024)
+
+    private class Fake(
+        var open: () -> PatchInfo,
+        var find: (List<Uri>) -> List<FoundRom>,
+        var apply: (FoundRom) -> String = { "ok" },
+    ) : GhepEngine {
+        val rootsSeen = mutableListOf<List<Uri>>()
+        var applyCalls = 0
+        override suspend fun open(source: Uri) = open()
+        override suspend fun findRoms(info: PatchInfo, extraRoots: List<Uri>, onProgress: (Int) -> Unit): List<FoundRom> {
+            rootsSeen += extraRoots
+            onProgress(50)
+            return find(extraRoots)
+        }
+        override suspend fun apply(info: PatchInfo, rom: FoundRom): String { applyCalls++; return apply(rom) }
+    }
+
+    private fun TestScope.ctl(f: Fake) = GhepController(f, this)
+    private val src = Uri.parse("content://patch/x.monikapatch")
+
+    @Test fun `mot ROM khop thi vao Ready va chua tu ghi`() = kotlinx.coroutines.test.runTest(StandardTestDispatcher()) {
+        val f = Fake({ info }, { listOf(romA) })
+        val c = ctl(f)
+        c.open(src); advanceUntilIdle()
+        assertEquals(GhepState.Ready(info, romA), c.state.value)
+        assertEquals(0, f.applyCalls)
+    }
+
+    @Test fun `khong thay ROM thi NeedRom giu nguyen thong tin hash`() = kotlinx.coroutines.test.runTest(StandardTestDispatcher()) {
+        val c = ctl(Fake({ info }, { emptyList() }))
+        c.open(src); advanceUntilIdle()
+        val s = c.state.value as GhepState.NeedRom
+        assertEquals("a1b2c3d4", s.info.wanted.single().crc32)
+    }
+
+    @Test fun `nhieu ROM trung hash thi Choose roi chon sang Ready`() = kotlinx.coroutines.test.runTest(StandardTestDispatcher()) {
+        val c = ctl(Fake({ info }, { listOf(romA, romB) }))
+        c.open(src); advanceUntilIdle()
+        assertTrue(c.state.value is GhepState.Choose)
+        c.choose(romB)
+        assertEquals(GhepState.Ready(info, romB), c.state.value)
+    }
+
+    @Test fun `chon them thu muc thi quet lai kem thu muc do`() = kotlinx.coroutines.test.runTest(StandardTestDispatcher()) {
+        val folder = Uri.parse("content://tree/roms")
+        val f = Fake({ info }, { roots -> if (folder in roots) listOf(romA) else emptyList() })
+        val c = ctl(f)
+        c.open(src); advanceUntilIdle()
+        assertTrue(c.state.value is GhepState.NeedRom)
+        c.addFolderAndRescan(folder); advanceUntilIdle()
+        assertEquals(GhepState.Ready(info, romA), c.state.value)
+        assertEquals(listOf(folder), f.rootsSeen.last())
+    }
+
+    @Test fun `mo goi moi thi xoa thu muc cu`() = kotlinx.coroutines.test.runTest(StandardTestDispatcher()) {
+        val folder = Uri.parse("content://tree/roms")
+        val f = Fake({ info }, { emptyList() })
+        val c = ctl(f)
+        c.open(src); advanceUntilIdle()
+        c.addFolderAndRescan(folder); advanceUntilIdle()
+        c.open(src); advanceUntilIdle()
+        assertTrue(f.rootsSeen.last().isEmpty())
+    }
+
+    @Test fun `bam Ghep chay dung 1 lan, bam dup khong ghi hai lan`() = kotlinx.coroutines.test.runTest(StandardTestDispatcher()) {
+        val f = Fake({ info }, { listOf(romA) }, { "Đã ghép" })
+        val c = ctl(f)
+        c.open(src); advanceUntilIdle()
+        c.apply(); c.apply(); advanceUntilIdle()
+        assertEquals(1, f.applyCalls)
+        assertEquals(GhepState.Done(info, "Đã ghép"), c.state.value)
+    }
+
+    @Test fun `apply khi chua Ready bi bo qua`() = kotlinx.coroutines.test.runTest(StandardTestDispatcher()) {
+        val f = Fake({ info }, { emptyList() })
+        val c = ctl(f)
+        c.open(src); advanceUntilIdle()
+        c.apply(); advanceUntilIdle()
+        assertEquals(0, f.applyCalls)
+        assertTrue(c.state.value is GhepState.NeedRom)
+    }
+
+    @Test fun `goi hong thi Invalid kem loi tieng Viet`() = kotlinx.coroutines.test.runTest(StandardTestDispatcher()) {
+        val c = ctl(Fake({ throw GhepException("Gói patch bị hỏng.") }, { emptyList() }))
+        c.open(src); advanceUntilIdle()
+        assertEquals(GhepState.Invalid("Gói patch bị hỏng."), c.state.value)
+    }
+
+    @Test fun `loi ghep thi Failed giu thong tin, loi la khong lo chi tiet ky thuat`() = kotlinx.coroutines.test.runTest(StandardTestDispatcher()) {
+        val c = ctl(Fake({ info }, { listOf(romA) }, { throw GhepException("Sai ROM.") }))
+        c.open(src); advanceUntilIdle(); c.apply(); advanceUntilIdle()
+        assertEquals(GhepState.Failed(info, "Sai ROM."), c.state.value)
+
+        val c2 = ctl(Fake({ info }, { listOf(romA) }, { throw IllegalStateException("/data/user/0/secret/path") }))
+        c2.open(src); advanceUntilIdle(); c2.apply(); advanceUntilIdle()
+        val msg = (c2.state.value as GhepState.Failed).message
+        assertTrue(!msg.contains("/data"))
+    }
+
+    @Test fun `close ve Idle`() = kotlinx.coroutines.test.runTest(StandardTestDispatcher()) {
+        val c = ctl(Fake({ info }, { listOf(romA) }))
+        c.open(src); advanceUntilIdle(); c.close()
+        assertEquals(GhepState.Idle, c.state.value)
+    }
+}
