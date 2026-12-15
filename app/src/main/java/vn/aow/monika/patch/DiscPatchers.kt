@@ -7,8 +7,12 @@ import java.security.MessageDigest
 /**
  * PPF 1.0/2.0/3.0 (bản vá ảnh đĩa PS1/PS2): ghi đè từng khối lên bản sao ROM.
  * PPF2 kiểm kích thước ảnh gốc; PPF2/PPF3 có "block check" thì so 1024 byte của ảnh gốc. PPF không có tổng kiểm đầu ra.
+ * Khối ghi quá cuối ảnh thì tệp dài ra (giống Rom Patcher JS), có trần.
  */
 internal object PpfPatcher {
+    /** Trần cho phần PPF ghi thêm sau cuối ảnh gốc: gấp đôi ảnh, ít nhất thêm 64 MB [CHƯA KIỂM]. */
+    private const val PPF_MIN_GROW = 64L * 1024 * 1024
+    private const val PPF_RESERVE_STEP = 16L * 1024 * 1024
     private const val BEGIN_DIZ = "@BEGIN_FILE_ID.DIZ"
     private const val END_DIZ = "@END_FILE_ID.DIZ"
 
@@ -54,6 +58,10 @@ internal object PpfPatcher {
         if (dataEnd < dataStart) throw PatchException("Bản vá PPF bị hỏng.")
 
         PatchIo.copyInto(source, out, source.size, reserve)
+        // Bản vá PPF tạo từ ROM đích dài hơn (vd. Rom Patcher JS) ghi quá cuối ảnh gốc: cho tệp dài ra như các bộ áp khác,
+        // nhưng có trần để bản vá lạ không đòi tệp khổng lồ, và kiểm dung lượng trống mỗi lần vượt mức đã kiểm.
+        val maxGrow = maxOf(source.size * 2, source.size + PPF_MIN_GROW)
+        var reserved = source.size
         PatchInput(patch, dataEnd).use { p ->
             p.skip(dataStart.toLong())
             val buf = ByteArray(255)
@@ -62,7 +70,8 @@ internal object PpfPatcher {
                 val n = p.u8()
                 p.readFully(buf, 0, n)
                 if (undo) p.skip(n.toLong())
-                if (offset + n > source.size) throw PatchException("Bản vá PPF ghi ra ngoài ảnh đĩa (ROM không đúng bản?).")
+                if (offset < 0 || offset + n > maxGrow) throw PatchException("Bản vá PPF ghi quá xa cuối ảnh đĩa (ROM không đúng bản hoặc bản vá hỏng).")
+                if (offset + n > reserved) { reserved = minOf(maxGrow, offset + n + PPF_RESERVE_STEP); reserve(reserved) }
                 out.seek(offset); out.write(buf, 0, n)
                 onProgress((p.pos * 100 / dataEnd.coerceAtLeast(1)).toInt())
             }

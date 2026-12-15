@@ -13,6 +13,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.zip.GZIPInputStream
 import java.util.zip.Adler32
 
 /**
@@ -331,8 +332,24 @@ class PatchApplierTest {
             diz(this, 2)
         }
         assertArrayEquals(src.copyOf().also { "HI".toByteArray().copyInto(it, 7) }, run(src, patch))
-        val outside = bytes { ppfHeader(this, 3); u8(0); u8(0); u8(0); u8(0); le(src.size.toLong(), 8); u8(1); u8(1) }
-        assertFails("ngoài ảnh đĩa") { run(src, outside) }
+    }
+
+    /**
+     * Dạng Rom Patcher JS xuất khi ROM đích dài hơn: PPF3 không block check, khối ghi quá cuối ảnh, FILE_ID.DIZ có
+     * độ dài 2 byte + 2 byte 0. Tệp dài ra (khoảng trống là 0); ghi quá trần thì báo lỗi.
+     */
+    @Test fun ppf3GrowsImageLikeRomPatcherJs() {
+        val src = rom(10000)
+        val grow = bytes {
+            ppfHeader(this, 3); u8(0); u8(0); u8(0); u8(0)
+            le(50, 8); u8(3); s("VNM")
+            le(src.size + 3L, 8); u8(2); s("AB")
+            diz(this, 4)
+        }
+        val want = src.copyOf(src.size + 5).also { "VNM".toByteArray().copyInto(it, 50); "AB".toByteArray().copyInto(it, src.size + 3) }
+        assertArrayEquals(want, run(src, grow, PatchFormat.PPF))
+        val tooFar = bytes { ppfHeader(this, 3); u8(0); u8(0); u8(0); u8(0); le(src.size + 65L * 1024 * 1024, 8); u8(1); u8(1) }
+        assertFails("quá xa") { run(src, tooFar) }
     }
 
     // ---------- APS ----------
@@ -408,5 +425,108 @@ class PatchApplierTest {
         val shorter = src.copyOf(3000).also { it[1] = 7 }
         val p2 = bytes { s("NINJA2"); pad(0x800 - 6); rupFile(this, src, shorter, listOf(1 to 1)); u8(0) }
         assertArrayEquals(shorter, run(src, p2))
+    }
+
+    // ---------- Bản vá thật do Rom Patcher JS 3.1.0 tạo ----------
+    // Tạo bằng `node gen.js` (Rom Patcher JS 3.1.0, gói npm rom-patcher) từ chính dữ liệu giả dưới đây: PPF3, APS N64 và
+    // RUP dùng hàm buildFromRoms của công cụ; APS GBA dùng lớp APSGBA và CRC16 của công cụ vì công cụ không có hàm dựng.
+    // Công cụ tự áp lại từng bản vá ra đúng ảnh đích trước khi in. Lưu dạng gzip rồi base64 cho gọn.
+
+    private val RP_PPF3 =
+            "H4sIAAAAAAACAwsIcDM2YApILEnOUEhJLU4uyiwoyczPYyAGpEBp/rDM1BKFjPxEBd/8vMzsxB3cEPH/cvZ3/s7aHVEpZn7l66TN" +
+            "AYV5/DpnX3Wv8ExjVzn6qHmBY528zd1fs3dElombXP00eUOgXz6P7qnXHSvd0llUDz1uWBhXL2N76/eMnYEFwkZXv0zfttIjm0v3" +
+            "zPu+hQ7JTKpHnrftjKiWsr3zf97GgGIh0yvfp3Wu8M7i1Tn/rnGBcxKryvFnM3dEV8na3P83cUNwkajJ9W8vO1Z75fLon3vYsNgp" +
+            "lUX92M8Zu6NqZezvfZywOahUxPzayRfdq3xz+PUOPmhe5JrCrnbzx+xdsTXydhc/TN4UWiJupnnidddan3w+xQOPm5a6pLNZ3vg9" +
+            "a29MvZzhhc+TtoaUi3FqnH7Vu8Y/j1Hh8KPWJe7beSDhoJsmaXH719w98XWCBpc/Td0SXpbJoX3qbc96v0QG5UNPW5a7VUpY3/o7" +
+            "Z39coYDxpYX80NBj5xOVUdYytLB38w2JTsosKK9r7Zk8a+GK9dv2Hjl96eaD5+++/mHmEpSQV9M1sXbyDAiPS80prmrs6J82d8nq" +
+            "TTsPHD939c7jVx9//GfjFZFW0jQwt3P1CY5KzMgvq23pnjRzwfJ1W/ccPnXxxv1nb7/8ZuIUEJdT1TG2cvTwD4tNyS6qbGjvmzpn" +
+            "8aqNO/YfO3vl9qOXH77/Y+URllLU0DezdfEOikxIzyutae6aOGP+srVbdh86eeH6vadvPv9i5OAXk1XRNrJ0cPcLjUnOKqyob+ud" +
+            "MnvRyg3b9x09c/nWwxfvv/1l4RaSVFDXM7Vx9gqMiE/LLalu6pwwfd7SNZt3HTxx/trdJ68//VwoAAkHbRLCAQCApX/xzgIAAA=="
+
+    private val RP_APSN64 =
+            "H4sIAAAAAAACA3MMCDY0YGTIy1dISS1OLsosKMnMz2MgAjD6hXl8FzMNKZ608QJYwESRgYGBiYGBYZUGgwADA3NYZiqLAAMDt0JG" +
+            "fqKCb35eZnYiowIDw39WLn4RSTllDV0jcxtHN++A0Kj4lMy84orapvaeidNmL1i6av2WnfsOnzh76fqdh89ef/j66z8LJ5+whKyS" +
+            "uo6hmbWDq5d/SGRcckZuUXlNY1v3hKmz5i9ZuW7zjr2Hjp+5eO32g6ev3n/5+Y+Zg1dIXEZRTdvA1MrexdMvOCI2KT2nsKy6obWr" +
+            "f8rMeYtXrN20fc/BY6cvXL11/8nLd59//GVi5xEUk1ZQ1dI3sbRz9vANCo9JTMsuKK2qb+nsmzxj7qLlazZu233g6KnzV27ee/zi" +
+            "7afvfxjZuAVEpeRVNPWMLWyd3H0Cw6ITUrPySyrrmjt6J02fs3DZ6g1bd+0/cvLc5Rt3Hz1/8/Hbb0ZFBgZjMsIAAI+gjEepAQAA"
+
+    private val RP_APSSIMPLE =
+            "H4sIAAAAAAACA3MMCDY0YGDIy1dISS1OLsosKMnMz2MgAuzgZmDgYmBg4AjLTC1RyMhPvMAOEuYCAA/cI6dRAAAA"
+
+    private val RP_RUPGROW =
+            "H4sIAAAAAAACA/Pz9PNyNGIYBUMaGBkYmRkkG6SNhsQoGAWjYBSMAuIAIwMDU4cwk4vYMUaOXjat1Ewvt3tmE33P73xuz/oh1sGw" +
+            "SPCebRrfAbbDjkx7mP5/e/vk9qWTB7avWzpncldjRX5abIi3k6WBupwoD/Ovjy/uXzt7ZPemlQum97XWFGclRvi72ZpoK0kKsP/7" +
+            "+ubxrYsn9m9bu2T2pM6G8rzUmGAvRwt9NVkRbqafH57fu3rm8K6NK+ZP622pLspMCPdztTHWUpTgZ/v75fWjmxeO79u6ZvGsiR31" +
+            "Zbkp0UGeDuZ6qjLCXIw/3j+7e+X0oZ0bls+b2tNcVZgRH+brYm2kqSDOx/rn86uHN84f27tl9aKZE9rrSnOSowI97M10VaSFOBm+" +
+            "v3t65/KpgzvWL5s7pbupsiA9LtTH2cpQQ16Ml+X3p5cPrp87umfzqoUz+ttqS7KTIgPc7Ux1lKUEOUb9P3T9z8RoxMjvHqkltfbI" +
+            "km7NVA2ON+cXMTG9YGaawHjhzY4pGXsOXFHgkVB5cWdDyoSeH1c8ahRE2LXjnf1vf2+enr3/8ntrdmH10/cX58/e/vi6d70w/2/1" +
+            "YPfV85v7Z5c7X39tL5xvffzy8u75i9/fNk8W5/5/2b96+eT21WD9zOLZ9pff726fvPz0feV8aXOQ/sn9v5cHu2vLM/NLg/Tvn5y/" +
+            "+/hldW555fe3tydP7wbpVxceaPvZtOKc/G59a5qWte/SOys2IbVT9xblzdr26JpXnRDfL7Ugt1XzmvpmlTlde2UnlGd17NKyrnmL" +
+            "3t0ySxLj+nfJr2rZpLZVYP1MYll2l97tapu07NQ9pTwpM5D+SX2/lgW5ackx8UmB9O+blLfr2CU1Ljmld7e2JTEAAKIklQWVDAAA"
+
+    private val RP_RUPSHRINK =
+            "H4sIAAAAAAACA/Pz9PNyNGIYBUMaGBkYmRkkG6SNhsQoGAWjYBSMAuIAIwMDU4cwU4bAMUaOXjat1Ewvt3tmE33P7/y2UbSnP1cp" +
+            "l0vP4ton1k1cvkwKzCWhZuI/bu6aXRNrJ//g4KLmFFc19hcnV3Xn+OrxC3y8tHlKaZi5xM9bu+fUxtkzPDy0uCXVTZ3j5anVPbl+" +
+            "+gaCny5vmVoWbiH56/aeuXXxCoyPDi9pTXPX4Hx1ek1vnn+AodDnK1unlUdYSv2+s3devYMi0+MjS9vSPTS5Xp9Z25dfEGgk/OXq" +
+            "tukVkVbSf+7um5/gqMT85Oiy9gxPLe63Z9b3TSwINhL9cn3bzIpoK9k/9/c1JjgrsT45vqwzw1uL9835dRsnFAeZiny/tnNGdZSt" +
+            "zP97CxuSnVRZnh9b2ZHtpcvz/tzFDZOLQk3Ev93cMbsq1kb+38EFzUmuKuzPTq7ozvLV4X/38cLmSaUh5mI/b+yeVRtjL/fwwOKm" +
+            "VBd1tpcnVnfl+ujzCX64vGlqSbiZ5I/bu+bWxNsxPji8qDXFXY3zxelVvTn+eoYCny9tnVIeZinx+9beOfVxigyPDy1tSXfT5Hh9" +
+            "am1Pvl+ggfCnq1uml0VaSP+6u2d+naMC86OjS9rTPDW4X51d059XGGAs9PXK9mmVEdZSf+/sn5fooMz09MjytkwPba5359f0TioO" +
+            "MBT7fmXrrOoIS7n/d/Y2JTsosj0/srQr20OT7/2ZtZsmFwSaiX+5umt2RaSd/J+7i5oTHNXYnxxd1Z3hqcf/5uylzRMKw8xFvt7a" +
+            "PaMyzl7m76HFDYlu6ixPT63uyPTT53n76fKGiWXhJqK/bu+YWRdvI/vo8ILGNHcV1lenV3Tm+evwCn2+sHFaeYip1O8bO+fVx9gy" +
+            "PT6wsC3dRZXr9YmVffk+ukbCHy5um14SaiX94+a++TWxSswPDi5rT3HV4n5xcl1/jm+QscDHa9unlEZZS/y8t39OrZMyw8Njy1tS" +
+            "vbQ5Xp5b35NbFGwg+O36lqlV0RaS/+7vmZvkrMD47PiS1ixvDc7359b2TC4KNBD/dnXL7KpIC/l/d/c0JzkqsD87uqQ7y1OD/93Z" +
+            "NZsnFQaYi329sntWZYS93N87i5sSHdTZnh5Z3ZXpoc/39szlTRMLws1Ev9zeNbMi3k72z+FFjQnuaqxPTq/qzPDX433z+dLGCeVh" +
+            "piK/b+2cUR9nK/P40MKGdDdVltenVnbk++nyCH+6uIGJ0YiR3z1SS2rtkSXdmqkaHG/OL2JiesHMNIHxwpsdUzL2HLiiwCOh8uLO" +
+            "hpQJPT+ueNQoiLBrxzv73/7ePD17/+X31uzC6qfvL86fvf3xde96Yf7f6sHuq+c3988ud77+2l443/r45eXd8xe/v22eLM79/7J/" +
+            "9fLJ7avB+pnFs+0vv9/dPnn56fvK+dLmIP2T+38vD3bXlmfmlwbp3z85f/fxy+rc8srvb29Pnt4N0q8uPND2s2nFOfnd+tY0LWvf" +
+            "pXdWbEJqp+4typu17dE1rzohvl9qQW6r5jX1zSpzuvbKTijP6tilZV3zFr27ZZYkxvXvkl/Vskltq8D6mcSy7C6929U2admpe0p5" +
+            "UmYg/ZP6fi0LctOSY+KTAunfNylv17FLalxySu9ubUtiAAACBNgj+QwAAA=="
+
+    private val RP_APSGBA =
+            "H4sIAAAAAAACA+3QsQ1AABRAwU9lCrGCSq3UCRpjaGwiRjCBzggqkxhBYQWN5C55C7y67cuINN6SyIZxDgAAAAA+dZ3bWjRlftz7" +
+            "MnWVIQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAbzxt/l1rFAABAA=="
+
+    private fun gz(b64: String) = GZIPInputStream(Base64.getDecoder().decode(b64).inputStream()).use { it.readBytes() }
+    private fun sha1(b: ByteArray) = MessageDigest.getInstance("SHA-1").digest(b).joinToString("") { "%02x".format(it) }
+    private fun ByteArray.put(off: Int, t: String) = t.toByteArray(Charsets.ISO_8859_1).copyInto(this, off)
+    private fun tail(n: Int, k: Int) = ByteArray(n) { (it * k).toByte() }
+
+    /** Áp bản vá thật, so cả SHA-1 công cụ in ra để chắc dữ liệu giả hai bên giống nhau. */
+    private fun real(b64: String, src: ByteArray, srcSha1: String, tgt: ByteArray, tgtSha1: String, format: PatchFormat) {
+        assertEquals(srcSha1, sha1(src))
+        assertEquals(tgtSha1, sha1(tgt))
+        assertArrayEquals(tgt, run(src, gz(b64), format))
+    }
+
+    @Test fun realRomPatcherJsPpf3GrowsImage() {
+        val src = rom(4000)
+        val t = src.copyOf().also { it.put(100, "Viet hoa Monika"); for (i in 3000 until 3300) it[i] = (it[i].toInt() xor 0x5A).toByte() }
+        real(RP_PPF3, src, "e913b67faf825dfbaa356a666fac0f4971e866bd", t + tail(300, 7), "e85657cb70b68d48b3a58258c5783b44048789d0", PatchFormat.PPF)
+    }
+
+    @Test fun realRomPatcherJsApsN64() {
+        val src = rom(8192).also { byteArrayOf(0x80.toByte(), 0x37, 0x12, 0x40).copyInto(it, 0); it.put(0x3C, "NVH") }
+        val t = src.copyOf().also { java.util.Arrays.fill(it, 0x200, 0x228, 0xAA.toByte()); it.put(0x1000, "Viet hoa Monika") }
+        real(RP_APSN64, src, "611227ea4928b68cf1616a9b1ccd8ab781ac6cd9", t + tail(308, 5), "ed23abcf1ab19a1f9d9a52361edf4b60f28d0a69", PatchFormat.APS)
+        assertFails("mã cart") { run(src.copyOf().also { it[0x3C] = 0 }, gz(RP_APSN64)) }
+
+        val simple = rom(3000, 11)
+        val st = simple.copyOf().also { it.put(10, "Viet hoa"); java.util.Arrays.fill(it, 2000, 2010, 0) }
+        real(RP_APSSIMPLE, simple, "bd5c2ea8672d172c34d3f6cd84c07803116a7702", st, "1f249a458548a407c85b6ba648d3382d0d574365", PatchFormat.APS)
+    }
+
+    @Test fun realRomPatcherJsApsGba() {
+        val src = rom(131072, 5)
+        val t = src.copyOf().also { it.put(70000, "Viet hoa Monika") }
+        real(RP_APSGBA, src, "03b60d28e085768d826aca1e51e35aa4c19ba35c", t, "1e2c338c55e6c4d383136e09ed79bf38c7ef1063", PatchFormat.APS)
+    }
+
+    @Test fun realRomPatcherJsRupGrowAndShrink() {
+        val src = rom(5000, 3)
+        val t = src.copyOf().also { it.put(50, "Viet hoa Monika"); for (i in 1000 until 1400) it[i] = (i * 13).toByte() }
+        real(RP_RUPGROW, src, "b2e0cbd933fabd970fc846a912481c7ca06fc70d", t + tail(700, 9), "15d78951c0846c705d014cefbd1baddcdbce0b98", PatchFormat.RUP)
+        real(RP_RUPSHRINK, src, "b2e0cbd933fabd970fc846a912481c7ca06fc70d", t.copyOf(4200), "cff5f8fa93ba500360a7607ddb14591de70e44fe", PatchFormat.RUP)
+        assertFails("MD5") { run(src.copyOf().also { it[0] = (it[0] + 1).toByte() }, gz(RP_RUPGROW)) }
     }
 }
