@@ -1,7 +1,7 @@
-v1:aa539ff523466aa83a845bfe70a65bc228390717068e124d72cdddbec9fe87320792015c6099d99a6f14c3bfb5bbf57d6f66b88b4519f5abd3d249d57522d500
+v1:a110bb7a7a10254e519303190bb8561fa1b0a1708df255728ba994036d16b0296c3f550891fdf9090f87adcdcf155ed1a1c244aaacf60d22c2f484fee8f02201
 {
   "documentExtensions": ["pdf", "doc", "docx", "txt", "epub"],
-  "configVersion": 69,
+  "configVersion": 70,
   "_huong_dan": "Sửa file này rồi push lên nhánh main là app tự cập nhật (không cần phát hành APK mới). Chi tiết: docs/CAP-NHAT.md",
   "app": {
     "latestVersionCode": 63,
@@ -1448,6 +1448,7 @@ v1:aa539ff523466aa83a845bfe70a65bc228390717068e124d72cdddbec9fe87320792015c6099d
     "defaultWidth": 240,
     "defaultHeight": 320
   },
+  "patches": [],
   "saveTransfer": {
     "systems": {
       "java": {
