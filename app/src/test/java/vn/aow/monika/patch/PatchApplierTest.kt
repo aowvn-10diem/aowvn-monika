@@ -331,8 +331,24 @@ class PatchApplierTest {
             diz(this, 2)
         }
         assertArrayEquals(src.copyOf().also { "HI".toByteArray().copyInto(it, 7) }, run(src, patch))
-        val outside = bytes { ppfHeader(this, 3); u8(0); u8(0); u8(0); u8(0); le(src.size.toLong(), 8); u8(1); u8(1) }
-        assertFails("ngoài ảnh đĩa") { run(src, outside) }
+    }
+
+    /**
+     * Dạng Rom Patcher JS xuất khi ROM đích dài hơn: PPF3 không block check, khối ghi quá cuối ảnh, FILE_ID.DIZ có
+     * độ dài 2 byte + 2 byte 0. Tệp dài ra (khoảng trống là 0); ghi quá trần thì báo lỗi.
+     */
+    @Test fun ppf3GrowsImageLikeRomPatcherJs() {
+        val src = rom(10000)
+        val grow = bytes {
+            ppfHeader(this, 3); u8(0); u8(0); u8(0); u8(0)
+            le(50, 8); u8(3); s("VNM")
+            le(src.size + 3L, 8); u8(2); s("AB")
+            diz(this, 4)
+        }
+        val want = src.copyOf(src.size + 5).also { "VNM".toByteArray().copyInto(it, 50); "AB".toByteArray().copyInto(it, src.size + 3) }
+        assertArrayEquals(want, run(src, grow, PatchFormat.PPF))
+        val tooFar = bytes { ppfHeader(this, 3); u8(0); u8(0); u8(0); u8(0); le(src.size + 65L * 1024 * 1024, 8); u8(1); u8(1) }
+        assertFails("quá xa") { run(src, tooFar) }
     }
 
     // ---------- APS ----------
