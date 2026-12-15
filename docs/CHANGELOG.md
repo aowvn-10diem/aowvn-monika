@@ -2,6 +2,16 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
+## [v0.8.19](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.19) (Bản thử)
+<!-- bien-tap: v0.8.19 -->
+> Phát hành ngày 15/12/2026 (UTC) dạng bản thử.
+
+- **Mới:** Ghép bản Việt hóa: mở tệp bản vá Việt hóa bằng Monika, app tự tìm game gốc đúng bản trong máy rồi ghép, bạn không cần tự chọn tệp. ([#768](https://github.com/aowvn-10diem/aowvn-monika/pull/768), [#771](https://github.com/aowvn-10diem/aowvn-monika/pull/771))
+- **Mới:** Chưa có game gốc đúng bản thì app hiện tên game và mã nhận diện để bạn tìm đúng bản, bản gốc của bạn luôn được giữ nguyên. ([#768](https://github.com/aowvn-10diem/aowvn-monika/pull/768))
+- **Mới:** Nhận hầu hết định dạng bản vá phổ biến (IPS, BPS, UPS, xdelta, PPF, APS, RUP), kể cả game đĩa lớn như PS1, PSP. ([#769](https://github.com/aowvn-10diem/aowvn-monika/pull/769), [#770](https://github.com/aowvn-10diem/aowvn-monika/pull/770))
+- **Mới:** Game đã có trong Thư viện có bản Việt hóa thì app báo cho bạn. Gói Monika Pack báo ngay lần mở đầu rằng đã có bản Việt hóa. ([#767](https://github.com/aowvn-10diem/aowvn-monika/pull/767), [#771](https://github.com/aowvn-10diem/aowvn-monika/pull/771))
+- Nội bộ: thêm đặc tả và hướng dẫn tìm ROM theo mã nhận diện ([#765](https://github.com/aowvn-10diem/aowvn-monika/pull/765)).
+
 ## [v0.8.18](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.18) (Bản ổn định)
 <!-- bien-tap: v0.8.18 -->
 > Phát hành ngày 04/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 06/12/2026 (UTC).
