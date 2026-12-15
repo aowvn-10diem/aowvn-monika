@@ -75,6 +75,23 @@
                 <data android:mimeType="application/x-shockwave-flash" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
+            <!-- Ghép bản Việt hóa: gói .monikapatch (đuôi tệp là đường chính; mimetype riêng cho trình duyệt/quản lý tệp). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/x-monikapatch" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="*/*" />
+                <data android:host="*" />
+                <data android:pathPattern=".*\\.monikapatch" />
+            </intent-filter>
         </activity>
 
         <activity

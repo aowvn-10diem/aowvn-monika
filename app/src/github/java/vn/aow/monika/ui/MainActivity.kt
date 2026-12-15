@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         askPermissions()
         handleIntent(intent)
-        setContent { MonikaTheme { MonikaRoot(deepLink.value) { deepLink.value = null } } }
+        setContent { MonikaTheme { androidx.compose.foundation.layout.Box { MonikaRoot(deepLink.value) { deepLink.value = null }; vn.aow.monika.ui.ghep.GhepHost(AppGraph.downloadHttp) } } }
     }
 
     override fun onResume() {
@@ -106,6 +106,8 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra(EXTRA_GAME_KEY) // xoay màn hình không mở lại lần nữa
         }
         if (intent?.getBooleanExtra(EXTRA_OPEN_LIBRARY, false) == true) deepLink.value = Routes.EMULATOR
+        // Ghép bản Việt hóa: gói .monikapatch hoặc thông báo "có bản Việt hóa" đi vào luồng ghép, không nhập như game.
+        if (vn.aow.monika.ghep.GhepRequests.take(intent, ::patchEntry)) return
         // "Mở bằng Aow Monika": đưa file vào Thư viện (nhận diện hệ máy), không chạy thẳng.
         val uris = when (intent?.action) {
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
@@ -121,6 +123,10 @@ class MainActivity : ComponentActivity() {
             intent?.action = null // Xoay màn hình không nhận lại lần nữa.
         }
     }
+
+    /** Mục `patches` (config + gói Pack) theo id, cho thông báo "có bản Việt hóa". */
+    private fun patchEntry(id: String) =
+        (AppGraph.config.current.patches + vn.aow.monika.ghep.PackFile.read(applicationContext)).firstOrNull { it.id == id }
 
     private fun askPermissions() {
         val perms = buildList {

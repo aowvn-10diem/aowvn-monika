@@ -32,6 +32,8 @@ open class MonikaApp : Application(), coil.ImageLoaderFactory {
         vn.aow.monika.notify.Notifier.createChannels(this)
         scope.launch(Dispatchers.IO) {
             vn.aow.monika.diag.Diagnostics.op(this@MonikaApp, "doc-thu-vien") { AppGraph.library.list() }
+            // Ghép bản Việt hóa: báo "có bản Việt hóa" (không gọi mạng); lỗi nào cũng không làm hỏng khởi động.
+            runCatching { vn.aow.monika.ghep.GhepOfferCheck.run(this@MonikaApp, AppGraph.library.cached.orEmpty(), AppGraph.config.current) }
         }
     }
     protected open fun initJ2me() {

@@ -56,7 +56,11 @@ open class MonikaApp : Application(), coil.ImageLoaderFactory {
         // Tiến trình ":midlet" chỉ để chạy game Java → không đặt lịch/tải cấu hình ở đó.
         if (isGameProcess()) return
         // Quét sẵn thư viện ở nền → mở tab Thư viện / "Đang chơi dở" hiện ngay.
-        scope.launch(Dispatchers.IO) { runCatching { AppGraph.library.list() } }
+        scope.launch(Dispatchers.IO) {
+            runCatching { AppGraph.library.list() }
+            // Ghép bản Việt hóa: báo "có bản Việt hóa" (không gọi mạng); lỗi nào cũng không làm hỏng khởi động.
+            runCatching { vn.aow.monika.ghep.GhepOfferCheck.run(this@MonikaApp, AppGraph.library.cached.orEmpty(), AppGraph.config.current) }
+        }
         Notifier.createChannels(this)
         // Làm nóng hồ sơ tài khoản → điểm danh hiện tức thì.
         scope.launch(Dispatchers.IO) { runCatching { AppGraph.aow.cachedProfile(); if (AppGraph.account.session.value != null) AppGraph.aow.profile() } }
