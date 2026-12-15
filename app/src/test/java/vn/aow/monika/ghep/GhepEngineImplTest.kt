@@ -82,4 +82,33 @@ class GhepEngineImplTest {
         val entry = vn.aow.monika.config.PatchEntry(id = "a", title = "A", romCrc32 = "11223344", patchUrl = "https://github.com/aowvn-10diem/x/a.ips")
         try { runBlocking { engine().openEntry(entry) }; fail("phải báo lỗi") } catch (e: GhepException) { assertTrue(e.message!!.contains("không tự tải")) }
     }
+
+    @Test fun `muc config thieu patchSha256 bi tu choi truoc khi tai`() {
+        val entry = vn.aow.monika.config.PatchEntry(id = "a", title = "A", romCrc32 = "11223344", patchUrl = "https://github.com/aowvn-10diem/x/a.ips")
+        val e = GhepEngineImpl(app, ConfigRepository(app, OkHttpClient(), configPublicKeyHex = ""), OkHttpClient(), allowDownload = true)
+        try { runBlocking { e.openEntry(entry) }; fail("phải báo lỗi") } catch (x: GhepException) { assertTrue(x.message!!.contains("mã kiểm tra")) }
+    }
+
+    @Test fun `ROM SNES co header 512 byte, goi headerless khong khai size van bo header dung`() = runBlocking {
+        val body = ByteArray(2048) { (it % 251).toByte() }
+        val withHeader = ByteArray(512) { 7 } + body // size % 1024 == 512
+        val games = GameStorage.games(app)
+        File(games, "Snes goc").apply { mkdirs() }.let { File(it, "goc.sfc") }.writeBytes(withHeader)
+        val manifest = """{"formatVersion":1,"id":"snes-vi","game":"Snes thu","system":"snes","patchFormat":"IPS","patchFile":"patch.ips",
+            "patchSha256":"${sha256(ips)}","version":"1.0","outputName":"snes.sfc",
+            "sources":[{"crc32":"${crc(body)}","headerless":true,"nameHint":"Snes.sfc"}]}"""
+        val f = File(app.cacheDir, "snes.monikapatch")
+        ZipOutputStream(f.outputStream()).use { z ->
+            z.putNextEntry(ZipEntry("manifest.json")); z.write(manifest.toByteArray()); z.closeEntry()
+            z.putNextEntry(ZipEntry("patch.ips")); z.write(ips); z.closeEntry()
+        }
+        val e = engine()
+        val info = e.open(Uri.fromFile(f))
+        val found = e.findRoms(info, emptyList()) {}
+        assertEquals(1, found.size)
+        e.apply(info, found.single())
+        val out = File(games, "Snes thu (Việt hóa)/snes.sfc").readBytes()
+        val expected = body.copyOf().also { it[4] = 0xAA.toByte(); it[5] = 0xBB.toByte() }
+        assertArrayEquals("đầu ra phải là ROM đã bỏ header + vá", expected, out)
+    }
 }

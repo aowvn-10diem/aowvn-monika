@@ -22,6 +22,7 @@ import vn.aow.monika.patch.PatchManifest
 import vn.aow.monika.patch.PatchMatcher
 import vn.aow.monika.patch.PatchPack
 import vn.aow.monika.patch.PatchPackException
+import vn.aow.monika.patch.RomHash
 import vn.aow.monika.patch.RomIndex
 import vn.aow.monika.patch.RomInfo
 import vn.aow.monika.patch.RomSource
@@ -94,10 +95,12 @@ class GhepEngineImpl(
                 if (!allowDownload) "Bản ứng dụng này không tự tải bản vá. Hãy mở tệp bản vá bạn đã có."
                 else "Bản vá này chưa có đường tải hợp lệ.",
             )
+        // Đặc tả G0: patchSha256 BẮT BUỘC. Thiếu thì không tải, không ghép.
+        if (!Regex("[0-9a-fA-F]{64}").matches(entry.patchSha256)) throw GhepException("Bản vá này thiếu mã kiểm tra toàn vẹn nên Monika không dùng.")
         val patch = File(workDir(), "tai-ve.patch")
         try {
             download(url, patch, PatchPack.MAX_PATCH_BYTES)
-            if (entry.patchSha256.isNotBlank() && sha256(patch) != entry.patchSha256.lowercase()) {
+            if (sha256(patch) != entry.patchSha256.lowercase()) {
                 patch.delete()
                 throw GhepException("Tệp bản vá tải về không khớp mã kiểm tra. Hãy thử lại sau.")
             }
@@ -147,7 +150,8 @@ class GhepEngineImpl(
         try {
             val patchFile = if (l.isZip) PatchPack.extractPatch(l.patch, m, workDir()) else l.patch
             openSource(Uri.parse(rom.uri)).use { raw ->
-                val src = if (source.headerless) raw.slice(raw.size - (source.size ?: raw.size)) else raw
+                // Cỡ header theo quy tắc đặc tả mục 4 (SNES: size % 1024 == 512 → 512 byte; iNES → 16 byte), không dựa vào `source.size` vì có thể không khai.
+                val src = if (source.headerless) raw.slice(headerBytes(raw.size)) else raw
                 PatchApplier.apply(src, patchFile, File(dir, m.outputName), m.patchFormat)
             }
             GameMeta.write(dir, GameMeta(title = "${m.game} (Việt hóa)", labels = listOfNotNull(m.system.takeIf { it.isNotBlank() })))
@@ -160,11 +164,14 @@ class GhepEngineImpl(
             throw GhepException(e.message ?: "Gói patch không hợp lệ.")
         } catch (e: IOException) {
             Diagnostics.opFail(context, Diagnostics.Op.PATCH_ROM, "doc-ghi", e, m.id)
-            throw GhepException("Không ghép được: ${e.message ?: "lỗi đọc/ghi tệp"}")
+            throw GhepException("Không ghép được: lỗi đọc hoặc ghi tệp. Kiểm tra dung lượng trống rồi thử lại.")
         } finally {
             if (!ok) dir.deleteRecursively()
         }
     }
+
+    private fun headerBytes(romSize: Long): Long =
+        if (romSize % 1024 == RomHash.SNES_HEADER.toLong()) RomHash.SNES_HEADER.toLong() else RomHash.NES_HEADER.toLong()
 
     private fun clear() {
         loaded = null
