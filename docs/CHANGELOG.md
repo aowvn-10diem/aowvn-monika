@@ -2,9 +2,9 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
-## [v0.8.19](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.19) (Bản thử)
+## [v0.8.19](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.19) (Bản ổn định)
 <!-- bien-tap: v0.8.19 -->
-> Phát hành ngày 15/12/2026 (UTC) dạng bản thử.
+> Phát hành ngày 15/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 16/12/2026 (UTC).
 
 - **Mới:** Ghép bản Việt hóa: mở tệp bản vá Việt hóa bằng Monika, app tự tìm game gốc đúng bản trong máy rồi ghép, bạn không cần tự chọn tệp. ([#768](https://github.com/aowvn-10diem/aowvn-monika/pull/768), [#771](https://github.com/aowvn-10diem/aowvn-monika/pull/771))
 - **Mới:** Chưa có game gốc đúng bản thì app hiện tên game và mã nhận diện để bạn tìm đúng bản, bản gốc của bạn luôn được giữ nguyên. ([#768](https://github.com/aowvn-10diem/aowvn-monika/pull/768))
