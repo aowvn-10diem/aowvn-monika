@@ -42,8 +42,7 @@ internal object CitraSaveDir {
             Files.createDirectories(probe.toPath())
             write(file)
             null
-        } catch (e: IOException) {
-            // diag: bỏ qua — lỗi được trả về cho nơi gọi, `RetroActivity` ghi và gửi báo cáo.
+        } catch (e: IOException) { // diag: bỏ qua — lỗi trả về cho nơi gọi, `RetroActivity` ghi và gửi báo cáo.
             problem(e)
         } finally {
             file.delete()
