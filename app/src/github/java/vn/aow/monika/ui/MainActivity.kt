@@ -32,7 +32,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -52,11 +51,11 @@ import vn.aow.monika.ui.screens.LibraryScreen
 import vn.aow.monika.ui.screens.PostScreen
 import vn.aow.monika.ui.screens.SettingsScreen
 import vn.aow.monika.ui.theme.DockItem
-import vn.aow.monika.ui.theme.FloatingDock
+import vn.aow.monika.ui.theme.AdaptiveNavShell
 import vn.aow.monika.ui.theme.Monika
 import vn.aow.monika.ui.theme.MonikaMotion
 import vn.aow.monika.ui.theme.MonikaTheme
-import vn.aow.monika.ui.theme.dockOffset
+import vn.aow.monika.ui.theme.NavRailInset
 
 class MainActivity : ComponentActivity() {
     /** Yêu cầu mở từ thông báo: mã bài viết hoặc "emulator". */
@@ -221,23 +220,35 @@ private fun MonikaNav(deepLink: String?, onDeepLinkHandled: () -> Unit) {
         onDeepLinkHandled()
     }
 
-    Box(Modifier.fillMaxSize()) {
+    // Dọc: menu nổi. Ngang: thanh trái (V211). Chỉ hiện ở các tab chính; đọc bài / cài đặt thì ẩn đi.
+    AdaptiveNavShell(
+        items = dockItems.mapIndexed { i, d -> if (i == dockItems.lastIndex && unread > 0) d.copy(badge = if (unread > 9) "9+" else "$unread") else d },
+        selected = if (menuOpen) dockItems.lastIndex else Routes.tabs.indexOf(route),
+        onSelect = { i -> if (i == dockItems.lastIndex) menuOpen = !menuOpen else { menuOpen = false; nav.goTab(Routes.tabs[i]) } },
+        showNav = route in Routes.tabs && !menuOpen && vn.aow.monika.ui.theme.SheetsOpen.count.intValue == 0,
+        overlay = {
+            CrashUi()
+            AppMenuSheet(menuOpen, { menuOpen = false }, onGo = { menuOpen = false; go(it) }, onOpenPost = { menuOpen = false; nav.navigate("post/$it") })
+        },
+    ) {
         NavHost(
             nav, startDestination = Routes.HOME, modifier = Modifier.fillMaxSize(),
             enterTransition = { enter(motion) }, exitTransition = { exit(motion) },
             popEnterTransition = { enter(motion) }, popExitTransition = { exit(motion) },
         ) {
             composable(Routes.HOME) {
-                HomeScreen(
-                    onOpenPost = { nav.navigate("post/${it.id}") },
-                    onGo = go,
-                )
+                NavRailInset {
+                    HomeScreen(
+                        onOpenPost = { nav.navigate("post/${it.id}") },
+                        onGo = go,
+                    )
+                }
             }
-            composable(Routes.GAMES) { GamesScreen(onOpen = { nav.navigate("post/${it.id}") }) }
+            composable(Routes.GAMES) { NavRailInset { GamesScreen(onOpen = { nav.navigate("post/${it.id}") }) } }
             // Tab Tìm kiếm riêng: lịch sử, đã xem gần đây, gợi ý tức thì khi gõ.
-            composable(Routes.SEARCH) { vn.aow.monika.ui.screens.SearchScreen(onOpenPost = { nav.navigate("post/${it.id}") }, onOpenLibrary = { nav.goTab(Routes.EMULATOR) }) }
-            composable(Routes.EMULATOR) { LibraryScreen(onSettings = { hubSegment.intValue = 1; nav.goTab(Routes.DOWNLOADS) }) }
-            composable(Routes.DOWNLOADS) { HubScreen(hubSegment, onOpenLibrary = { nav.goTab(Routes.EMULATOR) }) }
+            composable(Routes.SEARCH) { NavRailInset { vn.aow.monika.ui.screens.SearchScreen(onOpenPost = { nav.navigate("post/${it.id}") }, onOpenLibrary = { nav.goTab(Routes.EMULATOR) }) } }
+            composable(Routes.EMULATOR) { NavRailInset { LibraryScreen(onSettings = { hubSegment.intValue = 1; nav.goTab(Routes.DOWNLOADS) }) } }
+            composable(Routes.DOWNLOADS) { NavRailInset { HubScreen(hubSegment, onOpenLibrary = { nav.goTab(Routes.EMULATOR) }) } }
             composable(Routes.SETTINGS) { SettingsScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.ACHIEVEMENTS) { vn.aow.monika.achievements.AchievementsScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.POST) { entry -> PostScreen(entry.arguments?.getString("id").orEmpty(), onGo = go) { nav.popBackStack() } }
@@ -245,15 +256,6 @@ private fun MonikaNav(deepLink: String?, onDeepLinkHandled: () -> Unit) {
                 GameDetailRoute(entry.arguments?.getString("key").orEmpty()) { nav.popBackStack() }
             }
         }
-        // Menu nổi: chỉ hiện ở 5 tab chính; đọc bài / cài đặt thì trượt xuống ẩn đi.
-        FloatingDock(
-            items = dockItems.mapIndexed { i, d -> if (i == dockItems.lastIndex && unread > 0) d.copy(badge = if (unread > 9) "9+" else "$unread") else d },
-            selected = if (menuOpen) dockItems.lastIndex else Routes.tabs.indexOf(route),
-            onSelect = { i -> if (i == dockItems.lastIndex) menuOpen = !menuOpen else { menuOpen = false; nav.goTab(Routes.tabs[i]) } },
-            modifier = Modifier.align(Alignment.BottomCenter).dockOffset(route in Routes.tabs && !menuOpen && vn.aow.monika.ui.theme.SheetsOpen.count.intValue == 0),
-        )
-        CrashUi()
-        AppMenuSheet(menuOpen, { menuOpen = false }, onGo = { menuOpen = false; go(it) }, onOpenPost = { menuOpen = false; nav.navigate("post/$it") })
     }
 }
 

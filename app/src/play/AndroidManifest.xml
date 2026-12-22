@@ -31,7 +31,7 @@
         <activity android:name="ru.playsoftware.j2meloader.MainActivity" android:exported="false" tools:node="merge" tools:replace="android:exported" />
         <activity android:name="ru.playsoftware.j2meloader.config.ConfigActivity" android:exported="false" tools:node="merge" tools:replace="android:exported" />
         <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="ocr,ocr_japanese" />
-        <activity android:name=".ui.MainActivity" android:theme="@style/Theme.Monika.Starting" android:exported="true" android:launchMode="singleTop">
+        <activity android:name=".ui.MainActivity" android:theme="@style/Theme.Monika.Starting" android:exported="true" android:launchMode="singleTop" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
