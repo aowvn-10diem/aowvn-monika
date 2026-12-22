@@ -27,6 +27,8 @@ data class PatchInfo(
     val version: String = "",
     val outputName: String = "",
     val wanted: List<WantedRom> = emptyList(),
+    /** Gói mở từ tệp: AowVN ký hay không. null = không áp dụng (bản vá khai trong app/gói Pack). */
+    val signed: Boolean? = null,
 )
 
 /** ROM tìm thấy trong máy (khớp hash). */

@@ -46,6 +46,11 @@ class GhepScreenTest {
         assertFalse(GhepText.hashLine(info.wanted.single()).contains("http", ignoreCase = true))
     }
 
+    @Test fun `goi tu tep hien ro co AowVN ky hay khong`() {
+        show(GhepState.NeedRom(info.copy(signed = false)))
+        rule.onNodeWithText(GhepText.UNSIGNED).assertIsDisplayed()
+    }
+
     @Test fun `NeedRom co nut chon thang tep ROM`() {
         var picked = 0
         rule.setContent { MonikaTheme { GhepScreen(GhepState.NeedRom(info), {}, {}, {}, {}, {}, onPickFile = { picked++ }) } }

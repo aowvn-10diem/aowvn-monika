@@ -30,6 +30,8 @@ data class PatchManifest(
     val sources: List<RomSource>,
     /** null khi không có, không hợp lệ, host ngoài danh sách cho phép, hoặc bản Play. */
     val patchUrl: String? = null,
+    /** true khi gói mang chữ ký AowVN đúng, false khi không ký; null khi app chưa có khóa để kiểm ([PackSignature]). */
+    val signed: Boolean? = null,
 )
 
 /** Kết quả băm 1 tệp ROM. headerless* != null khi tệp có header cần bỏ (SNES 512 byte, NES iNES 16 byte). */
