@@ -56,8 +56,14 @@ object PatchApplier {
         rt.maxMemory() - (rt.totalMemory() - rt.freeMemory())
     }
 
+    /** Thu gom rác trước khi đo lại. `Runtime.gc()` chứ không `System.gc()`: trên Android cái sau có thể không chạy. */
+    internal var collectGarbage: () -> Unit = { Runtime.getRuntime().gc() }
+
     /** Báo lỗi đọc được trước khi cấp [bytes] byte nếu máy không đủ RAM, thay vì để OutOfMemoryError làm sập app. */
     internal fun requireMemory(bytes: Long) {
+        if (bytes + HEAP_MARGIN <= availableMemory()) return
+        // Số đo tính cả rác chưa thu gom là đang dùng: thu gom một lần rồi đo lại, vẫn thiếu mới từ chối.
+        collectGarbage()
         if (bytes + HEAP_MARGIN > availableMemory()) throw PatchException(NO_MEMORY + " (cần khoảng ${(bytes + HEAP_MARGIN) / (1024 * 1024)} MB RAM trống).")
     }
 
