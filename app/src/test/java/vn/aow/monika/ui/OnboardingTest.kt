@@ -209,6 +209,22 @@ class OnboardingTest {
         root.listFiles().orEmpty().forEach { it.deleteRecursively() }
     }
 
+    @Test
+    @Config(sdk = [29])
+    fun oldAndroidExplainsAndAsksWriteBeforeFirstPickedGame() {
+        shadowOf(rule.activity.application).denyPermissions(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        rule.setContent { MonikaTheme { OnboardingRoute(onDone = {}) } }
+        waitText("Chọn tệp game")
+        assertNull("mở màn chào chưa hỏi gì", shadowOf(rule.activity).lastRequestedPermission)
+        rule.onNodeWithText("Chọn tệp game").performClick()
+        waitText("Cho phép lưu game")
+        rule.onNodeWithText(vn.aow.monika.ui.screens.STORAGE_WRITE_NOTE).assertExists()
+        rule.onNodeWithText("Tiếp tục").performClick()
+        settle()
+        val asked = shadowOf(rule.activity).lastRequestedPermission
+        assertTrue("thêm game lần đầu mới hỏi quyền ghi", asked?.requestedPermissions.orEmpty().contains(Manifest.permission.WRITE_EXTERNAL_STORAGE))
+    }
+
     @Test fun foundListPlayButtonPlaysThatGameAndLibraryFinishes() {
         val played = mutableListOf<String>()
         var finished = 0

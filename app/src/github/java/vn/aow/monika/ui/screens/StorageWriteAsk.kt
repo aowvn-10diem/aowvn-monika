@@ -75,7 +75,7 @@ fun rememberStorageWriteAsk(): (then: () -> Unit) -> Unit {
         dismiss = { DarkButton("Để sau", { showNote = false; later = true; go() }) },
     ) { Text(STORAGE_WRITE_NOTE, style = Monika.type.body, color = Monika.colors.textSecondary) }
     return remember(context) {
-        { then ->
+        { then: () -> Unit ->
             if (later || !needsStorageWriteAsk(context)) then()
             else { pending = then; showNote = true }
         }

@@ -25,11 +25,12 @@ object GameStorage {
      */
     fun gameDirs(context: Context): List<File> {
         val current = games(context)
-        val private = File(privateRoot(context), "Game")
-        return if (private.isDirectory && private.canonicalPath != current.canonicalPath) listOf(current, private) else listOf(current)
+        val own = File(privateRoot(context), "Game")
+        return if (own.isDirectory && own.canonicalPath != current.canonicalPath) listOf(current, own) else listOf(current)
     }
 
     private fun privateRoot(context: Context): File = context.getExternalFilesDir(FOLDER) ?: File(context.filesDir, FOLDER)
+
     fun downloads(context: Context) = File(root(context), "_TaiVe").apply { mkdirs() }
 
     private fun publicRoot() =
