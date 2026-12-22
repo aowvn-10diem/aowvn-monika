@@ -328,7 +328,8 @@ class GameDetailTest {
     private fun landscapeDetail(shot: String) {
         val g = game()
         rule.setContent { MonikaTheme { WindowKindProvider { GameDetailScreen(g, {}, {}) } } }
-        settleSaveSection()
+        // Nút này có ngay từ khung đầu: bố cục không phụ thuộc việc đọc save trên luồng IO.
+        settle("Chia sẻ save")
         rule.shot(shot)
         rule.onNodeWithText("Chơi").assertIsDisplayed()
         val play = rule.onNodeWithText("Chơi").fetchSemanticsNode().boundsInRoot
