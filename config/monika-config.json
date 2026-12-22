@@ -568,13 +568,6 @@
         "subtitle": "Chat, nhóm dịch",
         "url": "https://discord.gg/ynZAnpnXPk",
         "emoji": "fluent3d_speech_balloon"
-      },
-      {
-        "id": "forum",
-        "name": "Forum AowVN",
-        "subtitle": "Bài viết, thảo luận",
-        "url": "https://forum.aowvn.org",
-        "emoji": "fluent3d_classical_building"
       }
     ]
   },
@@ -1415,7 +1408,7 @@
     ]
   },
   "forum": {
-    "enabled": true,
+    "enabled": false,
     "baseUrl": "https://forum.aowvn.org",
     "limit": 6,
     "hiddenTags": [
