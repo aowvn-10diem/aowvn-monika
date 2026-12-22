@@ -159,7 +159,7 @@ jobs:
             --jni "$GEN/play-cores/jni" --assets "$GEN/play-cores/assets" --report "$RUNNER_TEMP/ra/loi"
           cat "$RUNNER_TEMP/ra/loi/LOI-VA-GIAY-PHEP.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Android Lint bộ chính sách (lintPlayRelease)
-        run: ./gradlew lintPlayRelease --console=plain
+        run: ./gradlew lintPlayRelease -Pmonika.lintPlay=true --console=plain
       - uses: actions/upload-artifact@v7
         if: always()
         continue-on-error: true

@@ -543,6 +543,7 @@ class WorkflowSecurityTest(unittest.TestCase):
         # Thứ tự: lint chính sách trước khi đóng AAB; quét APK tách từ AAB bằng check-play-apk.
         runs = [str(s.get("run", "")) for s in document["jobs"]["aab"]["steps"]]
         lint_at = next(i for i, r in enumerate(runs) if "lintPlayRelease" in r)
+        self.assertIn("-Pmonika.lintPlay=true", runs[lint_at])
         bundle_at = [i for i, r in enumerate(runs) if "bundlePlayRelease" in r]
         self.assertEqual(len(bundle_at), 2)
         self.assertTrue(all(lint_at < i for i in bundle_at))
@@ -562,7 +563,9 @@ class WorkflowSecurityTest(unittest.TestCase):
         })
         self.assertIn("checkOnly += setOf(", body)
         self.assertIn("abortOnError = true", body)
-        self.assertIn("checkReleaseBuilds = false", body)
+        # Chỉ bật khi workflow AAB truyền cờ, build thường và lintVital bản GitHub giữ nguyên.
+        self.assertIn('gradleProperty("monika.lintPlay")', APP_GRADLE.read_text(encoding="utf-8"))
+        self.assertNotIn("checkReleaseBuilds", body)
         self.assertNotIn("lint", (WORKFLOWS_DIR / "build.yml").read_text(encoding="utf-8").lower(),
                          "PR này không thêm lint vào CI chung")
 
