@@ -133,6 +133,43 @@ def enforce_page_alignment(apk, mode='block', abis=PAGE_ALIGN_ABIS):
     return bad
 
 
+
+# --- V212: catalog và manifest bản Play không còn phần dễ bị từ chối (khối riêng) ----------------------
+LOGIN_MARKERS = ('AuthCallbackActivity', 'aowmonika')
+
+
+def check_catalog_extras(cfg):
+    """Catalog Play: không mật khẩu giải nén, không chặn quảng cáo, không tải trước, không diễn đàn/"xin game"."""
+    if cfg.get('archivePasswords'):
+        raise ValueError('Catalog Play còn mật khẩu giải nén của trang chia sẻ')
+    adblock = cfg.get('adblock') or {}
+    if adblock.get('enabled', True) or adblock.get('lists'):
+        raise ValueError('Catalog Play còn bộ chặn quảng cáo')
+    if cfg.get('prefetchCores') or cfg.get('prefetchByExtension'):
+        raise ValueError('Catalog Play còn tải trước lõi/gói từ mạng')
+    community = cfg.get('community') or {}
+    channels = community.get('channels') or []
+    if not channels and (community.get('facebookGroup') or community.get('discord')):
+        raise ValueError('Catalog Play để trống kênh nên app tự dựng lại kênh "xin game"')
+    for channel in channels:
+        if channel.get('id') == 'forum' or 'forum.aowvn.org' in (channel.get('url') or ''):
+            raise ValueError('Catalog Play còn kênh diễn đàn')
+    if 'xin game' in json.dumps(community, ensure_ascii=False).casefold():
+        raise ValueError('Catalog Play còn chữ "xin game"')
+
+
+def check_login_removed(manifest):
+    """Đăng nhập tắt ở bản Play: không còn activity nhận scheme đăng nhập web."""
+    if any(marker in manifest for marker in LOGIN_MARKERS):
+        raise ValueError('Manifest Play còn AuthCallbackActivity / scheme đăng nhập')
+
+
+def check_v212(apk):
+    with zipfile.ZipFile(apk) as archive:
+        check_catalog_extras(json.loads(archive.read('assets/monika-config.json')))
+        check_login_removed(decoded_manifest(apk, archive.read('AndroidManifest.xml')))
+
+
 def check(apk):
     with zipfile.ZipFile(apk) as archive:
         if any(name.endswith('/donate_qr.webp') for name in archive.namelist()):
@@ -190,5 +227,6 @@ if __name__ == '__main__':
     )
     args = parser.parse_args()
     check(args.apk)
+    check_v212(args.apk)
     enforce_page_alignment(args.apk, args.page_align)
     print('Play APK: mã, manifest và catalog đạt kiểm tra V150')

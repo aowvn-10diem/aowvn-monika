@@ -84,6 +84,16 @@ class PlayAntiSteeringTest {
         }
     }
 
+    /** V212: đăng nhập tắt ở bản Play → không còn activity exported nhận scheme đăng nhập web. */
+    @Test fun playHasNoDeadLoginCallback() {
+        val manifest = File(appModule(), "src/play/AndroidManifest.xml").readText()
+            .replace(Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL), "")
+        assertFalse("Manifest Play còn AuthCallbackActivity", manifest.contains("AuthCallbackActivity"))
+        assertFalse("Manifest Play còn scheme đăng nhập aowmonika://", manifest.contains("aowmonika"))
+        val callers = sources("src/play").filter { it.extension == "kt" && it.readText().contains("AuthCallbackActivity") }
+        assertTrue("Mã Play còn gọi AuthCallbackActivity: $callers", callers.isEmpty())
+    }
+
     @Test fun playScreensHideAccountCardAndArticles() {
         val settings = File(appModule(), "src/play/java/vn/aow/monika/ui/screens/PlaySettings.kt").readText()
         assertFalse("Cài đặt bản Play còn thẻ tài khoản AowVN", settings.contains("AccountCard"))

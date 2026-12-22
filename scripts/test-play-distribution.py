@@ -254,4 +254,90 @@ class PageAlignmentTest(unittest.TestCase):
             self.assertNotIn('max-page-size=4096', body, mk)
 
 
+
+class PlayCatalogExtrasTest(unittest.TestCase):
+    """V212: mật khẩu giải nén, chặn quảng cáo, tải trước, diễn đàn, "xin game" và đăng nhập chết."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.apk = Path(self.temp.name, 'play.apk')
+        self.source = json.loads((ROOT / 'config/monika-config.json').read_text(encoding='utf-8'))
+        self.original = copy.deepcopy(self.source)
+        self.cfg = policy.for_play(self.source)
+
+    def apk_with(self, cfg, manifest=b'<manifest package="com.aow.monika.play"/>'):
+        with zipfile.ZipFile(self.apk, 'w') as archive:
+            archive.writestr('AndroidManifest.xml', manifest)
+            archive.writestr('assets/monika-config.json', json.dumps(cfg, ensure_ascii=False).encode())
+
+    def test_play_catalog_drops_extras_and_source_keeps_them(self):
+        self.assertEqual([], self.cfg['archivePasswords'])
+        self.assertFalse(self.cfg['adblock']['enabled'])
+        self.assertEqual([], self.cfg['adblock']['lists'])
+        self.assertEqual([], self.cfg['prefetchCores'])
+        self.assertEqual({}, self.cfg['prefetchByExtension'])
+        channels = self.cfg['community']['channels']
+        self.assertTrue(channels, 'Bản Play vẫn giữ kênh cộng đồng không phải diễn đàn')
+        self.assertNotIn('forum', [c['id'] for c in channels])
+        self.assertNotIn('xin game', json.dumps(self.cfg['community'], ensure_ascii=False).casefold())
+        self.assertIn('Hỏi đáp', [c['subtitle'] for c in channels])
+        self.assertEqual(self.original, self.source)
+        self.assertTrue(self.source['archivePasswords'])
+        scanner.check_catalog_extras(self.cfg)
+
+    def test_empty_channels_also_blank_fallback_links(self):
+        source = copy.deepcopy(self.source)
+        source['community']['channels'] = [{'id': 'forum', 'name': 'Forum', 'url': 'https://forum.aowvn.org'}]
+        cfg = policy.for_play(source)
+        self.assertEqual([], cfg['community']['channels'])
+        self.assertEqual('', cfg['community']['facebookGroup'])
+        self.assertEqual('', cfg['community']['discord'])
+        scanner.check_catalog_extras(cfg)
+
+    def test_channel_named_for_asking_games_is_dropped(self):
+        source = copy.deepcopy(self.source)
+        source['community']['channels'].append({'id': 'x', 'name': 'Nhóm Xin Game', 'url': 'https://example.org'})
+        names = [c['name'] for c in policy.for_play(source)['community']['channels']]
+        self.assertNotIn('Nhóm Xin Game', names)
+
+    def test_scanner_rejects_each_restored_extra(self):
+        community = copy.deepcopy(self.cfg['community'])
+        restored = (
+            {'archivePasswords': ['1']},
+            {'adblock': {'enabled': True}},
+            {'adblock': {'enabled': False, 'lists': ['https://easylist.to/easylist/easylist.txt']}},
+            {'adblock': {}},
+            {'prefetchCores': ['mgba']},
+            {'prefetchByExtension': {'7z': ['sevenzip']}},
+            {'community': {**community, 'channels': community['channels'] + [
+                {'id': 'forum', 'name': 'Forum', 'url': 'https://forum.aowvn.org'}]}},
+            {'community': {**community, 'channels': [{**community['channels'][0], 'subtitle': 'Hỏi đáp, Xin game'}]}},
+            {'community': {'facebookGroup': 'https://www.facebook.com/groups/aowvn', 'channels': []}},
+        )
+        for patch in restored:
+            with self.subTest(patch=json.dumps(patch, ensure_ascii=False)[:80]):
+                cfg = copy.deepcopy(self.cfg)
+                cfg.update(patch)
+                with self.assertRaises(ValueError): scanner.check_catalog_extras(cfg)
+                self.apk_with(cfg)
+                with self.assertRaises(ValueError): scanner.check_v212(self.apk)
+
+    def test_login_callback_in_manifest_is_rejected(self):
+        self.apk_with(self.cfg)
+        scanner.check_v212(self.apk)
+        for marker in (b'<activity android:name=".account.AuthCallbackActivity"/>', b'<data android:scheme="aowmonika"/>'):
+            with self.subTest(marker=marker):
+                self.apk_with(self.cfg, b'<manifest package="com.aow.monika.play">' + marker + b'</manifest>')
+                with self.assertRaises(ValueError): scanner.check_v212(self.apk)
+
+    def test_play_manifest_source_has_no_login_callback(self):
+        import re
+        manifest = (ROOT / 'app/src/play/AndroidManifest.xml').read_text(encoding='utf-8')
+        manifest = re.sub(r'<!--.*?-->', '', manifest, flags=re.S)
+        scanner.check_login_removed(manifest)
+        github = (ROOT / 'app/src/github/AndroidManifest.xml').read_text(encoding='utf-8')
+        self.assertIn('AuthCallbackActivity', github, 'Bản GitHub vẫn giữ đăng nhập')
+
+
 if __name__ == '__main__': unittest.main()

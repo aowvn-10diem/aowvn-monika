@@ -82,14 +82,8 @@
         <activity android:name=".azahar.AzaharInstallActivity" android:process=":game" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|layoutDirection|keyboard|keyboardHidden|navigation" android:theme="@style/Theme.Monika.Fullscreen" />
         <activity android:name=".runner.WebGameActivity" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|layoutDirection|keyboard|keyboardHidden|navigation" android:screenOrientation="fullUser" android:hardwareAccelerated="true" android:theme="@style/Theme.Monika.Fullscreen" />
         <activity android:name=".CrashActivity" android:process=":crash" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity android:name=".account.AuthCallbackActivity" android:exported="true" android:launchMode="singleTask" android:noHistory="true" android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="aowmonika" android:host="login" />
-            </intent-filter>
-        </activity>
+        <!-- V212: bản Play tắt đăng nhập ([A65]) nên không khai AuthCallbackActivity (scheme đăng nhập web):
+             không còn activity exported mở được từ trình duyệt mà không dùng tới. Bản GitHub giữ nguyên. -->
         <receiver android:name=".pack.PackChoiceReceiver" android:exported="false" />
         <service android:name="androidx.work.impl.foreground.SystemForegroundService" android:foregroundServiceType="dataSync" tools:node="merge" />
         <service android:name=".runner.GameWarmService" android:process=":game" android:exported="false" />
