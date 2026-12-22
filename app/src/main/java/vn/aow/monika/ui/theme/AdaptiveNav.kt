@@ -109,6 +109,19 @@ fun AdaptiveNavShell(
     }
 }
 
+/**
+ * Cho bản không có menu (Play): cung cấp kiểu bố cục theo cỡ cửa sổ để các màn Thư viện đổi theo khi xoay,
+ * và chừa hai mép cho tai thỏ / thanh điều hướng. Không có thanh trái nên [LocalNavRailWidth] vẫn là 0.
+ */
+@Composable
+fun WindowKindProvider(content: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalWindowKind provides windowKind(maxWidth, maxHeight)) {
+            Box(Modifier.fillMaxSize().background(Monika.colors.bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) { content() }
+        }
+    }
+}
+
 /** Chừa bên trái cho thanh trái và hai mép cho tai thỏ / thanh điều hướng khi xoay ngang. */
 @Composable
 fun NavRailInset(content: @Composable () -> Unit) {

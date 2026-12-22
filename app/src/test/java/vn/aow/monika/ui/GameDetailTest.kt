@@ -35,6 +35,8 @@ import vn.aow.monika.diag.Diagnostics
 import vn.aow.monika.library.Game
 import vn.aow.monika.runner.LaunchResult
 import vn.aow.monika.ui.screens.GameDetailScreen
+import androidx.compose.ui.test.assertIsDisplayed
+import vn.aow.monika.ui.theme.WindowKindProvider
 import vn.aow.monika.ui.screens.GameMenuSheet
 import vn.aow.monika.ui.screens.GameSizeMeter
 import vn.aow.monika.ui.screens.GameTile
@@ -322,4 +324,24 @@ class GameDetailTest {
         length: ((File) -> Long?)? = null,
         isSymlink: ((File) -> Boolean?)? = null,
     ) = GameSizeMeter(rule.activity, list, length, isSymlink)
+
+    private fun landscapeDetail(shot: String) {
+        val g = game()
+        rule.setContent { MonikaTheme { WindowKindProvider { GameDetailScreen(g, {}, {}) } } }
+        settleSaveSection()
+        rule.shot(shot)
+        rule.onNodeWithText("Chơi").assertIsDisplayed()
+        val play = rule.onNodeWithText("Chơi").fetchSemanticsNode().boundsInRoot
+        val save = rule.onNodeWithText("Chia sẻ save").fetchSemanticsNode().boundsInRoot
+        val xoa = rule.onNodeWithText("Xóa").fetchSemanticsNode().boundsInRoot
+        assertTrue("save phải nằm ở cột phải", save.left > xoa.right && save.left > play.right)
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h360dp-land-xhdpi")
+    fun shortLandscapeShowsPlayWithoutScrollingAndSaveOnTheRight() = landscapeDetail("v211-trang-game-ngang-thap")
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
+    fun wideLandscapeShowsTwoColumns() = landscapeDetail("v211-trang-game-ngang-rong")
 }
