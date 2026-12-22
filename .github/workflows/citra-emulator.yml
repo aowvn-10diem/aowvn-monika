@@ -1,0 +1,97 @@
+name: Citra trên máy ảo (dịch ARM, #783)
+
+# Chạy tay trên main: chơi thử lõi Citra tự dựng, đối chứng bản buildbot, trên máy ảo x86_64 có dịch ARM.
+# Game lấy từ secret TEST_GAME_3DS, chỉ nằm trong runner; không chụp màn hình, không đưa game/tên game vào artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Mã lượt "build-cores" còn artifact source-build-citra-arm64-v8a
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: citra-emulator
+  cancel-in-progress: false
+
+jobs:
+  citra:
+    if: github.repository == 'aowvn-10diem/aowvn-monika' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Kiểm script và lượt dựng lõi (đúng workflow, đúng repo)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          python3 scripts/test-citra-emulator.py
+          [[ "$RUN_ID" =~ ^[1-9][0-9]{0,19}$ ]]
+          RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '.path + " " + .head_repository.full_name')
+          test "$RUN" = ".github/workflows/build-cores.yml $GITHUB_REPOSITORY"
+      - uses: actions/download-artifact@v8
+        with:
+          name: source-build-citra-arm64-v8a
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: artifact
+      - name: Lấy hai lõi (tự dựng đã kiểm checksum, buildbot theo URL trong config)
+        run: |
+          set -euo pipefail
+          (cd artifact && sha256sum -c SHA256SUMS)
+          unzip -q artifact/citra-arm64-v8a.zip citra_libretro_android.so -d core-source
+          URL=$(python3 -c "import json;print(json.load(open('config/monika-config.json'))['cores']['citra']['url'].replace('{abi}','arm64-v8a'))")
+          curl -fsSL --retry 3 -o buildbot.zip "$URL"
+          unzip -q buildbot.zip citra_libretro_android.so -d core-buildbot
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 17}
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+      - name: Cài NDK cho J2ME Loader
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;22.1.7171670" "cmake;3.22.1" > /dev/null
+      - name: Build APK debug (không ký khóa thật, không phát hành)
+        run: ./gradlew :app:assembleGithubDebug --console=plain
+      - name: Dọn ổ và cài 7-Zip
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc || true
+          sudo apt-get update -qq && sudo apt-get install -y -qq 7zip > /dev/null
+          df -h /
+      - name: Tải game 3DS từ secret (che link, không in tên)
+        env:
+          TEST_GAME_3DS: ${{ secrets.TEST_GAME_3DS }}
+        run: python3 scripts/fetch-3ds-game.py "$RUNNER_TEMP/g"
+      - name: Bật KVM (máy ảo chạy nhanh)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Chơi thử trên máy ảo Android 11 (có dịch ARM)
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          disk-size: 10G
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          script: python3 scripts/citra-emulator.py --apk app/build/outputs/apk/github/debug/app-github-universal-debug.apk --source core-source/citra_libretro_android.so --buildbot core-buildbot/citra_libretro_android.so --game "$(ls "$RUNNER_TEMP"/g/monika-3ds.* | head -n1)" --out out/citra
+      - name: Tóm tắt
+        if: always()
+        run: cat out/citra/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: citra-emulator
+          path: out/citra/
+          retention-days: 3
+          if-no-files-found: ignore
+      - name: Xóa game
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/g"

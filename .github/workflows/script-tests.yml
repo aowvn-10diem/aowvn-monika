@@ -61,6 +61,8 @@ jobs:
         run: python3 scripts/test-prepare-core-build.py
       - name: Kiểm snapshot PPSSPP/Citra bằng dữ liệu giả, không đăng (V198, #783)
         run: python3 scripts/test-source-snapshot.py
+      - name: Kiểm phần chấm điểm Citra trên máy ảo (#783, offline)
+        run: python3 scripts/test-citra-emulator.py
       - name: Kiểm tin sáng Telegram bằng dữ liệu giả (V177, offline)
         run: python3 scripts/test-telegram-tom-tat.py
       - name: Kiểm tạo Monika Pack bằng APK và gói giả (G4b, offline)
