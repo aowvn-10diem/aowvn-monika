@@ -1,5 +1,9 @@
 package vn.aow.monika.ui
 
+import android.os.Looper
+import android.view.View
+import androidx.compose.runtime.snapshots.Snapshot
+import org.robolectric.Shadows.shadowOf
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -135,7 +139,7 @@ class PlayLibraryHomeTest {
 
     private fun settle() {
         rule.mainClock.advanceTimeBy(500)
-        rule.awaitComposeLayout { true }
+        awaitLayout()
     }
 
     private val grid = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
@@ -171,7 +175,7 @@ class PlayLibraryHomeTest {
     private fun press(key: Key) {
         rule.onRoot().performKeyInput { pressKey(key) }
         rule.mainClock.advanceTimeBy(250)
-        rule.awaitComposeLayout { true }
+        awaitLayout()
     }
 
     private fun focusedLabel(): String = rule.onAllNodes(isFocused()).fetchSemanticsNodes().joinToString { node ->
@@ -273,5 +277,27 @@ class PlayLibraryHomeTest {
         rule.runOnUiThread { view.draw(Canvas(bmp)) }
         val dir = File("build/screenshots").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Đồng hồ Compose đứng yên thì Android không tự vẽ: chạy hàng đợi, đo, xếp và vẽ một lượt (như ComposeLayout.kt của src/test). */
+    private fun awaitLayout() {
+        val decor = rule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(decor.width.coerceAtLeast(1), decor.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        try {
+            rule.runOnUiThread { shadowOf(Looper.getMainLooper()).idle(); Snapshot.sendApplyNotifications() }
+            rule.mainClock.advanceTimeByFrame()
+            rule.runOnUiThread {
+                shadowOf(Looper.getMainLooper()).idle()
+                decor.measure(
+                    View.MeasureSpec.makeMeasureSpec(bitmap.width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(bitmap.height, View.MeasureSpec.EXACTLY),
+                )
+                decor.layout(0, 0, bitmap.width, bitmap.height)
+                decor.draw(Canvas(bitmap))
+                Snapshot.sendApplyNotifications()
+            }
+        } finally {
+            bitmap.recycle()
+        }
     }
 }
