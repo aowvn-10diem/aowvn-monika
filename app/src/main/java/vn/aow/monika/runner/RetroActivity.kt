@@ -351,6 +351,22 @@ class RetroActivity : ComponentActivity() {
                     }
                 }
             }
+            // #783: lõi citra tự sập nếu không tạo được thư mục dữ liệu trong thư mục save → kiểm trước, không nạp lõi.
+            if (coreId == CitraSaveDir.CORE) {
+                val problem = withContext(Dispatchers.IO) { CitraSaveDir.check(sramFile.parentFile!!) }
+                if (problem != null) {
+                    startup.finish()
+                    halted = true
+                    startupText = problem.message
+                    fallbackText = "Quay lại"
+                    fallbackAction = { finish() }
+                    Diagnostics.stage(this@RetroActivity, "citra-save-blocked")
+                    val report = Diagnostics.recordHandled(this@RetroActivity, "app:save", "3DS không ghi được thư mục save: ${problem.code}", problem.cause)
+                    val cr = AppGraph.config.current.crash
+                    Diagnostics.autoSend(this@RetroActivity, AppGraph.http, report, cr.endpoint, cr.autoSend, AppGraph.prefs.autoSendCrash)
+                    return@launch
+                }
+            }
             // V112: tải/chuẩn bị lõi là bước mở game → lỗi thật để lại op-fail; mất mạng chỉ ghi vệt.
             // #714: bước riêng cho đoạn chuẩn bị/tải lõi — lỗi Java ở đây (mạng, giải nén, ghi đĩa) trước
             // đây vẫn báo "start", giờ báo đúng bước; lỗi riêng của core vẫn do `core-download-failed` ghi sau.
@@ -368,10 +384,7 @@ class RetroActivity : ComponentActivity() {
             Diagnostics.stage(this@RetroActivity, "core-ready")
             // citra không khai `systemFiles` nên app không tải hộ `shared_font.bin`; lõi vẫn nạp game
             // (tự tạo thư mục `sysdata` rỗng) → KHÔNG chặn, chỉ để lại một vệt đọc được khi lập báo cáo.
-            // Chỉ báo khi lõi thật sự đặt user dir vào thư mục save; "Citra Default" thì app không biết chỗ → bỏ qua.
-            val citraSavePath = CoreOptions.saved(this@RetroActivity, coreId)["citra_use_libretro_save_path"]
-                ?: AppGraph.config.current.cores[coreId]?.options?.get("citra_use_libretro_save_path")
-            CoreSystemFiles.crumb(coreId, filesDir, AppGraph.cores.systemDir(), sramFile.parentFile, citraSavePath)
+            CoreSystemFiles.crumb(coreId, filesDir, AppGraph.cores.systemDir(), sramFile.parentFile, CoreOptions.locked(coreId)[CitraSaveDir.SAVE_PATH_OPTION])
                 ?.let { Diagnostics.crumb(this@RetroActivity, "core-sysdata", it) }
             updateStartup("game-prepare", "Đang chuẩn bị ROM: ${megabytes(File(gamePath).length())}")
             val data = GLRetroViewData(this@RetroActivity).apply {
@@ -643,6 +656,7 @@ class RetroActivity : ComponentActivity() {
         val view = retroView ?: run { showToast("Game chưa chạy xong"); return }
         val list = runCatching { view.getVariables().mapNotNull { CoreOptions.parse(it.key ?: return@mapNotNull null, it.description, it.value, AppGraph.config.current.coreOptionText) } }
             .getOrDefault(emptyList())
+            .filterNot { it.key in CoreOptions.locked(coreId) }
             .sortedBy { it.label.lowercase() }
         ui.coreId = coreId // V188: bảng tùy chọn chia 3 nhóm cho lõi NDS
         ui.options = list
