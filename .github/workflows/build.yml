@@ -82,7 +82,8 @@ jobs:
       - name: Build APK debug
         run: ./gradlew assembleDebug --console=plain
       - name: Kiểm mã và dữ liệu bản Play (V150)
-        run: python3 scripts/check-play-apk.py app/build/outputs/apk/play/debug/app-play-universal-debug.apk
+        # V212: căn trang 16 KB chỉ cảnh báo ở APK debug (còn .so đóng sẵn từ AAR chưa căn); AAB Play chặn.
+        run: python3 scripts/check-play-apk.py app/build/outputs/apk/play/debug/app-play-universal-debug.apk --page-align warn
       - uses: actions/upload-artifact@v7
         continue-on-error: true   # hạn mức lưu trữ Actions từng đầy: tải artifact lỗi không làm đỏ job
         with:

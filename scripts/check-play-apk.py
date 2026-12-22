@@ -5,7 +5,9 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
+import sys
 import zipfile
 
 FORBIDDEN_CLASSES = (
@@ -44,6 +46,91 @@ def decoded_manifest(apk, raw):
     if not aapt:
         raise ValueError('Cần aapt2 để kiểm manifest nhị phân')
     return subprocess.check_output([aapt, 'dump', 'xmltree', str(apk), '--file', 'AndroidManifest.xml'], text=True)
+
+
+# --- V212: căn trang 16 KB cho thư viện native (khối riêng, không trộn với check()) -------------------
+# Play bắt buộc mọi .so 64-bit của app targetSdk 35+ có PT_LOAD căn ≥ 16 KB (máy Android 15+ trang 16 KB).
+# Đọc ELF program header bằng struct, không cần readelf/llvm-objdump. Chỉ ABI 64-bit bị yêu cầu.
+PAGE_ALIGN_BYTES = 16384
+PAGE_ALIGN_ABIS = ('arm64-v8a', 'x86_64')
+PT_LOAD = 1
+
+
+def elf_load_alignments(data):
+    """Trả về danh sách p_align của mọi PT_LOAD; ValueError nếu không phải ELF đọc được."""
+    if len(data) < 52 or data[:4] != b'\x7fELF':
+        raise ValueError('không phải ELF')
+    elf_class, encoding = data[4], data[5]
+    if elf_class not in (1, 2) or encoding not in (1, 2):
+        raise ValueError('ELF lạ (class/endian)')
+    end = '<' if encoding == 1 else '>'
+    if elf_class == 2:  # ELF64
+        if len(data) < 64:
+            raise ValueError('ELF64 cụt')
+        phoff, = struct.unpack_from(end + 'Q', data, 32)
+        phentsize, phnum = struct.unpack_from(end + 'HH', data, 54)
+        layout, align_index, need = end + 'IIQQQQQQ', 7, 56
+    else:  # ELF32
+        phoff, = struct.unpack_from(end + 'I', data, 28)
+        phentsize, phnum = struct.unpack_from(end + 'HH', data, 42)
+        layout, align_index, need = end + 'IIIIIIII', 7, 32
+    if phentsize < need or phoff + phnum * phentsize > len(data):
+        raise ValueError('ELF có bảng program header hỏng')
+    result = []
+    for i in range(phnum):
+        fields = struct.unpack_from(layout, data, phoff + i * phentsize)
+        if fields[0] == PT_LOAD:
+            result.append(fields[align_index])
+    return result
+
+
+def zip_data_offset(apk, info):
+    """Vị trí byte đầu dữ liệu của một mục zip (sau local file header)."""
+    with open(apk, 'rb') as raw:
+        raw.seek(info.header_offset)
+        local = raw.read(30)
+    if len(local) < 30 or local[:4] != b'PK\x03\x04':
+        raise ValueError('local header zip hỏng: ' + info.filename)
+    name_len, extra_len = struct.unpack_from('<HH', local, 26)
+    return info.header_offset + 30 + name_len + extra_len
+
+
+def misaligned_native_libs(apk, abis=PAGE_ALIGN_ABIS):
+    """Tên các lib/<abi>/*.so trong APK không căn trang 16 KB (kèm lý do ngắn)."""
+    bad = []
+    with zipfile.ZipFile(apk) as archive:
+        for info in archive.infolist():
+            parts = info.filename.split('/')
+            if len(parts) != 3 or parts[0] != 'lib' or parts[1] not in abis or not parts[2].endswith('.so'):
+                continue
+            try:
+                aligns = elf_load_alignments(archive.read(info))
+            except (ValueError, struct.error) as error:
+                bad.append('%s (%s)' % (info.filename, error))
+                continue
+            if not aligns:
+                bad.append(info.filename + ' (không có PT_LOAD)')
+            elif min(aligns) < PAGE_ALIGN_BYTES:
+                bad.append('%s (p_align %d)' % (info.filename, min(aligns)))
+            # .so để nguyên (không nén) phải bắt đầu ở vị trí chia hết 16 KB trong zip để nạp thẳng từ APK.
+            if info.compress_type == zipfile.ZIP_STORED:
+                offset = zip_data_offset(apk, info)
+                if offset % PAGE_ALIGN_BYTES:
+                    bad.append('%s (zip lệch %d)' % (info.filename, offset % PAGE_ALIGN_BYTES))
+    return bad
+
+
+def enforce_page_alignment(apk, mode='block', abis=PAGE_ALIGN_ABIS):
+    """mode: block = ValueError khi có lib lệch; warn = chỉ in cảnh báo; off = bỏ qua. Trả về danh sách lệch."""
+    if mode == 'off':
+        return []
+    bad = misaligned_native_libs(apk, abis)
+    if bad:
+        message = 'Thư viện native chưa căn trang 16 KB (Play từ chối): ' + ', '.join(bad)
+        if mode == 'block':
+            raise ValueError(message)
+        print('CẢNH BÁO: ' + message, file=sys.stderr)
+    return bad
 
 
 def check(apk):
@@ -97,6 +184,11 @@ def check(apk):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('apk', type=Path)
+    parser.add_argument(
+        '--page-align', choices=('block', 'warn', 'off'), default='block',
+        help='V212: .so 64-bit lệch trang 16 KB thì chặn (mặc định), chỉ cảnh báo, hoặc bỏ qua',
+    )
     args = parser.parse_args()
     check(args.apk)
+    enforce_page_alignment(args.apk, args.page_align)
     print('Play APK: mã, manifest và catalog đạt kiểm tra V150')

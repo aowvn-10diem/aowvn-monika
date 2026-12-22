@@ -141,4 +141,117 @@ class PlayDistributionTest(unittest.TestCase):
         with self.assertRaises(ValueError): scanner.check(self.apk)
 
 
+
+def fake_elf(align, elf64=True, loads=2, big_endian=False):
+    """ELF tối giản: header + `loads` PT_LOAD cùng p_align, đủ cho bộ đọc program header."""
+    import struct
+    end = '>' if big_endian else '<'
+    ident = b'\x7fELF' + bytes([2 if elf64 else 1, 2 if big_endian else 1, 1]) + bytes(9)
+    if elf64:
+        phoff, phentsize = 64, 56
+        header = ident + struct.pack(end + 'HHIQQQIHHHHHH', 3, 183, 1, 0, phoff, 0, 0, 64, phentsize, loads, 0, 0, 0)
+        phdrs = b''.join(struct.pack(end + 'IIQQQQQQ', 1, 5, 0, 0, 0, 0x100, 0x100, align) for _ in range(loads))
+    else:
+        phoff, phentsize = 52, 32
+        header = ident + struct.pack(end + 'HHIIIIIHHHHHH', 3, 40, 1, 0, phoff, 0, 0, 52, phentsize, loads, 0, 0, 0)
+        phdrs = b''.join(struct.pack(end + 'IIIIIIII', 1, 0, 0, 0, 0x100, 0x100, 5, align) for _ in range(loads))
+    return header + phdrs + bytes(64)
+
+
+class PageAlignmentTest(unittest.TestCase):
+    """V212: .so 64-bit trong APK Play phải căn trang 16 KB (PT_LOAD p_align và vị trí trong zip)."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.apk = Path(self.temp.name, 'play.apk')
+
+    def write(self, libs, stored=False):
+        with zipfile.ZipFile(self.apk, 'w') as archive:
+            archive.writestr('classes.dex', b'dex fixture')
+            for name, data in libs.items():
+                info = zipfile.ZipInfo(name)
+                info.compress_type = zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED
+                archive.writestr(info, data)
+
+    def test_reads_alignment_of_elf64_elf32_and_big_endian(self):
+        self.assertEqual([16384, 16384], scanner.elf_load_alignments(fake_elf(16384)))
+        self.assertEqual([4096], scanner.elf_load_alignments(fake_elf(4096, elf64=False, loads=1)))
+        self.assertEqual([65536, 65536], scanner.elf_load_alignments(fake_elf(65536, big_endian=True)))
+        for junk in (b'', b'not an elf at all' * 4, fake_elf(16384)[:60]):
+            with self.assertRaises(ValueError): scanner.elf_load_alignments(junk)
+
+    def test_aligned_arm64_libs_pass_and_32bit_abi_is_not_required(self):
+        self.write({
+            'lib/arm64-v8a/libgood.so': fake_elf(16384),
+            'lib/arm64-v8a/libbig.so': fake_elf(65536),
+            'lib/armeabi-v7a/libold.so': fake_elf(4096, elf64=False),
+            'assets/lib/arm64-v8a/libignored.so': fake_elf(4096),
+        })
+        self.assertEqual([], scanner.misaligned_native_libs(self.apk))
+        self.assertEqual([], scanner.enforce_page_alignment(self.apk, 'block'))
+
+    def test_4k_arm64_lib_is_blocked_by_default_and_named(self):
+        self.write({'lib/arm64-v8a/libgood.so': fake_elf(16384), 'lib/arm64-v8a/libc++_shared.so': fake_elf(4096)})
+        with self.assertRaises(ValueError) as caught: scanner.enforce_page_alignment(self.apk)
+        self.assertIn('lib/arm64-v8a/libc++_shared.so', str(caught.exception))
+        self.assertNotIn('libgood.so', str(caught.exception))
+
+    def test_warn_mode_reports_without_failing_and_off_skips(self):
+        self.write({'lib/arm64-v8a/libbad.so': fake_elf(4096)})
+        self.assertEqual(1, len(scanner.enforce_page_alignment(self.apk, 'warn')))
+        self.assertEqual([], scanner.enforce_page_alignment(self.apk, 'off'))
+
+    def test_unreadable_or_load_less_so_is_reported(self):
+        self.write({'lib/arm64-v8a/libjunk.so': b'junk', 'lib/arm64-v8a/libempty.so': fake_elf(16384, loads=0)})
+        bad = scanner.misaligned_native_libs(self.apk)
+        self.assertEqual(2, len(bad))
+
+    def test_stored_so_must_start_on_16k_boundary_in_zip(self):
+        self.write({'lib/arm64-v8a/libgood.so': fake_elf(16384)}, stored=True)
+        bad = scanner.misaligned_native_libs(self.apk)
+        self.assertEqual(1, len(bad))
+        self.assertIn('zip', bad[0])
+        # Như zipalign -P 16: trường extra đệm cho dữ liệu bắt đầu đúng biên 16 KB thì đạt.
+        import struct
+        name = 'lib/arm64-v8a/libgood.so'
+        pad = 16384 - 30 - len(name) - 4
+        info = zipfile.ZipInfo(name)
+        info.compress_type = zipfile.ZIP_STORED
+        info.extra = struct.pack('<HH', 0xD935, pad) + bytes(pad)
+        with zipfile.ZipFile(self.apk, 'w') as archive:
+            archive.writestr(info, fake_elf(16384))
+        with zipfile.ZipFile(self.apk) as archive: first = archive.infolist()[0]
+        self.assertEqual(16384, scanner.zip_data_offset(self.apk, first))
+        self.assertEqual([], scanner.misaligned_native_libs(self.apk))
+
+    def test_cli_blocks_by_default_and_warn_flag_passes(self):
+        self.write({'lib/arm64-v8a/libbad.so': fake_elf(4096)})
+        code = (
+            'import importlib.util,sys\n'
+            'spec=importlib.util.spec_from_file_location("s", sys.argv[1]);m=importlib.util.module_from_spec(spec)\n'
+            'spec.loader.exec_module(m)\n'
+            'm.enforce_page_alignment(sys.argv[2], sys.argv[3])\n'
+        )
+        script = str(ROOT / 'scripts/check-play-apk.py')
+        blocked = subprocess.run([sys.executable, '-c', code, script, str(self.apk), 'block'], capture_output=True)
+        self.assertNotEqual(0, blocked.returncode)
+        warned = subprocess.run([sys.executable, '-c', code, script, str(self.apk), 'warn'], capture_output=True)
+        self.assertEqual(0, warned.returncode)
+        self.assertIn('libbad.so', warned.stderr.decode('utf-8'))
+
+    def test_native_build_scripts_request_16k_pages(self):
+        """Nguồn dựng .so tự build (NDK 22) phải có cả max-page-size và common-page-size 16 KB."""
+        application_mk = (ROOT / 'j2me/src/main/cpp/Application.mk').read_text(encoding='utf-8')
+        cmake = (ROOT / 'libretrodroid/src/main/cpp/CMakeLists.txt').read_text(encoding='utf-8')
+        for text in (application_mk, cmake):
+            self.assertIn('max-page-size=16384', text)
+            self.assertIn('common-page-size=16384', text)
+        self.assertIn('APP_LDFLAGS', application_mk)
+        for mk in (ROOT / 'j2me/src/main/cpp').rglob('Android.mk'):
+            body = mk.read_text(encoding='utf-8')
+            # Cờ riêng của từng module không được ghi đè APP_LDFLAGS bằng page-size nhỏ hơn.
+            self.assertNotIn('max-page-size=4096', body, mk)
+
+
 if __name__ == '__main__': unittest.main()
