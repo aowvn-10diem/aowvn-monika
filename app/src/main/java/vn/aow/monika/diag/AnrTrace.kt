@@ -27,17 +27,14 @@ internal object AnrTrace {
      * Ghép thêm khối `main` vào cuối [existing] để báo cáo có ngữ cảnh luồng.
      *
      * Không làm gì khi: chưa đủ [BOT_FRAMES] dòng (chữ ký bot sẽ đổi), hoặc trace không có khối `main`.
-     * Dòng trùng với [existing] bị bỏ để không phình `detail`.
+     * Khối `main` giữ **nguyên vẹn**, kể cả dòng đã có ở trên: bộ lọc chung nhặt sẵn mọi khung `libretro…`
+     * của luồng main, bỏ trùng thì ngăn xếp mất đúng đoạn đang chờ (chỉ còn `CountDownLatch.await` rồi tên rút gọn).
      */
     fun appendMainThread(existing: List<String>, rawLines: List<String>): List<String> {
         if (existing.size < BOT_FRAMES) return existing
         val main = mainSection(rawLines)
         if (main.isEmpty()) return existing
-        val seen = existing.toHashSet()
-        val out = ArrayList<String>(existing.size + main.size)
-        out += existing
-        for (line in main) if (seen.add(line)) out += line
-        return out
+        return existing + main
     }
 
     /**

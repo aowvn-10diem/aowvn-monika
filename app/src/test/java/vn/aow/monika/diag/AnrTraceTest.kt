@@ -72,14 +72,19 @@ class AnrTraceTest {
         assertEquals(baKhungNative, AnrTrace.appendMainThread(baKhungNative, khongMain))
     }
 
-    /** Dòng tiêu đề đã có sẵn thì không lặp lại. */
+    /** Bộ lọc chung đã nhặt khung `libretro…` của main: khối main vẫn phải đủ khung, đúng thứ tự. */
     @Test
-    fun deduplicatesExistingLines() {
-        val daCo = baKhungNative + "\"main\" prio=5 tid=1 Native"
-        val out = AnrTrace.appendMainThread(daCo, traceAnr)
+    fun keepsMainBlockIntactEvenWhenLinesWereAlreadyCollected() {
+        val latch = "  at java.util.concurrent.CountDownLatch.await(CountDownLatch.java:276)"
+        val cho = "  at com.swordfish.libretrodroid.EmulationThreadTask.await(EmulationThreadTask.kt:74)"
+        val goi = "  at L7.d.l(SourceFile:1)"
+        val main = listOf("\"main\" prio=5 tid=1 TimedWaiting", latch, cho, goi)
+        val daCo = baKhungNative + cho
 
-        assertEquals(1, out.count { it == "\"main\" prio=5 tid=1 Native" })
-        assertEquals(daCo, out.take(4))
+        val out = AnrTrace.appendMainThread(daCo, main)
+
+        assertEquals(daCo, out.take(daCo.size))
+        assertEquals(main, out.drop(daCo.size))
     }
 
     /** Khối main dài bị cắt ở trần, vẫn bắt đầu bằng tiêu đề luồng. */
