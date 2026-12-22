@@ -46,7 +46,7 @@ jobs:
       - name: Unit trên config chuẩn
         run: |
           python3 scripts/test-crash-report-groups.py
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;22.1.7171670" "cmake;3.22.1" > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;22.1.7171670" "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
           ./gradlew testDebugUnitTest --console=plain
       - name: Chỉ engine và fixtures tự sinh
         run: python3 scripts/ci-engine-signals.py --scratch "$RUNNER_TEMP/v22" --rgss-tag engines-rgss-7 --pack-file "$RUNNER_TEMP/v22-engine/rgss.zip"

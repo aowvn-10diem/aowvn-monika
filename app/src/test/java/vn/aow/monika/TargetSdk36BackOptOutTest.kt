@@ -71,6 +71,8 @@ class TargetSdk36BackOptOutTest {
         ".browser.InAppBrowserActivity",
         ".apkinstall.ApkInstallActivity",
         ".download.PixeldrainActivity",
+        // V212: bản Play tắt đăng nhập ([A65]), không khai cửa nhận link đăng nhập web.
+        ".account.AuthCallbackActivity",
     )
 
     /** V212 PR 2b: hộp thoại đồng ý tải lõi của Google Play chỉ có ở bản Play (bản GitHub không dùng Play Core). */

@@ -86,7 +86,8 @@ jobs:
       - name: Build APK debug
         run: ./gradlew assembleDebug --console=plain
       - name: Kiểm mã và dữ liệu bản Play (V150)
-        run: python3 scripts/check-play-apk.py app/build/outputs/apk/play/debug/app-play-universal-debug.apk
+        # V212: mọi .so 64-bit bản Play phải căn trang 16 KB (:j2me NDK r27, oboe 1.9.3, bỏ ffmpeg khỏi bản Play) → chặn.
+        run: python3 scripts/check-play-apk.py app/build/outputs/apk/play/debug/app-play-universal-debug.apk --page-align block
       - uses: actions/upload-artifact@v7
         continue-on-error: true   # hạn mức lưu trữ Actions từng đầy: tải artifact lỗi không làm đỏ job
         with:

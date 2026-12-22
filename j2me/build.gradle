@@ -8,7 +8,9 @@ plugins {
 
 android {
     compileSdk 35
-    ndkVersion '22.1.7171670'
+    // V212: NDK r27 mặc định căn trang 16 KB (Play bắt buộc) và libc++_shared đi kèm cũng đã căn.
+    // NDK 22 cũ để lại libc++_shared.so lệch 4 KB trong APK. Giữ cùng số với app/build.gradle.kts.
+    ndkVersion '27.2.12479018'
     namespace 'ru.playsoftware.j2meloader'
 
     defaultConfig {
@@ -88,11 +90,13 @@ dependencies {
     annotationProcessor 'com.google.auto.service:auto-service:1.1.1'
     implementation 'com.google.code.gson:gson:2.9.1'
     implementation 'com.google.android.material:material:1.11.0'
-    implementation 'com.google.oboe:oboe:1.7.0'
+    implementation libs.oboe // V212: 1.9.3 căn 16 KB (gradle/libs.versions.toml)
 
     implementation 'ch.acra:acra-http:5.11.3'   // chỉ để mã báo lỗi của bản gốc biên dịch được; Monika không bật ACRA
     implementation 'com.github.yukuku:ambilwarna:2.0.1'
-    implementation 'com.github.nikita36078:mobile-ffmpeg:v4.3.2-compact'
+    // V212: FFmpeg không có bản căn trang 16 KB → chỉ để biên dịch; app thêm vào bản GitHub ("githubImplementation").
+    // Bản Play không có lớp và .so FFmpeg: InternalDataSource dò FfmpegSupport và bỏ qua chuyển ADPCM.
+    compileOnly libs.mobile.ffmpeg
     implementation 'com.github.woesss:filepicker:4.4.0'
     implementation('com.github.nikita36078:pngj:2.2.3') {
         // V0811: POM của pngj khai `junit` là phụ thuộc compile; junit chỉ dùng cho test của nó

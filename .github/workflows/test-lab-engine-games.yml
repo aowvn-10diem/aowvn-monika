@@ -66,7 +66,7 @@ jobs:
       - name: Cài SDK33 của Kirikiri và NDK trong catalog
         if: github.event_name != 'workflow_dispatch' || !inputs.catalog_only
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-33" "ndk;22.1.7171670" "cmake;3.22.1" > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-33" "ndk;22.1.7171670" "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
           # Fail here if SDK installation/download is incomplete, before Gradle or GCP.
           python3 - <<'PY'
           import os, zipfile
