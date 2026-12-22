@@ -130,6 +130,24 @@ class GhepEngineImplTest {
         assertEquals(listOf("Game thu.gba"), dir.listFiles().orEmpty().map { it.name }.filter { !it.startsWith(".") && !it.endsWith(".json") })
     }
 
+    @Test fun `ten game dai chu nhieu byte van ghep duoc`() = runBlocking {
+        val games = GameStorage.games(app)
+        File(games, "Game goc").apply { mkdirs() }.let { File(it, "goc.gba") }.writeBytes(rom)
+        val f = pack(crc(rom))
+        val long = "ゲ".repeat(120)
+        val manifest = java.util.zip.ZipFile(f).use { z -> z.getInputStream(z.getEntry("manifest.json")).readBytes().toString(Charsets.UTF_8) }
+        ZipOutputStream(f.outputStream()).use { z ->
+            z.putNextEntry(ZipEntry("manifest.json")); z.write(manifest.replace("Game thu\"", "$long\"").toByteArray()); z.closeEntry()
+            z.putNextEntry(ZipEntry("patch.ips")); z.write(ips); z.closeEntry()
+        }
+        val e = engine()
+        val info = e.open(Uri.fromFile(f))
+        e.apply(info, e.findRoms(info, emptyList()) {}.single())
+        val dir = games.listFiles().orEmpty().single { it.name.startsWith("ゲ") }
+        assertTrue(dir.name.toByteArray().size <= 255)
+        assertTrue(File(dir, "game.gba").isFile)
+    }
+
     /** Gói do trang web monika.aow.vn/ghep/tao-goi.html tạo ra (ROM giả 64 byte 0..63, bản vá BPS đổi byte 4 và 5). */
     @Test fun `goi do trang web tao ra mo va ghep duoc trong app`() = runBlocking {
         val zip = java.util.Base64.getDecoder().decode(

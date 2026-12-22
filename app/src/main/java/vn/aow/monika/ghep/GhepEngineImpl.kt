@@ -37,6 +37,8 @@ import java.io.FileInputStream
 import java.io.IOException
 import java.security.MessageDigest
 
+private const val MAX_NAME_BYTES = 180
+
 /**
  * Bộ nối giao diện G2 với lõi G1/G1b (thư mục patch: PatchPack, RomIndex, PatchMatcher, PatchApplier).
  *
@@ -193,7 +195,19 @@ class GhepEngineImpl(
         return if (ext.isEmpty()) safeName(game) else "${safeName(game)}.$ext"
     }
 
-    private fun safeName(s: String): String = s.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().take(120).ifBlank { "game" }
+    /** Bỏ ký tự cấm và cắt theo byte UTF-8: tên tệp/thư mục tối đa 255 byte, còn phải chừa " (Việt hóa)", đuôi và ".part". */
+    private fun safeName(s: String): String {
+        val clean = s.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim()
+        var used = 0
+        var end = 0
+        while (end < clean.length) {
+            val next = end + Character.charCount(clean.codePointAt(end))
+            used += clean.substring(end, next).toByteArray(Charsets.UTF_8).size
+            if (used > MAX_NAME_BYTES) break
+            end = next
+        }
+        return clean.substring(0, end).trim().ifBlank { "game" }
+    }
 
     private fun openSource(uri: Uri): SeekableSource = when (uri.scheme) {
         "file" -> SeekableSource.of(File(uri.path ?: throw GhepException("Đường dẫn ROM không hợp lệ.")))
