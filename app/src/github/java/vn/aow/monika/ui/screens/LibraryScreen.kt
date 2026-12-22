@@ -294,7 +294,8 @@ fun LibraryScreen(onSettings: () -> Unit) {
         FILTER_SYSTEM -> games.filter { it.system?.name == systemFilter }
         else -> games
     }
-    val shown = vn.aow.monika.library.GameSearch.filter(byFilter, query)
+    val arrange = rememberLibraryArrange(games)
+    val shown = vn.aow.monika.library.GameSearch.filter(arrange.apply(byFilter), query)
     val lastPlayed = AppGraph.library.lastPlayed(AppGraph.prefs, games)
     // Tải trước: game "Tiếp tục chơi" là game có khả năng được bấm nhất.
     LaunchedEffect(lastPlayed?.key) { lastPlayed?.let { vn.aow.monika.runner.GamePreload.warm(context, it) } }
@@ -334,6 +335,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
                     loaded = scanned != null, games = games, shown = shown, lastPlayed = lastPlayed,
                     query = query, filter = filter, systemFilter = systemFilter,
                     lockedCount = if (scanAccess) 0 else games.count { it.locked }, hasTasks = tasks.isNotEmpty(),
+                    arrange = arrange,
                 ),
                 LibraryPlayActions(
                     onQuery = { query = it }, onFilter = { filter = it }, onPickSystem = { systemSheet = true },
@@ -416,6 +418,12 @@ fun LibraryScreen(onSettings: () -> Unit) {
             },
         )
         LibraryTaskSheet(taskSheet, tasks) { taskSheet = false }
+        LibraryFilterSheet(
+            arrange, systems, system = systemFilter.takeIf { filter == FILTER_SYSTEM },
+            onSystem = { name -> systemFilter = name; filter = if (name == null) FILTER_ALL else FILTER_SYSTEM },
+            onClear = { arrange.clear(); filter = FILTER_ALL; systemFilter = null },
+            resultCount = shown.size,
+        )
     }
 
     needApp?.let { app ->

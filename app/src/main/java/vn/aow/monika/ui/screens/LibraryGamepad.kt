@@ -108,5 +108,16 @@ internal fun rememberLibraryFocus(section: LibrarySection, loaded: Boolean): Lib
         }
         focus.top.requestFocus()
     }
+    // Ô đang chọn bị gỡ (xóa game) mà không còn gì được chọn: chọn lại trong nội dung trang.
+    val lost = focus.memory.lost
+    LaunchedEffect(lost) {
+        if (lost == 0 || !gamepad || !keys) return@LaunchedEffect
+        repeat(5) {
+            withFrameNanos {}
+            if (focus.within || SheetsOpen.count.intValue > 0) return@LaunchedEffect
+            focus.page.requestFocus()
+        }
+        if (!focus.within) focus.top.requestFocus()
+    }
     return focus
 }

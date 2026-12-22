@@ -1,5 +1,6 @@
 package vn.aow.monika.ui.theme
 
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
@@ -76,7 +77,11 @@ fun rememberGamepadMode(): Boolean {
 }
 
 /** Ô được chọn gần nhất trong một vùng, để trả khung chọn về đúng đó sau khi đóng menu. */
-class FocusMemory { var last: FocusRequester? = null }
+class FocusMemory {
+    var last: FocusRequester? = null
+    /** Tăng mỗi khi chính ô đang nhớ bị gỡ khỏi màn (vd. game vừa bị xóa). */
+    var lost by mutableIntStateOf(0)
+}
 
 val LocalFocusMemory = compositionLocalOf<FocusMemory?> { null }
 
@@ -92,7 +97,14 @@ fun Modifier.focusRing(shape: Shape): Modifier {
     val memory = LocalFocusMemory.current
     val own = remember { FocusRequester() }
     // Ô bị gỡ khỏi màn thì quên đi, không giữ yêu cầu chọn tới chỗ không còn.
-    DisposableEffect(memory) { onDispose { if (memory?.last === own) memory.last = null } }
+    DisposableEffect(memory) {
+        onDispose {
+            if (memory?.last === own) {
+                memory.last = null
+                memory.lost++
+            }
+        }
+    }
     return focusRequester(own)
         .onFocusChanged {
             focused = it.isFocused

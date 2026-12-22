@@ -1,5 +1,9 @@
 package vn.aow.monika.ui.screens
 
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import vn.aow.monika.ui.theme.CircleButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -78,6 +82,8 @@ internal class LibraryPlayState(
     /** Số game của lần cài trước còn cần người dùng xử lý. */
     val lockedCount: Int,
     val hasTasks: Boolean,
+    /** Lọc và sắp xếp (V211 PR 7); null = không hiện nút Lọc. */
+    val arrange: LibraryArrange? = null,
 )
 
 internal class LibraryPlayActions(
@@ -101,6 +107,9 @@ private val HeroColumnMinWidth = 232.dp
 /** Phần lưới cần để 4 cột còn đủ rộng cho nút "Chơi" (mỗi ô khoảng 112dp). */
 private val WideGridMinWidth = 520.dp
 private val ShelfTileWidth = 128.dp
+private const val LetterIndexThreshold = 12
+/** 4 ô 112dp, 3 khe 12dp và 2 lề 16dp. */
+private val FourColumnMinWidth = 516.dp
 
 /**
  * Mục "Chơi" (V211): bìa "Tiếp tục chơi", kệ ngang, lưới thích ứng.
@@ -124,6 +133,10 @@ internal fun LibraryPlayPage(
     val sideHero = hero != null && kind == WindowKind.WIDE
     val bottom = dockContentClearance() + taskBarClearance(state.hasTasks)
 
+    val arrange = state.arrange
+    val arranged = arrange?.active == true
+    val letterOffset = remember { intArrayOf(0) }
+    val scope = rememberCoroutineScope()
     BoxWithConstraints(modifier.fillMaxSize()) {
     // Màn ngang hẹp (840–960dp) thì thu cột bìa, nhường chỗ cho lưới.
     val heroWidth = (maxWidth - WideGridMinWidth).coerceIn(HeroColumnMinWidth, HeroColumnMaxWidth)
@@ -133,17 +146,24 @@ internal fun LibraryPlayPage(
                 Modifier.width(heroWidth).fillMaxHeight().padding(start = 16.dp, bottom = bottom),
             )
             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-                val columns = if (kind == WindowKind.PORTRAIT) (maxWidth / 170.dp).toInt().coerceAtLeast(2)
-                    else (maxWidth / 150.dp).toInt().coerceAtLeast(4)
+                // Thanh A–Z chỉ có ích khi xếp theo tên và danh sách dài.
+                val letters = if (arrange?.sort == LibrarySort.NAME && browsing && state.shown.size >= LetterIndexThreshold)
+                    state.shown.map { letterOf(it.name) }.distinct() else emptyList()
+                val width = if (letters.isEmpty()) maxWidth else maxWidth - LetterIndexWidth
+                // Thanh A–Z lấy mất bề ngang: không đủ 4 ô rộng cho nút "Chơi" thì xuống 3 cột.
+                val minColumns = if (letters.isNotEmpty() && width < FourColumnMinWidth) 3 else 4
+                val columns = if (kind == WindowKind.PORTRAIT) (width / 170.dp).toInt().coerceAtLeast(2)
+                    else (width / 150.dp).toInt().coerceAtLeast(minColumns)
                 // Kệ ngang chỉ hiện khi đang xem tất cả và thư viện đủ lớn để kệ không lặp y hệt lưới.
-                val shelves = browsing && state.filter == FILTER_ALL && state.games.size > columns
+                val shelves = browsing && !arranged && state.filter == FILTER_ALL && state.games.size > columns
                 val recent = if (!shelves) emptyList() else state.games
                     .filter { AppGraph.prefs.lastPlayed(it.key) > 0 && it.key != hero?.key }
                     .sortedByDescending { AppGraph.prefs.lastPlayed(it.key) }.take(10)
                 val translated = if (!shelves) emptyList() else state.games.filter(::isTranslated)
 
+                Row(Modifier.fillMaxSize()) {
                 LazyVerticalGrid(
-                    GridCells.Fixed(columns), Modifier.fillMaxSize(), grid,
+                    GridCells.Fixed(columns), Modifier.weight(1f).fillMaxHeight(), grid,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottom),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -167,17 +187,24 @@ internal fun LibraryPlayPage(
                         )
                     }
                     if (state.games.isNotEmpty()) item(key = "search", span = full) {
-                        OutlinedTextField(
-                            state.query, actions.onQuery, Modifier.fillMaxWidth().leaveWithUpDown(), singleLine = true, shape = Radius.pill,
-                        // Tay cầm đi ngang qua ô tìm thì không bật bàn phím; bấm vào ô mới bật.
-                        keyboardOptions = KeyboardOptions(showKeyboardOnFocus = !LocalGamepadMode.current),
-                            placeholder = { Text("Tìm game trong máy", style = Monika.type.body, color = c.textSecondary) },
-                            leadingIcon = { Icon(painterResource(R.drawable.ic_fluent_search_24_regular), null, Modifier.size(20.dp), tint = c.textSecondary) },
-                            trailingIcon = if (state.query.isNotEmpty()) ({
-                                Icon(painterResource(R.drawable.ic_fluent_dismiss_24_regular), "Xóa", Modifier.size(20.dp).clickable { actions.onQuery("") }, tint = c.textSecondary)
-                            }) else null,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                state.query, actions.onQuery, Modifier.weight(1f).leaveWithArrows(horizontal = state.query.isEmpty()), singleLine = true, shape = Radius.pill,
+                            // Tay cầm đi ngang qua ô tìm thì không bật bàn phím; bấm vào ô mới bật.
+                            keyboardOptions = KeyboardOptions(showKeyboardOnFocus = !LocalGamepadMode.current),
+                                placeholder = { Text("Tìm game trong máy", style = Monika.type.body, color = c.textSecondary) },
+                                leadingIcon = { Icon(painterResource(R.drawable.ic_fluent_search_24_regular), null, Modifier.size(20.dp), tint = c.textSecondary) },
+                                trailingIcon = if (state.query.isNotEmpty()) ({
+                                    Icon(painterResource(R.drawable.ic_fluent_dismiss_24_regular), "Xóa", Modifier.size(20.dp).clickable { actions.onQuery("") }, tint = c.textSecondary)
+                                }) else null,
+                            )
+                            if (arrange != null) CircleButton(
+                                R.drawable.ic_fluent_filter_24_regular, "Lọc và sắp xếp", { arrange.sheetOpen = true },
+                                badge = arranged,
+                            )
+                        }
                     }
+                    if (arrange != null && arranged) item(key = "active", span = full) { ActiveFilters(arrange) }
                     if (recent.size >= 2) item(key = "shelf-recent", span = full) { Shelf("Chơi gần đây", recent, actions) }
                     if (translated.isNotEmpty()) item(key = "shelf-vh", span = full) { Shelf("Việt hóa", translated, actions) }
                     if (!state.loaded) item(key = "loading", span = full) {
@@ -194,6 +221,7 @@ internal fun LibraryPlayPage(
                         Text(
                             when {
                                 state.query.isNotBlank() -> "Không có game nào khớp \"${state.query}\"."
+                                arrange?.status?.isNotEmpty() == true -> "Không có game nào khớp bộ lọc."
                                 state.filter == FILTER_RECENT -> "Chưa chơi game nào."
                                 state.filter == FILTER_FREQUENT -> "Chơi một game vài lần là nó hiện ở đây."
                                 else -> "Không có game."
@@ -201,21 +229,55 @@ internal fun LibraryPlayPage(
                             style = Monika.type.body, color = c.textSecondary, modifier = Modifier.padding(vertical = 24.dp),
                         )
                     }
+                    // Số mục đứng trước game đầu tiên, để thanh A–Z cuộn đúng chỗ.
+                    // Khi có thanh A–Z (đang xếp theo tên) thì không có kệ ngang: chỉ còn dải khóa, bìa,
+                    // cộng 4 mục luôn có là chip, ô tìm, chip đang bật và tiêu đề "Thư viện".
+                    letterOffset[0] = listOf(state.lockedCount > 0, hero != null && !sideHero).count { it } + 4
                     items(state.shown, key = { it.key }) { g -> Tile(g, actions) }
+                }
+                if (letters.isNotEmpty()) LetterIndex(
+                    letters,
+                    { letter ->
+                        val first = state.shown.indexOfFirst { letterOf(it.name) == letter }
+                        if (first >= 0) scope.launch { grid.scrollToItem(letterOffset[0] + first) }
+                    },
+                    Modifier.fillMaxHeight().padding(bottom = bottom),
+                )
                 }
             }
         }
     }
 }
 
-/** Ô chữ giữ phím mũi tên để dời con trỏ; lên/xuống phải thoát ra được, không thì tay cầm bị kẹt ở ô tìm. */
+/** Chip của bộ lọc đang bật; bấm vào chip là gỡ nó. */
 @Composable
-private fun Modifier.leaveWithUpDown(): Modifier {
+private fun ActiveFilters(arrange: LibraryArrange) {
+    val on = arrange.status.toList()
+    val sorted = arrange.sort != LibrarySort.ADDED
+    val labels = on.map { "${it.label}  ✕" } + listOfNotNull("Xếp: ${arrange.sort.label}  ✕".takeIf { sorted })
+    ChipBar(
+        labels, "", { it },
+        { label ->
+            val index = labels.indexOf(label)
+            if (index in on.indices) arrange.toggle(on[index]) else arrange.sort = LibrarySort.ADDED
+        },
+        contentPadding = PaddingValues(0.dp),
+    )
+}
+
+/**
+ * Ô chữ giữ phím mũi tên để dời con trỏ; lên/xuống phải thoát ra được, không thì tay cầm bị kẹt ở ô tìm.
+ * Ô còn trống thì trái/phải cũng thoát, để D-pad tới được nút Lọc bên cạnh.
+ */
+@Composable
+private fun Modifier.leaveWithArrows(horizontal: Boolean): Modifier {
     val focus = LocalFocusManager.current
     return onPreviewKeyEvent { event ->
         val direction = when (event.key) {
             Key.DirectionUp -> FocusDirection.Up
             Key.DirectionDown -> FocusDirection.Down
+            Key.DirectionLeft -> if (horizontal) FocusDirection.Left else return@onPreviewKeyEvent false
+            Key.DirectionRight -> if (horizontal) FocusDirection.Right else return@onPreviewKeyEvent false
             else -> return@onPreviewKeyEvent false
         }
         if (event.type == KeyEventType.KeyDown) focus.moveFocus(direction)
