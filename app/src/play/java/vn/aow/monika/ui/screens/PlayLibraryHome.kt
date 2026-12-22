@@ -1,5 +1,9 @@
 package vn.aow.monika.ui.screens
 
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -123,8 +127,19 @@ internal fun PlayLibraryEmpty(
                         horizontalArrangement = Arrangement.spacedBy(8.dp, align),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        GradientButton(ADD_GAME, onAdd, icon = R.drawable.ic_fluent_folder_add_24_regular)
-                        DarkButton(GHEP_ENTRY, onGhep, icon = R.drawable.ic_fluent_layer_24_regular)
+                        // Nối thẳng hai nút cho tay cầm: Phải từ Thêm game là tới Ghép, Trái từ Ghép quay lại, dù dòng có xuống hàng.
+                        val add = remember { FocusRequester() }
+                        val ghep = remember { FocusRequester() }
+                        GradientButton(
+                            ADD_GAME, onAdd,
+                            Modifier.focusRequester(add).focusProperties { right = ghep },
+                            icon = R.drawable.ic_fluent_folder_add_24_regular,
+                        )
+                        DarkButton(
+                            GHEP_ENTRY, onGhep,
+                            Modifier.focusRequester(ghep).focusProperties { left = add },
+                            icon = R.drawable.ic_fluent_layer_24_regular,
+                        )
                     }
                 }
             }
