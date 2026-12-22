@@ -28,7 +28,16 @@ Người chơi cài app từ Google Play là chơi được game tự có trong 
 | Java | J2ME Loader có sẵn | Apache-2.0 | chạy `.jar` người dùng tự có |
 | HTML5 | WebView có sẵn | — | chạy tệp người dùng tự có |
 
-Không đóng kèm BIOS, firmware, game hay link tải nào. Bổ sung sau bộ bắt buộc: GB/GBC (gambatte), NES (fceumm), 3DS arm64 (citra), PCE (mednafen_pce_fast).
+Không đóng kèm BIOS, firmware, game hay link tải nào.
+
+### 2c. Mô hình phân phối lõi (sếp hỏi 22/12: tách module để một lõi bị chặn không kéo cả bộ)
+| Phương án | Một lõi bị Play bắt lỗi thì sao | Chính sách | Chi phí | Người chơi |
+|---|---|---|---|---|
+| A. Một app, lõi đóng sẵn trong gói chính | Phải sửa và nộp lại cả app | Hợp lệ | Thấp nhất | Tải một lần, gói nặng hơn |
+| B. Một app, mỗi lõi một module Play Feature Delivery (tải qua Play khi mở hệ đó) | Gỡ riêng module đó ở bản sau, các lõi khác giữ nguyên | Hợp lệ: mã do Play phát. Lemuroid (GPL, đang có trên Play) làm đúng cách này: mỗi lõi một module `lemuroid_core_*`, bản Play bật `useLegacyPackaging` | Vừa: thêm module Gradle cho mỗi lõi | Tải nhỏ, chỉ tải hệ mình chơi |
+| C. Nhiều app, mỗi lõi một app riêng | Vẫn chung một tài khoản nhà phát triển: vi phạm cộng dồn vào tài khoản, có thể khóa luôn mọi app | Rủi ro chính sách nội dung lặp lại/spam và app không tự chạy được một mình; app nạp mã của app khác | Cao: tài khoản cá nhân phải thử kín 12 người × 14 ngày **cho từng app**, N trang cửa hàng | Phải cài nhiều app |
+
+**Chọn B**, làm hai bước: (1) PR 2 đóng lõi vào gói chính để có AAB chạy được ngay và thử máy; (2) PR 2b chuyển mỗi lõi sang module tải khi cần, cùng cách tìm tệp (`nativeLibraryDir` + `useLegacyPackaging`), nên `CoreManager` bản Play chỉ thêm bước xin Play cài module. Phương án C không làm: không cô lập được rủi ro vì chung tài khoản, mà tốn thêm thử kín cho từng app. Lõi nào chưa chắc chính sách thì không đưa lên Play. Bổ sung sau bộ bắt buộc: GB/GBC (gambatte), NES (fceumm), 3DS arm64 (citra), PCE (mednafen_pce_fast).
 
 ### 3. Ngoài phạm vi
 Ký, PEPK, bấm đăng trên Play Console (việc của sếp). Thư viện, `GameDetailScreen`, `ui/theme` (Luồng B), engine/runner sửa lỗi crash đang chơi (Luồng C), ghép/`patch/**` (Luồng A): chỉ báo lỗi tìm thấy cho luồng đó. Không đổi `configVersion`, `versionCode`, `docs/CHANGELOG.md`.
@@ -58,7 +67,9 @@ Không thêm trường. `scripts/play-config.py` lọc thêm khóa sẵn có. L�
 | 0 | Đặc tả này + quy tắc/lint | — | — |
 | 1 | `CorePort`/`PackPort` ở main; bản tải sang `src/github`; bản Play nạp từ APK; ca đỏ trong `check-play-apk.py` | 0 | C (runner): hỏi trước |
 | 2 | Lõi đóng sẵn bản Play từ build V198 + thêm công thức `pcsx_rearmed`, `melondsds`, `mednafen_pce_fast`; `play-config.py` lọc hệ | 1 | — |
+| 2b | Mỗi lõi thành module Play Feature Delivery (tải khi cần), `CoreManager` bản Play xin Play cài module | 2 | — |
 | 3 | Căn 16 KB `:j2me`, kiểm căn trang; gỡ đăng nhập chết khỏi Play; xem lại FGS `dataSync` | 0 | C (giải nén): hỏi trước |
+| 3b | `.so` dựng sẵn chưa căn 16 KB: `libc++_shared` NDK 22, `liboboe`, mobile-ffmpeg; nâng NDK `:j2me` lên r27+ hoặc gỡ khỏi bản Play | 3 | — |
 | 4 | `bundle-play.yml` + bundletool + quét AAB; Android Lint bộ chính sách | 2, 3 | PM đọc từng dòng workflow |
 | 5 | Màn chào + xin quyền đúng lúc + danh sách "Chơi ngay" sau quét | 0 | B (Thư viện): chỉ thêm lối vào |
 | 6 | `UserErrorText` + sửa 10 chỗ báo lỗi | 5 | B, C: sửa đúng dòng gọi |
