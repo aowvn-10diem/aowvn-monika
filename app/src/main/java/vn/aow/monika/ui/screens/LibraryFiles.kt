@@ -218,12 +218,15 @@ internal fun LibraryFilesPage(
     hasTasks: Boolean = false,
 ) {
     if (entries.isEmpty()) {
-        EmptyState(
-            R.drawable.fluent3d_file_folder, "Chưa có tệp nào",
-            "Game và tài liệu bạn thêm vào Thư viện sẽ hiện ở đây, kèm dung lượng và ngày thêm.",
-        ) {
-            GradientButton("+ Thêm", onAdd, icon = R.drawable.ic_fluent_folder_add_24_regular)
-            if (onRequestAccess != null) FilesAccessNotice(onRequestAccess)
+        // Điện thoại xoay ngang không đủ cao cho cả hình, nút và thẻ quyền → phải cuộn được.
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = dockContentClearance())) {
+            EmptyState(
+                R.drawable.fluent3d_file_folder, "Chưa có tệp nào",
+                "Game và tài liệu bạn thêm vào Thư viện sẽ hiện ở đây, kèm dung lượng và ngày thêm.",
+            ) {
+                GradientButton("+ Thêm", onAdd, icon = R.drawable.ic_fluent_folder_add_24_regular)
+                if (onRequestAccess != null) FilesAccessNotice(onRequestAccess)
+            }
         }
         return
     }
