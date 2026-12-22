@@ -24,17 +24,27 @@ class StartupResilienceTest {
 
         override fun initJ2me() {}
 
+        // MonikaApp thật gắn CrashReporter (ở attachBaseContext) làm handler mặc định của JVM; handler đó gọi
+        // exitProcess(10) khi có lỗi chưa bắt, làm chết cả tiến trình test của Gradle. Trả lại handler cũ.
+        private val jvmHandler: Thread.UncaughtExceptionHandler? = Thread.getDefaultUncaughtExceptionHandler()
+        private fun restoreJvmHandler() = Thread.setDefaultUncaughtExceptionHandler(jvmHandler)
+
+        override fun attachBaseContext(base: android.content.Context) {
+            try {
+                super.attachBaseContext(base)
+            } finally {
+                restoreJvmHandler()
+            }
+        }
+
         override fun onCreate() {
             // Cùng JVM có thể còn cửa sổ chống spam / báo cáo của test trước.
             Diagnostics.resetOpThrottle()
             File(filesDir, "diag").deleteRecursively()
-            // MonikaApp thật gắn CrashReporter làm handler mặc định của JVM; handler đó gọi exitProcess(10)
-            // khi có lỗi chưa bắt, làm chết cả tiến trình test của Gradle ở các test sau. Trả lại handler cũ.
-            val previous = Thread.getDefaultUncaughtExceptionHandler()
             try {
                 super.onCreate()
             } finally {
-                Thread.setDefaultUncaughtExceptionHandler(previous)
+                restoreJvmHandler()
             }
             created = true
         }
