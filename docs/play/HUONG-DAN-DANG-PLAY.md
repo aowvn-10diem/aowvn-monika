@@ -29,25 +29,25 @@ Tài liệu cho sếp, bấm theo từng bước. Việc **chỉ sếp làm**: k
 
 ## Bước 1. Lấy tệp AAB
 
-AAB dựng bằng workflow `bundle-play.yml` (chạy tay). Workflow không ký bằng khóa thật và không đăng lên Play. [CHƯA KIỂM: workflow đang làm, chưa có trên `main` ngày 22/12/2026; tên artifact bên dưới cần đối chiếu khi workflow gộp]
+AAB dựng bằng workflow `bundle-play.yml` (chạy tay). AAB workflow tạo ra **chưa ký** và không được đăng lên Play: sếp tự ký trên máy mình (mục ngay dưới) rồi mới tải lên. [CHƯA KIỂM: workflow đang làm, chưa có trên `main` ngày 22/12/2026; tên artifact bên dưới cần đối chiếu khi workflow gộp]
 
 1. Mở repo trên GitHub → tab **Actions**.
 2. Cột trái chọn workflow **bundle-play** (tên hiển thị có thể khác).
 3. Bấm **Run workflow** → chọn nhánh `main` → **Run workflow**.
 4. Chờ chạy xong (dấu xanh). Bấm vào lượt chạy.
 5. Kéo xuống mục **Artifacts**, tải tệp nén chứa AAB. Giải nén ra:
-   - tệp `.aab` (bản để nộp),
+   - tệp `.aab` (chưa ký),
    - tệp SHA-256 đi kèm. Đối chiếu: `sha256sum <tệp>.aab` phải ra đúng số trong tệp đó.
 6. Đọc tóm tắt lượt chạy: phần quét chính sách phải **ĐẠT**. Không đạt thì dừng, báo PM.
 
 ### Ký AAB bằng khóa tải lên (upload key)
-Play chỉ nhận AAB đã ký bằng khóa tải lên. Làm trên máy sếp, không làm trên máy người khác hay trên CI:
+Play chỉ nhận AAB đã ký bằng khóa tải lên. AAB từ workflow luôn chưa ký, nên bước này luôn phải làm. Làm trên máy sếp, không làm trên máy người khác hay trên CI:
 
 ```
 jarsigner -keystore <đường-dẫn-tệp-khóa> <tệp>.aab <bí-danh-khóa>
 ```
 
-Lệnh tự hỏi mật khẩu; sếp gõ, không lưu vào tệp hay ghi chú nào. [CHƯA KIỂM: nếu workflow sau này ký sẵn bằng khóa tải lên lưu trong secret thì bỏ bước này]
+Lệnh tự hỏi mật khẩu; sếp gõ, không lưu vào tệp hay ghi chú nào. Ký xong, tệp `.aab` này là bản để nộp.
 
 ## Bước 2. Tạo app
 
@@ -121,19 +121,7 @@ Lấy câu trả lời từ `docs/play/data-safety.md`. Khi điền, lưu ý b�
 - **Mã hóa khi truyền**: **Có** nếu mọi địa chỉ gửi đều HTTPS. [CHƯA KIỂM]
 - **Người dùng xin xóa dữ liệu**: điền kênh sếp chốt ở Bước 0.
 
-### 4.8 Quyền và dịch vụ nền (App content → Permissions / Foreground service)
-Bản Play đã gỡ khỏi manifest: đọc toàn bộ bộ nhớ, cài gói ứng dụng, liệt kê mọi app, vị trí, micro, Bluetooth. Nên **không** phải khai các quyền nhạy cảm đó.
-
-Còn một khai báo: **dịch vụ nền loại `dataSync`** (giải nén tệp game người dùng vừa chọn, có thể lâu vài phút).
-1. **App content** → **Foreground service permissions** → **Start**.
-2. Chọn loại **Data sync**.
-3. Mô tả (dán):
-   > Khi người dùng tự chọn một tệp game nén (zip/rar/7z) từ máy, app giải nén tệp đó vào thư mục riêng của app. Việc này có thể mất vài phút với tệp lớn và phải tiếp tục khi người dùng chuyển sang app khác. Dịch vụ chỉ chạy trong lúc giải nén, hiện thông báo tiến trình, và dừng ngay khi xong.
-4. Link video ngắn quay màn hình cảnh chọn tệp → thông báo tiến trình hiện → giải nén xong. [chờ sếp quay; không dùng game thương mại, dùng tệp tự tạo]
-
-Quyền thông báo (`POST_NOTIFICATIONS`) là quyền thường, không phải khai.
-
-### 4.9 Store settings
+### 4.8 Store settings
 - **App category**: **Entertainment** (Giải trí). [chờ sếp]
 - **Contact details**: email ở Bước 0. Website: `https://monika.aow.vn`.
 
@@ -200,7 +188,6 @@ Chính sách liên quan nhất: **Device and Network Abuse** (lạm dụng thi�
 | Tự cập nhật ngoài Play | Cao nếu còn sót | Bản Play bỏ hẳn tự cập nhật và quyền cài gói | "The app updates only through Google Play. It does not request REQUEST_INSTALL_PACKAGES." |
 | Dẫn người dùng ra ngoài trả tiền / kêu gọi ủng hộ | Vừa | Bản Play bỏ mọi câu và link ủng hộ | "The app contains no payment, donation or external purchase links." |
 | Quyền truy cập toàn bộ bộ nhớ | Cao nếu còn sót | Bản Play không xin quyền này, chỉ dùng trình chọn tệp | "The Play build does not request MANAGE_EXTERNAL_STORAGE; it uses the Storage Access Framework only." |
-| Dịch vụ nền `dataSync` | Thấp | Chỉ chạy khi giải nén tệp người dùng chọn, có thông báo | Dán mô tả ở 4.8 kèm video |
 | Data safety không khớp hành vi app | Vừa | Khai theo 4.7; báo lỗi chỉ gửi khi người dùng bấm | "Crash reports are optional and sent only when the user taps Send." |
 | Bản Việt hóa (tệp vá) | Thấp–vừa | App chỉ áp tệp vá người dùng tự có vào ROM người dùng tự có, không kèm tệp vá hay ROM | "Patching is a local utility: the user supplies both the original file and the patch. The app distributes neither." |
 
@@ -213,11 +200,10 @@ Nếu bị từ chối:
 4. Sửa xong: nộp bản mới, hoặc trả lời qua **Policy status** → **Appeal** (khiếu nại) kèm câu giải thích ở bảng trên nếu sếp thấy người duyệt hiểu nhầm.
 
 ## Kiểm tra cuối trước khi bấm gửi
-- [ ] AAB lấy từ lượt chạy workflow quét **ĐẠT**, SHA-256 khớp.
+- [ ] AAB lấy từ lượt chạy workflow quét **ĐẠT**, SHA-256 khớp, sếp đã tự ký bằng khóa tải lên.
 - [ ] Tên gói `com.aow.monika.play`, targetSdk 36.
 - [ ] Link chính sách quyền riêng tư mở được không cần đăng nhập.
 - [ ] Data safety khớp bản Play (không đăng nhập, báo lỗi tùy chọn).
 - [ ] Mô tả chỉ ghi hệ máy có thật trong AAB; không có tên/ảnh game thương mại, không có chữ tải game hay ủng hộ.
 - [ ] Ảnh chụp đúng cỡ, không game thương mại.
-- [ ] Khai báo dịch vụ nền `dataSync` có mô tả và video.
 - [ ] Đủ 12 người thử × 14 ngày liền (tài khoản cá nhân).

@@ -12,7 +12,7 @@ App có hai bản:
 | Thêm game | Chọn tệp, hoặc cho phép app tự quét cả máy | Chỉ chọn tệp (app không xin quyền đọc toàn bộ bộ nhớ) |
 | Cập nhật app | App tự báo khi có bản mới | Google Play cập nhật |
 
-Hai bản **cài cùng lúc được** trên một máy vì khác tên gói. Save của bản này không tự sang bản kia: dùng **Xuất save** rồi **Nhập save** (mục 7).
+Hai bản **cài cùng lúc được** trên một máy vì khác tên gói. Save của bản này không tự sang bản kia: dùng **Xuất save** rồi **Nhập save** trong menu của từng game (mục 7).
 
 > Chữ trong ngoặc đậm là tên nút đúng như trên màn hình. Nếu bản bạn đang dùng ghi khác, làm theo chữ trên màn hình.
 
@@ -26,8 +26,7 @@ Hai bản **cài cùng lúc được** trên một máy vì khác tên gói. Sav
 5. Bấm **Cài đặt**, chờ xong rồi mở **Aow Monika**.
 
 ### Bản Google Play
-1. Mở Google Play, tìm **Aow Monika**. [CHƯA KIỂM: app chưa lên cửa hàng, tên hiển thị có thể khác]
-2. Bấm **Cài đặt**, chờ xong rồi bấm **Mở**.
+Bản Google Play chưa phát hành.
 
 Máy cần Android 8.0 trở lên.
 
@@ -35,8 +34,6 @@ Máy cần Android 8.0 trở lên.
 
 - **Bản GitHub** mở ở **Trang chủ**. Thanh dưới có **Trang chủ**, **Game**, **Tìm kiếm**, **Thư viện** và **Menu**. Game bạn thêm nằm ở **Thư viện**.
 - **Bản Google Play** mở thẳng **Thư viện**. Nút lưới góc trên (**Menu thư viện**) có **Cài đặt giả lập**.
-
-Bản mới có thể hiện màn chào vài trang khi mở lần đầu. Đọc rồi bấm theo nút trên màn hình. [CHƯA KIỂM]
 
 Quyền app có thể hỏi:
 - **Bản Google Play** không xin quyền nào lúc mở. Thêm game luôn qua cửa sổ chọn tệp, nên không cần quyền đọc bộ nhớ.
@@ -51,12 +48,12 @@ Game phải là tệp **bạn tự có**. App không tải game cho bạn ở b�
 1. Mở **Thư viện**.
 2. Bấm **+ Thêm** ở góc trên. Thư viện còn trống thì bấm **Thêm game từ máy** giữa màn hình.
 3. Chọn **Thêm file từ máy**.
-4. Trong cửa sổ chọn tệp của Android, chọn tệp game hoặc tệp nén (.zip, .rar, .7z). Game chia nhiều phần thì chọn đủ các phần.
+4. Trong cửa sổ chọn tệp của Android, chọn tệp game hoặc tệp nén (.zip, .7z; tệp .rar chỉ dùng được ở bản GitHub). Game chia nhiều phần thì chọn đủ các phần.
 5. Chờ app chép và giải nén. Game hiện trong Thư viện là xong.
 
 ### Tự quét cả máy (chỉ bản GitHub)
 1. Ở **Thư viện**, bấm **+ Thêm** → **Quét cả máy**.
-2. Lần đầu app giải thích vì sao cần quyền. Bấm **Cấp quyền**. Android mở trang cài đặt: bật quyền quản lý tất cả tệp cho Aow Monika, rồi quay lại app.
+2. Lần đầu, app hiện một hộp giải thích vì sao cần quyền: bấm **Cấp quyền**. Những lần sau, bấm **Quét cả máy** là sang thẳng trang cài đặt của Android. Ở đó bật quyền quản lý tất cả tệp cho Aow Monika, rồi quay lại app.
 3. App tìm game có sẵn (Download, Zalo…) và đưa vào Thư viện. Tệp gốc không bị chép hay di chuyển.
 
 ### Tệp nén có mật khẩu
@@ -79,17 +76,17 @@ Game phải là tệp **bạn tự có**. App không tải game cho bạn ở b�
 |---|---|---|---|
 | Game Java (điện thoại cũ) | .jar, .jad | Có | Có |
 | RPG Maker MV/MZ, TyranoScript (game HTML5) | cả thư mục game | Có | Có |
-| Game Boy Advance | .gba | Có | Theo bản cập nhật [CHƯA KIỂM] |
-| Nintendo DS | .nds | Có | Theo bản cập nhật [CHƯA KIỂM] |
-| PSP | .iso, .cso | Có | Theo bản cập nhật [CHƯA KIỂM] |
-| PlayStation 1 | .cue, .pbp, .chd, .m3u | Có | Theo bản cập nhật [CHƯA KIỂM] |
-| Flash | .swf | Có (cần mạng) | Theo bản cập nhật [CHƯA KIỂM] |
+| Game Boy Advance | .gba | Có | Chưa |
+| Nintendo DS | .nds | Có | Chưa |
+| PSP | .iso, .cso | Có | Chưa |
+| PlayStation 1 | .cue, .pbp, .chd, .m3u | Có | Chưa |
+| Flash | .swf | Có (cần mạng) | Chưa |
 | Game Boy / Color, NES, SNES, Mega Drive, PC Engine, N64, 3DS, Dreamcast và hệ khác | theo hệ | Có | Chưa |
 | Kirikiri, Ren'Py, RPG Maker XP/VX/Ace | cả thư mục game | Có, một số game cần app phụ | Chưa |
 
 Ghi chú:
 - Bản Google Play chỉ chơi được hệ đã có sẵn trong app. Xem trong **Cài đặt giả lập** → **Lõi giả lập**.
-- Game HTML5: thêm tệp nén cả thư mục game, app tự nhận. [CHƯA KIỂM với từng game]
+- Game HTML5: thêm tệp nén chứa cả thư mục game.
 - Máy yếu hoặc game nặng (3DS, PSP) có thể giật. Thử **Cài đặt** → **Hiệu năng giả lập** → **Tiết kiệm**.
 - Game có nhiều lõi chạy (ví dụ NDS): game lỗi hoặc giật thì vào **Cài đặt** → **Lõi giả lập** chọn lõi khác.
 
@@ -118,8 +115,6 @@ Không thấy nhóm **Nintendo 3DS** nghĩa là máy bạn chưa chạy được
 2. Mở game. Nút trên màn hình tự ẩn khi có tay cầm, tự hiện lại khi rút ra.
 3. Phím hướng, nút, núm xoay analog và nút L/R đều dùng được trong game.
 
-Dùng tay cầm để chọn game trong Thư viện: [CHƯA KIỂM trên máy thật].
-
 ## 6. Ghép bản Việt hóa
 
 Bạn cần **ROM gốc đúng bản** mà bản Việt hóa yêu cầu. App không cung cấp ROM.
@@ -146,20 +141,32 @@ Nếu báo **Chưa ghép được**: thường do ROM không đúng bản. Kiể
 
 ## 7. Sao lưu và chuyển save
 
-Save (tiến trình chơi) nằm trong app. Gỡ app là mất save, nên sao lưu trước khi gỡ hoặc đổi máy.
+Save (tiến trình chơi) nằm trong app. **Gỡ app là mất save**, nên sao lưu trước khi gỡ hoặc đổi máy. Mỗi loại game sao lưu một cách khác nhau:
 
-### Xuất save
-1. Mở **Cài đặt** (bản GitHub: **Menu** → **Cài đặt**; bản Google Play: **Menu thư viện** → **Cài đặt giả lập**).
-2. Mở nhóm **Save game**.
-3. Bấm **Xuất save ra file .zip**, chọn chỗ lưu. Nên lưu lên Google Drive hoặc gửi qua Zalo cho chính mình.
+| Loại game | Cách sao lưu |
+|---|---|
+| Game Java, GBA, NDS, PSP, PS1, 3DS | **Xuất save** trong menu của từng game |
+| Game HTML5 (RPG Maker MV/MZ, TyranoScript…) và Flash | Chưa xuất save được. Còn cần save thì đừng gỡ app |
+| Máy chơi game khác (Game Boy, NES, SNES, Mega Drive…) | Nhóm **Save game** trong **Cài đặt** |
 
-### Nhập save
-1. Mở **Cài đặt** → **Save game**.
-2. Bấm **Nhập save từ file .zip**, chọn tệp đã xuất.
-3. App báo **Đã nhập … file save**. Mở game là thấy tiến trình cũ.
+### Xuất save của từng game
+1. Thoát hẳn màn chơi.
+2. Ở **Thư viện**, mở menu game (nút **⋯** hoặc giữ lâu ô game).
+3. Bấm **Xuất save**, chọn chỗ lưu. Nên lưu lên Google Drive hoặc gửi qua Zalo cho chính mình.
+
+Không thấy nút **Xuất save** trong menu nghĩa là hệ máy đó chưa chuyển save được theo cách này.
+
+### Nhập save của từng game
+1. Thêm game đó vào **Thư viện** (mục 3).
+2. Mở menu game, bấm **Nhập save**, chọn tệp đã xuất.
+3. Mở game là thấy tiến trình cũ. Save đang có được app sao lưu trước khi ghi đè.
+
+Muốn chuyển save giữa bản GitHub và bản Google Play, hoặc sang máy khác, cũng dùng **Xuất save** và **Nhập save** của từng game như trên.
+
+### Nhóm Save game trong Cài đặt
+Mở **Cài đặt** (bản GitHub: **Menu** → **Cài đặt**; bản Google Play: **Menu thư viện** → **Cài đặt giả lập**), nhóm **Save game** có **Xuất save ra file .zip** và **Nhập save từ file .zip**. Tệp .zip này **không chứa** save game Java, game HTML5 và Flash, và không dùng để chuyển save giữa bản GitHub và bản Google Play. Game Java luôn dùng **Xuất save** trong menu từng game.
 
 Ghi chú:
-- Cách này cũng dùng để chuyển save giữa bản GitHub và bản Google Play.
 - Khi **Xóa game**, app chép cả thư mục game vào bản sao lưu trước rồi mới xóa. Save vẫn được giữ.
 - Trong game, **Lưu bản tự lưu** chỉ lưu nhanh trên máy này, không thay cho việc xuất save.
 
@@ -168,7 +175,7 @@ Ghi chú:
 | Bạn thấy | Làm gì |
 |---|---|
 | Không thấy game sau khi thêm | Bấm **Menu thư viện** → **Tải lại danh sách**. Vẫn không có thì thêm lại bằng **Thêm file từ máy** và chọn đúng tệp game (không phải tệp hướng dẫn). |
-| Tệp nén không giải được | Chọn đủ các phần. Có mật khẩu thì dùng **Giải nén** trong menu game. |
+| Tệp nén không giải được | Chọn đủ các phần. Có mật khẩu thì dùng **Giải nén** trong menu game. Tệp .rar chỉ mở được ở bản GitHub. |
 | App báo chưa nhận ra loại game | Giải nén gói game và chọn đúng tệp game. Xem đuôi tệp ở bảng mục 4. |
 | Game giật, chậm | **Cài đặt** → **Hiệu năng giả lập** → **Tiết kiệm**. Đóng bớt app khác. |
 | Game đen màn hoặc văng | Thử lõi khác ở **Cài đặt** → **Lõi giả lập**. |
@@ -193,4 +200,3 @@ Khi app hiện màn chuẩn bị game và có mục **Báo lỗi game này**:
 ### Góp ý
 - Mở góp ý trên trang [Issues của dự án](https://github.com/aowvn-10diem/aowvn-monika/issues) (cần tài khoản GitHub).
 - Bản GitHub: **Menu** có lối vào nhóm Facebook, Discord và web aow.vn.
-- Bản Google Play: viết đánh giá trên trang app ở Google Play. [CHƯA KIỂM: kênh liên hệ chính thức của bản Play]
