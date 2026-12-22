@@ -60,3 +60,6 @@
 -keepclassmembers class * implements com.swordfish.libretrodroid.LibretroDroid$StartupListener {
     public void onStage(java.lang.String);
 }
+
+# Cầu nối WebView (xuất/nhập save game web): JS gọi các hàm này theo tên.
+-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
