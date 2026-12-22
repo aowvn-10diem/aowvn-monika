@@ -92,7 +92,8 @@ def crash_table(m):
 def lock_names(lock):
     """Tên lõi/trình chơi có trong tệp khóa Play. Nhận nhiều dạng để không gãy khi tệp đổi khuôn:
     {"cores": [{"core": "mgba", "abi": ..., "sha256": ...}]}, {"cores": {"mgba": {...}}}, danh sách trần,
-    và tùy chọn "webPlayers": ["ruffle"] cho trình chơi web đóng sẵn."""
+    tùy chọn "webPlayers": ["ruffle"] cho trình chơi web đóng sẵn, và khóa riêng của trình chơi đóng vào assets
+    (vd. "ruffle": {"version": ..., "assetDir": ...} trong engines/play-cores.lock.json)."""
     if lock is None:
         return set()
     names = set()
@@ -108,6 +109,7 @@ def lock_names(lock):
     if isinstance(lock, dict):
         web = lock.get('webPlayers', [])
         names.update(web if isinstance(web, list) else [k for k, v in web.items() if v])
+        names.update(k for k, v in lock.items() if isinstance(v, dict) and v.get('assetDir'))
     return names
 
 

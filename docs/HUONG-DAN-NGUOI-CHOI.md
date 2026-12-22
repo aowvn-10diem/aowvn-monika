@@ -145,9 +145,10 @@ Save (tiến trình chơi) nằm trong app. **Gỡ app là mất save**, nên sa
 
 | Loại game | Cách sao lưu |
 |---|---|
-| Game Java, GBA, NDS, PSP, PS1, 3DS | **Xuất save** trong menu của từng game |
-| Game HTML5 (RPG Maker MV/MZ, TyranoScript…) và Flash | Chưa xuất save được. Còn cần save thì đừng gỡ app |
-| Máy chơi game khác (Game Boy, NES, SNES, Mega Drive…) | Nhóm **Save game** trong **Cài đặt** |
+| Game Java, GBA, NDS, PSP, PS1, 3DS | **Xuất save** trong menu của từng game, hoặc tệp .zip trong **Cài đặt** |
+| Game HTML5 (RPG Maker MV/MZ, TyranoScript…), Flash, Ren'Py | Tệp .zip trong **Cài đặt** |
+| Máy chơi game khác (Game Boy, NES, SNES, Mega Drive…) | Tệp .zip trong **Cài đặt** |
+| RPG Maker XP/VX/Ace, Kirikiri | Chưa sao lưu được: save nằm trong thư mục game, đừng xóa thư mục đó |
 
 ### Xuất save của từng game
 1. Thoát hẳn màn chơi.
@@ -157,14 +158,16 @@ Save (tiến trình chơi) nằm trong app. **Gỡ app là mất save**, nên sa
 Không thấy nút **Xuất save** trong menu nghĩa là hệ máy đó chưa chuyển save được theo cách này.
 
 ### Nhập save của từng game
-1. Thêm game đó vào **Thư viện** (mục 3).
+1. Thêm game đó vào **Thư viện** (mục 3). Game Java phải mở chơi một lần rồi mới nhập save được.
 2. Mở menu game, bấm **Nhập save**, chọn tệp đã xuất.
 3. Mở game là thấy tiến trình cũ. Save đang có được app sao lưu trước khi ghi đè.
 
 Muốn chuyển save giữa bản GitHub và bản Google Play, hoặc sang máy khác, cũng dùng **Xuất save** và **Nhập save** của từng game như trên.
 
-### Nhóm Save game trong Cài đặt
-Mở **Cài đặt** (bản GitHub: **Menu** → **Cài đặt**; bản Google Play: **Menu thư viện** → **Cài đặt giả lập**), nhóm **Save game** có **Xuất save ra file .zip** và **Nhập save từ file .zip**. Tệp .zip này **không chứa** save game Java, game HTML5 và Flash, và không dùng để chuyển save giữa bản GitHub và bản Google Play. Game Java luôn dùng **Xuất save** trong menu từng game.
+### Tệp .zip trong Cài đặt
+Mở **Cài đặt** (bản GitHub: **Menu** → **Cài đặt**; bản Google Play: **Menu thư viện** → **Cài đặt giả lập**), nhóm **Save game** có **Xuất save ra file .zip** và **Nhập save từ file .zip**. Một tệp .zip gồm save của mọi game trong app, trừ RPG Maker XP/VX/Ace và Kirikiri. Save game Java chỉ vào được tệp khi Aow Monika đã được phép truy cập tệp; sau khi xuất, app báo nếu có loại save nào chưa vào được tệp.
+
+Nhập tệp .zip: thoát hẳn game đang chơi (cả game Java) rồi bấm **Nhập save từ file .zip**. Save đang có được app sao lưu trước khi ghi đè. Tệp .zip không dùng để chuyển save giữa bản GitHub và bản Google Play; muốn chuyển thì dùng **Xuất save** của từng game như trên.
 
 Ghi chú:
 - Khi **Xóa game**, app chép cả thư mục game vào bản sao lưu trước rồi mới xóa. Save vẫn được giữ.

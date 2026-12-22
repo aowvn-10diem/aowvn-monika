@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Test offline cho scripts/do-chi-so.py: dữ liệu giả, không gọi mạng, không cần SDK."""
 import datetime as dt
+import json
 import importlib.util
 import tempfile
 import unittest
@@ -113,6 +114,14 @@ class PlaySystemsTest(unittest.TestCase):
     def test_lock_dict_form(self):
         self.assertEqual(m.lock_names({'cores': {'mgba': {'abis': ['arm64-v8a']}, 'x': None}}), {'mgba'})
         self.assertEqual(m.lock_names(['mgba', {'name': 'ppsspp'}]), {'mgba', 'ppsspp'})
+
+    def test_real_play_lock_counts_bundled_ruffle(self):
+        # Khuôn thật của engines/play-cores.lock.json: lõi là danh sách tên, Ruffle là khóa riêng có assetDir.
+        root = Path(__file__).resolve().parent.parent
+        lock = json.loads((root / 'engines/play-cores.lock.json').read_text(encoding='utf-8'))
+        self.assertIn('ruffle', m.lock_names(lock))
+        self.assertTrue({'mgba', 'ppsspp', 'pcsx_rearmed', 'melondsds'} <= m.lock_names(lock))
+        self.assertEqual(m.lock_names({'cores': [], 'ruffle': {'version': '0.8.0'}}), set())
 
     def test_remote_web_player_is_not_counted(self):
         cat = dict(CATALOG, webPlayers={'ruffle': {'script': 'https://cdn.example/ruffle.js'}})
