@@ -232,6 +232,22 @@ def check_elf(data, abi):
     return min(load_alignments(data))
 
 
+def empty_library(abi):
+    """Thư viện ELF rỗng (chỉ header và một PT_LOAD căn 16 KB), để module có đủ thư mục ABI."""
+    cls, machine = ABI_MACHINE[abi]
+    ehsize, phentsize = (64, 56) if cls == 2 else (52, 32)
+    size = ehsize + phentsize
+    ident = b"\x7fELF" + bytes((cls, 1, 1)) + bytes(9)
+    if cls == 2:
+        header = ident + struct.pack("<HHIQQQIHHHHHH", 3, machine, 1, 0, ehsize, 0, 0, ehsize, phentsize, 1, 0, 0, 0)
+        segment = struct.pack("<IIQQQQQQ", 1, 4, 0, 0, 0, size, size, PAGE_ALIGN)
+    else:
+        flags = 0x05000000  # ARM EABI5
+        header = ident + struct.pack("<HHIIIIIHHHHHH", 3, machine, 1, 0, ehsize, 0, flags, ehsize, phentsize, 1, 0, 0, 0)
+        segment = struct.pack("<IIIIIIII", 1, 0, 0, 0, size, size, 4, PAGE_ALIGN)
+    return header + segment
+
+
 def read_sums(path):
     sums = {}
     for line in Path(path).read_text(encoding="utf-8").splitlines():
@@ -362,6 +378,14 @@ def stage(play_lock, artifacts, jni, assets, report, sources_lock=SOURCES_LOCK, 
                 errors.append(f"{name}/tệp hệ thống: {error}")
     if errors:
         raise ValueError("Lõi bản Play chưa đạt:\n- " + "\n- ".join(errors))
+    if modules:
+        # bundletool đòi mọi module có thư viện native cùng bộ ABI với gói chính, nên lõi chỉ có một ABI được thêm một
+        # .so rỗng cho ABI còn lại. Tên khác tên lõi và PLAY_CORE_MODULES không ghi ABI đó, nên app không coi là có lõi.
+        for name, core in sorted(play_lock["cores"].items()):
+            for abi in sorted(set(ABI_MACHINE) - set(core["abis"])):
+                target = modules / name / "jni" / abi / f"lib{name}_abi_placeholder.so"
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(empty_library(abi))
     write_report(report, rows, filled)
     return rows
 
