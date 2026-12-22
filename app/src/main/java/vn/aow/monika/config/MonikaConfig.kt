@@ -486,10 +486,10 @@ data class PatchEntry(
     val title: String,
     /** Id hệ máy trong `systems` (gba, nes, snes…). */
     val system: String = "",
-    /** CRC32 ROM gốc, hex không phân biệt hoa/thường. */
+    /** CRC32 ROM gốc tính trên cả tệp (gồm header nếu có), hex không phân biệt hoa/thường. */
     val romCrc32: String,
     val romSha1: String = "",
-    /** Kích thước ROM gốc (byte), sau khi bỏ header SNES 512B/iNES; 0 = không kiểm. */
+    /** Kích thước cả tệp ROM gốc (byte, không bỏ header); 0 = không kiểm. */
     val romSize: Long = 0,
     val patchUrl: String = "",
     val patchSha256: String = "",
