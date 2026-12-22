@@ -123,6 +123,22 @@ class AdaptiveNavTest {
     }
 
     @Test
+    @Config(qualifiers = "w700dp-h900dp-xhdpi")
+    fun smallTabletUprightKeepsDock() {
+        library("v211-khung-tablet-doc")
+        rule.onNodeWithText("Trang chủ").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Trang chủ").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w900dp-h400dp-land-xhdpi")
+    fun wideButShortUsesShortRail() {
+        library("v211-khung-rong-thap")
+        rule.onNodeWithText("Trang chủ").assertExists()
+        items.forEach { rule.onNodeWithContentDescription(it.label).assertHeightIsAtLeast(44.dp) }
+    }
+
+    @Test
     @Config(qualifiers = "w960dp-h960dp-xhdpi")
     fun resizingKeepsContentState() {
         var landscape by mutableStateOf(false)
