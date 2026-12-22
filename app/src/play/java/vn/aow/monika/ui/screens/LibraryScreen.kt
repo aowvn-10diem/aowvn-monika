@@ -141,7 +141,8 @@ fun LibraryScreen(onSettings: () -> Unit) {
     val infoTick by AppGraph.gameInfo.updated.collectAsState()
     // V132: cấu hình từ xa tăng bản → quét lại danh sách, không cần khởi động lại app.
     val config by AppGraph.config.config.collectAsState()
-    LaunchedEffect(reloadKey, playedTick, infoTick, config.configVersion) {
+    val ghepTick by vn.aow.monika.ghep.GhepRequests.completed.collectAsState()
+    LaunchedEffect(reloadKey, playedTick, infoTick, ghepTick, config.configVersion) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             val listed = withContext(Dispatchers.IO) { AppGraph.library.list() to AppGraph.library.cachedDocuments }
             documents = listed.second

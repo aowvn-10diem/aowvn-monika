@@ -45,6 +45,21 @@ class GhepControllerTest {
     private fun TestScope.ctl(f: Fake) = GhepController(f, this)
     private val src = Uri.parse("content://patch/x.monikapatch")
 
+    @Test fun `ghep xong thi bao de Thu vien quet lai, ghep loi thi khong`() = kotlinx.coroutines.test.runTest(StandardTestDispatcher()) {
+        val before = vn.aow.monika.ghep.GhepRequests.completed.value
+        val f = Fake({ info }, { listOf(romA) }, apply = { error("hong") })
+        val c = ctl(f)
+        c.open(src); advanceUntilIdle()
+        c.apply(); advanceUntilIdle()
+        assertTrue(c.state.value is GhepState.Failed)
+        assertEquals(before, vn.aow.monika.ghep.GhepRequests.completed.value)
+        f.apply = { "ok" }
+        c.open(src); advanceUntilIdle()
+        c.apply(); advanceUntilIdle()
+        assertTrue(c.state.value is GhepState.Done)
+        assertEquals(before + 1, vn.aow.monika.ghep.GhepRequests.completed.value)
+    }
+
     @Test fun `mot ROM khop thi vao Ready va chua tu ghi`() = kotlinx.coroutines.test.runTest(StandardTestDispatcher()) {
         val f = Fake({ info }, { listOf(romA) })
         val c = ctl(f)
