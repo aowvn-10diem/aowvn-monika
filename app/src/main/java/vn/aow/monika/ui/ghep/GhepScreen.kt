@@ -12,7 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
@@ -146,13 +146,19 @@ fun GhepScreen(
 @Composable
 private fun PageWindow(lightBars: Boolean) {
     val view = LocalView.current
-    SideEffect {
-        val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
-        window.setDimAmount(0f)
-        WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = lightBars
-            isAppearanceLightNavigationBars = lightBars
+    DisposableEffect(view, lightBars) {
+        val window = (view.parent as? DialogWindowProvider)?.window
+        val apply = Runnable {
+            if (window == null) return@Runnable
+            window.setDimAmount(0f)
+            WindowCompat.getInsetsController(window, window.decorView).apply {
+                isAppearanceLightStatusBars = lightBars
+                isAppearanceLightNavigationBars = lightBars
+            }
         }
+        apply.run()
+        view.post(apply) // Android 11 bỏ qua lần đặt trước khi cửa sổ được gắn lên màn hình.
+        onDispose { view.removeCallbacks(apply) }
     }
 }
 
