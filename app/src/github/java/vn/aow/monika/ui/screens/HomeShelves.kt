@@ -93,7 +93,8 @@ internal fun HomeHero(posts: List<Post>, onOpen: (Post) -> Unit) {
         if (posts.size < 2 || dragging || !motion.enabled) return@LaunchedEffect
         while (true) {
             kotlinx.coroutines.delay(4_000)
-            val next = (pager.currentPage + 1) % posts.size
+            // Màn rộng: các trang cuối không cuộn tới mép trái được nên currentPage không bao giờ tới bài cuối.
+            val next = if (pager.canScrollForward) pager.currentPage + 1 else 0
             pager.animateScrollToPage(next, animationSpec = androidx.compose.animation.core.tween(motion.slow * 2, easing = motion.easing))
         }
     }

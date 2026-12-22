@@ -105,7 +105,7 @@ fun HomeScreen(onOpenPost: (Post) -> Unit, onGo: (String) -> Unit) {
     )
     val actions = HomeActions(
         openPost = onOpenPost,
-        openShelf = { label -> label?.let { GamesFilter.pending = it }; onGo(Routes.GAMES) },
+        openShelf = { label -> GamesFilter.request(label); onGo(Routes.GAMES) },
         openLibrary = { onGo(Routes.EMULATOR) },
         playGame = { launchGame(it) },
         openGame = { openGamePage(context, it) },
@@ -135,7 +135,7 @@ fun HomeScreen(onOpenPost: (Post) -> Unit, onGo: (String) -> Unit) {
         },
         support = { SupportStrip() },
         checkin = { CheckinStrip() },
-        chips = { SystemChips { label -> GamesFilter.pending = label; onGo(Routes.GAMES) } },
+        chips = { SystemChips { label -> GamesFilter.request(label); onGo(Routes.GAMES) } },
         notify = { NewPostNotifyCard() },
     )
 

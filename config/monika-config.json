@@ -48,7 +48,7 @@
       { "type": "shelf", "title": "Nintendo DS", "label": "Game NDS Việt Hóa", "systems": ["nds"] },
       { "type": "unplayed", "title": "Có trong máy, chưa chơi" },
       { "type": "shelf", "title": "Nintendo 3DS", "label": "Game 3DS Việt Hoá", "systems": ["3ds"] },
-      { "type": "shelf", "title": "PSP", "label": "Game PS & PSP Việt Hóa", "systems": ["psp"] },
+      { "type": "shelf", "title": "PSP", "label": "Game PS & PSP Việt Hóa", "systems": ["psp", "ps1"] },
       { "type": "shelf", "title": "Game Boy Advance", "label": "Game GBA Việt Hóa", "systems": ["gba"] },
       { "type": "shelf", "title": "Java", "label": "Game Java Việt Hóa", "systems": ["java"], "style": "grid" },
       { "type": "shelf", "title": "PC", "label": "Game PC Việt Hóa" },

@@ -21,6 +21,9 @@ import vn.aow.monika.library.Game
 /** Một danh sách bài của Trang chủ: [posts] = null là chưa có gì (đang tải hoặc đã hỏng). */
 internal data class HomeList(val posts: List<Post>? = null, val failed: Boolean = false)
 
+/** Trang chủ chỉ cần thẻ bài: bỏ HTML để không giữ hàng chục bài trong RAM khi đang chơi game. */
+private fun List<Post>.withoutHtml() = map { it.copy(contentHtml = "") }
+
 /** Khóa bản lưu của kệ theo nhãn. */
 internal fun shelfKey(label: String) = "$HOME_KEY:$label"
 
@@ -48,10 +51,10 @@ internal class HomeFeed(
         asked[key] = now()
         viewModelScope.launch {
             if (lists[key]?.posts == null) {
-                withContext(io) { source.cachedList(key) }?.let { lists[key] = HomeList(it) }
+                withContext(io) { source.cachedList(key)?.withoutHtml() }?.let { lists[key] = HomeList(it) }
             }
             try {
-                val fresh = source.fetchList(key, label, max)
+                val fresh = source.fetchList(key, label, max).withoutHtml()
                 lists[key] = HomeList(fresh)
                 onFresh(fresh)
             } catch (e: CancellationException) {
@@ -108,5 +111,6 @@ internal fun dailyPick(pool: List<Post>, shelfLabels: Set<String>, exclude: Set<
     val games = pool.filter { p -> p.labels.any { it in shelfLabels } }.distinctBy { it.id }
     val fresh = games.filterNot { it.id in exclude }.ifEmpty { games }
     if (fresh.isEmpty()) return null
-    return fresh.sortedBy { it.id }[(java.util.Random(day).nextInt(fresh.size) + shift) % fresh.size]
+    // Đi lần lượt cả danh sách: Random(ngày) cho cùng một số ở các ngày liền nhau khi có 2, 4, 8 bài.
+    return fresh.sortedBy { it.id }[(day + shift).mod(fresh.size)]
 }

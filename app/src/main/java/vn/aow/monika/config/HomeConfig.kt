@@ -49,7 +49,7 @@ val DEFAULT_HOME_SECTIONS: List<HomeSection> = listOf(
     shelf("Nintendo DS", "Game NDS Việt Hóa", "nds"),
     HomeSection("unplayed", "Có trong máy, chưa chơi"),
     shelf("Nintendo 3DS", "Game 3DS Việt Hoá", "3ds"),
-    shelf("PSP", "Game PS & PSP Việt Hóa", "psp"),
+    shelf("PSP", "Game PS & PSP Việt Hóa", "psp", "ps1"),
     shelf("Game Boy Advance", "Game GBA Việt Hóa", "gba"),
     shelf("Java", "Game Java Việt Hóa", "java", style = "grid"),
     shelf("PC", "Game PC Việt Hóa"),

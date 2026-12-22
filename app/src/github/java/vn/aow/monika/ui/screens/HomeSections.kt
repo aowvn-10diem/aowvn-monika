@@ -46,8 +46,17 @@ import vn.aow.monika.ui.theme.primaryGradient
 
 /** Nhớ hệ máy người dùng chạm ở Trang chủ để màn "Game" mở sẵn đúng bộ lọc. */
 object GamesFilter {
-    @Volatile var pending: String? = null
-    fun take(): String? = pending.also { pending = null }
+    /** null = không có yêu cầu; "" = bỏ lọc (xem mọi bài). */
+    @Volatile private var pending: String? = null
+
+    fun request(label: String?) { pending = label.orEmpty() }
+
+    /** Áp yêu cầu đang chờ (nếu có) rồi quên đi. */
+    fun applyTo(select: (String?) -> Unit) {
+        val wanted = pending ?: return
+        pending = null
+        select(wanted.ifEmpty { null })
+    }
 }
 
 /** Emoji 3D theo tên drawable (`fluent3d_*`) trong config; không thấy thì dùng bong bóng chat. */

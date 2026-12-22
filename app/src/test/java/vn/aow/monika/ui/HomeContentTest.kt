@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -29,6 +30,7 @@ import coil.request.SuccessResult
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -188,6 +190,23 @@ class HomeContentTest {
         show()
         rule.awaitComposeLayout { true }
         rule.shot("trang-chu-rong-1")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun wideHeroComesBackToTheFirstPost() {
+        show()
+        rule.awaitComposeLayout { true }
+        var left = false
+        var back = false
+        repeat(60) {
+            rule.mainClock.advanceTimeBy(1_000)
+            rule.waitForIdle()
+            val first = runCatching { rule.onNodeWithText("Mới nhất").assertIsDisplayed() }.isSuccess
+            if (!first) left = true else if (left) back = true
+        }
+        assertTrue("thẻ lớn không tự chuyển", left)
+        assertTrue("thẻ lớn không quay về bài đầu", back)
     }
 
     private fun scrollThrough() = (0..20).forEach { index ->

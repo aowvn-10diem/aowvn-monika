@@ -80,7 +80,7 @@ class FeedViewModel(
     // Hiện ngay trang đầu đã lưu (nếu có), rồi tải bản mới.
     init {
         // Từ Trang chủ chạm 1 hệ máy → mở sẵn đúng bộ lọc.
-        GamesFilter.take()?.let { label = it }
+        GamesFilter.applyTo { label = it }
         // V193 G1: đang tắt bài viết thì không đọc cache mạng, không gọi feed.
         if (AppGraph.feedEnabled) {
             source.cachedList(key())?.let { posts.addAll(it) }; load(reset = true)
@@ -125,7 +125,7 @@ class FeedViewModel(
 @Composable
 fun GamesScreen(onOpen: (Post) -> Unit, focusSearch: Boolean = false, vm: FeedViewModel = viewModel()) {
     // Màn còn sống khi đổi tab: nhận bộ lọc hệ máy mà Trang chủ vừa chọn.
-    androidx.compose.runtime.LaunchedEffect(Unit) { GamesFilter.take()?.let(vm::selectLabel) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { GamesFilter.applyTo(vm::selectLabel) }
     val c = Monika.colors
     val cfg by AppGraph.config.config.collectAsState()
     var feedOn by remember { mutableStateOf(AppGraph.feedEnabled) }

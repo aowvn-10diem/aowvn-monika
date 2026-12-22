@@ -19,6 +19,7 @@ import vn.aow.monika.config.SystemDef
 import vn.aow.monika.feed.FeedSource
 import vn.aow.monika.feed.Post
 import vn.aow.monika.library.Game
+import vn.aow.monika.ui.screens.GamesFilter
 import vn.aow.monika.ui.screens.HomeFeed
 import vn.aow.monika.ui.screens.ShelfStyle
 import vn.aow.monika.ui.screens.dailyPick
@@ -49,6 +50,37 @@ class HomeLogicTest {
 
     private var now = 0L
     private fun feed(source: FeedSource) = HomeFeed(source, { now }, Dispatchers.Unconfined)
+
+    @Test fun dailyPickChangesEveryDayAndGoesThroughThePool() {
+        for (size in listOf(2, 4, 8, 15)) {
+            val pool = List(size) { post("p%02d".format(it)) }
+            val days = (20_000L until 20_000L + size).map { dailyPick(pool, setOf("A"), emptySet(), it)!!.id }
+            assertEquals("$size bài", pool.map { it.id }.toSet(), days.toSet())
+        }
+    }
+
+    @Test fun homeDoesNotKeepPostBodies() {
+        fun full(id: String) = post(id).copy(contentHtml = "<p>thân bài</p>")
+        var offline = true
+        val source = FakeSource(saved = listOf(full("cu"))) { if (offline) throw IOException("mất mạng") else listOf(full("moi")) }
+        val feed = feed(source)
+        feed.load("k", "A", 10, maxAgeMs = 0)
+        assertEquals(listOf("cu" to ""), feed.list("k").posts!!.map { it.id to it.contentHtml })
+        offline = false
+        feed.load("k", "A", 10, maxAgeMs = 0)
+        assertEquals(listOf("moi" to ""), feed.list("k").posts!!.map { it.id to it.contentHtml })
+    }
+
+    @Test fun seeAllDropsTheFilterKeptByTheGamesScreen() {
+        val selected = mutableListOf<String?>()
+        GamesFilter.applyTo { selected += it }
+        GamesFilter.request("Game Java Việt Hóa")
+        GamesFilter.applyTo { selected += it }
+        GamesFilter.request(null)
+        GamesFilter.applyTo { selected += it }
+        GamesFilter.applyTo { selected += it }
+        assertEquals(listOf("Game Java Việt Hóa", null), selected)
+    }
 
     @Test fun eachShelfIsFetchedOnceUntilItsCopyGetsOld() {
         val source = FakeSource { listOf(post("moi")) }
