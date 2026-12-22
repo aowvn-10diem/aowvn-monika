@@ -8,11 +8,12 @@ import kotlinx.coroutines.withContext
 import vn.aow.monika.diag.Diagnostics
 import vn.aow.monika.ghep.GhepRequest
 import vn.aow.monika.ghep.GhepRequests
+import vn.aow.monika.ui.UserErrorText
 import java.io.File
 
 /** Luồng "vá Việt hóa" cho 1 game trong Thư viện: đọc bản vá từ Uri → vá → ghi "(Việt hóa)" cạnh ROM gốc. Trả thông điệp cho người chơi. */
 object PatchFlow {
-    private const val MAX_BYTES = 256L * 1024 * 1024 // ROM lớn hơn không vá trong bộ nhớ (ISO dùng xdelta/PPF: chưa hỗ trợ)
+    private val IN_MEMORY = setOf(PatchFormat.IPS, PatchFormat.BPS, PatchFormat.UPS)
 
     /**
      * Người chơi chọn ROM/bản vá không phù hợp (ROM quá lớn, bản vá sai định dạng hoặc của ROM khác)
@@ -24,7 +25,7 @@ object PatchFlow {
 
     /**
      * Chọn gói `.monikapatch` ở menu vá thì chuyển sang màn Ghép (tự tìm ROM trong Thư viện theo mã băm).
-     * Trả true nếu đã chuyển; bản vá trần (IPS/BPS/UPS) trả false để [run] xử lý.
+     * Trả true nếu đã chuyển; bản vá trần trả false để [run] xử lý.
      */
     fun handOffToGhep(context: Context, patchUri: Uri): Boolean {
         val name = runCatching {
@@ -36,22 +37,32 @@ object PatchFlow {
         return true
     }
 
+    /** Vá [rom] bằng bản vá trần người chơi chọn. Định dạng nhận theo chữ ký đầu tệp (IPS, BPS, UPS, xdelta, PPF, APS, RUP), không theo đuôi. */
     suspend fun run(context: Context, rom: File, patchUri: Uri): String = withContext(Dispatchers.IO) {
+        // Bản vá game đĩa có thể lớn: chép ra tệp tạm để bộ vá đọc theo luồng, không nạp cả tệp vào RAM.
+        val patch = File(context.cacheDir, "va-ban-va-${System.nanoTime()}.tmp")
+        var unfinished: File? = null
         try {
-            if (rom.length() > MAX_BYTES) {
+            val input = try {
+                context.contentResolver.openInputStream(patchUri)
+            } catch (e: java.io.FileNotFoundException) {
+                Diagnostics.opFail(context, Diagnostics.Op.PATCH_ROM, "doc-ban-va", e, rom.name)
+                null
+            } ?: run {
+                inputFail(context, "doc-ban-va", PatchException("không mở được luồng bản vá"), rom)
+                return@withContext "Không đọc được file bản vá."
+            }
+            input.use { from -> patch.outputStream().use { from.copyTo(it) } }
+            val head = PatchFormats.readHead(patch)
+            val fmt = PatchFormats.detect(head) ?: run {
+                inputFail(context, "nhan-dang-ban-va", PatchException("không nhận ra định dạng bản vá"), rom)
+                return@withContext PatchFormats.unsupportedMessage(head)
+            }
+            // IPS/BPS/UPS áp trong RAM nên có trần; xdelta, PPF, APS, RUP đọc theo luồng, ROM đĩa lớn vẫn vá được.
+            if (fmt in IN_MEMORY && rom.length() > PatchApplier.MAX_IN_MEMORY) {
                 inputFail(context, "kiem-tra-rom", PatchException("ROM vượt giới hạn vá ${rom.length() / (1024 * 1024)} MB"), rom)
                 return@withContext "File game quá lớn để vá trong app (${rom.length() / (1024 * 1024)} MB)."
             }
-            val patchBytes = context.contentResolver.openInputStream(patchUri)?.use { it.readBytes() }
-                ?: run {
-                    inputFail(context, "doc-ban-va", PatchException("không mở được luồng bản vá"), rom)
-                    return@withContext "Không đọc được file bản vá."
-                }
-            val fmt = RomPatcher.detect(patchBytes) ?: run {
-                inputFail(context, "nhan-dang-ban-va", PatchException("không nhận ra định dạng bản vá"), rom)
-                return@withContext "Không nhận ra định dạng bản vá (hỗ trợ IPS, BPS, UPS)."
-            }
-            val result = RomPatcher.apply(rom.readBytes(), patchBytes)
             // Mỗi thư mục = 1 game: bản vá nằm trong thư mục riêng "<tên> (Việt hóa)" để hiện thành game riêng trong Thư viện.
             val root = vn.aow.monika.library.GameStorage.games(context)
             var dir = File(root, "${rom.parentFile?.name ?: rom.nameWithoutExtension} (Việt hóa)")
@@ -61,26 +72,25 @@ object PatchFlow {
                 Diagnostics.opFail(context, Diagnostics.Op.PATCH_ROM, "tao-thu-muc", java.io.IOException("mkdirs thất bại"), rom.name)
                 return@withContext "Không tạo được thư mục cho bản đã vá."
             }
+            unfinished = dir
+            SeekableSource.of(rom).use { PatchApplier.apply(it, patch, File(dir, rom.name), fmt) }
             rom.parentFile?.let { vn.aow.monika.library.GameMeta.read(it) }?.let { vn.aow.monika.library.GameMeta.write(dir, it.copy(title = it.title.ifBlank { rom.nameWithoutExtension } + " (Việt hóa)")) }
-            val out = File(dir, rom.name)
-            val tmp = File(out.parentFile, out.name + ".part")
-            tmp.writeBytes(result)
-            if (!tmp.renameTo(out)) {
-                tmp.delete(); dir.deleteRecursively()
-                Diagnostics.opFail(context, Diagnostics.Op.PATCH_ROM, "doi-ten-file", java.io.IOException("renameTo thất bại"), rom.name)
-                return@withContext "Không ghi được file sau khi vá."
-            }
-            "Đã vá (${fmt.label}). Game \"${dir.name}\" đã có trong Thư viện, ROM gốc giữ nguyên."
+            unfinished = null
+            "Đã vá (${if (fmt == PatchFormat.XDELTA) "xdelta" else fmt.name}). Game \"${dir.name}\" đã có trong Thư viện, ROM gốc giữ nguyên."
         } catch (e: PatchException) {
-            // Bản vá hỏng / sai ROM là lựa chọn của người chơi (BPS/UPS kiểm CRC32): ghi vệt, không báo.
+            // Bản vá hỏng / sai ROM là lựa chọn của người chơi (BPS/UPS/xdelta có tổng kiểm): ghi vệt, không báo.
             inputFail(context, "ap-ban-va", e, rom)
-            e.message ?: "Vá không thành công."
+            UserErrorText.of(e, UserErrorText.Action.PATCH)
         } catch (e: java.io.IOException) {
             Diagnostics.opFail(context, Diagnostics.Op.PATCH_ROM, "doc-ghi", e, rom.name)
-            "Không vá được: ${e.message}"
+            UserErrorText.of(e, UserErrorText.Action.PATCH)
         } catch (e: OutOfMemoryError) {
             Diagnostics.opFail(context, Diagnostics.Op.PATCH_ROM, "het-bo-nho", e, rom.name)
             "Không đủ bộ nhớ để vá file này."
+        } finally {
+            patch.delete()
+            // Vá hỏng giữa chừng: xóa thư mục vừa tạo (tên mới, không đụng gì có sẵn) để Thư viện không hiện game rỗng.
+            unfinished?.deleteRecursively()
         }
     }
 }
