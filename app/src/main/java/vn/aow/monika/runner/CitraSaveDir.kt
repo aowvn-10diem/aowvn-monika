@@ -43,6 +43,7 @@ internal object CitraSaveDir {
             write(file)
             null
         } catch (e: IOException) {
+            // diag: bỏ qua — lỗi được trả về cho nơi gọi, `RetroActivity` ghi và gửi báo cáo.
             problem(e)
         } finally {
             file.delete()
