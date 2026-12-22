@@ -14,6 +14,7 @@ import vn.aow.monika.cheats.CheatController
 import vn.aow.monika.cheats.CheatDb
 import vn.aow.monika.cheats.CheatEntry
 import vn.aow.monika.cheats.ChtFormat
+import vn.aow.monika.cheats.LibretroCheats
 import vn.aow.monika.ui.TestApp
 
 @RunWith(RobolectricTestRunner::class)
@@ -66,5 +67,33 @@ class CheatTest {
         assertTrue(again.items[0].enabled)
         again.remove(0)
         assertTrue(again.items.isEmpty())
+    }
+
+    /** Gửi từng mã từ Main Thread thì mỗi mã chờ một lượt GLThread: vài trăm mã là treo (ANR) ở khung hình đầu. */
+    @Test fun apMaCheatGopThanhMotLenhVaGiuDuIndex() {
+        val posted = mutableListOf<Runnable>()
+        val sent = mutableListOf<Triple<Int, Boolean, String>>()
+        val cheats = LibretroCheats(post = { posted += it }, set = { i, on, code -> sent += Triple(i, on, code) })
+        val all = List(500) { CheatEntry("ma $it", "C$it", enabled = it == 7) }
+
+        cheats.apply(emptyList(), all)
+        assertEquals(1, posted.size)
+        assertTrue("chưa được gọi lõi trên luồng gọi", sent.isEmpty())
+        posted.removeAt(0).run()
+        // pcsx_rearmed cần đủ index liên tục từ 0, kể cả mã đang tắt.
+        assertEquals((0 until 500).map { Triple(it, it == 7, "C$it") }, sent.toList())
+
+        // Tắt mã 7: tắt mã đã áp trước, rồi gửi lại cả danh sách.
+        sent.clear()
+        cheats.apply(all, all.map { it.copy(enabled = false) })
+        posted.single().run()
+        assertEquals(Triple(7, false, "C7"), sent.first())
+        assertEquals((0 until 500).map { Triple(it, false, "C$it") }, sent.drop(1))
+    }
+
+    @Test fun khongCoMaThiKhongLamPhienLoi() {
+        val posted = mutableListOf<Runnable>()
+        LibretroCheats(post = { posted += it }, set = { _, _, _ -> }).apply(emptyList(), emptyList())
+        assertTrue(posted.isEmpty())
     }
 }

@@ -43,6 +43,7 @@ object ArchiveExtractor {
 
     /** 1 file, hoặc file nén chia nhiều phần (part1.rar, part2.rar… / .7z.001, .002…) theo đúng thứ tự. */
     fun extractParts(parts: List<File>, target: File, passwords: List<String>, progress: ExtractProgress? = null, stage: ExtractStage? = null) {
+        requireSources(parts, stage)
         target.mkdirs()
         // zip thường: bộ giải Java nhanh, không cần tải thêm gì.
         if (parts.size == 1 && parts[0].extension.equals("zip", ignoreCase = true)) {
@@ -74,6 +75,16 @@ object ArchiveExtractor {
             throw IOException("Chưa giải nén được: cần tải bộ giải nén (kiểm tra mạng) rồi thử lại.", e7)
         }
         throw if (e7 is IOException) e7 else IOException("Không giải nén được: ${e7.message}", e7)
+    }
+
+    /**
+     * File nén đã biến mất (bị xoá/dời giữa chừng): nói rõ cho người chơi và ghi đúng bước, thay vì
+     * `FileNotFoundException` từ bên trong bộ giải (#775).
+     */
+    internal fun requireSources(parts: List<File>, stage: ExtractStage?) {
+        if (parts.all { it.isFile }) return
+        stage?.at("mat-file-nen")
+        throw IOException("File nén không còn trên máy. Hãy tải hoặc thêm lại file rồi thử.")
     }
 
     fun is7z(file: File): Boolean {
