@@ -5,6 +5,6 @@ APP_STL := c++_shared
 # APP_LDFLAGS áp cho mọi BUILD_SHARED_LIBRARY trong j2me/src/main/cpp (gles_utils, m3g, micro3d, mmapi_*).
 # Kiểm bằng scripts/check-play-apk.py (bước căn trang) trên APK Play.
 APP_LDFLAGS += -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384
-# V212: clang của NDK r27 (16+) đổi ba cảnh báo C sau thành lỗi mặc định; mã JL-Mod cũ (m3g) dựng được
-# bằng NDK 22 vì khi đó chỉ là cảnh báo. Giữ đúng hành vi cũ, không sửa logic mã upstream trong PR này.
-APP_CFLAGS += -Wno-error=int-conversion -Wno-error=implicit-function-declaration -Wno-error=incompatible-function-pointer-types
+# V212: clang NDK r27 coi -Wimplicit-function-declaration và -Wincompatible-function-pointer-types là lỗi;
+# giữ -Wint-conversion là lỗi (M3GNativeWindow/Bitmap là số 32 bit, truyền con trỏ thật trên máy 64 bit phải bị chặn).
+APP_CFLAGS += -Wno-error=implicit-function-declaration -Wno-error=incompatible-function-pointer-types
