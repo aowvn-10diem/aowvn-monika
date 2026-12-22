@@ -34,7 +34,8 @@ android {
     // V152: Android 16 (API 36). targetSdk 36 → bắt buộc edge-to-edge, màn lớn bỏ khoá xoay, predictive back mặc định.
     compileSdk = 36
     // Cùng NDK với :j2me: để AGP có llvm-strip và cắt ký hiệu debug khỏi libc++_shared/oboe/javam3g/mmapi... (≈ −14 MB APK; trước đó log báo "Unable to strip").
-    ndkVersion = "22.1.7171670"
+    // V212: r27 (căn trang 16 KB mặc định). :libretrodroid vẫn tự dựng bằng NDK 22 kèm cờ căn 16 KB.
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.aow.monika"
@@ -44,8 +45,8 @@ android {
         // App thuần Việt: chỉ giữ tài nguyên tiếng Việt (J2ME Loader và thư viện kèm theo cũng hiện tiếng Việt
         // kể cả khi máy đặt ngôn ngữ khác). Bỏ ~40 ngôn ngữ thừa → APK nhẹ hơn.
         resourceConfigurations += listOf("vi")
-        versionCode = 65
-        versionName = "0.8.20"
+        versionCode = 66
+        versionName = "0.8.21"
         // V56: runner chỉ nằm trong APK instrumentation, không thêm lối vào app phát hành.
         testInstrumentationRunner = "vn.aow.monika.testlab.KirikiriArmRunner"
         // Link file cấu hình từ xa (Cloudflare Worker, repo giữ private).
@@ -116,12 +117,31 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        // Mặc định JVM test chỉ có 512 MB; hơn 1.600 ca Robolectric chạy chung đã tràn bộ nhớ trên CI.
+        unitTests.all { it.maxHeapSize = "2g" }
+    }
+    // V212: Android Lint chỉ chạy bộ kiểm chính sách Play; workflow `bundle-play.yml` gọi `lintPlayRelease`
+    // trước khi đóng AAB, có lỗi là dừng. Chỉ dùng mã có sẵn ở AGP 8.7 (mã lạ làm lint báo lỗi cấu hình).
+    // V212: bộ lint chính sách Play chỉ bật khi workflow dựng AAB truyền `-Pmonika.lintPlay=true`,
+    // để build thường và lintVital của bản phát hành GitHub giữ nguyên hành vi cũ.
+    if (providers.gradleProperty("monika.lintPlay").orNull == "true") {
+        lint {
+            checkOnly += setOf(
+                "ExpiredTargetSdkVersion", "ScopedStorage", "QueryAllPackagesPermission",
+                "UnsafeDynamicallyLoadedCode", "ExportedService", "ExportedReceiver",
+                "MissingPermission", "ForegroundServiceType",
+            )
+            abortOnError = true
+        }
+    }
     buildFeatures {
         compose = true
         buildConfig = true
     }
-    // Thư viện native trùng tên giữa các gói (LibretroDroid, ffmpeg của J2ME Loader...) → lấy 1 bản.
+    // Thư viện native trùng tên giữa các gói (libc++_shared của :j2me và của ffmpeg bản GitHub) → lấy 1 bản.
+    // Bản Play không có ffmpeg nên chỉ còn bản của :j2me (NDK r27, căn 16 KB); scripts/check-play-apk.py chặn bản lệch.
     packaging {
         jniLibs {
             pickFirsts += listOf("**/libc++_shared.so")
@@ -153,13 +173,29 @@ val playConfig by tasks.registering(Exec::class) {
     val source = rootProject.file("config/monika-config.json")
     val script = rootProject.file("scripts/play-config.py")
     val output = layout.buildDirectory.file("generated/play-assets/monika-config.json")
-    inputs.files(source, script)
+    // V212: catalog Play chỉ giữ hệ có lõi đóng sẵn, đọc từ tệp khóa này.
+    val playCores = rootProject.file("engines/play-cores.lock.json")
+    inputs.files(source, script, playCores)
     outputs.file(output)
     commandLine("python3", script.absolutePath, source.absolutePath, output.get().asFile.absolutePath)
 }
 android.sourceSets["play"].assets.srcDir(playConfig.map {
     layout.buildDirectory.dir("generated/play-assets").get().asFile
 })
+// V212: lõi libretro + tệp hệ thống và Ruffle đóng sẵn cho bản Play (khai trong `engines/play-cores.lock.json`).
+// Workflow dựng AAB đổ tệp vào các thư mục sinh ra này trước khi build; Gradle không tải gì. Build thường (debug, CI)
+// để trống vẫn build được — khi đó bản Play báo "chưa hỗ trợ" cho hệ thiếu lõi.
+android.sourceSets["play"].jniLibs.srcDir(layout.buildDirectory.dir("generated/play-cores/jni"))
+android.sourceSets["play"].assets.srcDir(layout.buildDirectory.dir("generated/play-cores/assets"))
+android.sourceSets["play"].assets.srcDir(layout.buildDirectory.dir("generated/play-ruffle/assets"))
+// libretrodroid `dlopen` lõi theo đường dẫn tuyệt đối → bản Play cần `.so` được giải ra nativeLibraryDir,
+// cả khi cài từ APK lẫn từ AAB qua Google Play. Chỉ flavor play; bản GitHub giữ nguyên cách đóng gói.
+androidComponents {
+    onVariants(selector().withFlavor("distribution" to "play")) { variant ->
+        variant.packaging.jniLibs.useLegacyPackaging.set(true)
+        variant.packaging.jniLibs.useLegacyPackagingFromBundle.set(true)
+    }
+}
 // AGP chuyển srcDir thành File khi tạo một số task nên vẫn cần cạnh dependency tường minh.
 tasks.matching {
     it.name.startsWith("mergePlay") && it.name.endsWith("Assets") ||
@@ -270,6 +306,8 @@ dependencies {
     "githubImplementation"(libs.apksig)
     sevenZipTestNatives(libs.sevenzip.jvm.natives)
     implementation(project(":j2me")) // Giả lập Java J2ME (J2ME Loader nhúng sẵn)
+    // V212: FFmpeg của J2ME (đổi âm thanh ADPCM) chưa có bản căn trang 16 KB → chỉ bản GitHub; :j2me để compileOnly.
+    "githubImplementation"(libs.mobile.ffmpeg)
     // V142: màn đọc PDF (PdfRenderer có sẵn của Android, không thêm thư viện ngoài).
     implementation(project(":reader"))
     testImplementation(libs.junit)

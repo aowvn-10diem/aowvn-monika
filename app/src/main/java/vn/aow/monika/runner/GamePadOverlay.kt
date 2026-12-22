@@ -142,6 +142,8 @@ fun padFor(core: String, override: String?): PadLayout = override?.let { runCatc
 
 class InGameState {
     var menuOpen by mutableStateOf(false)
+    /** Menu, bảng tùy chọn hoặc chỉnh phím đang mở: tay cầm điều khiển giao diện, không vào game. */
+    val capturesPad get() = menuOpen || options != null || editing
     /** Hệ số tốc độ game: 1x → 2x → 3x → 4x (bấm "Tốc độ" trong menu để xoay vòng). */
     var speed by mutableStateOf(1)
     val turbo get() = speed > 1
@@ -294,12 +296,15 @@ fun InGameOverlay(
         else if (padShown) VirtualPad(layout, state, send, onMotion, Modifier.align(Alignment.BottomCenter),
             chipVisible = headerVisible, bottomReserve = if (headerAtBottom) NDS_BOTTOM_BAR_DP.dp else 0.dp, onFast = onTurbo)
 
-        // V162/V184: nút nhỏ ẩn/hiện phím ảo — luôn hiện, đục, góc trái trên (né nút vai phải khi xoay ngang).
+        // V162/V184: nút nhỏ ẩn/hiện phím ảo — luôn hiện, đục, góc trái trên. Ngang mà phím đè lên game thì hai góc
+        // trên là nút vai (L, L2, ZL), nên đặt giữa cạnh trên.
         if (showPad) {
+            val center = landscape && padShown && grip == 0.dp
             PadToggle(
                 hidden = !state.padVisible,
                 onClick = { onPadHiddenChange(state.togglePad()) },
-                modifier = Modifier.align(Alignment.TopStart).windowInsetsPadding(SafeTop).padding(top = 76.dp, start = grip + 8.dp),
+                modifier = Modifier.align(if (center) Alignment.TopCenter else Alignment.TopStart).windowInsetsPadding(SafeTop)
+                    .padding(top = 76.dp, start = if (center) 0.dp else grip + 8.dp),
             )
         }
 

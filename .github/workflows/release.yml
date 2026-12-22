@@ -9,10 +9,6 @@ on:
       sha:
         description: "V66: full SHA trên main, workflow tạo tag v<versionName> mới; CHỈ PM kích hoạt"
         required: false
-      prerelease:
-        description: "Bản thử mặc định; bản ổn định chỉ khi PM đủ cổng"
-        type: boolean
-        default: true
       tag:
         description: "Tên bản phát hành (tag phải tồn tại; bỏ trống khi dry_run=true)"
         required: false
@@ -20,10 +16,10 @@ on:
         description: "Chỉ kiểm ký trên main; không tạo release, tag hay upload APK"
         type: boolean
         default: false
-      stable:
-        description: "true = bản chính thức (CHỈ sau khi có kết quả máy thật); mặc định là prerelease"
-        required: false
-        default: "false"
+      tat_tu_len:
+        description: "Giữ ở bản thử: vẫn kiểm trên máy ảo nhưng KHÔNG tự lên bản chính thức"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -41,7 +37,7 @@ jobs:
       sha: ${{ steps.guard.outputs.sha }}
       tag: ${{ steps.guard.outputs.tag }}
       create: ${{ steps.guard.outputs.create }}
-      prerelease: ${{ steps.guard.outputs.prerelease }}
+      previous_tag: ${{ steps.guard.outputs.previous_tag }}
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0, persist-credentials: false}
@@ -55,14 +51,14 @@ jobs:
           REF: ${{ github.ref }}
           REQUESTED_SHA: ${{ inputs.sha }}
           REQUESTED_TAG: ${{ inputs.tag }}
-          PRERELEASE: ${{ github.event_name != 'workflow_dispatch' || inputs.prerelease }}
-          STABLE: ${{ inputs.stable }}
         run: python3 scripts/release-preflight.py
   create_tag:
     needs: preflight
     permissions: {contents: write}
     if: github.repository == 'aowvn-10diem/aowvn-monika' && (github.event_name != 'workflow_dispatch' || inputs.dry_run != true)
     runs-on: ubuntu-latest
+    outputs:
+      apk_sha256: ${{ steps.apk_guard.outputs.apk_sha256 }}
     env:
       TAG: ${{ needs.preflight.outputs.tag }}
       SELECTED_SHA: ${{ needs.preflight.outputs.sha }}
@@ -121,7 +117,7 @@ jobs:
             17
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
       - name: Cài NDK cho J2ME Loader
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;22.1.7171670" "cmake;3.22.1" > /dev/null
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;22.1.7171670" "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
       - name: Giải mã khóa ký
         env:
           KEYSTORE_BASE64: ${{ secrets.MONIKA_KEYSTORE_BASE64 }}
@@ -162,6 +158,7 @@ jobs:
           python3 scripts/verify-apk-cert.py "$APK" || { echo "::error::Không đọc được chứng chỉ APK hoặc SHA-256 chứng thư sai"; cat "$RUNNER_TEMP/release-cert.txt"; exit 1; }
           test -s "$APK" && test -s "$MAPPING"
           sha256sum "$APK" "$MAPPING" > "SHA256SUMS-${TAG}.txt"
+          echo "apk_sha256=$(sha256sum "$APK" | cut -d' ' -f1)" >> "${GITHUB_OUTPUT:-/dev/null}"
           { echo 'SHA-256 (APK và mapping):'; echo '```text'; cat "SHA256SUMS-${TAG}.txt"; echo '```'; } > "release-notes-${TAG}.md"
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
@@ -172,15 +169,55 @@ jobs:
           tag_name: ${{ env.TAG }}
           body_path: release-notes-${{ env.TAG }}.md
           generate_release_notes: true
-          # Luật V31: bản chưa có kết quả thử trên máy thật luôn là prerelease.
-          prerelease: ${{ needs.preflight.outputs.prerelease == 'true' }}
-          make_latest: ${{ needs.preflight.outputs.prerelease == 'true' && 'false' || 'true' }}
+          # [A110]: luôn đăng bản thử trước; chỉ job `promote` (sau khi kiểm đúng APK này) mới bỏ cờ.
+          prerelease: true
+          make_latest: false
       - name: Up APK lên Pixeldrain (nếu có secret PIXELDRAIN_API_KEY)
         env:
           PIXELDRAIN_API_KEY: ${{ secrets.PIXELDRAIN_API_KEY }}
         run: |
           if [ -z "$PIXELDRAIN_API_KEY" ]; then echo "Bỏ qua: chưa có secret PIXELDRAIN_API_KEY"; exit 0; fi
           for f in AowVN-Monika-*.apk; do echo "== $f ($(stat -c%s "$f") byte)"; scripts/pixeldrain-upload.sh "$f"; done
+
+  verify:
+    needs: [preflight, create_tag]
+    if: github.repository == 'aowvn-10diem/aowvn-monika'
+    permissions: {contents: read}
+    uses: ./.github/workflows/verify-release.yml
+    with:
+      tag: ${{ needs.preflight.outputs.tag }}
+      previous_tag: ${{ needs.preflight.outputs.previous_tag }}
+      sha256: ${{ needs.create_tag.outputs.apk_sha256 }}
+
+  promote:
+    needs: [preflight, create_tag, verify]
+    # Cùng điều kiện với promote-release.yml: chỉ từ main, chỉ chủ repo hoặc người trong vars.RELEASE_PROMOTERS.
+    # Cổng nào phía trên đỏ thì job này không chạy, bản nằm lại ở prerelease (không xoá tag).
+    if: >-
+      github.repository == 'aowvn-10diem/aowvn-monika' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.tat_tu_len != true &&
+      (github.actor == github.repository_owner ||
+      contains(format(',{0},', vars.RELEASE_PROMOTERS), format(',{0},', github.actor)))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Bỏ cờ prerelease, đặt latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.preflight.outputs.tag }}
+          ACTOR: ${{ github.actor }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          ALLOWED_PROMOTERS: ${{ vars.RELEASE_PROMOTERS }}
+          EXPECTED_SHA256: ${{ needs.create_tag.outputs.apk_sha256 }}
+        run: python3 scripts/promote-release.py
 
   signing_dry_run:
     if: github.repository == 'aowvn-10diem/aowvn-monika' && github.event_name == 'workflow_dispatch' && inputs.dry_run == true
@@ -220,7 +257,7 @@ jobs:
         with: {distribution: temurin, java-version: "21\n17"}
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
       - name: Cài NDK cho J2ME Loader
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;22.1.7171670" "cmake;3.22.1" > /dev/null
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;22.1.7171670" "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
       - name: Dựng và kiểm APK đã ký, chỉ giữ trong runner
         env:
           KEYSTORE_BASE64: ${{ secrets.MONIKA_KEYSTORE_BASE64 }}

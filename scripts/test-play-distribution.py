@@ -141,4 +141,360 @@ class PlayDistributionTest(unittest.TestCase):
         with self.assertRaises(ValueError): scanner.check(self.apk)
 
 
+class PlayBundledCoresTest(unittest.TestCase):
+    """V212: catalog Play chỉ giữ hệ có lõi đóng sẵn; quét artifact chặn mã tải-nạp từ mạng."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.apk = Path(self.temp.name, 'play.apk')
+        self.source = json.loads((ROOT / 'config/monika-config.json').read_text(encoding='utf-8'))
+        self.lock = json.loads((ROOT / 'engines/play-cores.lock.json').read_text(encoding='utf-8'))
+        self.cfg = policy.for_play(copy.deepcopy(self.source))
+
+    def fixture(self, dex=b'dex fixture', cfg=None):
+        contents = {
+            'AndroidManifest.xml': b'<manifest package="com.aow.monika.play"/>',
+            'classes.dex': dex,
+            'assets/monika-config.json': json.dumps(self.cfg if cfg is None else cfg).encode(),
+            **{name: b'nonempty asset fixture' for name in scanner.REQUIRED_ASSETS},
+        }
+        with zipfile.ZipFile(self.apk, 'w') as archive:
+            for name, data in contents.items(): archive.writestr(name, data)
+
+    def test_required_systems_have_bundled_cores(self):
+        # Sếp chốt: PSP, NDS, GBA, PS1 (lõi đóng sẵn) + Flash, Java, HTML5 (WebView/Ruffle/J2ME) chơi được trước.
+        systems = {s['id']: s for s in self.cfg['systems']}
+        for sid, core in (('psp', 'ppsspp'), ('nds', 'melondsds'), ('gba', 'mgba'), ('ps1', 'pcsx_rearmed')):
+            with self.subTest(system=sid):
+                self.assertIn(core, self.lock['cores'])
+                self.assertEqual(core, systems[sid]['core'])
+                self.assertIn(core, self.cfg['cores'])
+        self.assertEqual('web', systems['flash']['runner'])
+        self.assertEqual('j2me', systems['java']['runner'])
+        self.assertTrue({'rpgmv', 'tyrano'} <= set(systems))
+
+    def test_only_bundled_libretro_cores_and_no_non_commercial_cores(self):
+        bundled = set(self.lock['cores'])
+        self.assertEqual(set(self.cfg['cores']), bundled & set(self.source['cores']))
+        for system in self.cfg['systems']:
+            if system['runner'] == 'libretro':
+                self.assertIn(system['core'], bundled)
+                self.assertTrue(set(system.get('altCores', [])) <= bundled)
+        self.assertTrue(set(self.cfg['prefetchCores']) <= bundled)
+        for core in ('snes9x', 'genesis_plus_gx'):
+            self.assertNotIn(core, self.cfg['cores'])
+        self.assertFalse({'snes', 'genesis', 'sms', 'gg'} & {s['id'] for s in self.cfg['systems']})
+
+    def test_non_commercial_core_is_dropped_even_if_added_to_lock(self):
+        lock = Path(self.temp.name, 'lock.json')
+        lock.write_text(json.dumps({'cores': {'snes9x': {}, 'genesis_plus_gx': {}, 'mgba': {}}}), encoding='utf-8')
+        self.assertEqual({'mgba'}, set(policy.bundled_cores(lock)))
+        cfg = policy.for_play(copy.deepcopy(self.source), policy.bundled_cores(lock))
+        self.assertEqual(['gba'], [s['id'] for s in cfg['systems'] if s['runner'] == 'libretro'])
+
+    def test_external_apk_and_download_pack_systems_are_removed(self):
+        ids = {s['id'] for s in self.cfg['systems']}
+        runners = {s['runner'] for s in self.cfg['systems']}
+        self.assertFalse({'apk', 'kirikiri', 'renpy', 'rgss', 'onscripter', 'symbian', '3ds'} & ids)
+        self.assertTrue(runners <= {'libretro', 'web', 'j2me'})
+
+    def test_nds_alternatives_keep_only_bundled_cores(self):
+        nds = next(s for s in self.cfg['systems'] if s['id'] == 'nds')
+        self.assertEqual('melondsds', nds['core'])
+        self.assertEqual([], nds['altCores'])  # desmume/melonds chưa đóng sẵn → không hiện lựa chọn lõi
+
+    def test_play_cores_lock_is_well_formed(self):
+        self.assertEqual(1, self.lock['schemaVersion'])
+        self.assertEqual('lib{core}_libretro_android.so', self.lock['jniName'])
+        sources = json.loads((ROOT / 'engines/sources.lock.json').read_text(encoding='utf-8'))
+        for core, entry in self.lock['cores'].items():
+            with self.subTest(core=core):
+                self.assertEqual('engines/sources.lock.json#cores.' + core, entry['source'])
+                self.assertIn(core, sources['cores'], 'Lõi Play phải có công thức dựng từ nguồn ghim (V198)')
+                self.assertTrue(set(entry['abis']) <= set(sources['cores'][core]['abis']))
+                self.assertEqual(sources['cores'][core]['license'], entry['license'])
+        ruffle = self.lock['ruffle']
+        self.assertEqual('@ruffle-rs/ruffle', ruffle['package'])
+        self.assertRegex(ruffle['version'], r'^[0-9]+\.[0-9]+\.[0-9]+$')
+        self.assertTrue(ruffle['integrity'].startswith('sha512-'))
+        self.assertIn('ruffle.js', ruffle['files'])
+        self.assertTrue(all(len(h) == 64 for h in ruffle['files'].values()))
+
+    def test_current_catalog_passes_network_code_scan(self):
+        self.fixture()
+        scanner.check(self.apk)
+
+    def test_github_only_network_classes_are_rejected(self):
+        for marker in scanner.NETWORK_CODE_CLASSES:
+            with self.subTest(marker=marker):
+                self.fixture(dex=b'dex fixture' + marker)
+                with self.assertRaises(ValueError): scanner.check(self.apk)
+
+    def test_network_download_messages_are_rejected_in_dex(self):
+        for text in scanner.NETWORK_CODE_TEXT:
+            for encoding in ('utf-8', 'utf-16le'):
+                with self.subTest(text=text, encoding=encoding):
+                    self.fixture(dex=b'dex fixture' + text.encode(encoding))
+                    with self.assertRaises(ValueError): scanner.check(self.apk)
+
+    def test_shared_class_names_are_not_rejected(self):
+        # Bản Play có lớp cùng tên (CoreManager, SimpleModule, AzaharModule, PackManager) nhưng không tải.
+        shared = (b'Lvn/aow/monika/runner/CoreManager;Lvn/aow/monika/pack/SimpleModule;'
+                  b'Lvn/aow/monika/azahar/AzaharModule;Lvn/aow/monika/pack/PackManager;')
+        self.fixture(dex=b'dex fixture' + shared)
+        scanner.check(self.apk)
+
+    def test_catalog_pointing_to_code_downloads_is_rejected(self):
+        for section, value in (
+                ('cores', {'mgba': {'version': '1', 'url': '', 'note': 'https://buildbot.libretro.com/nightly/'}}),
+                ('modules', {'x': {'url': '', 'note': 'https://github.com/a/b/releases/download/v1/x.zip'}}),
+                ('webPlayers', {'ruffle': {'script': 'https://cdn.jsdelivr.net/npm/@ruffle-rs/ruffle/ruffle.js'}}),
+                ('webPlayers', {'onsyuri': {'script': '', 'module': 'onsyuri'}}),
+                ('systems', [{'id': 'x', 'runner': 'web', 'player': 'https://unpkg.com/x.js'}])):
+            with self.subTest(section=section, value=value):
+                cfg = copy.deepcopy(self.cfg)
+                cfg[section] = value
+                self.fixture(cfg=cfg)
+                with self.assertRaises(ValueError): scanner.check(self.apk)
+
+    def test_non_code_catalog_data_is_not_rejected_by_network_scan(self):
+        # Danh sách chặn quảng cáo không phải mã thực thi; bộ lọc riêng của Play xử lý mục đó.
+        cfg = copy.deepcopy(self.cfg)
+        cfg['adblockFixture'] = {'lists': ['https://cdn.jsdelivr.net/gh/x/y@master/list.txt']}
+        self.fixture(cfg=cfg)
+        scanner.check(self.apk)
+
+
+def fake_elf(align, elf64=True, loads=2, big_endian=False):
+    """ELF tối giản: header + `loads` PT_LOAD cùng p_align, đủ cho bộ đọc program header."""
+    import struct
+    end = '>' if big_endian else '<'
+    ident = b'\x7fELF' + bytes([2 if elf64 else 1, 2 if big_endian else 1, 1]) + bytes(9)
+    if elf64:
+        phoff, phentsize = 64, 56
+        header = ident + struct.pack(end + 'HHIQQQIHHHHHH', 3, 183, 1, 0, phoff, 0, 0, 64, phentsize, loads, 0, 0, 0)
+        phdrs = b''.join(struct.pack(end + 'IIQQQQQQ', 1, 5, 0, 0, 0, 0x100, 0x100, align) for _ in range(loads))
+    else:
+        phoff, phentsize = 52, 32
+        header = ident + struct.pack(end + 'HHIIIIIHHHHHH', 3, 40, 1, 0, phoff, 0, 0, 52, phentsize, loads, 0, 0, 0)
+        phdrs = b''.join(struct.pack(end + 'IIIIIIII', 1, 0, 0, 0, 0x100, 0x100, 5, align) for _ in range(loads))
+    return header + phdrs + bytes(64)
+
+
+class PageAlignmentTest(unittest.TestCase):
+    """V212: .so 64-bit trong APK Play phải căn trang 16 KB (PT_LOAD p_align và vị trí trong zip)."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.apk = Path(self.temp.name, 'play.apk')
+
+    def write(self, libs, stored=False):
+        with zipfile.ZipFile(self.apk, 'w') as archive:
+            archive.writestr('classes.dex', b'dex fixture')
+            for name, data in libs.items():
+                info = zipfile.ZipInfo(name)
+                info.compress_type = zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED
+                archive.writestr(info, data)
+
+    def test_reads_alignment_of_elf64_elf32_and_big_endian(self):
+        self.assertEqual([16384, 16384], scanner.elf_load_alignments(fake_elf(16384)))
+        self.assertEqual([4096], scanner.elf_load_alignments(fake_elf(4096, elf64=False, loads=1)))
+        self.assertEqual([65536, 65536], scanner.elf_load_alignments(fake_elf(65536, big_endian=True)))
+        for junk in (b'', b'not an elf at all' * 4, fake_elf(16384)[:60]):
+            with self.assertRaises(ValueError): scanner.elf_load_alignments(junk)
+
+    def test_aligned_arm64_libs_pass_and_32bit_abi_is_not_required(self):
+        self.write({
+            'lib/arm64-v8a/libgood.so': fake_elf(16384),
+            'lib/arm64-v8a/libbig.so': fake_elf(65536),
+            'lib/armeabi-v7a/libold.so': fake_elf(4096, elf64=False),
+            'assets/lib/arm64-v8a/libignored.so': fake_elf(4096),
+        })
+        self.assertEqual([], scanner.misaligned_native_libs(self.apk))
+        self.assertEqual([], scanner.enforce_page_alignment(self.apk, 'block'))
+
+    def test_4k_arm64_lib_is_blocked_by_default_and_named(self):
+        self.write({'lib/arm64-v8a/libgood.so': fake_elf(16384), 'lib/arm64-v8a/libc++_shared.so': fake_elf(4096)})
+        with self.assertRaises(ValueError) as caught: scanner.enforce_page_alignment(self.apk)
+        self.assertIn('lib/arm64-v8a/libc++_shared.so', str(caught.exception))
+        self.assertNotIn('libgood.so', str(caught.exception))
+
+    def test_warn_mode_reports_without_failing_and_off_skips(self):
+        self.write({'lib/arm64-v8a/libbad.so': fake_elf(4096)})
+        self.assertEqual(1, len(scanner.enforce_page_alignment(self.apk, 'warn')))
+        self.assertEqual([], scanner.enforce_page_alignment(self.apk, 'off'))
+
+    def test_unreadable_or_load_less_so_is_reported(self):
+        self.write({'lib/arm64-v8a/libjunk.so': b'junk', 'lib/arm64-v8a/libempty.so': fake_elf(16384, loads=0)})
+        bad = scanner.misaligned_native_libs(self.apk)
+        self.assertEqual(2, len(bad))
+
+    def test_stored_so_must_start_on_16k_boundary_in_zip(self):
+        self.write({'lib/arm64-v8a/libgood.so': fake_elf(16384)}, stored=True)
+        bad = scanner.misaligned_native_libs(self.apk)
+        self.assertEqual(1, len(bad))
+        self.assertIn('zip', bad[0])
+        # Như zipalign -P 16: trường extra đệm cho dữ liệu bắt đầu đúng biên 16 KB thì đạt.
+        import struct
+        name = 'lib/arm64-v8a/libgood.so'
+        pad = 16384 - 30 - len(name) - 4
+        info = zipfile.ZipInfo(name)
+        info.compress_type = zipfile.ZIP_STORED
+        info.extra = struct.pack('<HH', 0xD935, pad) + bytes(pad)
+        with zipfile.ZipFile(self.apk, 'w') as archive:
+            archive.writestr(info, fake_elf(16384))
+        with zipfile.ZipFile(self.apk) as archive: first = archive.infolist()[0]
+        self.assertEqual(16384, scanner.zip_data_offset(self.apk, first))
+        self.assertEqual([], scanner.misaligned_native_libs(self.apk))
+
+    def test_cli_blocks_by_default_and_warn_flag_passes(self):
+        self.write({'lib/arm64-v8a/libbad.so': fake_elf(4096)})
+        code = (
+            'import importlib.util,sys\n'
+            'spec=importlib.util.spec_from_file_location("s", sys.argv[1]);m=importlib.util.module_from_spec(spec)\n'
+            'spec.loader.exec_module(m)\n'
+            'm.enforce_page_alignment(sys.argv[2], sys.argv[3])\n'
+        )
+        script = str(ROOT / 'scripts/check-play-apk.py')
+        blocked = subprocess.run([sys.executable, '-c', code, script, str(self.apk), 'block'], capture_output=True)
+        self.assertNotEqual(0, blocked.returncode)
+        warned = subprocess.run([sys.executable, '-c', code, script, str(self.apk), 'warn'], capture_output=True)
+        self.assertEqual(0, warned.returncode)
+        self.assertIn('libbad.so', warned.stderr.decode('utf-8'))
+
+    def test_native_build_scripts_request_16k_pages(self):
+        """Nguồn dựng .so tự build (NDK 22) phải có cả max-page-size và common-page-size 16 KB."""
+        application_mk = (ROOT / 'j2me/src/main/cpp/Application.mk').read_text(encoding='utf-8')
+        cmake = (ROOT / 'libretrodroid/src/main/cpp/CMakeLists.txt').read_text(encoding='utf-8')
+        for text in (application_mk, cmake):
+            self.assertIn('max-page-size=16384', text)
+            self.assertIn('common-page-size=16384', text)
+        self.assertIn('APP_LDFLAGS', application_mk)
+        for mk in (ROOT / 'j2me/src/main/cpp').rglob('Android.mk'):
+            body = mk.read_text(encoding='utf-8')
+            # Cờ riêng của từng module không được ghi đè APP_LDFLAGS bằng page-size nhỏ hơn.
+            self.assertNotIn('max-page-size=4096', body, mk)
+
+
+
+class PlayCatalogExtrasTest(unittest.TestCase):
+    """V212: mật khẩu giải nén, chặn quảng cáo, tải trước, diễn đàn, "xin game" và đăng nhập chết."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.apk = Path(self.temp.name, 'play.apk')
+        self.source = json.loads((ROOT / 'config/monika-config.json').read_text(encoding='utf-8'))
+        self.original = copy.deepcopy(self.source)
+        self.cfg = policy.for_play(self.source)
+
+    def apk_with(self, cfg, manifest=b'<manifest package="com.aow.monika.play"/>'):
+        with zipfile.ZipFile(self.apk, 'w') as archive:
+            archive.writestr('AndroidManifest.xml', manifest)
+            archive.writestr('assets/monika-config.json', json.dumps(cfg, ensure_ascii=False).encode())
+
+    def test_play_catalog_drops_extras_and_source_keeps_them(self):
+        self.assertEqual([], self.cfg['archivePasswords'])
+        self.assertFalse(self.cfg['adblock']['enabled'])
+        self.assertEqual([], self.cfg['adblock']['lists'])
+        self.assertEqual([], self.cfg['prefetchCores'])
+        self.assertEqual({}, self.cfg['prefetchByExtension'])
+        channels = self.cfg['community']['channels']
+        self.assertTrue(channels, 'Bản Play vẫn giữ kênh cộng đồng không phải diễn đàn')
+        self.assertNotIn('forum', [c['id'] for c in channels])
+        self.assertNotIn('xin game', json.dumps(self.cfg['community'], ensure_ascii=False).casefold())
+        self.assertIn('Hỏi đáp', [c['subtitle'] for c in channels])
+        self.assertEqual(self.original, self.source)
+        self.assertTrue(self.source['archivePasswords'])
+        scanner.check_catalog_extras(self.cfg)
+
+    def test_empty_channels_also_blank_fallback_links(self):
+        source = copy.deepcopy(self.source)
+        source['community']['channels'] = [{'id': 'forum', 'name': 'Forum', 'url': 'https://forum.aowvn.org'}]
+        cfg = policy.for_play(source)
+        self.assertEqual([], cfg['community']['channels'])
+        self.assertEqual('', cfg['community']['facebookGroup'])
+        self.assertEqual('', cfg['community']['discord'])
+        scanner.check_catalog_extras(cfg)
+
+    def test_channel_named_for_asking_games_is_dropped(self):
+        source = copy.deepcopy(self.source)
+        source['community']['channels'].append({'id': 'x', 'name': 'Nhóm Xin Game', 'url': 'https://example.org'})
+        names = [c['name'] for c in policy.for_play(source)['community']['channels']]
+        self.assertNotIn('Nhóm Xin Game', names)
+
+    def test_scanner_rejects_each_restored_extra(self):
+        community = copy.deepcopy(self.cfg['community'])
+        restored = (
+            {'archivePasswords': ['1']},
+            {'adblock': {'enabled': True}},
+            {'adblock': {'enabled': False, 'lists': ['https://easylist.to/easylist/easylist.txt']}},
+            {'adblock': {}},
+            {'prefetchCores': ['mgba']},
+            {'prefetchByExtension': {'7z': ['sevenzip']}},
+            {'community': {**community, 'channels': community['channels'] + [
+                {'id': 'forum', 'name': 'Forum', 'url': 'https://forum.aowvn.org'}]}},
+            {'community': {**community, 'channels': [{**community['channels'][0], 'subtitle': 'Hỏi đáp, Xin game'}]}},
+            {'community': {'facebookGroup': 'https://www.facebook.com/groups/aowvn', 'channels': []}},
+        )
+        for patch in restored:
+            with self.subTest(patch=json.dumps(patch, ensure_ascii=False)[:80]):
+                cfg = copy.deepcopy(self.cfg)
+                cfg.update(patch)
+                with self.assertRaises(ValueError): scanner.check_catalog_extras(cfg)
+                self.apk_with(cfg)
+                with self.assertRaises(ValueError): scanner.check_v212(self.apk)
+
+    def test_login_callback_in_manifest_is_rejected(self):
+        self.apk_with(self.cfg)
+        scanner.check_v212(self.apk)
+        for marker in (b'<activity android:name=".account.AuthCallbackActivity"/>', b'<data android:scheme="aowmonika"/>'):
+            with self.subTest(marker=marker):
+                self.apk_with(self.cfg, b'<manifest package="com.aow.monika.play">' + marker + b'</manifest>')
+                with self.assertRaises(ValueError): scanner.check_v212(self.apk)
+
+    def test_play_manifest_source_has_no_login_callback(self):
+        import re
+        manifest = (ROOT / 'app/src/play/AndroidManifest.xml').read_text(encoding='utf-8')
+        manifest = re.sub(r'<!--.*?-->', '', manifest, flags=re.S)
+        scanner.check_login_removed(manifest)
+        github = (ROOT / 'app/src/github/AndroidManifest.xml').read_text(encoding='utf-8')
+        self.assertIn('AuthCallbackActivity', github, 'Bản GitHub vẫn giữ đăng nhập')
+
+
+
+class PlayNoDataSyncTest(unittest.TestCase):
+    """V212: bản Play gỡ FGS dataSync; chặn việc nối lại worker cần nó mà quên khai lại quyền."""
+    ENTRY_POINTS = ('ImportWorker.enqueue', 'CorePrefetchWorker.enqueue', 'Prefetch.onDownloadStart',
+                    'PackManager.request', 'PackManager.prefetch')
+
+    def test_play_manifest_declares_no_data_sync(self):
+        import re
+        manifest = (ROOT / 'app/src/play/AndroidManifest.xml').read_text(encoding='utf-8')
+        body = re.sub(r'<!--.*?-->', '', manifest, flags=re.S)
+        scanner.check_no_data_sync(body)
+        self.assertNotIn('dataSync', body)
+        github = (ROOT / 'app/src/github/AndroidManifest.xml').read_text(encoding='utf-8')
+        self.assertIn('FOREGROUND_SERVICE_DATA_SYNC', github, 'Bản GitHub giữ nguyên dịch vụ nền')
+
+    def test_scanner_rejects_data_sync_permission(self):
+        with self.assertRaises(ValueError):
+            scanner.check_no_data_sync('<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>')
+
+    def test_play_code_never_enqueues_data_sync_workers(self):
+        hits = []
+        for path in (ROOT / 'app/src/play').rglob('*.kt'):
+            text = path.read_text(encoding='utf-8')
+            hits += ['%s: %s' % (path.relative_to(ROOT), e) for e in self.ENTRY_POINTS if e in text]
+        self.assertEqual([], hits, 'Nối worker dataSync vào bản Play thì khai lại quyền + foregroundServiceType')
+
+    def test_play_catalog_has_no_pack_link_so_pack_worker_never_runs(self):
+        cfg = policy.for_play(json.loads((ROOT / 'config/monika-config.json').read_text(encoding='utf-8')))
+        self.assertEqual([], [k for k, m in cfg.get('modules', {}).items() if m.get('url')])
+        for source_set in ('main', 'play'):
+            self.assertFalse((ROOT / 'app/src' / source_set / 'assets/engines').exists(), 'Gói engine đóng sẵn làm PackWorker chạy')
+
+
 if __name__ == '__main__': unittest.main()

@@ -93,6 +93,25 @@ class LibraryPlayPageTest {
         assertEquals(games[0], played)
     }
 
+    @Test fun portraitCoverGrowsSoLongNamesKeepTheWholePlayButton() {
+        val long = Game(
+            File("/synthetic/dai"), "Huyền Thoại Thanh Kiếm Ánh Trăng Và Lời Nguyền Vương Quốc Mây Phần Hai",
+            SystemDef("v211", "Hệ thử", "test", experimental = true), null,
+        )
+        val state = LibraryPlayState(
+            loaded = true, games = listOf(long), shown = listOf(long), lastPlayed = long, query = "", filter = "Tất cả",
+            systemFilter = null, lockedCount = 0, hasTasks = false,
+        )
+        rule.setContent {
+            MonikaTheme { LibraryPlayPage(state, LibraryPlayActions({}, {}, {}, {}, {}, {}, {}, {}, {}), "gợi ý", "Cấp quyền", "trống") }
+        }
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.shot("v211-bia-ten-dai")
+        val button = rule.onNodeWithText("Chơi tiếp").fetchSemanticsNode().boundsInRoot
+        val wanted = 44 * rule.activity.resources.displayMetrics.density
+        assertTrue("nút Chơi tiếp bị bìa cắt: cao ${button.height}px, cần ${wanted}px", button.height >= wanted - 0.5f)
+    }
+
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
     fun wideKeepsCoverInLeftColumn() {

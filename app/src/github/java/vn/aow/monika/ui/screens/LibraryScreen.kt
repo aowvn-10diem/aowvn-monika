@@ -149,7 +149,8 @@ fun LibraryScreen(onSettings: () -> Unit) {
     val infoTick by AppGraph.gameInfo.updated.collectAsState()
     // V132: cấu hình từ xa tăng bản → quét lại danh sách, không cần khởi động lại app.
     val config by AppGraph.config.config.collectAsState()
-    LaunchedEffect(reloadKey, playedTick, infoTick, config.configVersion) {
+    val ghepTick by vn.aow.monika.ghep.GhepRequests.completed.collectAsState()
+    LaunchedEffect(reloadKey, playedTick, infoTick, ghepTick, config.configVersion) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             val listed = withContext(Dispatchers.IO) { AppGraph.library.list() to AppGraph.library.cachedDocuments }
             documents = listed.second
@@ -187,7 +188,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
                             else -> messages += "\"${r.dir.name}\" chưa giải nén được: ${r.error}\nBấm \"Giải nén\" ở game đó để thử lại."
                         }
                     }
-                    .onFailure { messages += "Lỗi thêm game: ${it.message}" }
+                    .onFailure { messages += vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.ADD_GAME) }
             }
             busy = false
             reloadKey++
@@ -202,6 +203,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
 
     // Chọn được nhiều file cùng lúc (vd. đủ các phần part1/part2 của 1 game).
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> importAll(uris, autoPlay = false) }
+    val storageAsk = rememberStorageWriteAsk() // V212: Android 10 trở xuống hỏi quyền ghi ngay trước lần thêm game đầu
 
     var scanAccess by remember { mutableStateOf(AppGraph.library.scanner.canScanAll()) }
     var deviceScanning by remember { mutableStateOf(false) }
@@ -328,7 +330,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
             )
         }
         // Giải thích quyền đọc bộ nhớ một lần; nút cấp quyền nằm trong "+ Thêm".
-        LibraryStorageAccess(scanAccess, AppGraph.prefs, ::requestScanAccess, onManual = { picker.launch(arrayOf("*/*")) })
+        LibraryStorageAccess(scanAccess, AppGraph.prefs, ::requestScanAccess, onManual = { storageAsk { picker.launch(arrayOf("*/*")) } })
         Box(Modifier.weight(1f).focusRequester(focus.page).focusGroup()) {
             if (section == LibrarySection.PLAY) LibraryPlayPage(
                 LibraryPlayState(
@@ -401,7 +403,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
         // Một cửa duy nhất để đưa game/tài liệu vào Thư viện (dùng lại picker + scanner sẵn có).
         LibraryAddSheet(
             addSheet, { addSheet = false }, scanAccess, deviceScanning,
-            onPickFiles = { picker.launch(arrayOf("*/*")) },
+            onPickFiles = { storageAsk { picker.launch(arrayOf("*/*")) } },
             onScanDevice = ::scanDevice,
             onRequestAccess = ::requestScanAccess,
         )

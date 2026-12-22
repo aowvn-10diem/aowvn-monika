@@ -88,7 +88,7 @@ class AzaharInstallActivity : ComponentActivity() {
                 NativeLibrary.reloadSettings()
             }
             if (ok.isFailure) {
-                status = "Engine 3DS chưa chạy được trên máy này: ${ok.exceptionOrNull()?.message ?: ""}"
+                status = vn.aow.monika.ui.UserErrorText.of(ok.exceptionOrNull(), vn.aow.monika.ui.UserErrorText.Action.START_ENGINE)
                 // Người chơi vừa bấm cài .cia mà engine không nạp được → để lại vệt lỗi (không nuốt).
                 Diagnostics.recordHandled(this@AzaharInstallActivity, "app:azahar-cia", "Không cài được .cia, engine 3DS không nạp", ok.exceptionOrNull())
                 done = true

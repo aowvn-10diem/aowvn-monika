@@ -510,6 +510,116 @@
       ],
       "patches": [],
       "dependencies": []
+    },
+    "pcsx_rearmed": {
+      "recipe": "pcsx-rearmed-ndk-v1",
+      "repository": "https://github.com/libretro/pcsx_rearmed.git",
+      "commit": "e18c57469424764a191275868fa292da5899cb42",
+      "license": "GPL-2.0-only",
+      "licenseFiles": [
+        "COPYING",
+        "deps/libchdr/LICENSE.txt",
+        "deps/libchdr/deps/lzma-26.02/LICENSE"
+      ],
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a"
+      ],
+      "submodules": [],
+      "patches": [],
+      "dependencies": []
+    },
+    "melondsds": {
+      "recipe": "melondsds-cmake-v1",
+      "repository": "https://github.com/JesseTG/melonds-ds.git",
+      "commit": "f394adbacb5722ee97c1b37c8064da9a25818310",
+      "license": "GPL-3.0-or-later",
+      "licenseFiles": [
+        "LICENSE",
+        ".monika-deps/melonds-src/LICENSE",
+        ".monika-deps/melonds-src/freebios/drastic_bios_readme.txt",
+        ".monika-deps/melonds-src/src/blip-buf/license.txt",
+        ".monika-deps/melonds-src/src/dolphin/license_dolphin.txt",
+        ".monika-deps/melonds-src/src/fatfs/LICENSE.txt",
+        ".monika-deps/melonds-src/src/teakra/LICENSE",
+        ".monika-deps/melonds-src/src/tiny-AES-c/unlicense.txt",
+        ".monika-deps/embed-binaries-src/LICENSE",
+        ".monika-deps/glm-src/copying.txt",
+        ".monika-deps/libslirp-src/COPYRIGHT",
+        ".monika-deps/pntr-src/LICENSE.md",
+        ".monika-deps/fmt-src/LICENSE",
+        ".monika-deps/yamc-src/LICENSE",
+        ".monika-deps/span-lite-src/LICENSE.txt",
+        ".monika-deps/date-src/LICENSE.txt",
+        ".monika-deps/zlib-src/LICENSE"
+      ],
+      "toolchain": {
+        "ndk": "29.0.14206865",
+        "api": 26
+      },
+      "abis": [
+        "arm64-v8a"
+      ],
+      "submodules": [],
+      "fetchContent": [
+        {
+          "name": "melonDS",
+          "repository": "https://github.com/JesseTG/melonDS.git",
+          "commit": "16f127dbb587a73371827ce79689c5d237c4b59b"
+        },
+        {
+          "name": "libretro-common",
+          "repository": "https://github.com/libretro/libretro-common.git",
+          "commit": "fa8a1b572a444fcb552007019f8caf68281108aa"
+        },
+        {
+          "name": "embed-binaries",
+          "repository": "https://github.com/andoalon/embed-binaries.git",
+          "commit": "078b62beba97e8192c99bfb16d5e17220cfc7598"
+        },
+        {
+          "name": "glm",
+          "repository": "https://github.com/g-truc/glm.git",
+          "commit": "6f14f4792a0cde5d0cf2c910506724d61cb95834"
+        },
+        {
+          "name": "libslirp",
+          "repository": "https://github.com/JesseTG/libslirp-mirror.git",
+          "commit": "e61dbd459c8c06607b3a84694489427e8ec60f17"
+        },
+        {
+          "name": "pntr",
+          "repository": "https://github.com/robloach/pntr.git",
+          "commit": "a47fe167703b0ac3bfad00785b20b0dce6712509"
+        },
+        {
+          "name": "fmt",
+          "repository": "https://github.com/fmtlib/fmt.git",
+          "commit": "1be298e1bd68957e4cd352e1f676f00e07dcfb57"
+        },
+        {
+          "name": "yamc",
+          "repository": "https://github.com/yohhoy/yamc.git",
+          "commit": "4e015a7e8eb0d61c34e6928676c8c78881a72d73"
+        },
+        {
+          "name": "span-lite",
+          "repository": "https://github.com/martinmoene/span-lite.git",
+          "commit": "f63fe2974943b5f555b928b10d910e457fbb93d4"
+        },
+        {
+          "name": "date",
+          "repository": "https://github.com/HowardHinnant/date.git",
+          "commit": "179a6b921ccd6179b5b04dce812a89f71a51b4df"
+        },
+        {
+          "name": "zlib",
+          "repository": "https://github.com/madler/zlib.git",
+          "commit": "da607da739fa6047df13e66a2af6b8bec7c2a498"
+        }
+      ],
+      "patches": [],
+      "dependencies": []
     }
   }
 }

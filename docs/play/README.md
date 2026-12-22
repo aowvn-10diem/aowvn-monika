@@ -42,6 +42,6 @@ Bản Play bỏ tải game từ aow.vn, bỏ tự cập nhật APK, bỏ `REQUES
 ### [A65] phần còn lại (10/11)
 
 - `scripts/play-config.py`: catalog Play tắt đăng nhập (`account` rỗng), tắt đọc bài viết (`feed`), tắt diễn đàn (`forum`), tắt tự gửi báo lỗi (`crash.autoSend=false`).
-- Giữ `FOREGROUND_SERVICE`/`FOREGROUND_SERVICE_DATA_SYNC`: `ImportWorker` của bản Play vẫn giải nén tệp người dùng chọn (việc nền dài), cần dịch vụ nền để không bị hệ thống ngắt.
+- V212 gỡ `FOREGROUND_SERVICE_DATA_SYNC` và loại `dataSync` của `SystemForegroundService` khỏi bản Play: `ImportWorker`, `CorePrefetchWorker` chỉ được xếp từ lượt tải của bản GitHub, `PackWorker` chỉ chạy khi catalog có link gói (catalog Play để trống); "Thêm game" bản Play giải nén ngay trong màn Thư viện. Nhờ vậy không phải điền khai báo dịch vụ nền trên Play Console. Nối lại worker nào vào bản Play thì khai lại quyền + loại dịch vụ và điền khai báo.
 - Giữ `WAKE_LOCK`: runtime Ren'Py dùng cho giữ sáng màn hình; đây là quyền thường, Play không bắt khai báo.
 - JSR-82 (`:j2me`): thiếu quyền Bluetooth thì trả `BluetoothStateException` thay vì làm app văng.

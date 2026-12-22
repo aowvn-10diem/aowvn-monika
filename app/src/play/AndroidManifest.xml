@@ -4,8 +4,10 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- V212: bản Play không chạy dịch vụ nền dataSync. Ba worker dùng nó (ImportWorker, CorePrefetchWorker,
+         PackWorker) chỉ được xếp từ lượt tải của bản GitHub hoặc khi catalog có link gói (catalog Play để trống),
+         nên bản Play không khai quyền và loại dịch vụ, khỏi phải khai báo dịch vụ nền trên Play Console.
+         Nối lại một worker trên vào bản Play thì phải khai lại cả quyền lẫn foregroundServiceType. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" tools:node="remove" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" tools:node="remove" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" tools:node="remove" />
@@ -82,16 +84,8 @@
         <activity android:name=".azahar.AzaharInstallActivity" android:process=":game" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|layoutDirection|keyboard|keyboardHidden|navigation" android:theme="@style/Theme.Monika.Fullscreen" />
         <activity android:name=".runner.WebGameActivity" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|layoutDirection|keyboard|keyboardHidden|navigation" android:screenOrientation="fullUser" android:hardwareAccelerated="true" android:theme="@style/Theme.Monika.Fullscreen" />
         <activity android:name=".CrashActivity" android:process=":crash" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity android:name=".account.AuthCallbackActivity" android:exported="true" android:launchMode="singleTask" android:noHistory="true" android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="aowmonika" android:host="login" />
-            </intent-filter>
-        </activity>
-        <receiver android:name=".pack.PackChoiceReceiver" android:exported="false" />
-        <service android:name="androidx.work.impl.foreground.SystemForegroundService" android:foregroundServiceType="dataSync" tools:node="merge" />
+        <!-- V212: bản Play tắt đăng nhập ([A65]) nên không khai AuthCallbackActivity (scheme đăng nhập web):
+             không còn activity exported mở được từ trình duyệt mà không dùng tới. Bản GitHub giữ nguyên. -->
         <service android:name=".runner.GameWarmService" android:process=":game" android:exported="false" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />

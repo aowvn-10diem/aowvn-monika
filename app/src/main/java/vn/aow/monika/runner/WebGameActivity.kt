@@ -31,7 +31,7 @@ import java.io.FileInputStream
 /**
  * Chạy game dạng web trong WebView:
  * - html5: RPG Maker MV/MZ, TyranoScript... (mở index.html của game)
- * - ruffle: Flash .swf qua Ruffle (script lấy từ link trong cấu hình → cập nhật Ruffle không cần phát hành app)
+ * - ruffle: Flash .swf qua Ruffle (bản GitHub: script theo link trong cấu hình; bản Play: đóng sẵn trong APK, xem [RuffleSource])
  *
  * File game được phục vụ qua https://appassets.androidplatform.net/game/... để game đọc file JSON/âm thanh như trên web thật.
  */
@@ -224,8 +224,10 @@ class WebGameActivity : ComponentActivity() {
         override fun handle(path: String): WebResourceResponse? {
             // Phông dự phòng cho ONScripter khi game không có default.ttf (Manrope, OFL, có đủ chữ Việt).
             if (path == "default.ttf") return WebResourceResponse("font/ttf", null, res.openRawResource(vn.aow.monika.R.font.manrope))
+            // V212: bản Play phục vụ Ruffle đóng sẵn trong assets; bản GitHub không phục vụ gì ở đây (lấy theo config).
+            if (path.startsWith(RuffleSource.LOCAL_PREFIX)) return RuffleSource.serve(res.assets, path.removePrefix(RuffleSource.LOCAL_PREFIX))
             if (path != "ruffle.html") return null
-            val script = AppGraph.config.current.webPlayers["ruffle"]?.script ?: return null
+            val script = RuffleSource.scriptUrl(res.assets, "https://$HOST/__monika/${RuffleSource.LOCAL_PREFIX}") ?: return null
             val swf = "/game/" + android.net.Uri.encode(swfName)
             val html = """
                 <!doctype html><html><head>

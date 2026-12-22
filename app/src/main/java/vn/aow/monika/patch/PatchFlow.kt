@@ -2,9 +2,12 @@ package vn.aow.monika.patch
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vn.aow.monika.diag.Diagnostics
+import vn.aow.monika.ghep.GhepRequest
+import vn.aow.monika.ghep.GhepRequests
 import java.io.File
 
 /** Luồng "vá Việt hóa" cho 1 game trong Thư viện: đọc bản vá từ Uri → vá → ghi "(Việt hóa)" cạnh ROM gốc. Trả thông điệp cho người chơi. */
@@ -18,6 +21,20 @@ object PatchFlow {
      */
     private fun inputFail(context: Context, step: String, e: PatchException, rom: File) =
         Diagnostics.opFail(context, Diagnostics.Op.PATCH_ROM, step, e, rom.name, expected = { it is PatchException })
+
+    /**
+     * Chọn gói `.monikapatch` ở menu vá thì chuyển sang màn Ghép (tự tìm ROM trong Thư viện theo mã băm).
+     * Trả true nếu đã chuyển; bản vá trần (IPS/BPS/UPS) trả false để [run] xử lý.
+     */
+    fun handOffToGhep(context: Context, patchUri: Uri): Boolean {
+        val name = runCatching {
+            context.contentResolver.query(patchUri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        }.getOrNull() ?: patchUri.lastPathSegment.orEmpty().substringAfterLast('/')
+        if (!name.lowercase().endsWith(GhepRequests.EXTENSION)) return false
+        GhepRequests.pending.value = GhepRequest.Source(patchUri, name)
+        return true
+    }
 
     suspend fun run(context: Context, rom: File, patchUri: Uri): String = withContext(Dispatchers.IO) {
         try {

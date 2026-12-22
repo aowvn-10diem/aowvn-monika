@@ -160,6 +160,7 @@ class GhepEngineImpl(
             }
             GameMeta.write(dir, GameMeta(title = "${m.game} (Việt hóa)", labels = listOfNotNull(m.system.takeIf { it.isNotBlank() })))
             ok = true
+            PackLaunch.markDone(context, m.id, m.version)
             "Đã ghép bản Việt hóa. Game \"${dir.name}\" đã có trong Thư viện, ROM gốc giữ nguyên."
         } catch (e: PatchException) {
             Diagnostics.opFail(context, Diagnostics.Op.PATCH_ROM, "ap-ban-va", e, m.id, expected = { it is PatchException })

@@ -113,4 +113,15 @@ class PatchFlowTest {
         assertEquals("File game quá lớn để vá trong app (257 MB).", message)
         assertEquals(listOf("Pokemon"), GameStorage.games(context).list().orEmpty().toList())
     }
+
+    @Test fun `goi monikapatch o menu va thi chuyen sang man Ghep, ban va tran thi khong`() {
+        val requests = vn.aow.monika.ghep.GhepRequests
+        requests.pending.value = null
+        assertFalse(PatchFlow.handOffToGhep(context, Uri.parse("file:///sdcard/Download/ban.ips")))
+        assertEquals(null, requests.pending.value)
+        val pack = Uri.parse("file:///sdcard/Download/Game.MonikaPatch")
+        assertTrue(PatchFlow.handOffToGhep(context, pack))
+        assertEquals(vn.aow.monika.ghep.GhepRequest.Source(pack, "Game.MonikaPatch"), requests.pending.value)
+        requests.pending.value = null
+    }
 }

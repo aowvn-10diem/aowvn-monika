@@ -85,6 +85,8 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
     var subscribed by remember { mutableStateOf(AppGraph.prefs.subscribedLabels) }
     // V193 G1: mặc định tắt; công tắc này là nơi duy nhất bật lại.
     var feedOn by remember { mutableStateOf(AppGraph.feedEnabled) }
+    // V212: quyền thông báo xin lúc người chơi bật bài viết, không xin lúc mở app.
+    val askNotifications = rememberNotificationAsk()
 
     Screen {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).then(if (onBack == null) Modifier.padding(bottom = dockContentClearance()) else Modifier.navigationBarsPadding().padding(bottom = 24.dp))) {
@@ -117,7 +119,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                         SoftPillButton("Cập nhật cấu hình", {
                             scope.launch {
                                 val r = AppGraph.config.refresh(force = true)
-                                Toast.makeText(context, if (r.isSuccess) "Đã cập nhật cấu hình" else "Chưa cập nhật được: ${r.exceptionOrNull()?.message}", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, if (r.isSuccess) "Đã cập nhật cấu hình" else vn.aow.monika.ui.UserErrorText.of(r.exceptionOrNull(), vn.aow.monika.ui.UserErrorText.Action.UPDATE_CONFIG), Toast.LENGTH_SHORT).show()
                             }
                         }, R.drawable.ic_fluent_arrow_sync_24_regular)
                     }
@@ -184,7 +186,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                             testing = true
                             scope.launch {
                                 val r = runCatching { AppGraph.screenTranslator.translateTexts(listOf(if (lang == "ja") "こんにちは、勇者よ。" else "Welcome, hero. Your journey begins here.")).first() }
-                                Toast.makeText(context, r.getOrElse { "Lỗi: ${it.message}" }, Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, r.getOrElse { vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.TRANSLATE) }, Toast.LENGTH_LONG).show()
                                 testing = false
                             }
                         }, R.drawable.ic_fluent_globe_24_regular)
@@ -231,9 +233,10 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                     ChipBar(listOf(true, false), feedOn, { if (it) "Bật" else "Tắt" }, { on ->
                         feedOn = on
                         AppGraph.setFeedEnabled(on)
+                        if (on) askNotifications()
                     }, accent = true, contentPadding = PaddingValues(0.dp))
                     Text(
-                        "Khi bật, app tải bài viết từ aow.vn và có thể gửi thông báo bài mới. Mặc định tắt để bản tự build không gọi dịch vụ AowVN.",
+                        "Khi bật, app tải bài viết từ aow.vn và có thể gửi thông báo bài mới. Bản chính chủ bật sẵn; bản tự build mặc định tắt để không gọi dịch vụ AowVN.",
                         style = Monika.type.caption, color = c.textSecondary,
                     )
                 }
@@ -293,27 +296,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                     Brush.linearGradient(listOf(Color(0xFFFFB347), Color(0xFFFF7A32))),
                     "Save game", "Monika quản lý · sao lưu / chuyển máy",
                 ) {
-                    val ctx = androidx.compose.ui.platform.LocalContext.current
-                    val scope = androidx.compose.runtime.rememberCoroutineScope()
-                    var msg by remember { mutableStateOf<String?>(null) }
-                    var stat by remember { mutableStateOf(vn.aow.monika.library.SaveVault.summary(ctx)) }
-                    val exp = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")) { u ->
-                        if (u != null) scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                            val n = runCatching { vn.aow.monika.library.SaveVault.export(ctx, u) }.getOrDefault(-1)
-                            msg = if (n >= 0) "Đã xuất $n file save" else "Xuất thất bại"
-                        }
-                    }
-                    val imp = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { u ->
-                        if (u != null) scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                            val n = runCatching { vn.aow.monika.library.SaveVault.import(ctx, u) }.getOrDefault(-1)
-                            stat = vn.aow.monika.library.SaveVault.summary(ctx)
-                            msg = if (n >= 0) "Đã nhập $n file save" else "Nhập thất bại (file không đúng)"
-                        }
-                    }
-                    Text("Đang giữ ${stat.first} file save · ${stat.second / 1024} KB (save pin, save state mọi giả lập, dữ liệu 3DS).", style = Monika.type.caption, color = c.textSecondary)
-                    SoftPillButton("Xuất save ra file .zip", { exp.launch("aow-monika-save.zip") }, R.drawable.ic_fluent_document_24_regular)
-                    SoftPillButton("Nhập save từ file .zip", { imp.launch(arrayOf("application/zip", "application/octet-stream")) }, R.drawable.ic_fluent_document_24_regular)
-                    msg?.let { Text(it, style = Monika.type.bodyStrong, color = c.text) }
+                    SaveVaultPanel()
                 }
 
                 SettingGroup(
@@ -407,7 +390,7 @@ fun ExternalAppDetails(app: ExternalApp, installed: Boolean) {
                         if (page == null) pageError = "Không tìm thấy trang trên aow.vn."
                         else if (links.isEmpty()) pageError = "Trang chưa có link tải. Admin đang cập nhật."
                     }
-                    .onFailure { pageError = "Không đọc được trang: ${it.message}" }
+                    .onFailure { pageError = vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.LOAD_PAGE) }
                 loading = false
             }
         } else startToolDownload(context, scope, url)

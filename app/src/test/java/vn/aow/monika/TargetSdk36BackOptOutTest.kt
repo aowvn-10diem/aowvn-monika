@@ -70,6 +70,9 @@ class TargetSdk36BackOptOutTest {
     private val githubOnlyActivities = setOf(
         ".browser.InAppBrowserActivity",
         ".apkinstall.ApkInstallActivity",
+        ".download.PixeldrainActivity",
+        // V212: bản Play tắt đăng nhập ([A65]), không khai cửa nhận link đăng nhập web.
+        ".account.AuthCallbackActivity",
     )
 
     @Test fun gameActivitiesOptOutSoAndroid16StillDeliversBackKey() {

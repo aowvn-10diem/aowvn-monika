@@ -58,7 +58,7 @@ fun AccountCard(modifier: Modifier = Modifier) {
 
     LaunchedEffect(session?.uid) {
         error = null
-        if (session != null) runCatching { AppGraph.aow.profile() }.onFailure { if (profile == null) error = it.message }
+        if (session != null) runCatching { AppGraph.aow.profile() }.onFailure { if (profile == null) error = vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.LOAD_PROFILE) }
     }
 
     MonikaCard(modifier.fillMaxWidth(), shape = Radius.hero, padding = PaddingValues(18.dp)) {
@@ -108,12 +108,12 @@ fun AccountCard(modifier: Modifier = Modifier) {
                                 else -> "Điểm danh thành công! Ngày ${r.profile.progress}/14"
                             }, Toast.LENGTH_LONG).show()
                         }
-                        .onFailure { Toast.makeText(context, "Không điểm danh được: ${it.message}", Toast.LENGTH_LONG).show() }
+                        .onFailure { Toast.makeText(context, vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.CHECKIN), Toast.LENGTH_LONG).show() }
                     busy = false
                 }
             }, Modifier.fillMaxWidth().padding(top = 14.dp), icon = R.drawable.ic_fluent_calendar_checkmark_24_regular, height = 48.dp, enabled = !done)
         } else if (error != null) {
-            Text("Không đọc được hồ sơ: $error", style = Monika.type.caption, color = c.danger, modifier = Modifier.padding(top = 12.dp))
+            Text(error.orEmpty(), style = Monika.type.caption, color = c.danger, modifier = Modifier.padding(top = 12.dp))
         }
     }
 }

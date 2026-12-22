@@ -28,6 +28,9 @@ class ApkInstallActivity : ComponentActivity() {
 
     /** Bộ chọn thư mục của Android, mở sẵn đúng thư mục dữ liệu của game (Cách 2). */
     private val pickFolder = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { uri -> onFolderPicked(uri) }
+    /** V212: Android 10 trở xuống, quyền ghi bộ nhớ (chép OBB) xin lúc bấm Cài đặt, không còn xin lúc mở app. */
+    private var storageAsked = false
+    private val storageForObb = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { install() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -217,7 +220,14 @@ class ApkInstallActivity : ComponentActivity() {
             Toast.makeText(this, "Hãy bật 'Cho phép cài ứng dụng' cho AowVN Monika rồi bấm Cài đặt lại.", Toast.LENGTH_LONG).show()
             return
         }
-        if (ApkInstallFlow.inspected == null) return
+        val inspected = ApkInstallFlow.inspected ?: return
+        if (Build.VERSION.SDK_INT <= 29 && (inspected.obbFiles.isNotEmpty() || inspected.dataFiles.isNotEmpty()) && !storageAsked &&
+            checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            storageAsked = true
+            Toast.makeText(this, "Game này có dữ liệu đi kèm. Cho phép Monika ghi bộ nhớ để chép dữ liệu vào đúng chỗ.", Toast.LENGTH_LONG).show()
+            storageForObb.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            return
+        }
         ApkInstallFlow.state.value = UiState(UiState.Phase.INSTALLING, ApkInstallFlow.inspected, percent = 0)
         ApkInstallWorker.enqueue(this)
     }
