@@ -1,0 +1,254 @@
+package vn.aow.monika.ui
+
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocusable
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import vn.aow.monika.AppGraph
+import vn.aow.monika.library.ArchiveExtractor
+import vn.aow.monika.library.Game
+import vn.aow.monika.ui.screens.ADD_GAME
+import vn.aow.monika.ui.screens.EMPTY_TITLE
+import vn.aow.monika.ui.screens.FEW_GAMES
+import vn.aow.monika.ui.screens.FILTER_ALL
+import vn.aow.monika.ui.screens.GHEP_ENTRY
+import vn.aow.monika.ui.screens.INVITE_SUBTITLE
+import vn.aow.monika.ui.screens.LibraryHome
+import vn.aow.monika.ui.screens.LibraryPlayActions
+import vn.aow.monika.ui.screens.LibraryPlayPage
+import vn.aow.monika.ui.screens.LibraryPlayState
+import vn.aow.monika.ui.screens.PlayInviteTile
+import vn.aow.monika.ui.screens.PlayLibraryEmpty
+import vn.aow.monika.ui.screens.UNPLAYED_TITLE
+import vn.aow.monika.ui.screens.playHomeShelves
+import vn.aow.monika.ui.screens.playSystemCards
+import vn.aow.monika.ui.theme.MonikaTheme
+import vn.aow.monika.ui.theme.WindowKindProvider
+import java.io.File
+
+/**
+ * Bản Play, Thư viện là trang chủ (PM 22/12): trống → có 1–3 game → nhiều game, ở ba cỡ màn
+ * (điện thoại dọc, điện thoại ngang, máy tính bảng/TV ngang). Mỗi cỡ màn một test, đổi trạng thái
+ * trong cùng một màn để ít test vẽ thật (JVM test chỉ có 2 GB).
+ * Kiểm: nút chính, thẻ hệ máy, lối Ghép, từng ô game và ô mời đều hiện và chọn được bằng D-pad/tay cầm.
+ */
+@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = TestApp::class, sdk = [34], qualifiers = "w393dp-h851dp-xhdpi")
+class PlayLibraryHomeTest {
+    @get:Rule val rule = mainThreadComposeRule()
+
+    private val systems get() = AppGraph.config.current.systems
+    private fun game(name: String, system: String) =
+        Game(File("/v-home/$name"), name, systems.first { it.id == system }, File("/v-home/$name/game"))
+
+    private val few by lazy { listOf(game("Pokémon Lục Bảo", "gba"), game("Mario Kart DS", "nds")) }
+    private val many by lazy { (0 until 12).map { i -> game("Game %02d".format(i), listOf("nds", "gba", "psp")[i % 3]) } }
+    private val played by lazy { mapOf(many[0].key to 2_000L, many[4].key to 1_000L) }
+
+    private var games by mutableStateOf<List<Game>>(emptyList())
+    private var hero by mutableStateOf<Game?>(null)
+    private var adds = 0
+    private var gheps = 0
+
+    @Before fun setup() { rule.mainClock.autoAdvance = false }
+
+    private fun open() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        rule.setContent {
+            MonikaTheme {
+                val input = LocalInputModeManager.current
+                SideEffect { input.requestInputMode(InputMode.Keyboard) }
+                WindowKindProvider(gamepad = true) {
+                    val list = games
+                    val home = LibraryHome(
+                        shelves = playHomeShelves(list) { played[it] ?: 0L },
+                        invite = if (list.size in 1..FEW_GAMES) ({ PlayInviteTile { adds++ } }) else null,
+                        empty = { PlayLibraryEmpty(playSystemCards(systems), ArchiveExtractor.EXTENSIONS, { adds++ }, { gheps++ }) },
+                    )
+                    LibraryPlayPage(
+                        LibraryPlayState(
+                            loaded = true, games = list, shown = list, lastPlayed = hero, query = "", filter = FILTER_ALL,
+                            systemFilter = null, lockedCount = 0, hasTasks = false, home = home,
+                        ),
+                        LibraryPlayActions({}, {}, {}, {}, {}, {}, {}, {}, { adds++ }),
+                        lockedHint = "", lockedAction = "", emptyMessage = "",
+                    )
+                }
+            }
+        }
+        settle()
+    }
+
+    private fun show(list: List<Game>, last: Game?) {
+        games = list
+        hero = last
+        settle()
+        rule.onAllNodes(grid).onFirst().performScrollToIndex(0)
+        settle()
+    }
+
+    private fun settle() {
+        rule.mainClock.advanceTimeBy(500)
+        rule.awaitComposeLayout { true }
+    }
+
+    private val grid = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+    private val inShelf = hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange))
+
+    /** Ô game trong lưới (không lấy bản sao trên kệ ngang). */
+    private fun tile(name: String) = hasContentDescription("Mở trang game $name") and !inShelf
+
+    /** Cuộn lưới tới [matcher], rồi đòi có ít nhất một nút khớp nằm trong màn và chọn được bằng D-pad. */
+    private fun assertReady(matcher: SemanticsMatcher, what: String) {
+        rule.onAllNodes(grid).onFirst().performScrollToNode(matcher)
+        settle()
+        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val nodes = rule.onAllNodes(matcher and isFocusable()).fetchSemanticsNodes()
+        assertTrue("$what không chọn được bằng D-pad", nodes.isNotEmpty())
+        assertTrue("$what không nằm trong màn", nodes.any { n ->
+            val b = n.boundsInRoot
+            b.width > 0f && b.height > 0f && b.top < root.bottom && b.bottom > root.top && b.left < root.right && b.right > root.left
+        })
+    }
+
+    /** Kệ [title] hiện trong màn và ngay dưới tiêu đề có ô game chọn được bằng D-pad. */
+    private fun assertShelf(title: String) {
+        rule.onAllNodes(grid).onFirst().performScrollToNode(hasText(title))
+        settle()
+        val head = rule.onAllNodes(hasText(title)).fetchSemanticsNodes().first().boundsInRoot
+        val near = 120 * rule.activity.resources.displayMetrics.density
+        val tiles = rule.onAllNodes(hasContentDescription("Mở trang game", substring = true) and isFocusable()).fetchSemanticsNodes()
+            .filter { it.boundsInRoot.top >= head.bottom - 1f && it.boundsInRoot.top <= head.bottom + near }
+        assertTrue("kệ \"$title\" không có ô game chọn được ngay dưới tiêu đề", tiles.isNotEmpty())
+    }
+
+    private fun press(key: Key) {
+        rule.onRoot().performKeyInput { pressKey(key) }
+        rule.mainClock.advanceTimeBy(250)
+        rule.awaitComposeLayout { true }
+    }
+
+    private fun focusedLabel(): String = rule.onAllNodes(isFocused()).fetchSemanticsNodes().joinToString { node ->
+        node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
+            ?: node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: "?"
+    }
+
+    /** Về đầu trang rồi đặt khung chọn ở [start] (nằm ở đầu trang: nút Thêm game hoặc "Chơi tiếp"). */
+    private fun focusAtTop(start: SemanticsMatcher) {
+        rule.onAllNodes(grid).onFirst().performScrollToIndex(0)
+        settle()
+        rule.onAllNodes(start and isFocusable()).onFirst().performSemanticsAction(SemanticsActions.RequestFocus)
+        settle()
+    }
+
+    /** Từ [start], mỗi hàng quét trái hết cỡ rồi phải hết cỡ, rồi xuống một hàng; trả mọi ô đã chọn qua. */
+    private fun sweep(start: SemanticsMatcher, rows: Int): Set<String> {
+        focusAtTop(start)
+        val seen = linkedSetOf(focusedLabel())
+        val row = List(5) { Key.DirectionLeft } + List(5) { Key.DirectionRight } + Key.DirectionDown
+        repeat(rows) { row.forEach { press(it); seen += focusedLabel() } }
+        return seen
+    }
+
+    private fun missing(seen: Set<String>, wanted: List<String>) = wanted.filter { w -> seen.none { w in it } }
+
+    private fun checkEmpty(shot: String) {
+        show(emptyList(), null)
+        rule.shot(shot)
+        rule.onAllNodes(hasText(EMPTY_TITLE)).fetchSemanticsNodes().let { assertTrue("thiếu tiêu đề màn trống", it.isNotEmpty()) }
+        val names = systems.map { it.name }
+        assertTrue("catalog Play phải có hệ máy", names.isNotEmpty())
+        assertReady(hasText(ADD_GAME), "nút Thêm game")
+        names.forEach { assertReady(hasText(it), "thẻ hệ $it") }
+        assertReady(hasText(GHEP_ENTRY), "lối Ghép bản Việt hóa")
+        val seen = sweep(hasText(ADD_GAME), rows = names.size / 2 + 4)
+        val lost = missing(seen, listOf(ADD_GAME, GHEP_ENTRY) + names)
+        assertTrue("D-pad không tới được $lost; đã tới: $seen", lost.isEmpty())
+        // Bấm thẳng: Thêm game mở trình chọn tệp, Ghép mở lối ghép.
+        val before = adds
+        rule.onAllNodes(hasText(ADD_GAME) and isFocusable()).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        rule.onAllNodes(hasText(GHEP_ENTRY) and isFocusable()).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        settle()
+        assertEquals(before + 1, adds)
+        assertEquals(1, gheps)
+    }
+
+    private fun checkFew(shot: String) {
+        show(few, few[0])
+        rule.shot(shot)
+        few.forEach { assertReady(tile(it.name), "ô game ${it.name}") }
+        assertReady(hasText(INVITE_SUBTITLE), "ô mời thêm game")
+        rule.onAllNodes(hasText(UNPLAYED_TITLE)).fetchSemanticsNodes().let { assertTrue("ít game thì không có kệ", it.isEmpty()) }
+        val seen = sweep(hasText("Chơi tiếp"), rows = 7)
+        val lost = missing(seen, few.map { "Mở trang game ${it.name}" } + INVITE_SUBTITLE)
+        assertTrue("D-pad không tới được $lost; đã tới: $seen", lost.isEmpty())
+    }
+
+    private fun checkMany(shot: String) {
+        show(many, many[0])
+        rule.shot(shot)
+        assertShelf(UNPLAYED_TITLE)
+        many.forEach { assertReady(tile(it.name), "ô game ${it.name}") }
+        // Đi từ "Chơi tiếp" xuống tận đáy lưới: không chỗ nào giữ chân khung chọn.
+        // Màn rộng: bìa là cột trái, sang phải một bước để vào lưới rồi mới đi xuống.
+        focusAtTop(hasText("Chơi tiếp"))
+        val seen = linkedSetOf(focusedLabel())
+        press(Key.DirectionRight)
+        repeat(30) { press(Key.DirectionDown); seen += focusedLabel() }
+        val end = focusedLabel()
+        assertTrue("D-pad dừng ở \"$end\" thay vì ô game cuối; đã tới: $seen", "Mở trang game" in end || end == "Chơi")
+        val range = rule.onAllNodes(grid).onFirst().fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        val slack = 120 * rule.activity.resources.displayMetrics.density
+        assertTrue("D-pad không xuống tới đáy lưới: ${range.value()} / ${range.maxValue()}; đã tới: $seen", range.maxValue() - range.value() <= slack)
+    }
+
+    private fun allStates(prefix: String) {
+        open()
+        checkEmpty("$prefix-trong")
+        checkFew("$prefix-it-game")
+        checkMany("$prefix-nhieu-game")
+    }
+
+    @Test fun phonePortrait() = allStates("play-thu-vien-doc")
+
+    @Test
+    @Config(qualifiers = "w851dp-h393dp-land-xhdpi")
+    fun phoneLandscape() = allStates("play-thu-vien-ngang")
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
+    fun tabletOrTv() = allStates("play-thu-vien-may-tinh-bang")
+}
