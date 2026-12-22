@@ -90,6 +90,20 @@ const restoreLines = async (lines) => { let i = 0; return monikaStore.restore(()
 
     // Kiểu không lưu được phải báo lỗi, không được lặng lẽ mất.
     await assert.rejects(old.evaluate(() => monikaStore.encode(() => 1)));
+    // Đường app dùng: run() nói chuyện qua cầu nối MonikaSave (WebViewSaveStore).
+    const bridged = await open(browser);
+    const viaBridge = await bridged.evaluate(async (input) => {
+      let i = 0;
+      const out = [];
+      window.MonikaSave = { next: () => (i < input.length ? input[i++] : null), line: (t) => { out.push(t); return true; }, done: () => out.push('done'), fail: (m) => out.push('fail ' + m) };
+      await monikaStore.run('restore');
+      await monikaStore.run('dump');
+      return out;
+    }, lines);
+    assert.strictEqual(viaBridge[0], 'done');
+    assert.strictEqual(viaBridge[viaBridge.length - 1], 'done');
+    assert.strictEqual(viaBridge.length, lines.length + 2);
+
     console.log('webstore: ĐẠT (%d bản ghi)', lines.length);
   } finally {
     await browser.close();
