@@ -1,11 +1,13 @@
 package vn.aow.monika.patch
 
+import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -22,6 +24,19 @@ import java.util.zip.Adler32
  */
 class PatchApplierTest {
     @get:Rule val tmp = TemporaryFolder()
+
+    private val realMemory = PatchApplier.availableMemory
+    private val realCollect = PatchApplier.collectGarbage
+
+    /** Không để kết quả phụ thuộc RAM thật của máy chạy test; test nào cần máy ít RAM thì tự đặt lại. */
+    @Before fun roomyMachine() {
+        PatchApplier.availableMemory = { 1L shl 30 }
+    }
+
+    @After fun restoreMemory() {
+        PatchApplier.availableMemory = realMemory
+        PatchApplier.collectGarbage = realCollect
+    }
 
     private fun rom(n: Int, seed: Int = 7) = ByteArray(n) { ((it * 31 + seed) xor (it shr 8)).toByte() }
 
@@ -277,6 +292,15 @@ class PatchApplierTest {
             PatchApplier.availableMemory = saved
         }
         assertArrayEquals(xdTarget(), run(xdSource(), Base64.getDecoder().decode(XDELTA3_DEFAULT)))
+    }
+
+    /** Lần đo đầu thiếu vì rác chưa thu gom: thu gom rồi đo lại, đủ thì vá tiếp. */
+    @Test fun garbageIsCollectedBeforeReportingLowMemory() {
+        var collected = 0
+        PatchApplier.availableMemory = { if (collected == 0) 1L shl 20 else 1L shl 30 }
+        PatchApplier.collectGarbage = { collected++ }
+        assertArrayEquals(xdTarget(), run(xdSource(), Base64.getDecoder().decode(XDELTA3_DEFAULT)))
+        assertTrue(collected > 0)
     }
 
     /** Kích thước đầu ra do bản vá khai: chặn số vô lý và kiểm dung lượng trống theo số đó. */
