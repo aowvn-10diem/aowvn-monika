@@ -1,14 +1,14 @@
-v1:c7b57c253d00bad618970960b729fe76c05f29dd07f445896342ba6ef45e9578aed7fc483860ebdf8d3673a33dc955dc9d06699cfe79e524350f64d3b3442902
+v1:25c8959c6feb62626234d0ed4acc6494e8d752c2e0a80ae26412f8149b2b9b7c7f79737d4fd4b863108e9d3e2d9a5b7490ec0d3c686c3a2193d9d9e982c24708
 {
   "documentExtensions": ["pdf", "doc", "docx", "txt", "epub"],
-  "configVersion": 72,
+  "configVersion": 73,
   "_huong_dan": "Sửa file này rồi push lên nhánh main là app tự cập nhật (không cần phát hành APK mới). Chi tiết: docs/CAP-NHAT.md",
   "app": {
-    "latestVersionCode": 65,
-    "latestVersionName": "0.8.20",
+    "latestVersionCode": 66,
+    "latestVersionName": "0.8.21",
     "minVersionCode": 1,
-    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.20/AowVN-Monika-v0.8.20.apk",
-    "changelog": "Bản 0.8.20: Sửa game ghép từ Monika Pack hoặc từ thông báo có bản Việt hóa không mở được, và sửa báo thiếu bộ nhớ oan khi ghép; hết treo khi bật mã cheat (hay gặp ở NDS); giải nén không còn làm mất tệp vừa tải; hỗ trợ Android 16."
+    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.21/AowVN-Monika-v0.8.21.apk",
+    "changelog": "Bản 0.8.21: Tải Pixeldrain ngay trong app; Trang chủ hiện sẵn bài mới; bộ nút ảo kiểu máy cầm tay và Thư viện mới; sửa game 3DS văng khi mở."
   },
   "security": {
     "officialCertSha256": "c46902e97029a96593f43c38abd9871170a7519d90992a0b5466c752d45ab20c"
