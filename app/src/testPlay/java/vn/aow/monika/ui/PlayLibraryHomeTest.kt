@@ -191,9 +191,10 @@ class PlayLibraryHomeTest {
         awaitLayout()
     }
 
+    /** Nhãn nút đang được chọn: cả chữ hiện ra lẫn mô tả (ô game có thể vừa có chữ vừa có "Mở trang game …"). */
     private fun focusedLabel(): String = rule.onAllNodes(isFocused()).fetchSemanticsNodes().joinToString { node ->
-        node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
-            ?: node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: "?"
+        (node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
+            node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).joinToString().ifEmpty { "?" }
     }
 
     /** Về đầu trang rồi đặt khung chọn ở [start] (nằm ở đầu trang: nút Thêm game hoặc "Chơi tiếp"). */

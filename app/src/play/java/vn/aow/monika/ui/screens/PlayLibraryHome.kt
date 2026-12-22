@@ -117,7 +117,15 @@ internal fun PlayLibraryEmpty(
                 Column(horizontalAlignment = align, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(EMPTY_TITLE, style = Monika.type.sectionTitle, color = c.text, textAlign = textAlign)
                     Text(EMPTY_MESSAGE, style = Monika.type.body, color = c.textSecondary, textAlign = textAlign)
-                    GradientButton(ADD_GAME, onAdd, Modifier.padding(top = 4.dp), icon = R.drawable.ic_fluent_folder_add_24_regular)
+                    // Ghép đứng ngay cạnh Thêm game: tay cầm sang phải một bước là tới, không phải đi qua cả bảng hệ máy.
+                    FlowRow(
+                        Modifier.padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, align),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        GradientButton(ADD_GAME, onAdd, icon = R.drawable.ic_fluent_folder_add_24_regular)
+                        DarkButton(GHEP_ENTRY, onGhep, icon = R.drawable.ic_fluent_layer_24_regular)
+                    }
                 }
             }
             // Màn rộng: hình bên trái, chữ và nút bên phải để nút chính không bị đẩy xuống dưới.
@@ -145,7 +153,7 @@ internal fun PlayLibraryEmpty(
             "Tệp nén " + archives.joinToString(" ") { ".$it" } + " cũng nhận được, Monika tự giải nén.",
             style = Monika.type.caption, color = c.textSecondary,
         )
-        MonikaCard(Modifier.fillMaxWidth()) {
+        MonikaCard(Modifier.fillMaxWidth(), onClick = onGhep) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Illustration(R.drawable.fluent3d_puzzle_piece, Modifier.size(48.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -156,7 +164,6 @@ internal fun PlayLibraryEmpty(
                     )
                 }
             }
-            DarkButton(GHEP_ENTRY, onGhep, Modifier.padding(top = 12.dp), icon = R.drawable.ic_fluent_layer_24_regular)
         }
     }
 }
