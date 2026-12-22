@@ -262,7 +262,8 @@ class PlayLibraryHomeTest {
             few[0].name in focusedLabel(),
         )
         val seen = sweep(hasText("Chơi tiếp"), rows = 7)
-        val lost = missing(seen, few.map { "Mở trang game ${it.name}" } + INVITE_SUBTITLE)
+        // Ô thứ nhất đã kiểm riêng ở trên (Trái từ ô thứ hai); lượt quét đi từ "Chơi tiếp" xuống ô thứ hai và ô mời.
+        val lost = missing(seen, few.drop(1).map { "Mở trang game ${it.name}" } + INVITE_SUBTITLE)
         assertTrue("D-pad không tới được $lost; đã tới: $seen", lost.isEmpty())
     }
 
