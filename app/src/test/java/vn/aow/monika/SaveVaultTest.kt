@@ -162,13 +162,13 @@ class SaveVaultTest {
 
     @Test fun failureAfterBackupStillHandsBackTheOldSaves() {
         put(own("saves/a.srm"), "cũ")
-        put(java, "không phải thư mục") // mục Java không ghi được → lỗi giữa chừng, sau khi save lõi đã bị ghi đè
+        put(own("states"), "không phải thư mục") // ghi theo thứ tự tên: saves/ đã ghi đè rồi states/ mới lỗi
         val failed = assertThrows(SaveImportFailedException::class.java) {
-            import(FakeWeb(), zipOf("saves/a.srm" to "mới", "j2me/Bounce/record.rsh" to "h"))
+            import(FakeWeb(), zipOf("states/b.state" to "s", "saves/a.srm" to "mới"))
         }
         assertEquals("mới", own("saves/a.srm").readText())
         ZipFile(failed.backup).use { z -> assertEquals("cũ", z.getInputStream(z.getEntry("saves/a.srm")).readBytes().decodeToString()) }
-        java.delete()
+        own("states").delete()
     }
 
     @Test fun javaSavesAreNotOverwrittenWhileTheJavaGameRuns() {

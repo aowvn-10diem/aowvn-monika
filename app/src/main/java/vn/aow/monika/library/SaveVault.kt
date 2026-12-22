@@ -84,7 +84,7 @@ object SaveVault {
             }
         }
         // Danh sách lấy từ tệp đã nằm trên đĩa (không dùng tên mục zip); [dir] phải là thư mục mới.
-        val names = dir.walkTopDown().filter { it.isFile }.map { it.relativeTo(dir).invariantSeparatorsPath }.toList()
+        val names = dir.walkTopDown().filter { it.isFile }.map { it.relativeTo(dir).invariantSeparatorsPath }.sorted().toList()
         return Staged(dir, names)
     }
 
