@@ -1,7 +1,8 @@
 /*
- * Aow Monika (V85c): màu bàn phím ảo J2ME theo token bộ nút AowVN.
- * Giá trị trùng `Monika.colors.aow` (app/ui/theme/Theme.kt, `AowColors`); `AowKeyPaletteTest` ở module app giữ hai bên khớp
- * và kiểm tương phản chữ/nền ≥ 4.5:1. Chỉ là số, không phụ thuộc Android → kiểm bằng JUnit thường.
+ * Aow Monika: màu bàn phím ảo J2ME kiểu "Máy cầm tay Monika" (docs/dac-ta/BO-NUT-KIEU-B.md).
+ * Mặt máy kem và chữ trùng `controlSurface`/`controlInk`, dải cam-hồng trùng `primaryGradient()` của app; màu mặt phím trùng ảnh
+ * `res/drawable/monika_key*`. `AowKeyPaletteTest` ở module app giữ các bên khớp nhau và kiểm tương phản chữ/nền ≥ 4.5:1.
+ * Chỉ là số, không phụ thuộc Android → kiểm bằng JUnit thường.
  */
 package ru.playsoftware.j2meloader;
 
@@ -9,20 +10,24 @@ public final class AowKeyPalette {
 	private AowKeyPalette() {
 	}
 
-	public static final int ORANGE = 0xFFFD4C0F;
-	public static final int ORANGE_PRESSED = 0xFFD92501;
-	public static final int DARK = 0xFF171919;
-	public static final int DARK_PRESSED = 0xFF8E0F01;
-	public static final int PAD_SURFACE = 0xFF282C2F;
-	public static final int OUTLINE = 0xFF000000;
-	public static final int OUTER_RIM = 0xFFFEFEFA;
-	public static final int INK = 0xFF000000;
-	public static final int ON_DARK = 0xFFFFFFFF;
-	/**
-	 * Đỏ nhấn trộn 50 % với nền tối (`lerp(DARK_PRESSED, DARK, .5f)` của Compose, nội suy Oklab) như `controllerColors` của tay cầm libretro,
-	 * để chữ trắng giữ ≥ 4.5:1 trên bàn phím trong suốt. `AowKeyPaletteTest` so khớp với Compose.
-	 */
-	public static final int DARK_PRESSED_MIXED = 0xFF521E16;
+	/** Nền quanh khung game. */
+	public static final int SURROUND = 0xFF141315;
+	/** Mặt máy màu kem (`controlSurface`), cũng là màu chữ trên phím than. */
+	public static final int DECK = 0xFFF7F2EC;
+	/** Mực (`controlInk`): chữ trên phím cam-hồng. */
+	public static final int INK = 0xFF181719;
+	public static final int KEY_FACE = 0xFF29272A;
+	public static final int KEY_FACE_PRESSED = 0xFF3D3A40;
+	public static final int SUNRISE_START = 0xFFFFB052;
+	public static final int SUNRISE_MID = 0xFFFF7F78;
+	public static final int SUNRISE_END = 0xFFE95CC8;
+	/** Đầu tối nhất của dải phím OK đang nhấn. */
+	public static final int SUNRISE_PRESSED_END = 0xFFF27ED6;
+	/** Chiều cao ảnh phím (viewport) và tâm mặt phím trong ảnh lúc thường / lúc lún. */
+	public static final float ART_HEIGHT = 78;
+	public static final float ART_FACE_HEIGHT = 65;
+	public static final float ART_CENTER = 35.5f;
+	public static final float ART_CENTER_PRESSED = 39.5f;
 
 	/**
 	 * Độ đục của mặt phím khi vẽ (0–255). Luôn đục hoàn toàn: bàn phím Monika nằm ngoài khung game, và alpha < 255 làm màu mặt phím
@@ -50,20 +55,20 @@ public final class AowKeyPalette {
 		return editing || vkAlpha > 0 || aowKeys;
 	}
 
-	/** Mặt phím: phím thường = than đá `PAD_SURFACE`; phím chính (OK) = cam. Nhấn: đỏ sẫm / cam sẫm. */
+	/** Màu mặt phím để chọn màu chữ và kiểm tương phản. Phím OK là dải cam-hồng → lấy đầu tối nhất. */
 	public static int face(boolean primary, boolean pressed) {
-		if (primary) return pressed ? ORANGE_PRESSED : ORANGE;
-		return pressed ? DARK_PRESSED_MIXED : PAD_SURFACE;
+		if (primary) return pressed ? SUNRISE_PRESSED_END : SUNRISE_END;
+		return pressed ? KEY_FACE_PRESSED : KEY_FACE;
 	}
 
-	/** Nhãn: trắng trên nền tối và khi nhấn; mực đen trên cam thường (đạt 4.5:1). */
+	/** Nhãn: kem trên phím than, mực trên phím cam-hồng. */
 	public static int label(boolean primary, boolean pressed) {
-		return primary && !pressed ? INK : ON_DARK;
+		return primary ? INK : DECK;
 	}
 
-	/** Chữ phụ (ABC dưới số): phím thường trộn 80 % nhãn + 20 % mặt phím, ra màu đục (không dùng alpha) và vẫn ≥ 4.5:1; phím cam dùng nhãn đầy đủ. */
+	/** Chữ phụ (ABC dưới số): phím thường trộn 80 % nhãn + 20 % mặt phím, ra màu đục (không dùng alpha) và vẫn ≥ 4.5:1; phím OK dùng nhãn đầy đủ. */
 	public static int subLabel(boolean primary, boolean pressed) {
-		if (primary) return label(true, pressed); // phím cam không có chữ phụ; giữ nguyên nhãn đầy đủ cho đạt tương phản
+		if (primary) return label(true, pressed); // phím OK không có chữ phụ; giữ nguyên nhãn đầy đủ cho đạt tương phản
 		return blend(label(primary, pressed), face(primary, pressed), 0.8f);
 	}
 

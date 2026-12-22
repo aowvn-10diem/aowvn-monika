@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import kotlinx.coroutines.delay
 import ru.playsoftware.j2meloader.J2meRuntime
+import vn.aow.monika.ui.theme.PerformanceTier
+import vn.aow.monika.ui.theme.detectTier
 import vn.aow.monika.R
 import vn.aow.monika.ui.theme.MonikaMenuSheet
 import vn.aow.monika.ui.theme.MonikaTheme
@@ -59,6 +61,12 @@ object J2meMenu : J2meRuntime.MenuPresenter {
             }
         }
         content.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    override fun pressEffects(context: android.content.Context): Boolean {
+        val prefs = vn.aow.monika.Prefs(context)
+        val tier = runCatching { PerformanceTier.valueOf(prefs.motionMode) }.getOrElse { detectTier(context) }
+        return prefs.controllerOptions.pressAnimation && tier != PerformanceTier.OFF
     }
 
     override fun askCommunity(activity: Activity, shot: android.graphics.Bitmap?, gameName: String?) =
