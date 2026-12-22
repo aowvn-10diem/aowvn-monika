@@ -108,6 +108,8 @@ private val HeroColumnMinWidth = 232.dp
 private val WideGridMinWidth = 520.dp
 private val ShelfTileWidth = 128.dp
 private const val LetterIndexThreshold = 12
+/** 4 ô 112dp, 3 khe 12dp và 2 lề 16dp. */
+private val FourColumnMinWidth = 516.dp
 
 /**
  * Mục "Chơi" (V211): bìa "Tiếp tục chơi", kệ ngang, lưới thích ứng.
@@ -148,8 +150,10 @@ internal fun LibraryPlayPage(
                 val letters = if (arrange?.sort == LibrarySort.NAME && browsing && state.shown.size >= LetterIndexThreshold)
                     state.shown.map { letterOf(it.name) }.distinct() else emptyList()
                 val width = if (letters.isEmpty()) maxWidth else maxWidth - LetterIndexWidth
+                // Thanh A–Z lấy mất bề ngang: không đủ 4 ô rộng cho nút "Chơi" thì xuống 3 cột.
+                val minColumns = if (letters.isNotEmpty() && width < FourColumnMinWidth) 3 else 4
                 val columns = if (kind == WindowKind.PORTRAIT) (width / 170.dp).toInt().coerceAtLeast(2)
-                    else (width / 150.dp).toInt().coerceAtLeast(4)
+                    else (width / 150.dp).toInt().coerceAtLeast(minColumns)
                 // Kệ ngang chỉ hiện khi đang xem tất cả và thư viện đủ lớn để kệ không lặp y hệt lưới.
                 val shelves = browsing && !arranged && state.filter == FILTER_ALL && state.games.size > columns
                 val recent = if (!shelves) emptyList() else state.games

@@ -23,6 +23,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import vn.aow.monika.AppGraph
+import vn.aow.monika.R
+import vn.aow.monika.ui.theme.AdaptiveNavShell
+import vn.aow.monika.ui.theme.DockItem
+import vn.aow.monika.ui.theme.NavRailInset
+import androidx.compose.ui.text.TextLayoutResult
+import org.junit.Assert.assertFalse
 import vn.aow.monika.config.SystemDef
 import vn.aow.monika.library.Game
 import vn.aow.monika.library.GameStorage
@@ -64,6 +70,11 @@ class LibraryFilterTest {
     }
 
     private val hasVerticalScroll = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)
+
+    private val dock = listOf(
+        DockItem("Trang chủ", R.drawable.ic_fluent_home_24_regular, R.drawable.ic_fluent_home_24_filled),
+        DockItem("Thư viện", R.drawable.ic_fluent_library_24_regular, R.drawable.ic_fluent_library_24_filled),
+    )
 
     private fun game(name: String) = Game(File("/synthetic/$name"), name, SystemDef("v211", "GBA", "test"), null)
 
@@ -179,6 +190,30 @@ class LibraryFilterTest {
         openSheet()
         rule.shot("v211-loc-sheet-ngang-thap")
         rule.onAllNodes(hasText("Trạng thái")).onFirst().assertIsDisplayed()
+    }
+
+    /** Luồng D (#799): màn ngang rộng hẹp có bìa, thanh A–Z lấy 44dp thì ô game không được hẹp quá. */
+    @Test
+    @Config(qualifiers = "w853dp-h480dp-land-xhdpi")
+    fun letterBarOnNarrowWideScreenKeepsPlayLabelWhole() {
+        AppGraph.prefs.librarySort = "name"
+        AppGraph.prefs.markPlayed(AppGraph.library.list().first { it.name == "Anh Đào" }.key)
+        rule.setContent {
+            MonikaTheme {
+                AdaptiveNavShell(dock, 1, {}, showNav = true, gamepad = false) {
+                    NavRailInset { LibraryScreen(onSettings = {}) }
+                }
+            }
+        }
+        settle { shows("TIẾP TỤC CHƠI") && shows("H") }
+        rule.shot("v211-loc-a-z-ngang-hep")
+        val labels = rule.onAllNodes(hasText("Chơi"), useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue("phải thấy nút của ô game", labels.size > 1)
+        labels.forEach { node ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+            assertFalse("chữ \"Chơi\" bị cắt", layouts.single().isLineEllipsized(0))
+        }
     }
 
     @Test fun activeFilterSurvivesRecreation() {
