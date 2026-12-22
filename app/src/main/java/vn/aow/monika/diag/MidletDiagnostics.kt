@@ -4,11 +4,13 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.app.Application
 import android.app.ApplicationExitInfo
+import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import kotlinx.serialization.json.Json
 import java.io.File
+import javax.microedition.shell.MidletThread
 
 /**
  * #302: game Java chạy ở tiến trình riêng `:midlet` nên trước đây **không có phiên chẩn đoán** — mọi báo
@@ -19,11 +21,12 @@ import java.io.File
  *    (`j2me/src/main/AndroidManifest.xml`).
  *  - đường quay về Monika: [cleanupAfterCollect] dọn phiên `midlet` của lần thoát **bình thường** (xem dưới).
  *
- * Vì sao cần dọn: nút thoát game gọi `MidletThread.notifyDestroyed()` → `finish()` rồi
- * `Process.killProcess(myPid())` ngay, nên `onDestroy` (và [Diagnostics.end]) thường **không kịp** chạy;
- * phiên còn lại sẽ bị lần mở Monika kế tiếp hiểu là "game chết bất thường". Dọn **chỉ sau** khi
- * [Diagnostics.collect]/[Diagnostics.collectProcessDeaths] đã chạy và **chỉ khi** Android xác nhận người
- * dùng tự thoát — thà còn một báo cáo giả hơn che mất crash/ANR thật của game Java.
+ * Thoát bình thường: nút thoát game gọi `MidletThread` → `Process.killProcess(myPid())` ngay, nên `onDestroy`
+ * (và [end]) thường **không kịp** chạy. `killProcess` gửi SIGKILL nên Android ghi `REASON_SIGNALED` — cùng lý do
+ * với bị tắt từ ngoài, không phân biệt được ở lần quét sau. Vì vậy `:midlet` tự đóng phiên **ngay trước khi tự
+ * tắt** (`MidletThread.setBeforeSelfExit`); game không mở được thì giữ phiên để còn báo cáo.
+ * [cleanupAfterCollect] là lưới cho đường thoát khác mà Android ghi rõ là người dùng tự thoát, chạy **chỉ sau** khi
+ * [Diagnostics.collect]/[Diagnostics.collectProcessDeaths] — thà còn một báo cáo giả hơn che mất crash/ANR thật.
  */
 object MidletDiagnostics {
     /** Hoạt động chơi game Java; khai báo `android:process=":midlet"` trong manifest của `j2me/`. */
@@ -62,8 +65,15 @@ object MidletDiagnostics {
         val process = runCatching { Application.getProcessName() }.getOrNull()
         if (!shouldInstall(Build.VERSION.SDK_INT, process) || installed) return
         installed = true
+        watchSelfExit(app)
         // diag: không ghi báo cáo lỗi — chỉ thiếu phiên chẩn đoán, game vẫn chạy bình thường.
         runCatching { app.registerActivityLifecycleCallbacks(Callbacks()) }
+    }
+
+    /** Tiến trình game Java tự tắt (người chơi thoát) → đóng phiên trước, không để lại dấu "chết bất thường". */
+    internal fun watchSelfExit(context: Context) {
+        val app = context.applicationContext
+        MidletThread.setBeforeSelfExit { Diagnostics.end(app) }
     }
 
     /**
