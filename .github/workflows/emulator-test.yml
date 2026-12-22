@@ -50,7 +50,10 @@ jobs:
           python3 scripts/ci-emulator-pack.py prepare --out "$RUNNER_TEMP/monika-pack.json"
           python3 scripts/build-pack.py inject --apk app/build/outputs/apk/github/release/app-github-universal-release.apk --pack "$RUNNER_TEMP/monika-pack.json" --out "$RUNNER_TEMP/chua-ky.apk"
           "$BT/zipalign" -P 16 -f 4 "$RUNNER_TEMP/chua-ky.apk" "$RUNNER_TEMP/da-can.apk"
-          "$BT/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out app-pack.apk "$RUNNER_TEMP/da-can.apk"
+          # Gradle đặt khóa debug ở ~/.android hoặc ~/.config/.android tùy máy chạy.
+          KS=$(find "${ANDROID_USER_HOME:-$HOME}" "$HOME" -maxdepth 4 -name debug.keystore -print -quit 2>/dev/null)
+          test -n "$KS" || { echo "::error::Không thấy khóa debug của Gradle"; exit 1; }
+          "$BT/apksigner" sign --ks "$KS" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out app-pack.apk "$RUNNER_TEMP/da-can.apk"
       - uses: actions/upload-artifact@v7
         with:
           name: apk-pack
