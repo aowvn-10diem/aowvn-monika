@@ -136,7 +136,7 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
         }
         root = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#141315"))
-            addView(surface, gameLayoutParams())
+            addView(surface, gameLayoutParams().also(::reportGameBottom))
             addView(loading, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         val overlay = ComposeView(this).apply {
@@ -192,7 +192,7 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
         }
         setContentView(root)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            surface.layoutParams = gameLayoutParams()
+            surface.layoutParams = gameLayoutParams().also(::reportGameBottom)
             androidx.core.view.ViewCompat.onApplyWindowInsets(v, insets)
         }
         root.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -319,11 +319,16 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
         return FrameLayout.LayoutParams(MATCH_PARENT, h, Gravity.TOP).apply { topMargin = top }
     }
 
+    /** Báo lớp phủ mép dưới khung game để vẽ mặt máy ngay bên dưới (chỉ màn dọc). */
+    private fun reportGameBottom(lp: FrameLayout.LayoutParams) {
+        ui.gameBottom = if (lp.height > 0) lp.topMargin + lp.height else 0
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val portrait = newConfig.orientation == Configuration.ORIENTATION_PORTRAIT
         AzaharBridge.portrait = portrait
-        surface.layoutParams = gameLayoutParams()
+        surface.layoutParams = gameLayoutParams().also(::reportGameBottom)
         if (started) runCatching { NativeLibrary.updateFramebuffer(portrait) }
     }
 

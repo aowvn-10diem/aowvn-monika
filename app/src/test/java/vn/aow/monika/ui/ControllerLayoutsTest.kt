@@ -35,15 +35,15 @@ class ControllerLayoutsTest {
 
     private fun layout(layout: PadLayout, label: String, key: Int, orientation: String) {
         val events = mutableListOf<Pair<Int, Int>>()
-        val aow = mutableStateOf(false)
+        val handheld = mutableStateOf(false)
         rule.setContent { MonikaTheme {
             Box(Modifier.fillMaxSize()) {
-                VirtualPad(layout, InGameState(), { a, k -> events += a to k }, { _, _, _ -> }, Modifier.align(Alignment.BottomCenter), aowStyle = aow.value)
+                VirtualPad(layout, InGameState(), { a, k -> events += a to k }, { _, _, _ -> }, Modifier.align(Alignment.BottomCenter), handheld = handheld.value)
             }
         } }
         rule.mainClock.advanceTimeBy(1_000)
         rule.shot("v85b-truoc-${layout.name.lowercase()}-$orientation")
-        rule.runOnIdle { aow.value = true }
+        rule.runOnIdle { handheld.value = true }
         rule.mainClock.advanceTimeBy(1_000)
         rule.onNodeWithContentDescription("Nút $label").performTouchInput { click(center) }
         // Clock tay: vẽ lại sau ACTION_UP trước khi lưu ảnh trạng thái đã nhả.
