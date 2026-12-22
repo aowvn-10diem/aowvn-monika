@@ -27,11 +27,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.PACKS_TOKEN }}
           SNAPSHOT_NUMBER: ${{ inputs.number }}
-        run: python3 scripts/ppsspp-snapshot.py check --number "$SNAPSHOT_NUMBER"
+        run: python3 scripts/source-snapshot.py check --core ppsspp --number "$SNAPSHOT_NUMBER"
       - id: plan
         run: |
           python3 scripts/test-prepare-core-build.py
-          python3 scripts/test-ppsspp-snapshot.py
+          python3 scripts/test-source-snapshot.py
           python3 - <<'PY'
           import json, os
           from pathlib import Path
@@ -91,10 +91,10 @@ jobs:
         env:
           SNAPSHOT_NUMBER: ${{ inputs.number }}
         run: |
-          python3 scripts/ppsspp-snapshot.py prepare --number "$SNAPSHOT_NUMBER"
+          python3 scripts/source-snapshot.py prepare --core ppsspp --number "$SNAPSHOT_NUMBER"
           cat snapshot/notes.md >> "$GITHUB_STEP_SUMMARY"
       - name: Tạo snapshot mới trong repo packs, không ghi đè, luôn là bản thử
         env:
           GH_TOKEN: ${{ secrets.PACKS_TOKEN }}
           SNAPSHOT_NUMBER: ${{ inputs.number }}
-        run: python3 scripts/ppsspp-snapshot.py publish --number "$SNAPSHOT_NUMBER"
+        run: python3 scripts/source-snapshot.py publish --core ppsspp --number "$SNAPSHOT_NUMBER"

@@ -260,7 +260,7 @@
       "dependencies": []
     },
     "citra": {
-      "recipe": "citra-cmake-v1",
+      "recipe": "citra-cmake-v2",
       "repository": "https://github.com/libretro/citra.git",
       "commit": "ffd1281b76c0bc1ef3f71c711eed8f2a2b8d1ad3",
       "license": "GPL-2.0-or-later",

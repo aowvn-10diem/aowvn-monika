@@ -253,7 +253,7 @@ RECIPES = {
         "unused": PSP_UNUSED_SUBMODULES,
     },
     "citra": {
-        "recipe": "citra-cmake-v1",
+        "recipe": "citra-cmake-v2",
         "repository": "https://github.com/libretro/citra.git",
         "license": "GPL-2.0-or-later",
         "licenseFiles": CITRA_LICENSE_FILES,
@@ -489,9 +489,13 @@ def build(core_id, source, abi, ndk, cmake=None, ninja=None):
         return source / "libs" / abi / "libretro.so", source / "obj/local" / abi / "libretro.so"
     directory = source.parent / "cmake-build"
     if core_id == "citra":
-        run([cmake, "-S", source, "-B", directory, "-G", "Ninja",
+        # Toolchain kiểu cũ của NDK không chuyển ABI vào phép thử IPO nên upstream tự tắt LTO;
+        # kiểu mới bật được LTO như bản buildbot, nhưng phải tự thêm -g cho ký hiệu debug.
+        configured = run([cmake, "-S", source, "-B", directory, "-G", "Ninja",
              "-DCMAKE_MAKE_PROGRAM=" + str(ninja),
              "-DCMAKE_TOOLCHAIN_FILE=" + str(ndk / "build/cmake/android.toolchain.cmake"),
+             "-DANDROID_USE_LEGACY_TOOLCHAIN_FILE=OFF",
+             "-DCMAKE_C_FLAGS_RELEASE=-O3 -DNDEBUG -g", "-DCMAKE_CXX_FLAGS_RELEASE=-O3 -DNDEBUG -g",
              "-DANDROID_ABI=" + abi, "-DANDROID_PLATFORM=android-21", "-DANDROID_STL=c++_static",
              "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--build-id=sha1",
              "-DENABLE_LIBRETRO=ON", "-DENABLE_TESTS=OFF", "-DENABLE_DEDICATED_ROOM=OFF",
@@ -499,6 +503,8 @@ def build(core_id, source, abi, ndk, cmake=None, ninja=None):
              "-DENABLE_SCRIPTING=OFF", "-DENABLE_OPENAL=OFF", "-DENABLE_LIBUSB=OFF",
              "-DCITRA_ENABLE_BUNDLE_TARGET=OFF", "-DCITRA_WARNINGS_AS_ERRORS=OFF",
              "-DENABLE_OPT=0", "-DUSE_SANITIZERS=OFF", "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"], source)
+        if "-- LTO enabled" not in configured.splitlines():
+            raise ValueError("Citra không bật được LTO; không dựng bản khác với upstream")
         run([cmake, "--build", directory, "--target", "citra_libretro", "--parallel", "4"], source)
         library = directory / CITRA_OUTPUT
         return library, library
