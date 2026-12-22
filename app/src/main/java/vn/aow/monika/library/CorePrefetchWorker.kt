@@ -43,6 +43,9 @@ class CorePrefetchWorker(context: Context, params: WorkerParameters) : Coroutine
 
     override suspend fun getForegroundInfo(): ForegroundInfo = info("Đang chuẩn bị giả lập", "Tải lõi giả lập lần đầu, chỉ một lần", null)
 
+    // Bản Play không khai loại dịch vụ dataSync (app/src/play/AndroidManifest.xml) vì không bao giờ xếp worker này
+    // (chỉ bản GitHub xếp; test-play-distribution.py chặn nối vào bản Play). Bản GitHub vẫn khai đủ.
+    @android.annotation.SuppressLint("SpecifyForegroundServiceType")
     private fun info(title: String, text: String, pct: Int?): ForegroundInfo {
         return WorkerForeground.info(NOTIFICATION_ID, Notifier.progress(applicationContext, title, text, pct))
     }
