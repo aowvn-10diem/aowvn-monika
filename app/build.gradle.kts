@@ -117,6 +117,18 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     testOptions { unitTests.isIncludeAndroidResources = true }
+    // V212: Android Lint chỉ chạy bộ kiểm chính sách Play; workflow `bundle-play.yml` gọi `lintPlayRelease`
+    // trước khi đóng AAB, có lỗi là dừng. Chỉ dùng mã có sẵn ở AGP 8.7 (mã lạ làm lint báo lỗi cấu hình).
+    // checkReleaseBuilds = false: assembleRelease/bundleRelease không tự chạy lint (bản GitHub dựng như trước).
+    lint {
+        checkOnly += setOf(
+            "ExpiredTargetSdkVersion", "ScopedStorage", "QueryAllPackagesPermission",
+            "UnsafeDynamicallyLoadedCode", "ExportedService", "ExportedReceiver",
+            "MissingPermission", "ForegroundServiceType",
+        )
+        abortOnError = true
+        checkReleaseBuilds = false
+    }
     buildFeatures {
         compose = true
         buildConfig = true
