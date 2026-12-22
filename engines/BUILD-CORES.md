@@ -54,14 +54,15 @@ Config PSP dùng `cores.ppsspp.artifacts[abi]`, version `cores-ppsspp-1` và URL
 
 Theo [PM giao workflow đăng PPSSPP](https://github.com/aowvn-10diem/aowvn-monika/issues/119#issuecomment-6648689942), `publish-ppsspp.yml` chỉ nhận `workflow_dispatch` từ `main` của repo chính; PM chạy sau duyệt/gộp. Đầu vào là số snapshot mới (1–9 chữ số, không số 0 ở đầu), tạo `cores-ppsspp-<số>` trong repo packs. Kiểm cả release lẫn tag trước build và trước đăng; lỗi quyền/mạng thì dừng. Không ghi đè, xóa hay dùng lại số, kể cả khi upload lỗi để lại release nháp. Workflow nguồn vẫn chỉ có `contents:read`; hai bước kiểm/đăng tham chiếu secret `PACKS_TOKEN` đã có, không thay giá trị hay quyền secret.
 
-Workflow dựng lại hai ABI bằng đúng recipe/lock đã duyệt. Sau kiểm checksum/provenance/main SHA, mỗi ABI có ZIP cài, ZIP symbols debug cùng BuildId và ZIP nguồn chứa cây chính + 17 submodule, recipe/lock/provenance/checksum. Release mới được tạo nháp, tải đủ các tệp rồi mới chuyển thành **prerelease**, không đánh dấu latest. Bảng trong run summary và release notes in **SHA256/kích thước ZIP cài theo ABI**, không lấy digest của artifact Actions thay hash core. `manifest.json` và `SHA256SUMS` ghi tệp thực; giữ nguồn/symbols bên cạnh để giải crash. Kiểm offline: `python3 scripts/test-ppsspp-snapshot.py` (không mạng/đăng). Cần PM dispatch và kiểm URL/tải thật trước PR config; khả năng chạy game/máy thật vẫn [CHƯA KIỂM].
+Workflow dựng lại hai ABI bằng đúng recipe/lock đã duyệt. Sau kiểm checksum/provenance/main SHA, mỗi ABI có ZIP cài, ZIP symbols debug cùng BuildId và ZIP nguồn chứa cây chính + 17 submodule, recipe/lock/provenance/checksum. Release mới được tạo nháp, tải đủ các tệp rồi mới chuyển thành **prerelease**, không đánh dấu latest. Bảng trong run summary và release notes in **SHA256/kích thước ZIP cài theo ABI**, không lấy digest của artifact Actions thay hash core. `manifest.json` và `SHA256SUMS` ghi tệp thực; giữ nguồn/symbols bên cạnh để giải crash. Kiểm offline: `python3 scripts/test-source-snapshot.py` (không mạng/đăng; script dùng chung `source-snapshot.py --core ppsspp|citra`). Cần PM dispatch và kiểm URL/tải thật trước PR config; khả năng chạy game/máy thật vẫn [CHƯA KIỂM].
 
 ## Citra (#783)
 
-Mục tiêu: có bản dựng kèm BuildId và ký hiệu để giải crash `libcitra_libretro_android.so` (xem [đặc tả](../docs/loi/citra-con-lai-1911.md)). Chỉ tạo artifact, **chưa đăng và chưa đổi config**.
+Mục tiêu: có bản dựng kèm BuildId và ký hiệu để giải crash `libcitra_libretro_android.so` (xem [đặc tả](../docs/loi/citra-con-lai-1911.md)). **Chưa đăng gói và chưa đổi config**: app vẫn tải Citra từ buildbot.
 
 - Nguồn `libretro/citra` commit `ffd1281b76c0bc1ef3f71c711eed8f2a2b8d1ad3`, GPL-2.0-or-later; ghim 33 submodule (kể cả lồng) theo gitlink. Hai nhánh lồng của cubeb (`googletest`, `cmake/sanitizers-cmake`) để trống vì đã tắt test và sanitizer. CMake của upstream bắt buộc có đủ submodule cấp một, kể cả phần không biên dịch.
-- Toolchain riêng: NDK `29.0.14206865` (cần C++20), API 21 như CI của upstream (API 26 lỗi biên dịch ở `strerror_r`), CMake/Ninja như các lõi khác. `Release` cộng `-g` mặc định của NDK: tối ưu như bản upstream, ELF giữ đủ debug info, gói cài được strip.
+- Toolchain riêng: NDK `29.0.14206865` (cần C++20), API 21 như CI của upstream (API 26 lỗi biên dịch ở `strerror_r`), CMake/Ninja như các lõi khác. `Release -O3` có ThinLTO cho mã trong `src/` như upstream, thêm `-g`: ELF giữ đủ debug info, gói cài được strip. LTO chỉ bật được với `ANDROID_USE_LEGACY_TOOLCHAIN_FILE=OFF` (toolchain kiểu cũ làm phép thử IPO chạy nhầm armv7); recipe dừng nếu CMake không báo `LTO enabled`.
+- So với bản buildbot ngày 21/12 cùng commit (đo trên máy dựng thử): danh sách symbol export giống hệt, gói đã strip lệch 0,2% (31.574.232 so với 31.502.656 byte), chủ yếu do đường dẫn nguồn nhúng trong mã khác nhau. BuildId khác nhau nên ký hiệu này **không** giải được crash của bản buildbot.
 - `soundtouch` tải từ bản sao `azahar-emu/soundtouch` vì codeberg hay trả 429; SHA ghim nên nội dung không đổi.
 
 ```sh
@@ -69,3 +70,7 @@ python3 scripts/prepare-core-build.py --core citra --abi arm64-v8a \
   --ndk /duong-dan/android-sdk/ndk/29.0.14206865 \
   --cmake /duong-dan/android-sdk/cmake/3.22.1/bin/cmake --out /thu-muc-moi/citra-arm64
 ```
+
+Đăng gói: `publish-citra.yml` cùng khung `publish-ppsspp.yml` (chỉ `workflow_dispatch` từ `main`, số mới, prerelease `cores-citra-<số>` trong repo packs, không ghi đè). Workflow tự dựng lại `arm64-v8a`, kiểm checksum/provenance/toolchain/BuildId rồi đăng ZIP cài, ZIP symbols debug và ZIP nguồn GPL. Dùng secret `PACKS_TOKEN` đã có, không thay giá trị hay quyền.
+
+Trước PR config phải có bằng chứng lõi khởi động được. CI hiện chưa có job phù hợp: các job máy ảo là `x86_64` còn lõi chỉ có `arm64`, runner `ubuntu-24.04-arm` không có `/dev/kvm` (V40). Cách rẻ nhất để thử là máy ảo `x86_64` API 30+ ảnh `google_apis` (có dịch ARM), cài app với `--abi arm64-v8a` rồi nạp lõi [CHƯA KIỂM]; nếu không chạy được JIT thì dùng 1 lượt Firebase Test Lab máy arm64 thật như `real-3ds.yml`.

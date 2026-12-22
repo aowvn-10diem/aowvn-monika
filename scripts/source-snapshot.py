@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""V198: chuẩn bị snapshot PPSSPP; chỉ PM dispatch từ main mới được đăng."""
+"""V198/#783: chuẩn bị snapshot lõi dựng từ nguồn; chỉ PM dispatch từ main mới được đăng."""
 import argparse
 import hashlib
 import json
@@ -13,7 +13,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "aowvn-10diem/aowvn-monika"
 PACKS = REPO + "-packs"
-ABIS = ("arm64-v8a", "armeabi-v7a")
+CORES = ("ppsspp", "citra")
 
 
 def sha(path):
@@ -21,10 +21,19 @@ def sha(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def tag_for(number):
+def load_core(core_id):
+    """Mục lock của lõi và toolchain sau khi ghi đè (Citra dùng NDK/API riêng)."""
+    if core_id not in CORES:
+        raise ValueError("Lõi này chưa có đường đăng gói")
+    lock = json.loads((ROOT / "engines/sources.lock.json").read_text())
+    core = lock["cores"][core_id]
+    return core, {**lock["toolchain"], **core.get("toolchain", {})}
+
+
+def tag_for(core_id, number):
     if not re.fullmatch(r"[1-9][0-9]{0,8}", number):
         raise ValueError("Cần số snapshot mới, nguyên dương (tối đa 9 chữ số)")
-    return "cores-ppsspp-" + number
+    return f"cores-{core_id}-{number}"
 
 
 def guard():
@@ -55,10 +64,10 @@ def metadata(path):
     return {"sha256": sha(path), "size": path.stat().st_size}
 
 
-def files_for(core, abi):
-    return {f"ppsspp-{abi}.zip", f"symbols-ppsspp-{abi}.zip", "BUILD-RECIPE.py",
-            "sources.lock.json", f"ppsspp-{core['commit']}-source.tar.gz", *(
-                f"ppsspp-{s['path'].replace('/', '_')}-{s['commit']}-source.tar.gz"
+def files_for(core_id, core, abi):
+    return {f"{core_id}-{abi}.zip", f"symbols-{core_id}-{abi}.zip", "BUILD-RECIPE.py",
+            "sources.lock.json", f"{core_id}-{core['commit']}-source.tar.gz", *(
+                f"{core_id}-{s['path'].replace('/', '_')}-{s['commit']}-source.tar.gz"
                 for s in core["submodules"])}
 
 
@@ -71,18 +80,18 @@ def verify_files(directory, expected):
         raise ValueError("Chỉ nhận tệp thường")
 
 
-def prepare(inputs, output, number):
-    tag = tag_for(number)
+def prepare(core_id, inputs, output, number):
+    tag = tag_for(core_id, number)
     lock_path = ROOT / "engines/sources.lock.json"
-    lock = json.loads(lock_path.read_text())
-    core = lock["cores"]["ppsspp"]
+    core, toolchain = load_core(core_id)
+    library = core_id + "_libretro_android.so"
     if output.exists():
         raise ValueError("Không ghi đè thư mục snapshot")
-    # Kiểm đủ cả hai ABI trước khi tạo kết quả.
+    # Kiểm đủ mọi ABI trước khi tạo kết quả.
     validated = []
-    for abi in ABIS:
-        directory = inputs / ("source-build-ppsspp-" + abi)
-        expected = files_for(core, abi)
+    for abi in core["abis"]:
+        directory = inputs / f"source-build-{core_id}-{abi}"
+        expected = files_for(core_id, core, abi)
         verify_files(directory, expected | {"provenance.json", "SHA256SUMS"})
         checksums = (directory / "SHA256SUMS").read_text().splitlines()
         if len(checksums) != len(expected) + 1:
@@ -92,11 +101,11 @@ def prepare(inputs, output, number):
                 sums[n] != sha(directory / n) for n in sums):
             raise ValueError("Checksum artifact sai")
         p = json.loads((directory / "provenance.json").read_text())
-        wanted = {"core": "ppsspp", "abi": abi, "commit": core["commit"],
+        wanted = {"core": core_id, "abi": abi, "commit": core["commit"],
                   "repository": core["repository"], "recipe": core["recipe"],
                   "builderCommit": os.environ["GITHUB_SHA"], "lockSha256": sha(lock_path),
                   "recipeSha256": sha(ROOT / "scripts/prepare-core-build.py"),
-                  "toolchain": lock["toolchain"], "submodules": core["submodules"]}
+                  "toolchain": toolchain, "submodules": core["submodules"]}
         if any(p.get(k) != v for k, v in wanted.items()):
             raise ValueError("Nguồn/builder/toolchain không khớp main hiện tại")
         if set(p["artifacts"]) != expected or any(
@@ -105,14 +114,14 @@ def prepare(inputs, output, number):
         if sha(directory / "sources.lock.json") != sha(lock_path) or sha(
                 directory / "BUILD-RECIPE.py") != wanted["recipeSha256"]:
             raise ValueError("Thiếu đúng lock/recipe nguồn tương ứng")
-        with zipfile.ZipFile(directory / f"ppsspp-{abi}.zip") as archive:
+        with zipfile.ZipFile(directory / f"{core_id}-{abi}.zip") as archive:
             manifest = json.loads(archive.read("manifest.json"))
             if any(manifest.get(k) != v for k, v in wanted.items()) or manifest.get("buildId") != p["buildId"]:
                 raise ValueError("Manifest core không khớp provenance")
-        with zipfile.ZipFile(directory / f"symbols-ppsspp-{abi}.zip") as archive:
+        with zipfile.ZipFile(directory / f"symbols-{core_id}-{abi}.zip") as archive:
             rows = archive.read("build-ids.tsv").decode().splitlines()
-            relative = f"libs/{p['buildId']}/ppsspp_libretro_android.so"
-            expected_row = f"{p['buildId']}\tppsspp_libretro_android.so\t{abi}\t{relative}\tdebug"
+            relative = f"libs/{p['buildId']}/{library}"
+            expected_row = f"{p['buildId']}\t{library}\t{abi}\t{relative}\tdebug"
             if rows[1:] != [expected_row] or not archive.read(relative).startswith(b"\x7fELF"):
                 raise ValueError("Ký hiệu thiếu debug hoặc sai BuildId/ABI")
         validated.append((abi, directory, p, expected))
@@ -124,10 +133,10 @@ def prepare(inputs, output, number):
              f"Builder: https://github.com/{REPO}/commit/{os.environ['GITHUB_SHA']}", "",
              "| ABI | ZIP (byte) | SHA256 ZIP cài | BuildId |", "|---|---:|---|---|"]
     for abi, directory, provenance, expected in validated:
-        pack_name, symbols_name = f"ppsspp-{abi}.zip", f"symbols-ppsspp-{abi}.zip"
+        pack_name, symbols_name = f"{core_id}-{abi}.zip", f"symbols-{core_id}-{abi}.zip"
         for name in (pack_name, symbols_name):
             shutil.copyfile(directory / name, output / name)
-        source_name = f"sources-ppsspp-{abi}.zip"
+        source_name = f"sources-{core_id}-{abi}.zip"
         with zipfile.ZipFile(output / source_name, "w", zipfile.ZIP_STORED) as archive:
             for name in sorted((expected - {pack_name, symbols_name}) | {"provenance.json", "SHA256SUMS"}):
                 archive.write(directory / name, name)
@@ -145,11 +154,13 @@ def prepare(inputs, output, number):
     return manifest
 
 
-def publish(output, number):
+def publish(core_id, output, number):
     guard()
-    tag = tag_for(number)
+    tag = tag_for(core_id, number)
+    core, _ = load_core(core_id)
     manifest = json.loads((output / "manifest.json").read_text())
-    expected = {f"{prefix}ppsspp-{abi}.zip" for prefix in ("", "symbols-", "sources-") for abi in ABIS}
+    expected = {f"{prefix}{core_id}-{abi}.zip"
+                for prefix in ("", "symbols-", "sources-") for abi in core["abis"]}
     expected |= {"manifest.json", "notes.md", "package-native-symbols.py"}
     verify_files(output, expected | {"SHA256SUMS"})
     rows = (output / "SHA256SUMS").read_text().splitlines()
@@ -171,18 +182,19 @@ def publish(output, number):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("check", "prepare", "publish"))
+    parser.add_argument("--core", choices=CORES, required=True)
     parser.add_argument("--number", required=True)
     parser.add_argument("--input", type=Path, default=Path("artifacts"))
     parser.add_argument("--out", type=Path, default=Path("snapshot"))
     args = parser.parse_args()
     guard()
-    tag = tag_for(args.number)
+    tag = tag_for(args.core, args.number)
     if args.mode == "check":
         unused(tag)
     elif args.mode == "prepare":
-        prepare(args.input, args.out, args.number)
+        prepare(args.core, args.input, args.out, args.number)
     else:
-        publish(args.out, args.number)
+        publish(args.core, args.out, args.number)
 
 
 if __name__ == "__main__":
