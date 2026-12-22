@@ -54,9 +54,9 @@ def nodes(out: Path) -> list[ET.Element]:
     return list(ET.fromstring(xml).iter("node"))
 
 
-def tap(node: ET.Element) -> None:
+def tap(node: ET.Element, up: int = 0) -> None:
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
-    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2 - up))
 
 
 def shot(out: Path, name: str) -> None:
@@ -114,12 +114,14 @@ def run(apk: str, out: Path) -> None:
     tap(wait(out, "Chọn tệp ROM"))
     wait(out, ROM_NAME, helpers=("Show roots", "Downloads"))
     # Ngăn chọn tệp còn đang trượt thì tọa độ vừa đọc bị cũ: đợi yên rồi đọc lại, bấm tới khi trình chọn đóng.
-    for _ in range(4):
+    # Lẻ lượt bấm vào tên, chẵn lượt bấm vào hình phía trên tên (Android 11 xếp dạng lưới).
+    for attempt in range(6):
         time.sleep(3)
         hit = [n for n in nodes(out) if n.get("text") == ROM_NAME]
         if not hit:
             break
-        tap(hit[-1])
+        print(f"Bấm tệp lần {attempt + 1} tại {hit[-1].get('bounds')}")
+        tap(hit[-1], up=0 if attempt % 2 == 0 else 100)
     wait(out, "Đã thấy ROM đúng bản")
     shot(out, "2-thay-rom")
     tap(wait(out, "Ghép ngay"))

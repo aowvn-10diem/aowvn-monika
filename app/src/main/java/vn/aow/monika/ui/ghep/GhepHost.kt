@@ -58,6 +58,7 @@ fun GhepHost(downloadHttp: okhttp3.OkHttpClient) {
         onChoose = controller::choose,
         onApply = controller::apply,
         onClose = controller::close,
+        onRetry = controller::retry,
         onPickFile = { pickFile.launch(arrayOf("*/*")) },
     )
 }

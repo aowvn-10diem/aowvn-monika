@@ -47,6 +47,17 @@ class PackLaunchTest {
         assertEquals(GhepRequest.Entry(second), GhepRequests.pending.value)
     }
 
+    @Test fun `he thong tat app giua chung thi mo lai van vao man ghep, xoay man hinh thi khong`() {
+        PackLaunch.startedInProcess = false
+        PackLaunch.onActivityCreated(app, launcher, restored = true) { listOf(entry) }
+        assertEquals(GhepRequest.Entry(entry), GhepRequests.pending.value)
+        GhepRequests.pending.value = null
+        PackLaunch.onActivityCreated(app, launcher, restored = true) { listOf(entry) }
+        assertNull(GhepRequests.pending.value)
+        PackLaunch.onActivityCreated(app, launcher, restored = false) { listOf(entry) }
+        assertEquals(GhepRequest.Entry(entry), GhepRequests.pending.value)
+    }
+
     @Test fun `APK thuong va mo tu tep hay thong bao thi khong lam gi`() {
         start(launcher)
         assertNull(GhepRequests.pending.value)

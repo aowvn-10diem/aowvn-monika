@@ -45,6 +45,7 @@ object GhepText {
     const val DONE_TITLE = "Xong rồi"
     const val FAILED_TITLE = "Chưa ghép được"
     const val INVALID_TITLE = "Không mở được gói patch"
+    const val RETRY = "Thử lại"
     const val CLOSE = "Đóng"
     const val WANTED = "ROM cần có"
 
@@ -68,6 +69,7 @@ fun GhepScreen(
     onApply: () -> Unit,
     onClose: () -> Unit,
     onPickFile: () -> Unit = {},
+    onRetry: () -> Unit = {},
 ) {
     if (state is GhepState.Idle) return
     val c = Monika.colors
@@ -110,7 +112,10 @@ fun GhepScreen(
                 }
                 is GhepState.Done -> { Header(state.info); Message(GhepText.DONE_TITLE, state.message) }
                 is GhepState.Failed -> { Header(state.info); Message(GhepText.FAILED_TITLE, state.message, error = true) }
-                is GhepState.Invalid -> Message(GhepText.INVALID_TITLE, state.message, error = true)
+                is GhepState.Invalid -> {
+                    Message(GhepText.INVALID_TITLE, state.message, error = true)
+                    if (state.retry) GradientButton(GhepText.RETRY, onRetry, Modifier.fillMaxWidth())
+                }
             }
             val busy = state is GhepState.Reading || state is GhepState.Scanning || state is GhepState.Patching
             if (!busy) DarkButton(GhepText.CLOSE, onClose, Modifier.fillMaxWidth())
