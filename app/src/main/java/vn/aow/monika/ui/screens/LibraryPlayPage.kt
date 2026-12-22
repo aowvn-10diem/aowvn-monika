@@ -85,6 +85,21 @@ internal class LibraryPlayState(
     val hasTasks: Boolean,
     /** Lọc và sắp xếp (V211 PR 7); null = không hiện nút Lọc. */
     val arrange: LibraryArrange? = null,
+    /** Thư viện là trang chủ (bản Play): kệ, thẻ mời và màn trống riêng. null = như cũ (bản GitHub). */
+    val home: LibraryHome? = null,
+)
+
+/** Một kệ ngang trong mục "Chơi". */
+internal class LibraryShelf(val key: String, val title: String, val games: List<Game>)
+
+/**
+ * Phần riêng khi Thư viện là trang chủ. Kệ hiện khi đang xem tất cả (thay kệ "Chơi gần đây", "Việt hóa");
+ * [invite] là một ô nhỏ cuối lưới; [empty] thay khối "Chưa có game".
+ */
+internal class LibraryHome(
+    val shelves: List<LibraryShelf>,
+    val invite: (@Composable () -> Unit)?,
+    val empty: @Composable () -> Unit,
 )
 
 internal class LibraryPlayActions(
@@ -156,7 +171,10 @@ internal fun LibraryPlayPage(
                 val columns = if (kind == WindowKind.PORTRAIT) (width / 170.dp).toInt().coerceAtLeast(2)
                     else (width / 150.dp).toInt().coerceAtLeast(minColumns)
                 // Kệ ngang chỉ hiện khi đang xem tất cả và thư viện đủ lớn để kệ không lặp y hệt lưới.
-                val shelves = browsing && !arranged && state.filter == FILTER_ALL && state.games.size > columns
+                val home = state.home
+                val shelves = home == null && browsing && !arranged && state.filter == FILTER_ALL && state.games.size > columns
+                val homeShelves = if (home != null && browsing && !arranged && state.filter == FILTER_ALL)
+                    home.shelves.filter { it.games.isNotEmpty() } else emptyList()
                 val recent = if (!shelves) emptyList() else state.games
                     .filter { AppGraph.prefs.lastPlayed(it.key) > 0 && it.key != hero?.key }
                     .sortedByDescending { AppGraph.prefs.lastPlayed(it.key) }.take(10)
@@ -209,10 +227,12 @@ internal fun LibraryPlayPage(
                     if (arrange != null && arranged) item(key = "active", span = full) { ActiveFilters(arrange) }
                     if (recent.size >= 2) item(key = "shelf-recent", span = full) { Shelf("Chơi gần đây", recent, actions) }
                     if (translated.isNotEmpty()) item(key = "shelf-vh", span = full) { Shelf("Việt hóa", translated, actions) }
+                    homeShelves.forEach { s -> item(key = "shelf-${s.key}", span = full) { Shelf(s.title, s.games, actions) } }
                     if (!state.loaded) item(key = "loading", span = full) {
                         Box(Modifier.fillMaxWidth().height(240.dp), Alignment.Center) { Spinner() }
                     } else if (state.games.isEmpty()) item(key = "empty", span = full) {
-                        EmptyState(R.drawable.fluent3d_video_game, "Chưa có game", emptyMessage) {
+                        if (home != null) home.empty()
+                        else EmptyState(R.drawable.fluent3d_video_game, "Chưa có game", emptyMessage) {
                             LibraryFolderLabel(GameStorage.games(context).absolutePath)
                             GradientButton("Thêm game từ máy", actions.onAddGame, icon = R.drawable.ic_fluent_folder_add_24_regular)
                         }
@@ -236,6 +256,8 @@ internal fun LibraryPlayPage(
                     // cộng 4 mục luôn có là chip, ô tìm, chip đang bật và tiêu đề "Thư viện".
                     letterOffset[0] = listOf(state.lockedCount > 0, hero != null && !sideHero).count { it } + 4
                     items(state.shown, key = { it.key }) { g -> Tile(g, actions) }
+                    val invite = home?.invite
+                    if (invite != null && browsing && state.loaded && state.games.isNotEmpty()) item(key = "invite") { invite() }
                 }
                 if (letters.isNotEmpty()) LetterIndex(
                     letters,
