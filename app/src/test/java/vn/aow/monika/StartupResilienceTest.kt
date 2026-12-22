@@ -28,7 +28,14 @@ class StartupResilienceTest {
             // Cùng JVM có thể còn cửa sổ chống spam / báo cáo của test trước.
             Diagnostics.resetOpThrottle()
             File(filesDir, "diag").deleteRecursively()
-            super.onCreate()
+            // MonikaApp thật gắn CrashReporter làm handler mặc định của JVM; handler đó gọi exitProcess(10)
+            // khi có lỗi chưa bắt, làm chết cả tiến trình test của Gradle ở các test sau. Trả lại handler cũ.
+            val previous = Thread.getDefaultUncaughtExceptionHandler()
+            try {
+                super.onCreate()
+            } finally {
+                Thread.setDefaultUncaughtExceptionHandler(previous)
+            }
             created = true
         }
 
