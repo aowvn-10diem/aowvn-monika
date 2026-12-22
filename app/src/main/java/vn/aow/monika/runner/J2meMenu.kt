@@ -65,7 +65,7 @@ object J2meMenu : J2meRuntime.MenuPresenter {
 
     override fun pressEffects(context: android.content.Context): Boolean {
         val prefs = vn.aow.monika.Prefs(context)
-        val tier = runCatching { PerformanceTier.valueOf(prefs.motionMode) }.getOrElse { detectTier(context) }
+        val tier = PerformanceTier.entries.firstOrNull { it.name == prefs.motionMode } ?: detectTier(context)
         return prefs.controllerOptions.pressAnimation && tier != PerformanceTier.OFF
     }
 
