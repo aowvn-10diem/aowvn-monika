@@ -1,14 +1,14 @@
-v1:25c8959c6feb62626234d0ed4acc6494e8d752c2e0a80ae26412f8149b2b9b7c7f79737d4fd4b863108e9d3e2d9a5b7490ec0d3c686c3a2193d9d9e982c24708
+v1:91025c17dfd987a2decf569c00c4defc2855d9d268184ed4ae1fa320dc6e9fb46b2a07e0468f59250fd71cfe65ad1afe743ecc38e5e852f4eda20f8412441e0d
 {
   "documentExtensions": ["pdf", "doc", "docx", "txt", "epub"],
-  "configVersion": 73,
+  "configVersion": 74,
   "_huong_dan": "Sửa file này rồi push lên nhánh main là app tự cập nhật (không cần phát hành APK mới). Chi tiết: docs/CAP-NHAT.md",
   "app": {
-    "latestVersionCode": 66,
-    "latestVersionName": "0.8.21",
+    "latestVersionCode": 67,
+    "latestVersionName": "0.8.22",
     "minVersionCode": 1,
-    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.21/AowVN-Monika-v0.8.21.apk",
-    "changelog": "Bản 0.8.21: Tải Pixeldrain ngay trong app; Trang chủ hiện sẵn bài mới; bộ nút ảo kiểu máy cầm tay và Thư viện mới; sửa game 3DS văng khi mở."
+    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.22/AowVN-Monika-v0.8.22.apk",
+    "changelog": "Bản 0.8.22: Màn chào giúp chơi game đầu tiên ngay; giữ Select + Start mở menu khi chơi bằng tay cầm; xuất save thêm game Java, web, Ren'Py; báo lỗi dễ hiểu hơn."
   },
   "security": {
     "officialCertSha256": "c46902e97029a96593f43c38abd9871170a7519d90992a0b5466c752d45ab20c"
