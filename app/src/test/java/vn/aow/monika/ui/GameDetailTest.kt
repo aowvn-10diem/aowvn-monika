@@ -1,6 +1,5 @@
 package vn.aow.monika.ui
 
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -54,7 +52,7 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = TestApp::class, sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
 class GameDetailTest {
-    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val rule = mainThreadComposeRule()
     @Before fun clock() { rule.mainClock.autoAdvance = false }
 
     private fun game() = Game(File("/synthetic/v139"), "V139 fixture", SystemDef("v139", "Máy thử", "test"), null)
