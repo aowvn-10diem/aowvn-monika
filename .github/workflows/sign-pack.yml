@@ -1,0 +1,56 @@
+name: Ký gói Việt hóa
+
+# docs/dac-ta/GHEP-PATCH.md mục 12. Khóa riêng cho gói, nằm ở Environment `ky-goi` (chủ repo đặt người duyệt và giới hạn
+# nhánh `main` khi tạo). Chưa tạo Environment/secret thì bước ký dừng với lỗi, không ra gói nào.
+# Đầu vào là tệp .monikapatch nằm sẵn trong repo (nhánh trang-web); đầu ra là artifact đã ký, không đẩy đi đâu.
+on:
+  workflow_dispatch:
+    inputs:
+      path:
+        description: "Đường dẫn tệp .monikapatch trên nhánh trang-web, ví dụ ghep/va/ten-game/ban-va.monikapatch"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    if: github.repository == 'aowvn-10diem/aowvn-monika' && github.ref == 'refs/heads/main'
+    environment: ky-goi
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: trang-web
+          path: web
+          persist-credentials: false
+      - name: Cài cryptography (ghim bản + hash, không có secret)
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check \
+            --require-hashes --only-binary=:all: -r scripts/requirements-config-sign.txt
+      - name: Ký gói
+        env:
+          PACK_PATH: ${{ inputs.path }}
+          PACK_ED25519_PRIVKEY: ${{ secrets.PACK_ED25519_PRIVKEY }}
+        run: |
+          set -euo pipefail
+          case "$PACK_PATH" in
+            *..*|/*) echo "::error::Đường dẫn không hợp lệ"; exit 1 ;;
+            ghep/va/*.monikapatch) ;;
+            *) echo "::error::Chỉ ký tệp ghep/va/…/*.monikapatch"; exit 1 ;;
+          esac
+          if [ -L "web/$PACK_PATH" ]; then echo "::error::Không ký liên kết tượng trưng"; exit 1; fi
+          mkdir "$RUNNER_TEMP/ra"
+          python3 scripts/sign-pack.py "web/$PACK_PATH" "$RUNNER_TEMP/ra/$(basename "$PACK_PATH")"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: goi-da-ky
+          path: ${{ runner.temp }}/ra/
+          if-no-files-found: error
+          retention-days: 7

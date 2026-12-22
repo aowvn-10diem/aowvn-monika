@@ -2,6 +2,21 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
+## [v0.8.22](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.22) (Bản thử)
+<!-- bien-tap: v0.8.22 -->
+> Phát hành ngày 22/12/2026 (UTC) dạng bản thử.
+
+- **Mới:** Màn chào lần đầu giúp bạn chơi game đầu tiên chỉ sau vài chạm; app không còn xin quyền ngay lúc mở. ([#811](https://github.com/aowvn-10diem/aowvn-monika/pull/811))
+- **Mới:** Đang chơi bằng tay cầm: giữ Select + Start (hoặc bấm Mode) để mở menu lưu, nạp, thoát. ([#821](https://github.com/aowvn-10diem/aowvn-monika/pull/821))
+- **Mới:** Xuất save gồm cả game Java, game web và Ren'Py; khi nhập, app sao lưu save đang có trước. ([#816](https://github.com/aowvn-10diem/aowvn-monika/pull/816))
+- **Mới:** Menu "Vá Việt hóa" nhận cả tệp bản vá .monikapatch. ([#819](https://github.com/aowvn-10diem/aowvn-monika/pull/819))
+- **Mới:** Thông báo lỗi viết bằng lời dễ hiểu, kèm cách xử lý. ([#828](https://github.com/aowvn-10diem/aowvn-monika/pull/828))
+- **Sửa lỗi:** Màn Ghép bản Việt hóa: phím tay cầm không bấm nhầm xuống màn phía dưới, nút quay lại đóng được màn này. ([#819](https://github.com/aowvn-10diem/aowvn-monika/pull/819))
+- **Sửa lỗi:** Màn ngang: nút ẩn phím không còn đè lên nút vai trái. ([#821](https://github.com/aowvn-10diem/aowvn-monika/pull/821))
+- **Sửa lỗi:** Thẻ "Tiếp tục chơi" không còn bóp nhỏ nút "Chơi tiếp" khi tên game dài. ([#820](https://github.com/aowvn-10diem/aowvn-monika/pull/820))
+- **Sửa lỗi:** Một việc phụ bị lỗi lúc mở app không còn làm app văng ngay. ([#818](https://github.com/aowvn-10diem/aowvn-monika/pull/818))
+- Nội bộ: chuẩn bị bản Google Play ([#809](https://github.com/aowvn-10diem/aowvn-monika/pull/809), [#815](https://github.com/aowvn-10diem/aowvn-monika/pull/815), [#825](https://github.com/aowvn-10diem/aowvn-monika/pull/825)); tăng bộ nhớ chạy kiểm thử ([#820](https://github.com/aowvn-10diem/aowvn-monika/pull/820)).
+
 ## [v0.8.21](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.21) (Bản ổn định)
 <!-- bien-tap: v0.8.21 -->
 > Phát hành ngày 22/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 22/12/2026 (UTC).

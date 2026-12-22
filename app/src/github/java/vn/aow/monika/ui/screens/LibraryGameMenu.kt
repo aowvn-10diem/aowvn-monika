@@ -58,7 +58,7 @@ internal fun androidx.compose.foundation.layout.BoxScope.GameMenuSheet(
     var raGameId by remember(g?.key, raCreds) { mutableStateOf<Int?>(null) }
     LaunchedEffect(g?.key, raCreds) { raGameId = if (g == null || raCreds == null) null else runCatching { AppGraph.raIndex.gameIdFor(g) }.getOrNull() }
     var raOpen by remember { mutableStateOf<Int?>(null) }
-    // Vá Việt hóa: chọn file bản vá (.ips/.bps/.ups) → tạo bản "(Việt hóa)" cạnh ROM gốc, không đụng ROM gốc.
+    // Vá Việt hóa: chọn file bản vá (IPS/BPS/UPS/xdelta…, nhận theo chữ ký tệp) → tạo bản "(Việt hóa)" cạnh ROM gốc, không đụng ROM gốc.
     val scope = rememberCoroutineScope()
     var patchTarget by remember { mutableStateOf<Game?>(null) }
     val patchPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -84,7 +84,7 @@ internal fun androidx.compose.foundation.layout.BoxScope.GameMenuSheet(
             if (g.system != null && !g.locked && !g.evicted) add(SheetAction("Trang game", R.drawable.ic_fluent_open_24_regular) { openPage(g) })
             if (g.needsExtract) add(SheetAction("Giải nén", R.drawable.ic_fluent_archive_24_regular) { onExtract(g) })
             if (g.entry?.isFile == true && !g.needsExtract && g.system?.runner == "libretro")
-                add(SheetAction("Vá Việt hóa (IPS/BPS/UPS)", R.drawable.ic_fluent_archive_24_regular) { patchTarget = g; patchPicker.launch(arrayOf("*/*")) })
+                add(SheetAction("Vá Việt hóa (IPS/BPS/UPS/xdelta)", R.drawable.ic_fluent_archive_24_regular) { patchTarget = g; patchPicker.launch(arrayOf("*/*")) })
             if (g.evicted) add(SheetAction("Tải lại", R.drawable.ic_fluent_arrow_download_24_regular, highlight = true) { redownload(context, g) })
             if (!g.evicted && (g.meta?.postId != null || g.meta?.postUrl != null)) add(SheetAction("Xem bài viết", R.drawable.ic_fluent_news_24_regular) { redownload(context, g) })
             if (g.meta != null && !g.external && !g.evicted) add(

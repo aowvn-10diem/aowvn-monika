@@ -107,7 +107,7 @@ Mỗi hệ thử 1 game. Kiểm 4 ý: **vào được game · có tiếng · ph�
 | C6.2 | Game chia nhiều phần (part1, part2…): tải lần lượt | Tải phần 1 thì báo đang chờ phần tiếp theo; đủ phần thì tự giải nén | |
 | C6.3 | Thư viện → Thêm game từ máy → chọn tệp .zip / .rar / .7z | Giải nén được; nếu mật khẩu khác thì app hỏi để nhập | |
 | C6.4 | Link host khác (Google Drive, Mega…) | Mở trình duyệt để tải; tải xong dùng "Thêm game từ máy" | |
-| C6.5 | Menu của game trong Thư viện → "Vá Việt hóa (IPS/BPS/UPS)" → chọn bản vá | Có game mới thêm hậu tố "(Việt hóa)", ROM gốc vẫn còn | |
+| C6.5 | Menu của game trong Thư viện → "Vá Việt hóa (IPS/BPS/UPS/xdelta)" → chọn bản vá | Có game mới thêm hậu tố "(Việt hóa)", ROM gốc vẫn còn | |
 | C6.6 | Tay cầm Bluetooth (nếu có) | Bấm được trong game | |
 
 ## D. Dùng lâu và bộ nhớ (nếu còn thời gian)

@@ -1,5 +1,7 @@
 package vn.aow.monika.patch
 
+import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
+import org.bouncycastle.crypto.signers.Ed25519Signer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,6 +13,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -68,6 +71,60 @@ class PatchPackTest {
         assertFalse(m.sources.single().headerless)
         assertEquals(1, m.sources.single().disc)
         assertNull(m.patchUrl)
+    }
+
+    // ---------- chữ ký ----------
+
+    /** Khóa dùng một lần cho test, sinh ngẫu nhiên mỗi lượt chạy. */
+    private val signer = Ed25519PrivateKeyParameters(SecureRandom())
+    private val publicHex = signer.generatePublicKey().encoded.joinToString("") { "%02x".format(it) }
+
+    private fun comment(m: String, domain: String = PackSignature.DOMAIN): String {
+        val s = Ed25519Signer().apply { init(true, signer) }
+        val data = (domain + m).toByteArray()
+        s.update(data, 0, data.size)
+        return "monika-sig:v1:" + s.generateSignature().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun signedPack(m: String, comment: String): File {
+        val f = tmp.newFile()
+        ZipOutputStream(f.outputStream()).use { z ->
+            z.setComment(comment)
+            for ((name, data) in listOf("manifest.json" to m.toByteArray(), "patch.bps" to patch)) {
+                z.putNextEntry(ZipEntry(name)); z.write(data); z.closeEntry()
+            }
+        }
+        return f
+    }
+
+    private fun read(zip: File) = PatchPack.readManifest(zip, publicKeyHex = publicHex)
+
+    @Test fun signedPackIsOfficialAndUnsignedIsNot() {
+        assertEquals(true, read(signedPack(manifest(), comment(manifest()))).signed)
+        assertEquals(false, read(pack()).signed)
+        assertEquals(false, read(signedPack(manifest(), "ghi chú của người làm gói")).signed)
+    }
+
+    @Test fun withoutPackKeyNothingIsLabelled() {
+        assertNull(PatchPack.readManifest(signedPack(manifest(), comment(manifest())), publicKeyHex = "").signed)
+        assertNull(PatchPack.readManifest(pack(), publicKeyHex = "").signed)
+    }
+
+    @Test fun undecodableCommentMeansUnsigned() {
+        val zip = pack()
+        val bytes = zip.readBytes()
+        // Bản ghi cuối zip (EOCD) kết thúc bằng 2 byte độ dài chú thích: đổi thành 2 rồi nối 2 byte không phải UTF-8.
+        bytes[bytes.size - 2] = 2
+        zip.writeBytes(bytes + byteArrayOf(0xC3.toByte(), 0x28))
+        assertEquals(false, read(zip).signed)
+    }
+
+    @Test fun tamperedOrForeignSignatureIsRejected() {
+        val good = comment(manifest())
+        assertRejected { read(signedPack(manifest(sources = """[{"crc32":"00000000"}]"""), good)) }
+        assertRejected { read(signedPack(manifest(), comment(manifest(), domain = ""))) }
+        assertRejected { read(signedPack(manifest(), "monika-sig:v1:abcd")) }
+        assertRejected { read(signedPack(manifest(), "monika-sig:v9:" + good.substringAfterLast(':'))) }
     }
 
     @Test fun extractsPatchAndChecksSha256() {
