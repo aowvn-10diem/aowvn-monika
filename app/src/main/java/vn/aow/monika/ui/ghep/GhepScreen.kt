@@ -15,11 +15,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import vn.aow.monika.ui.theme.DarkButton
 import vn.aow.monika.ui.theme.GradientButton
 import vn.aow.monika.ui.theme.GradientProgress
@@ -86,7 +88,7 @@ fun GhepScreen(
         onDismissRequest = { if (!busy) onClose() },
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
     ) {
-        NoDim()
+        PageWindow(lightBars = c.bg.luminance() > 0.5f)
         Screen {
             Column(
                 // Chừa thanh trạng thái vì đây là màn đầu người mới thấy.
@@ -137,11 +139,21 @@ fun GhepScreen(
     }
 }
 
-/** Màn Ghép phủ kín nên không làm tối phía sau (mặc định Dialog làm tối cả thanh trạng thái). */
+/**
+ * Cửa sổ Dialog dùng như một trang: không làm tối phía sau, và biểu tượng thanh hệ thống theo nền trang
+ * (mặc định là màu trắng, Android 11 sẽ mất chữ trên nền sáng).
+ */
 @Composable
-private fun NoDim() {
-    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-    SideEffect { window?.setDimAmount(0f) }
+private fun PageWindow(lightBars: Boolean) {
+    val view = LocalView.current
+    SideEffect {
+        val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+        window.setDimAmount(0f)
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = lightBars
+            isAppearanceLightNavigationBars = lightBars
+        }
+    }
 }
 
 @Composable
