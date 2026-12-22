@@ -299,6 +299,8 @@ class RetroActivity : ComponentActivity() {
             root.removeView(loading)
         }
         setContentView(root)
+        // Ẩn/hiện phím (người chơi bấm, cắm/rút tay cầm) thì tính lại khung game: ngang không còn tay cầm thì game phủ màn.
+        lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { ui.padVisible }.collect { applyLayout() } }
         // Biết vùng camera/cutout rồi mới đặt lại vị trí khung game.
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             applyLayout()
@@ -540,10 +542,17 @@ class RetroActivity : ComponentActivity() {
         val nat = display?.native?.takeIf { it.size == 2 && it[0] > 0 && it[1] > 0 }
         val wantInt = style?.integer == true && nat != null
         if (!portrait) {
-            intScale = if (wantInt) DisplayStyles.integerScale(dm.widthPixels, dm.heightPixels, nat!![0], nat[1]) else 0
+            // Tay cầm hai bên (bộ nút máy cầm tay): thu khung game vào giữa khi đủ chỗ và phím đang hiện.
+            val width = dm.widthPixels
+            val grip = if (ui.padVisible && GripFrame.allows(padLayout))
+                GripFrame.gripPx(width, dm.heightPixels, dm.density, sideCutout(), aspect) else 0
+            ui.gripWidth = grip
+            val avail = width - 2 * grip
+            intScale = if (wantInt) DisplayStyles.integerScale(avail, dm.heightPixels, nat!![0], nat[1]) else 0
             return if (intScale > 0) FrameLayout.LayoutParams(intScale * nat!![0], intScale * nat[1], Gravity.CENTER)
-            else FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+            else FrameLayout.LayoutParams(if (grip > 0) avail else MATCH_PARENT, MATCH_PARENT, Gravity.CENTER)
         }
+        ui.gripWidth = 0
         // Khung game nằm dưới header; header đã bị đẩy xuống nếu máy có camera/cutout ở trên.
         val cutoutTop = androidx.core.view.ViewCompat.getRootWindowInsets(root)
             ?.getInsets(WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.statusBars())?.top ?: 0
@@ -569,6 +578,10 @@ class RetroActivity : ComponentActivity() {
             g.set(intScale, style?.grid ?: 0f)
         }
     }
+
+    /** Phần camera/tai thỏ lớn nhất ở hai cạnh bên (px). */
+    private fun sideCutout(): Int = androidx.core.view.ViewCompat.getRootWindowInsets(root)
+        ?.getInsets(WindowInsetsCompat.Type.displayCutout())?.let { maxOf(it.left, it.right) } ?: 0
 
     /** Báo lớp phủ mép dưới khung game để vẽ mặt máy ngay bên dưới (chỉ màn dọc, khung có cỡ cố định). */
     private fun reportGameBottom(lp: FrameLayout.LayoutParams) {

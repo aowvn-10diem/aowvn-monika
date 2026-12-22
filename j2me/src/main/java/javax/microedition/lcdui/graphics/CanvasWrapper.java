@@ -103,6 +103,13 @@ public class CanvasWrapper {
 		canvas.drawPath(path, fillPaint);
 	}
 
+	/** Vẽ ảnh phím (vector) kéo vừa `dst` với độ đục 0–255. */
+	public void drawDrawable(android.graphics.drawable.Drawable art, RectF dst, int alpha) {
+		art.setBounds(Math.round(dst.left), Math.round(dst.top), Math.round(dst.right), Math.round(dst.bottom));
+		art.setAlpha(alpha);
+		art.draw(canvas);
+	}
+
 	/** Gradient cho nền phím; null = bỏ. */
 	public void setFillShader(android.graphics.Shader shader) {
 		fillPaint.setShader(shader);

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phím Java kiểu máy cầm tay Monika (docs/dac-ta/BO-NUT-KIEU-B.md). Tự vẽ. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="100dp" android:height="78dp"
+    android:viewportWidth="100" android:viewportHeight="78">
+    <path android:pathData="M28,3h44a26,26 0 0,1 26,26v21a26,26 0 0,1 -26,26h-44a26,26 0 0,1 -26,-26v-21a26,26 0 0,1 26,-26z" android:strokeWidth="3">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="2" android:startY="3" android:endX="98" android:endY="76">
+                <item android:offset="0" android:color="#FFFFB052" />
+                <item android:offset="0.5" android:color="#FFFF7F78" />
+                <item android:offset="1" android:color="#FFE95CC8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M27,8h46a23,23 0 0,1 23,23v20a23,23 0 0,1 -23,23h-46a23,23 0 0,1 -23,-23v-20a23,23 0 0,1 23,-23z" android:fillColor="#FFB65A68" />
+    <path android:pathData="M26,7h48a22,22 0 0,1 22,22v21a22,22 0 0,1 -22,22h-48a22,22 0 0,1 -22,-22v-21a22,22 0 0,1 22,-22z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="4" android:startY="4" android:endX="96" android:endY="75">
+                <item android:offset="0" android:color="#FFFFC47A" />
+                <item android:offset="0.5" android:color="#FFFF9B95" />
+                <item android:offset="1" android:color="#FFF27ED6" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

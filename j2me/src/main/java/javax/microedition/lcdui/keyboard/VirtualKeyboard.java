@@ -43,6 +43,8 @@ import javax.microedition.lcdui.overlay.Overlay;
 import javax.microedition.shell.MicroActivity;
 import javax.microedition.util.ContextHolder;
 import ru.playsoftware.j2meloader.AowKeyPalette;
+import ru.playsoftware.j2meloader.J2meRuntime;
+import ru.playsoftware.j2meloader.R;
 import ru.playsoftware.j2meloader.AowLandscapePad;
 import ru.playsoftware.j2meloader.AowMonikaKeypad;
 
@@ -205,6 +207,23 @@ public class VirtualKeyboard implements Overlay, Runnable {
 			Math.min(ContextHolder.getDisplayWidth(), ContextHolder.getDisplayHeight()) / 6.0f;
 	private float snapRadius;
 	private int layoutVariant;
+
+	/** Người chơi có bật hiệu ứng khi nhấn không (app chính quyết định; đọc lúc mở game). */
+	private final boolean pressEffects = readPressEffects();
+	private final android.graphics.drawable.Drawable[] keyArt = new android.graphics.drawable.Drawable[4];
+
+	private static boolean readPressEffects() {
+		J2meRuntime.MenuPresenter presenter = J2meRuntime.menuPresenter;
+		return presenter == null || presenter.pressEffects(ContextHolder.getAppContext());
+	}
+
+	private android.graphics.drawable.Drawable keyArt(boolean primary, boolean pressed) {
+		int index = (primary ? 2 : 0) + (pressed ? 1 : 0);
+		if (keyArt[index] == null) {
+			keyArt[index] = ContextHolder.getAppContext().getDrawable(MONIKA_KEY_ART[index]);
+		}
+		return keyArt[index];
+	}
 
 	public VirtualKeyboard(ProfileModel settings) {
 		this.settings = settings;
@@ -556,13 +575,18 @@ public class VirtualKeyboard implements Overlay, Runnable {
 	private static final float MONIKA_PANEL_PAD = 8;  // khay phím rộng hơn cụm phím
 	private static final float MONIKA_HANDLE = 14;    // khoảng vạch kéo trên khay
 	private static final float MONIKA_GAP = 12;       // khoảng giữa game và khay
-	private static final int[] MONIKA_BG = {0xFFF08A4B, 0xFFA0607A, 0xFF2C3566};
+	private static final int MONIKA_BURST_MS = 220;
+	private static final int[] MONIKA_SUNRISE = {AowKeyPalette.SUNRISE_START, AowKeyPalette.SUNRISE_MID, AowKeyPalette.SUNRISE_END};
+	private static final int[] MONIKA_KEY_ART = {R.drawable.monika_key, R.drawable.monika_key_down,
+			R.drawable.monika_key_ok, R.drawable.monika_key_ok_down};
 	private boolean monikaLandscape;
 	private boolean monikaLaidOut;
 	private final RectF snapArea = new RectF();
 	private final RectF panelA = new RectF();
 	private final RectF panelB = new RectF();
 	private final android.graphics.Path skinPath = new android.graphics.Path();
+	private final android.graphics.Path gameHole = new android.graphics.Path();
+	private final RectF deck = new RectF();
 
 	static float dp(float v) {
 		return v * ContextHolder.getAppContext().getResources().getDisplayMetrics().density;
@@ -646,18 +670,19 @@ public class VirtualKeyboard implements Overlay, Runnable {
 		return keyCode == Canvas.KEY_STAR || keyCode == Canvas.KEY_POUND || (keyCode >= Canvas.KEY_NUM0 && keyCode <= Canvas.KEY_NUM9);
 	}
 
-	/** Nền gradient phủ mọi chỗ trừ khung game (bo tròn), rồi khay kính mờ sau từng cụm phím. */
+	/**
+	 * Mặt máy kiểu cầm tay: nền tối quanh khung game, mặt kem dưới cụm phím (máy dọc) hoặc hai tay cầm hai bên (máy ngang).
+	 * Mặt kem luôn khoét khung game ra, nên dời phím lên game cũng không che hình.
+	 */
 	private void paintMonikaSkin(CanvasWrapper g) {
 		float r = dp(22);
+		gameHole.reset();
+		gameHole.addRoundRect(virtualScreen, r, r, android.graphics.Path.Direction.CW);
 		skinPath.reset();
-		skinPath.setFillType(android.graphics.Path.FillType.EVEN_ODD);
 		skinPath.addRect(screen.left - 1, screen.top - 1, screen.right + 1, screen.bottom + 1, android.graphics.Path.Direction.CW);
-		skinPath.addRoundRect(virtualScreen, r, r, android.graphics.Path.Direction.CW);
-		g.setFillShader(new android.graphics.LinearGradient(screen.left, screen.top, screen.right, screen.bottom,
-				MONIKA_BG, null, android.graphics.Shader.TileMode.CLAMP));
-		g.setFillColor(0xFF000000);
+		skinPath.op(gameHole, android.graphics.Path.Op.DIFFERENCE);
+		g.setFillColor(AowKeyPalette.SURROUND);
 		g.fillPath(skinPath);
-		g.setFillShader(null);
 		// Viền mảnh quanh khung game.
 		g.setDrawColor(0x33FFFFFF);
 		g.setStrokeWidth(dp(1));
@@ -671,26 +696,37 @@ public class VirtualKeyboard implements Overlay, Runnable {
 			if (monikaLandscape && isLeftGroup(key.keyCode)) panelB.union(key.rect);
 			else panelA.union(key.rect);
 		}
-		paintPanel(g, panelA, !monikaLandscape);
-		paintPanel(g, panelB, false);
+		float corner = dp(28);
+		float pad = dp(MONIKA_PANEL_PAD);
+		if (monikaLandscape) {
+			// Góc phía mép màn đẩy ra ngoài (bo tròn chỉ còn ở phía giáp game).
+			if (!panelB.isEmpty()) paintDeck(g, screen.left - corner, screen.top, panelB.right + pad, screen.bottom, corner);
+			if (!panelA.isEmpty()) paintDeck(g, panelA.left - pad, screen.top, screen.right + corner, screen.bottom, corner);
+		} else if (!panelA.isEmpty()) {
+			float top = panelA.top - pad - dp(MONIKA_HANDLE);
+			paintDeck(g, screen.left, top, screen.right, screen.bottom + corner, corner);
+			// Vạch cam-hồng ngay trên mặt máy và vạch tay nắm.
+			if (top - dp(4) >= virtualScreen.bottom) {
+				g.setFillShader(new android.graphics.LinearGradient(screen.left, 0, screen.right, 0, MONIKA_SUNRISE, null,
+						android.graphics.Shader.TileMode.CLAMP));
+				g.setFillColor(0xFF000000);
+				deck.set(screen.left, top - dp(4), screen.right, top - dp(2));
+				g.fillRect(deck);
+				g.setFillShader(null);
+			}
+			deck.set(screen.centerX() - dp(18), top + dp(7), screen.centerX() + dp(18), top + dp(11));
+			g.setFillColor(0x26181719);
+			g.fillRoundRect(deck, dp(2), dp(2));
+		}
 	}
 
-	private void paintPanel(CanvasWrapper g, RectF p, boolean handle) {
-		if (p.isEmpty()) return;
-		p.inset(-dp(MONIKA_PANEL_PAD), -dp(MONIKA_PANEL_PAD));
-		if (handle) p.top -= dp(MONIKA_HANDLE);
-		float r = dp(28);
-		g.setFillColor(0x33FFFFFF);
-		g.fillRoundRect(p, r, r);
-		g.setDrawColor(0x40FFFFFF);
-		g.setStrokeWidth(dp(1));
-		g.drawRoundRect(p, r, r);
-		g.setStrokeWidth(0);
-		if (handle) {
-			RectF h = new RectF(p.centerX() - dp(18), p.top + dp(7), p.centerX() + dp(18), p.top + dp(11));
-			g.setFillColor(0x66FFFFFF);
-			g.fillRoundRect(h, dp(2), dp(2));
-		}
+	private void paintDeck(CanvasWrapper g, float left, float top, float right, float bottom, float corner) {
+		deck.set(left, top, right, bottom);
+		skinPath.reset();
+		skinPath.addRoundRect(deck, corner, corner, android.graphics.Path.Direction.CW);
+		skinPath.op(gameHole, android.graphics.Path.Op.DIFFERENCE);
+		g.setFillColor(AowKeyPalette.DECK);
+		g.fillPath(skinPath);
 	}
 
 	public float getPhoneKeyboardHeight(float w, float h) {
@@ -1529,13 +1565,15 @@ public class VirtualKeyboard implements Overlay, Runnable {
 
 		private final RectF face = new RectF();
 		private final RectF depth = new RectF();
+		/** Lúc bắt đầu vòng sáng khi nhấn (`uptimeMillis`); 0 = không tỏa. */
+		long burstAt;
 
 		/**
 		 * Aow Monika: phím có khối (lớp bóng lệch xuống), viền sáng mảnh, chữ trắng đậm.
 		 * Nhấn: phím lún (co 6%, mất bóng) + gradient cam → san hô → hồng (nếu user chưa đổi màu nhấn).
 		 */
 		private void paintMonika(CanvasWrapper g, int alpha, int bgColor, int fgColor) {
-			if (layoutVariant == TYPE_MONIKA) { paintMonikaPhone(g, alpha); return; }
+			if (layoutVariant == TYPE_MONIKA) { paintMonikaPhone(g); return; }
 			float density = ContextHolder.getAppContext().getResources().getDisplayMetrics().density;
 			float min = Math.min(rect.width(), rect.height());
 			face.set(rect);
@@ -1573,79 +1611,58 @@ public class VirtualKeyboard implements Overlay, Runnable {
 			g.setTextBold(false);
 		}
 
-		private final android.graphics.Path aowPath = new android.graphics.Path();
-
-		/** Hình chữ nhật góc bậc (2 bậc mỗi góc, không đường cong) như `AowPixelShape` của app. */
-		private void aowShape(RectF r, float step) {
-			float s = Math.min(step, Math.min(r.width(), r.height()) / 4f);
-			float l = r.left, t = r.top, rt = r.right, b = r.bottom;
-			android.graphics.Path p = aowPath;
-			p.reset();
-			p.moveTo(l + 2 * s, t);
-			p.lineTo(rt - 2 * s, t);
-			p.lineTo(rt - 2 * s, t + s); p.lineTo(rt - s, t + s); p.lineTo(rt - s, t + 2 * s); p.lineTo(rt, t + 2 * s);
-			p.lineTo(rt, b - 2 * s);
-			p.lineTo(rt - s, b - 2 * s); p.lineTo(rt - s, b - s); p.lineTo(rt - 2 * s, b - s); p.lineTo(rt - 2 * s, b);
-			p.lineTo(l + 2 * s, b);
-			p.lineTo(l + 2 * s, b - s); p.lineTo(l + s, b - s); p.lineTo(l + s, b - 2 * s); p.lineTo(l, b - 2 * s);
-			p.lineTo(l, t + 2 * s);
-			p.lineTo(l + s, t + 2 * s); p.lineTo(l + s, t + s); p.lineTo(l + 2 * s, t + s);
-			p.close();
-		}
-
-		private void fillAow(CanvasWrapper g, RectF r, float step, int color) {
-			aowShape(r, step);
-			g.setFillColor(color);
-			g.fillPath(aowPath);
-		}
-
 		/**
-		 * Aow Monika (V85c): phím theo bộ nút AowVN — mặt than đá `PAD_SURFACE` (phím OK: cam), góc bậc, viền đen 2dp + vành sáng 1dp,
-		 * bóng cứng 1 bậc phía dưới; nhấn: mặt đỏ sẫm + lún 2dp. Màu lấy từ {@link AowKeyPalette} (khớp `Monika.colors.aow`).
-		 * Số có chữ ABC nhỏ bên dưới như cũ. Bố cục và mã phím không đổi.
+		 * Aow Monika: phím kiểu máy cầm tay — ảnh `monika_key*` (phím OK: cam-hồng), nhấn thì đổi ảnh lún có viền sáng và tỏa một vòng.
+		 * Số có chữ ABC nhỏ bên dưới. Bố cục và mã phím không đổi.
 		 */
-		private void paintMonikaPhone(CanvasWrapper g, int alpha) {
+		private void paintMonikaPhone(CanvasWrapper g) {
 			float d = ContextHolder.getAppContext().getResources().getDisplayMetrics().density;
 			boolean primary = keyCode == Canvas.KEY_FIRE;
-			// V85c: mặt phím luôn đục (AowKeyPalette.FACE_ALPHA): alpha < 255 trộn màu mặt phím với nền làm tụt tương phản dưới 4.5:1.
-			// V161: máy NGANG là ngoại lệ — phím bán trong suốt (AowLandscapePad.KEY_ALPHA) để không che khung game.
-			int faceAlpha = AowLandscapePad.keyAlpha(layoutVariant == TYPE_MONIKA && monikaLandscape);
-			int a = faceAlpha << 24;
-			float step = 3 * d;
-			float shadow = 3 * d;
-			float press = selected ? 2 * d : 0;
+			// Trên mặt máy phím đục hẳn; chỉ bán trong suốt khi máy ngang mà phím bị dời lên khung game.
+			int faceAlpha = AowLandscapePad.keyAlpha(layoutVariant == TYPE_MONIKA && monikaLandscape
+					&& RectF.intersects(rect, virtualScreen));
 			face.set(rect);
-			face.inset(3 * d, 3 * d);
-			face.bottom -= shadow; // chừa chỗ cho bóng cứng
-			// 1) Bóng cứng 1 bậc phía dưới (đứng yên khi nhấn).
-			depth.set(face);
-			depth.offset(0, shadow);
-			fillAow(g, depth, step, a | (AowKeyPalette.OUTLINE & 0xFFFFFF));
-			// 2) Vành sáng 1dp ngoài cùng → viền đen 2dp → mặt phím (lún khi nhấn).
-			depth.set(face);
-			depth.offset(0, press);
-			fillAow(g, depth, step, a | (AowKeyPalette.OUTER_RIM & 0xFFFFFF));
-			depth.inset(d, d);
-			fillAow(g, depth, step, a | (AowKeyPalette.OUTLINE & 0xFFFFFF));
-			depth.inset(2 * d, 2 * d);
-			fillAow(g, depth, step, a | (AowKeyPalette.face(primary, selected) & 0xFFFFFF));
-			// 3) Nhãn.
-			int label = AowKeyPalette.label(primary, selected);
+			face.inset(d, d);
+			g.drawDrawable(keyArt(primary, selected), face, faceAlpha);
+			paintBurst(g, d);
+			// Nhãn đặt giữa mặt phím trong ảnh.
+			float unit = face.height() / AowKeyPalette.ART_HEIGHT;
+			float height = unit * AowKeyPalette.ART_FACE_HEIGHT;
+			float cx = face.centerX();
+			float cy = face.top + unit * (selected ? AowKeyPalette.ART_CENTER_PRESSED : AowKeyPalette.ART_CENTER);
 			String text = primary ? "OK" : this.label;
 			String sub = monikaLetters(keyCode);
-			float cx = depth.centerX(), cy = depth.centerY();
-			g.setTextColor(label);
-			g.setTextBold(primary);
+			g.setTextColor(AowKeyPalette.label(primary, selected));
+			g.setTextBold(true);
 			if (sub == null) {
 				g.drawString(text, cx, cy);
 			} else {
-				g.drawString(text, cx, cy - depth.height() * 0.12f);
+				g.drawString(text, cx, cy - height * 0.12f);
+				g.setTextBold(false);
 				g.setTextScale(0.45f);
 				g.setTextColor(AowKeyPalette.subLabel(primary, selected)); // màu đục đã trộn, không dùng alpha
-				g.drawString(sub, cx, cy + depth.height() * 0.26f);
+				g.drawString(sub, cx, cy + height * 0.26f);
 				g.setTextScale(1f);
 			}
 			g.setTextBold(false);
+		}
+
+		/** Vòng sáng tỏa ra một lần; nhả tay sớm vẫn chạy hết. */
+		private void paintBurst(CanvasWrapper g, float d) {
+			if (burstAt == 0) return;
+			float p = (android.os.SystemClock.uptimeMillis() - burstAt) / (float) MONIKA_BURST_MS;
+			if (p >= 1f) {
+				burstAt = 0;
+				return;
+			}
+			depth.set(face);
+			depth.inset(-p * 8 * d, -p * 8 * d);
+			float radius = depth.height() * 0.32f;
+			g.setDrawColor(((int) ((1f - p) * 0.8f * 255) << 24) | (AowKeyPalette.SUNRISE_MID & 0xFFFFFF));
+			g.setStrokeWidth(3 * d);
+			g.drawRoundRect(depth, radius, radius);
+			g.setStrokeWidth(0);
+			if (overlayView != null) overlayView.postInvalidateOnAnimation();
 		}
 
 		@NonNull
@@ -1678,6 +1695,7 @@ public class VirtualKeyboard implements Overlay, Runnable {
 
 		protected void onDown() {
 			selected = true;
+			if (pressEffects) burstAt = android.os.SystemClock.uptimeMillis();
 			target.postKeyPressed(keyCode);
 			handler.postDelayed(this, 400);
 		}

@@ -1,31 +1,25 @@
 package vn.aow.monika
 
-import androidx.compose.ui.graphics.toArgb
 import org.junit.Assert.*
 import org.junit.Test
 import ru.playsoftware.j2meloader.AowKeyPalette
-import vn.aow.monika.ui.controls.controllerColors
-import vn.aow.monika.ui.theme.AowColors
-import kotlin.math.abs
 
-/** V85c: bàn phím ảo J2ME (Java) dùng đúng token AowVN của app (`Monika.colors.aow`) và đủ tương phản. */
+/** Bàn phím ảo J2ME (Java) kiểu máy cầm tay: dùng đúng màu của app, khớp ảnh phím và đủ tương phản. */
 class AowKeyPaletteTest {
-    private val aow = AowColors()
-
-    @Test fun javaPaletteMatchesComposeTokens() {
-        assertEquals(aow.orange.toArgb(), AowKeyPalette.ORANGE)
-        assertEquals(aow.orangePressed.toArgb(), AowKeyPalette.ORANGE_PRESSED)
-        assertEquals(aow.dark.toArgb(), AowKeyPalette.DARK)
-        assertEquals(aow.darkPressed.toArgb(), AowKeyPalette.DARK_PRESSED)
-        assertEquals(aow.padSurface.toArgb(), AowKeyPalette.PAD_SURFACE)
-        assertEquals(aow.outline.toArgb(), AowKeyPalette.OUTLINE)
-        assertEquals(aow.outerRim.toArgb(), AowKeyPalette.OUTER_RIM)
-        assertEquals(aow.ink.toArgb(), AowKeyPalette.INK)
-        assertEquals(aow.onDark.toArgb(), AowKeyPalette.ON_DARK)
-        // Đỏ nhấn trộn nền tối: cùng công thức với tay cầm libretro (`controllerColors`), cho phép lệch làm tròn 1 đơn vị.
-        val mixed = aow.controllerColors().darkPressed.toArgb()
-        for (shift in intArrayOf(16, 8, 0)) {
-            assertTrue("kênh $shift: compose=${Integer.toHexString(mixed)} java=${Integer.toHexString(AowKeyPalette.DARK_PRESSED_MIXED)}", abs(((mixed shr shift) and 0xFF) - ((AowKeyPalette.DARK_PRESSED_MIXED shr shift) and 0xFF)) <= 1)
+    @Test fun javaPaletteMatchesAppTokensAndKeyArt() {
+        fun hex(color: Int) = "0x%08X".format(color)
+        val theme = java.io.File("src/main/java/vn/aow/monika/ui/theme/Theme.kt").readText()
+        assertTrue(theme.contains("val controlSurface: Color = Color(${hex(AowKeyPalette.DECK)})"))
+        assertTrue(theme.contains("val controlInk: Color = Color(${hex(AowKeyPalette.INK)})"))
+        val gradient = theme.substringAfter("fun primaryGradient").substringBefore("\n")
+        for (stop in listOf(AowKeyPalette.SUNRISE_START, AowKeyPalette.SUNRISE_MID, AowKeyPalette.SUNRISE_END)) {
+            assertTrue(gradient.contains("Color(${hex(stop)})"))
+        }
+        // Màu dùng để chọn chữ phải đúng là màu mặt phím trong ảnh.
+        for ((name, primary, pressed) in listOf(Triple("monika_key", false, false), Triple("monika_key_down", false, true),
+            Triple("monika_key_ok", true, false), Triple("monika_key_ok_down", true, true))) {
+            val art = java.io.File("../j2me/src/main/res/drawable/$name.xml").readText()
+            assertTrue(name, art.contains("#%08X".format(AowKeyPalette.face(primary, pressed))))
         }
     }
 
@@ -38,19 +32,19 @@ class AowKeyPaletteTest {
         }
     }
 
-    @Test fun pressedLooksDifferentAndOkKeyIsOrange() {
+    @Test fun pressedLooksDifferentAndOkKeyUsesSunrise() {
         assertNotEquals(AowKeyPalette.face(false, false), AowKeyPalette.face(false, true))
         assertNotEquals(AowKeyPalette.face(true, false), AowKeyPalette.face(true, true))
-        assertEquals(AowKeyPalette.ORANGE, AowKeyPalette.face(true, false))
-        assertEquals(AowKeyPalette.PAD_SURFACE, AowKeyPalette.face(false, false))
+        assertEquals(AowKeyPalette.SUNRISE_END, AowKeyPalette.face(true, false))
+        assertEquals(AowKeyPalette.KEY_FACE, AowKeyPalette.face(false, false))
     }
 
     /**
      * Tương phản THỰC TẾ sau khi vẽ: mặt phím phủ lên nền với đúng độ đục `FACE_ALPHA` mà `paintMonikaPhone` dùng, trên nền sáng, nền tối
-     * và ba màu gradient vỏ máy (`MONIKA_BG`). Cả nhãn chính lẫn chữ phụ (ABC) phải ≥ 4.5:1 so với mặt phím đã trộn.
+     * mặt máy kem và nền quanh khung game. Cả nhãn chính lẫn chữ phụ (ABC) phải ≥ 4.5:1 so với mặt phím đã trộn.
      */
     @Test fun renderedContrastHoldsOnLightDarkAndBrandBackgrounds() {
-        val backgrounds = listOf(0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0xFF808080.toInt(), 0xFFF08A4B.toInt(), 0xFFA0607A.toInt(), 0xFF2C3566.toInt())
+        val backgrounds = listOf(0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0xFF808080.toInt(), AowKeyPalette.DECK, AowKeyPalette.SURROUND)
         for (bg in backgrounds) for (primary in listOf(false, true)) for (pressed in listOf(false, true)) {
             val shown = AowKeyPalette.composite(AowKeyPalette.face(primary, pressed), bg, AowKeyPalette.FACE_ALPHA)
             val main = AowKeyPalette.contrast(shown, AowKeyPalette.label(primary, pressed))
@@ -66,17 +60,14 @@ class AowKeyPaletteTest {
         assertEquals(0xFF, AowKeyPalette.FACE_ALPHA)
         for (primary in listOf(false, true)) for (pressed in listOf(false, true)) {
             val face = AowKeyPalette.face(primary, pressed)
-            assertEquals(face, AowKeyPalette.composite(face, 0xFFF08A4B.toInt(), AowKeyPalette.FACE_ALPHA))
+            assertEquals(face, AowKeyPalette.composite(face, AowKeyPalette.DECK, AowKeyPalette.FACE_ALPHA))
         }
     }
 
-    /** Chứng minh lỗi cũ: với alpha 0xC0 (bản trước) OK thường chữ đen trên nền tối và OK nhấn chữ trắng trên nền sáng tụt dưới 4.5:1. */
-    @Test fun oldTranslucentFaceWouldHaveFailed() {
-        val darkBg = 0xFF000000.toInt(); val lightBg = 0xFFFFFFFF.toInt()
-        val okNormalOnDark = AowKeyPalette.contrast(AowKeyPalette.composite(AowKeyPalette.face(true, false), darkBg, 0xC0), AowKeyPalette.label(true, false))
-        val okPressedOnLight = AowKeyPalette.contrast(AowKeyPalette.composite(AowKeyPalette.face(true, true), lightBg, 0xC0), AowKeyPalette.label(true, true))
-        assertTrue("OK thường trên nền tối: $okNormalOnDark", okNormalOnDark < 4.5)
-        assertTrue("OK nhấn trên nền sáng: $okPressedOnLight", okPressedOnLight < 4.5)
+    /** Vì sao mặt phím phải đục: với alpha 0xC0, chữ mực trên phím OK đặt trên nền tối tụt dưới 4.5:1. */
+    @Test fun translucentOkKeyWouldHaveFailed() {
+        val ratio = AowKeyPalette.contrast(AowKeyPalette.composite(AowKeyPalette.face(true, false), 0xFF000000.toInt(), 0xC0), AowKeyPalette.label(true, false))
+        assertTrue("OK trên nền tối: $ratio", ratio < 4.5)
     }
 
     /** PM 11/10: vkAlpha = 0 không được làm bàn phím Monika biến mất; kiểu khác vẫn ẩn khi độ mờ 0 như bản gốc. */

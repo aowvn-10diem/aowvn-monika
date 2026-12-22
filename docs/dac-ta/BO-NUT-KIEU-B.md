@@ -22,6 +22,8 @@ Xoay ngang thì nút nằm ở hai tay cầm hai bên, không đè lên hình ga
       giữ kiểu đè như hiện nay, dùng nút mới nhưng không vẽ mặt máy.
 - [ ] Ngang: hai tay cầm hai bên, khung game thu vào giữa đúng tỉ lệ. Máy hẹp không đủ chỗ (hoặc NDS hai màn
       cạnh nhau) thì nút đè lên game như hiện nay, không vẽ mặt máy.
+      Đủ chỗ = game còn ít nhất 80% chiều cao so với khi phủ màn: PSP (16:9), 3DS và RPG Maker XP/VX/Ace
+      giữ kiểu đè.
 - [ ] Đủ hệ: GB, GBA, NDS, SNES, Mega Drive, N64, Dreamcast, PS1, PSP, 3DS, RPG, game Java.
 - [ ] Vùng chạm mỗi nút từ 48 dp trở lên, không chồng nhau. Chỉnh vị trí/cỡ, ẩn phím, tay cầm thật vẫn chạy.
       Độ mờ áp dụng khi phím đè lên game; trên mặt máy (không che gì) nút luôn đậm.
@@ -38,7 +40,7 @@ Không đổi.
 | # | Phạm vi | Phụ thuộc | PR |
 |---|---|---|---|
 | 1 | Ảnh nút, hiệu ứng nhấn, mặt máy dọc, bố cục mới (`MonikaControls`, `GamePadOverlay`) | đặc tả | |
-| 2 | Ngang: tay cầm hai bên, thu khung game (`RetroActivity`, `AzaharActivity`, RPG Maker) | 1 | |
+| 2 | Ngang: tay cầm hai bên, thu khung game (`RetroActivity`, `GripPad`) | 1 | |
 | 3 | Bàn phím game Java (`j2me/AowMonikaKeypad`) | 1 | |
 
 ### 7. Rủi ro
