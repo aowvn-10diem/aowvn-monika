@@ -1,0 +1,62 @@
+package vn.aow.monika.ghep
+
+import android.app.Application
+import android.content.Intent
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import vn.aow.monika.config.PatchEntry
+import vn.aow.monika.ui.TestApp
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = TestApp::class, sdk = [34])
+class PackLaunchTest {
+    private val app: Application get() = ApplicationProvider.getApplicationContext()
+    private val entry = PatchEntry(id = "a", title = "Game A", system = "gba", romCrc32 = "0000abcd", version = "1.0")
+    private val launcher get() = Intent(Intent.ACTION_MAIN)
+
+    @Before fun reset() { GhepRequests.pending.value = null }
+
+    private fun start(intent: Intent?, vararg packed: PatchEntry) {
+        GhepRequests.pending.value = null
+        PackLaunch.onLauncherStart(app, intent) { packed.toList() }
+    }
+
+    @Test fun `mo tu icon thi vao thang man ghep, mo lai cho toi khi ghep xong`() {
+        start(launcher, entry)
+        assertEquals(GhepRequest.Entry(entry), GhepRequests.pending.value)
+        start(launcher, entry)
+        assertEquals(GhepRequest.Entry(entry), GhepRequests.pending.value)
+        PackLaunch.markDone(app, entry.id, entry.version)
+        start(launcher, entry)
+        assertNull(GhepRequests.pending.value)
+    }
+
+    @Test fun `phien ban moi trong goi thi moi lai, goi nhieu muc thi sang muc chua ghep`() {
+        PackLaunch.markDone(app, entry.id, entry.version)
+        val newer = entry.copy(version = "1.1")
+        start(launcher, newer)
+        assertEquals(GhepRequest.Entry(newer), GhepRequests.pending.value)
+        val second = entry.copy(id = "b")
+        start(launcher, entry, second)
+        assertEquals(GhepRequest.Entry(second), GhepRequests.pending.value)
+    }
+
+    @Test fun `APK thuong va mo tu tep hay thong bao thi khong lam gi`() {
+        start(launcher)
+        assertNull(GhepRequests.pending.value)
+        start(Intent(Intent.ACTION_VIEW), entry)
+        assertNull(GhepRequests.pending.value)
+        start(null, entry)
+        assertNull(GhepRequests.pending.value)
+        val other = GhepRequest.Entry(entry.copy(id = "tu-thong-bao"))
+        GhepRequests.pending.value = other
+        PackLaunch.onLauncherStart(app, launcher) { listOf(entry) }
+        assertEquals(other, GhepRequests.pending.value)
+    }
+}

@@ -46,6 +46,11 @@ fun GhepHost(downloadHttp: okhttp3.OkHttpClient) {
         }
     }
 
+    // Tệp đơn đi chung đường quét với thư mục (RomIndex nhận cả hai).
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) controller.addFolderAndRescan(uri)
+    }
+
     GhepScreen(
         state = state,
         onPickFolder = { pickFolder.launch(null) },
@@ -53,5 +58,6 @@ fun GhepHost(downloadHttp: okhttp3.OkHttpClient) {
         onChoose = controller::choose,
         onApply = controller::apply,
         onClose = controller::close,
+        onPickFile = { pickFile.launch(arrayOf("*/*")) },
     )
 }

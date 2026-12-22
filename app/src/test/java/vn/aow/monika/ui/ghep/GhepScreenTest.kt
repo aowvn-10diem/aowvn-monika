@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
@@ -44,10 +45,18 @@ class GhepScreenTest {
         assertFalse(GhepText.hashLine(info.wanted.single()).contains("http", ignoreCase = true))
     }
 
+    @Test fun `NeedRom co nut chon thang tep ROM`() {
+        var picked = 0
+        rule.setContent { MonikaTheme { GhepScreen(GhepState.NeedRom(info), {}, {}, {}, {}, {}, onPickFile = { picked++ }) } }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNodeWithText(GhepText.PICK_FILE).performScrollTo().performClick()
+        assertEquals(1, picked)
+    }
+
     @Test fun `NeedRom bam chon thu muc goi callback`() {
         var picked = 0
         show(GhepState.NeedRom(info), onPick = { picked++ })
-        rule.onNodeWithText(GhepText.PICK_FOLDER).performClick()
+        rule.onNodeWithText(GhepText.PICK_FOLDER).performScrollTo().performClick()
         assertEquals(1, picked)
     }
 

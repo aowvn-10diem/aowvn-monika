@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Thử APK Monika Pack trên máy ảo như người chưa từng có Monika (xem .github/workflows/emulator-test.yml).
+
+`prepare`: viết monika-pack.json trỏ tới bản vá giả trong repo (đúng commit đang chạy).
+`run`: cài mới APK Pack, mở từ icon, từ chối quyền thông báo, chọn ROM giả trong Tải về, ghép, mở lại.
+Chỉ dùng dữ liệu giả tự sinh; không cần game.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+import zlib
+from pathlib import Path
+
+PKG = "com.aow.monika"
+ROM_NAME = "thu-pack.gba"
+ROM = (b"AOW-PACK-TEST-ROM\n" * 300)[:4096]
+PATCH = Path(__file__).resolve().parent / "emulator-pack/thu.ips"
+
+
+def prepare(out: Path) -> None:
+    sha = os.environ["GITHUB_SHA"]
+    repo = os.environ["GITHUB_REPOSITORY"]
+    entry = {
+        "id": "thu-may-ao", "title": "Game thử máy ảo", "system": "gba",
+        "romCrc32": "%08x" % zlib.crc32(ROM), "romSize": len(ROM), "version": "1.0",
+        "patchUrl": f"https://raw.githubusercontent.com/{repo}/{sha}/scripts/emulator-pack/thu.ips",
+        "patchSha256": hashlib.sha256(PATCH.read_bytes()).hexdigest(),
+    }
+    out.write_text(json.dumps({"formatVersion": 1, "patches": [entry]}, ensure_ascii=False), encoding="utf-8")
+
+
+def adb(*args: str, check: bool = True) -> str:
+    done = subprocess.run(["adb", *args], capture_output=True, text=True, errors="replace", timeout=300)
+    if check and done.returncode:
+        raise SystemExit(f"adb {' '.join(args)} lỗi: {done.stdout}{done.stderr}")
+    return done.stdout
+
+
+def nodes(out: Path) -> list[ET.Element]:
+    adb("shell", "rm", "-f", "/sdcard/ui.xml", check=False)
+    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", check=False)
+    xml = adb("shell", "cat", "/sdcard/ui.xml", check=False)
+    if not xml.startswith("<?xml"):
+        return []
+    (out / "man-hinh.xml").write_text(xml, encoding="utf-8")
+    return list(ET.fromstring(xml).iter("node"))
+
+
+def tap(node: ET.Element) -> None:
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
+    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+
+
+def shot(out: Path, name: str) -> None:
+    with open(out / f"{name}.png", "wb") as f:
+        subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, check=False, timeout=60)
+
+
+def wait(out: Path, wanted: str, seconds: int = 90, helpers: tuple[str, ...] = ()) -> ET.Element:
+    """Đợi phần tử có chữ [wanted]; gặp chữ/mô tả trong [helpers] thì bấm (hộp quyền, ngăn chọn tệp)."""
+    end = time.time() + seconds
+    pressed: set[str] = set()
+    while time.time() < end:
+        found = nodes(out)
+        for n in found:
+            if n.get("text") == wanted:
+                return n
+        for n in found:
+            rid = n.get("resource-id", "")
+            if rid.endswith("permission_deny_button"):
+                print("Từ chối quyền thông báo")
+                tap(n)
+                break
+            label = n.get("text") or n.get("content-desc") or ""
+            if label in helpers and label not in pressed:
+                pressed.add(label)
+                tap(n)
+                break
+        else:
+            if helpers:
+                adb("shell", "input", "swipe", "500", "1500", "500", "700", "300", check=False)
+        time.sleep(2)
+    shot(out, "loi")
+    raise SystemExit(f"Không thấy “{wanted}” sau {seconds} giây")
+
+
+def launch() -> None:
+    adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
+
+
+def run(apk: str, out: Path) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    rom = out / ROM_NAME
+    rom.write_bytes(ROM)
+    adb("uninstall", PKG, check=False)
+    adb("push", str(rom), f"/sdcard/Download/{ROM_NAME}")
+    rom.unlink()
+    adb("install", apk)
+    adb("logcat", "-c", check=False)
+
+    launch()
+    wait(out, "Cần ROM gốc đúng bản")
+    shot(out, "1-mo-lan-dau")
+    print("ĐẠT: cài mới, mở app là vào thẳng màn ghép")
+
+    tap(wait(out, "Chọn tệp ROM"))
+    tap(wait(out, ROM_NAME, helpers=("Show roots", "Downloads")))
+    wait(out, "Đã thấy ROM đúng bản")
+    shot(out, "2-thay-rom")
+    tap(wait(out, "Ghép ngay"))
+    wait(out, "Xong rồi")
+    shot(out, "3-ghep-xong")
+    print("ĐẠT: chọn tệp ROM trong Tải về và ghép xong")
+
+    adb("shell", "am", "force-stop", PKG)
+    launch()
+    wait(out, "Duyệt theo hệ máy")
+    shot(out, "4-mo-lai")
+    if any(n.get("text") == "Ghép bản Việt hóa" for n in nodes(out)):
+        raise SystemExit("Đã ghép xong mà vẫn tự mở màn ghép")
+    print("ĐẠT: mở lại vào Trang chủ")
+    crash = [line for line in adb("logcat", "-d", check=False).splitlines() if "FATAL EXCEPTION" in line]
+    if crash:
+        raise SystemExit("App văng: " + crash[0])
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("prepare").add_argument("--out", type=Path, required=True)
+    r = sub.add_parser("run")
+    r.add_argument("--apk", required=True)
+    r.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    if args.command == "prepare":
+        prepare(args.out)
+    else:
+        run(args.apk, args.out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

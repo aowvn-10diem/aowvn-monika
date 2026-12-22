@@ -30,6 +30,7 @@ object GhepText {
     const val SCANNING = "Đang tìm ROM đúng bản trong máy…"
     const val NEED_TITLE = "Cần ROM gốc đúng bản"
     const val NEED_BODY = "Monika chưa thấy ROM khớp trong máy. Bản Việt hóa chỉ ghép được với đúng bản ROM có mã hash dưới đây. Bạn tự tìm ROM hợp pháp, rồi quay lại quét."
+    const val PICK_FILE = "Chọn tệp ROM"
     const val PICK_FOLDER = "Chọn thư mục để quét"
     const val RESCAN = "Quét lại"
     const val CHOOSE_TITLE = "Có nhiều ROM trùng khớp"
@@ -63,6 +64,7 @@ fun GhepScreen(
     onChoose: (FoundRom) -> Unit,
     onApply: () -> Unit,
     onClose: () -> Unit,
+    onPickFile: () -> Unit = {},
 ) {
     if (state is GhepState.Idle) return
     val c = Monika.colors
@@ -81,7 +83,9 @@ fun GhepScreen(
                     Header(state.info)
                     Message(GhepText.NEED_TITLE, GhepText.NEED_BODY)
                     Wanted(state.info.wanted)
-                    GradientButton(GhepText.PICK_FOLDER, onPickFolder, Modifier.fillMaxWidth())
+                    // Android 11+ không cho chọn cả thư mục Tải về, nên người mới cần chọn thẳng được tệp.
+                    GradientButton(GhepText.PICK_FILE, onPickFile, Modifier.fillMaxWidth())
+                    DarkButton(GhepText.PICK_FOLDER, onPickFolder, Modifier.fillMaxWidth())
                     SoftPillButton(GhepText.RESCAN, onRescan)
                 }
                 is GhepState.Choose -> {

@@ -71,6 +71,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         askPermissions()
         handleIntent(intent)
+        // APK Monika Pack: vào thẳng màn ghép (chỉ khi mở mới, không phải tạo lại Activity).
+        if (savedInstanceState == null) vn.aow.monika.ghep.PackLaunch.onLauncherStart(this, intent)
         setContent { MonikaTheme { androidx.compose.foundation.layout.Box { MonikaRoot(deepLink.value) { deepLink.value = null }; vn.aow.monika.ui.ghep.GhepHost(AppGraph.downloadHttp) } } }
     }
 
