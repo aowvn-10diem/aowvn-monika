@@ -44,21 +44,23 @@ class MainActivity : ComponentActivity() {
                     if (page == "game") gameKey = null
                     page = "library"
                 }
-                Column(Modifier.fillMaxSize()) {
-                    // Trang game có thanh tiêu đề riêng (nút Quay lại) nên không lặp tiêu đề app.
-                    // [A65] Bản Play không có mục đọc bài viết của web AowVN.
-                    if (page != "game") MonikaHeader("Aow Monika")
-                    // Bản Play mở vào Thư viện (trang chủ của flavor này): cảnh báo đỏ, không tắt được.
-                    if (page == "library") OfficialBuildWarning(vn.aow.monika.security.OfficialCertPin.OFFICIAL_APK_CERT_SHA256, OFFICIAL_BUILD_WARNING)
-                    Box(Modifier.weight(1f)) {
-                        when (page) {
-                            "settings" -> SettingsScreen(onBack = { page = "library" })
-                            "game" -> {
-                                val key = gameKey
-                                if (key != null) GameDetailRoute(key) { page = "library"; gameKey = null }
-                                else LibraryScreen(onSettings = { page = "settings" })
+                vn.aow.monika.ui.theme.WindowKindProvider {
+                    Column(Modifier.fillMaxSize()) {
+                        // Trang game có thanh tiêu đề riêng (nút Quay lại) nên không lặp tiêu đề app.
+                        // [A65] Bản Play không có mục đọc bài viết của web AowVN.
+                        if (page != "game") MonikaHeader("Aow Monika")
+                        // Bản Play mở vào Thư viện (trang chủ của flavor này): cảnh báo đỏ, không tắt được.
+                        if (page == "library") OfficialBuildWarning(vn.aow.monika.security.OfficialCertPin.OFFICIAL_APK_CERT_SHA256, OFFICIAL_BUILD_WARNING)
+                        Box(Modifier.weight(1f)) {
+                            when (page) {
+                                "settings" -> SettingsScreen(onBack = { page = "library" })
+                                "game" -> {
+                                    val key = gameKey
+                                    if (key != null) GameDetailRoute(key) { page = "library"; gameKey = null }
+                                    else LibraryScreen(onSettings = { page = "settings" })
+                                }
+                                else -> LibraryScreen(onSettings = { page = "settings" })
                             }
-                            else -> LibraryScreen(onSettings = { page = "settings" })
                         }
                     }
                 }

@@ -23,7 +23,7 @@ Test Robolectric theo kích cỡ (`w360dp-h780dp`, `w800dp-h360dp`, `w960dp-h540
 - [ ] **Xoay máy:** mục đang mở, bộ lọc, vị trí cuộn, game chọn, sheet đang mở và khung focus giữ nguyên; không tải lại danh sách.
 - [ ] Mọi vùng bấm ≥ 48dp (dọc), ≥ 44dp (ngang thấp); tên game tiếng Việt dài cắt 2 dòng, không tràn.
 - [ ] Không đè tai thỏ, camera, thanh cử chỉ khi xoay (`WindowInsets`).
-- [ ] **Tay cầm** (có gamepad hoặc bật tay ở Cài đặt): khung focus, thanh gợi ý nút, D-pad đi tới mọi vùng bấm và không kẹt; B quay lại, LB/RB đổi mục. Test duyệt focus hết các vùng ở 5 cỡ.
+- [ ] **Tay cầm** (có gamepad hoặc bật tay ở Cài đặt): khung focus, thanh gợi ý nút, D-pad đi tới mọi vùng bấm và không kẹt; B quay lại, LB/RB đổi mục, Y mở "+ Thêm", X mở Tác vụ, ☰ (START) mở menu của game đang chọn. Test duyệt focus hết các vùng ở 5 cỡ.
 - [ ] Sheet "+ Thêm": đáy ở dọc, bảng trượt bên phải ở ngang; thẻ cấp quyền đầu trang bỏ (trạng thái quyền chỉ ở sheet này và mục Tệp).
 - [ ] Thanh Tác vụ gom tải/giải nén/nhập; ô `TaskTile` trong lưới bỏ.
 - [ ] Chơi, nhập, xóa, ẩn game chạy như cũ; test cũ vẫn xanh.

@@ -26,6 +26,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import vn.aow.monika.ui.theme.LocalGamepadMode
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.focus.FocusDirection
+import vn.aow.monika.ui.theme.focusRing
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -158,7 +168,9 @@ internal fun LibraryPlayPage(
                     }
                     if (state.games.isNotEmpty()) item(key = "search", span = full) {
                         OutlinedTextField(
-                            state.query, actions.onQuery, Modifier.fillMaxWidth(), singleLine = true, shape = Radius.pill,
+                            state.query, actions.onQuery, Modifier.fillMaxWidth().leaveWithUpDown(), singleLine = true, shape = Radius.pill,
+                        // Tay cầm đi ngang qua ô tìm thì không bật bàn phím; bấm vào ô mới bật.
+                        keyboardOptions = KeyboardOptions(showKeyboardOnFocus = !LocalGamepadMode.current),
                             placeholder = { Text("Tìm game trong máy", style = Monika.type.body, color = c.textSecondary) },
                             leadingIcon = { Icon(painterResource(R.drawable.ic_fluent_search_24_regular), null, Modifier.size(20.dp), tint = c.textSecondary) },
                             trailingIcon = if (state.query.isNotEmpty()) ({
@@ -196,6 +208,21 @@ internal fun LibraryPlayPage(
     }
 }
 
+/** Ô chữ giữ phím mũi tên để dời con trỏ; lên/xuống phải thoát ra được, không thì tay cầm bị kẹt ở ô tìm. */
+@Composable
+private fun Modifier.leaveWithUpDown(): Modifier {
+    val focus = LocalFocusManager.current
+    return onPreviewKeyEvent { event ->
+        val direction = when (event.key) {
+            Key.DirectionUp -> FocusDirection.Up
+            Key.DirectionDown -> FocusDirection.Down
+            else -> return@onPreviewKeyEvent false
+        }
+        if (event.type == KeyEventType.KeyDown) focus.moveFocus(direction)
+        true
+    }
+}
+
 @Composable
 private fun Tile(g: Game, actions: LibraryPlayActions) = GameTile(
     g, onPlay = { actions.onPlay(g) }, onExtract = { actions.onExtract(g) }, onMenu = { actions.onMenu(g) },
@@ -222,7 +249,7 @@ private fun heroCover(g: Game): String? = g.meta?.cover?.takeUnless { GameInfoRe
 /** Bìa "Tiếp tục chơi" to. Nền tối cố định để chữ trắng đọc được cả khi chưa có ảnh bìa. */
 @Composable
 internal fun LibraryHero(g: Game, onPlay: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.clip(Radius.hero).background(Color(0xFF2A292D)).clickable(onClick = onPlay)) {
+    Box(modifier.clip(Radius.hero).background(Color(0xFF2A292D)).focusRing(Radius.hero).clickable(onClick = onPlay)) {
         heroCover(g)?.let {
             AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
             Box(Modifier.matchParentSize().background(artworkScrim()))
@@ -241,7 +268,7 @@ internal fun LibraryHero(g: Game, onPlay: () -> Unit, modifier: Modifier = Modif
 @Composable
 private fun LibraryHeroStrip(g: Game, onPlay: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(Radius.medium).background(Color(0xFF2A292D)).clickable(onClick = onPlay).padding(8.dp),
+        Modifier.fillMaxWidth().clip(Radius.medium).background(Color(0xFF2A292D)).focusRing(Radius.medium).clickable(onClick = onPlay).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(48.dp).clip(Radius.thumb).background(primaryGradient())) {

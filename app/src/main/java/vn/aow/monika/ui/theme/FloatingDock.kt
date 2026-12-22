@@ -100,6 +100,7 @@ fun FloatingDock(items: List<DockItem>, selected: Int, onSelect: (Int) -> Unit, 
                 val pop = if (motion.rich) ((e - i * 0.08f) / 0.6f).coerceIn(0f, 1f) else 1f
                 Box(
                     Modifier.size(ItemSize).clip(Radius.pill)
+                        .focusRing(Radius.pill)
                         .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { onSelect(i) }
                         .semantics { contentDescription = item.label },
                     contentAlignment = Alignment.Center,

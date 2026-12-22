@@ -21,6 +21,11 @@ class Prefs(private val context: Context) {
         get() = sp.getLong("support_hidden_until", 0L)
         set(value) = sp.edit().putLong("support_hidden_until", value).apply()
 
+    /** V211: luôn bật chế độ tay cầm (khung chọn, gợi ý nút). Tắt = chỉ tự bật khi cắm tay cầm. */
+    var gamepadUi: Boolean
+        get() = sp.getBoolean("gamepad_ui", false)
+        set(value) = sp.edit().putBoolean("gamepad_ui", value).apply()
+
     /** Mục đang chọn ở Thư viện: "play" (Chơi) | "read" (Đọc) | "files" (Tệp). Mở lại vẫn đúng mục cũ. */
     var librarySection: String
         get() = sp.getString("library_section", "play") ?: "play"

@@ -25,6 +25,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.focus.onFocusChanged
+import vn.aow.monika.ui.theme.LocalGamepadMode
+import vn.aow.monika.ui.theme.LocalBottomBarExtra
+import vn.aow.monika.ui.theme.LocalFocusMemory
+import vn.aow.monika.ui.theme.GamepadHintHeight
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -245,61 +253,79 @@ fun LibraryScreen(onSettings: () -> Unit) {
     // Tải trước: game "Tiếp tục chơi" là game có khả năng được bấm nhất.
     LaunchedEffect(lastPlayed?.key) { lastPlayed?.let { vn.aow.monika.runner.GamePreload.warm(context, it) } }
 
+    // Tay cầm: khung chọn bắt đầu ở nội dung trang; LB/RB, Y, X xử lý ở cả cột.
+    val gamepad = LocalGamepadMode.current
+    val focus = rememberLibraryFocus(section, loaded = scanned != null)
     Screen {
-      Column(Modifier.fillMaxSize()) {
+      CompositionLocalProvider(
+          LocalBottomBarExtra provides if (gamepad) GamepadHintHeight else 0.dp,
+          LocalFocusMemory provides focus.memory,
+      ) {
+      Column(
+          Modifier.fillMaxSize().onFocusChanged { focus.within = it.hasFocus }.libraryGamepadKeys(
+              section, ::selectSection, onAdd = { addSheet = true },
+              onTasks = if (tasks.isEmpty()) null else ({ taskSheet = true }),
+          ),
+      ) {
         // Mọi nút của Thư viện gom vào 1 menu popup (cùng kiểu menu trung tâm).
-        LibraryTopBar(
-            subtitle = when {
-                scanned == null -> "Đang quét…"
-                else -> "${games.size} game trong máy" + if (documents.isNotEmpty()) " · ${documents.size} tài liệu" else ""
-            },
-            section = section, onSection = ::selectSection,
-            onMenu = { libMenu = true }, onAdd = { addSheet = true },
-        )
-        if (section == LibrarySection.PLAY) LibraryPlayPage(
-            LibraryPlayState(
-                loaded = scanned != null, games = games, shown = shown, lastPlayed = lastPlayed,
-                query = query, filter = filter, systemFilter = systemFilter,
-                lockedCount = games.count { it.locked }, hasTasks = tasks.isNotEmpty(),
-            ),
-            LibraryPlayActions(
-                onQuery = { query = it }, onFilter = { filter = it }, onPickSystem = { systemSheet = true },
-                onPlay = { play(it) }, onExtract = { password = ""; toExtractKey = it.key },
-                onMenu = { vn.aow.monika.runner.GamePreload.warm(context, it); gameMenuKey = it.key },
-                onRedownload = { picker.launch(arrayOf("*/*")) }, onRequestAccess = ::requestScanAccess,
-                onAddGame = { picker.launch(arrayOf("*/*")) },
-            ),
-            lockedHint = "Do gỡ app rồi cài lại nên Android chặn đọc game cũ. Chọn lại tệp game để chơi tiếp.", lockedAction = "Chọn lại tệp",
-            emptyMessage = "Thêm file game (.zip .rar .7z .nds .gba .iso…) có sẵn trong máy để chơi.",
-        )
-        // Mục Đọc: danh sách tài liệu sẵn có (dùng chung với bản web).
-        if (section == LibrarySection.READ) LibraryReadPage(documents,
-            onOpen = { document ->
-                try {
-                    context.startActivity(documentViewIntent(context, document))
-                } catch (_: android.content.ActivityNotFoundException) {
-                    info = "Chưa có ứng dụng mở loại tài liệu này. Hãy cài ứng dụng đọc tài liệu rồi thử lại."
-                } catch (_: Exception) {
-                    info = "Chưa mở được tài liệu. Kiểm tra quyền đọc tệp rồi thử lại."
-                }
-            },
-            onDelete = { documentToDelete = it },
-            hasTasks = tasks.isNotEmpty(),
-        )
-        if (section == LibrarySection.FILES) {
-            val entries = fileEntries
-            if (entries == null) Box(Modifier.fillMaxWidth().height(240.dp), Alignment.Center) { Spinner() }
-            else LibraryFilesPage(
-                entries = entries,
-                onOpen = ::openFile,
-                onDelete = { fileToDelete = it },
-                hasTasks = tasks.isNotEmpty(),
-                onAdd = { addSheet = true },
+        Column(Modifier.focusRequester(focus.top).focusGroup()) {
+            LibraryTopBar(
+                subtitle = when {
+                    scanned == null -> "Đang quét…"
+                    else -> "${games.size} game trong máy" + if (documents.isNotEmpty()) " · ${documents.size} tài liệu" else ""
+                },
+                section = section, onSection = ::selectSection,
+                onMenu = { libMenu = true }, onAdd = { addSheet = true },
             )
+        }
+        Box(Modifier.weight(1f).focusRequester(focus.page).focusGroup()) {
+            if (section == LibrarySection.PLAY) LibraryPlayPage(
+                LibraryPlayState(
+                    loaded = scanned != null, games = games, shown = shown, lastPlayed = lastPlayed,
+                    query = query, filter = filter, systemFilter = systemFilter,
+                    lockedCount = games.count { it.locked }, hasTasks = tasks.isNotEmpty(),
+                ),
+                LibraryPlayActions(
+                    onQuery = { query = it }, onFilter = { filter = it }, onPickSystem = { systemSheet = true },
+                    onPlay = { play(it) }, onExtract = { password = ""; toExtractKey = it.key },
+                    onMenu = { vn.aow.monika.runner.GamePreload.warm(context, it); gameMenuKey = it.key },
+                    onRedownload = { picker.launch(arrayOf("*/*")) }, onRequestAccess = ::requestScanAccess,
+                    onAddGame = { picker.launch(arrayOf("*/*")) },
+                ),
+                lockedHint = "Do gỡ app rồi cài lại nên Android chặn đọc game cũ. Chọn lại tệp game để chơi tiếp.", lockedAction = "Chọn lại tệp",
+                emptyMessage = "Thêm file game (.zip .rar .7z .nds .gba .iso…) có sẵn trong máy để chơi.",
+            )
+            // Mục Đọc: danh sách tài liệu sẵn có (dùng chung với bản web).
+            if (section == LibrarySection.READ) LibraryReadPage(documents,
+                onOpen = { document ->
+                    try {
+                        context.startActivity(documentViewIntent(context, document))
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        info = "Chưa có ứng dụng mở loại tài liệu này. Hãy cài ứng dụng đọc tài liệu rồi thử lại."
+                    } catch (_: Exception) {
+                        info = "Chưa mở được tài liệu. Kiểm tra quyền đọc tệp rồi thử lại."
+                    }
+                },
+                onDelete = { documentToDelete = it },
+                hasTasks = tasks.isNotEmpty(),
+            )
+            if (section == LibrarySection.FILES) {
+                val entries = fileEntries
+                if (entries == null) Box(Modifier.fillMaxWidth().height(240.dp), Alignment.Center) { Spinner() }
+                else LibraryFilesPage(
+                    entries = entries,
+                    onOpen = ::openFile,
+                    onDelete = { fileToDelete = it },
+                    hasTasks = tasks.isNotEmpty(),
+                    onAdd = { addSheet = true },
+                )
+            }
         }
       }
 
         LibraryTaskBar(tasks, { taskSheet = true }, Modifier.align(Alignment.BottomCenter).padding(bottom = dockContentClearance()))
+      }
+        LibraryHintBar(hasTasks = tasks.isNotEmpty())
 
         // ---- Menu popup (cùng thiết kế menu trung tâm) ----
         MonikaMenuSheet(

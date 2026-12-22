@@ -41,7 +41,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -124,18 +135,20 @@ fun BoxScope.MonikaMenuSheet(
         enter = if (motion.enabled) slideInHorizontally(tween(motion.slow, easing = motion.easing)) { it / 2 } + fadeIn(tween(motion.normal)) else fadeIn(tween(0)),
         exit = if (motion.enabled) slideOutHorizontally(tween(motion.normal, easing = motion.easing)) { it / 2 } + fadeOut(tween(motion.fast)) else fadeOut(tween(0)),
     ) {
-        SheetCard(onDismiss, actions, title, subtitle, columns, header, footer, Modifier.width(360.dp).fillMaxHeight().padding(top = 12.dp))
+        SheetCard(visible, onDismiss, actions, title, subtitle, columns, header, footer, Modifier.width(360.dp).fillMaxHeight().padding(top = 12.dp))
     } else AnimatedVisibility(
         visible, Modifier.align(Alignment.BottomCenter),
         enter = if (motion.enabled) slideInVertically(tween(motion.slow, easing = motion.easing)) { it / 2 } + fadeIn(tween(motion.normal)) else fadeIn(tween(0)),
         exit = if (motion.enabled) slideOutVertically(tween(motion.normal, easing = motion.easing)) { it / 2 } + fadeOut(tween(motion.fast)) else fadeOut(tween(0)),
     ) {
-        SheetCard(onDismiss, actions, title, subtitle, columns, header, footer, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = 620.dp))
+        SheetCard(visible, onDismiss, actions, title, subtitle, columns, header, footer, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = 620.dp))
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun SheetCard(
+    open: Boolean,
     onDismiss: () -> Unit,
     actions: List<SheetAction>,
     title: String?,
@@ -146,43 +159,52 @@ private fun SheetCard(
     size: Modifier,
 ) {
     val shape = Radius.hero
-    Column(
-        Modifier.windowInsetsPadding(WindowInsets.navigationBars).windowInsetsPadding(WindowInsets.systemBars.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
-            .padding(horizontal = 12.dp).padding(bottom = 12.dp)
-            .then(size)
-            .shadow(24.dp, shape, ambientColor = Color(0x66FF7A32), spotColor = Color(0x66000000))
-            .clip(shape).background(SheetColors.background).border(1.dp, SheetColors.border, shape)
-            // Chạm vào thẻ không làm đóng menu.
-            .clickable(remember { MutableInteractionSource() }, null) {}
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-    ) {
-        Box(Modifier.align(Alignment.CenterHorizontally).width(40.dp).height(4.dp).clip(Radius.pill).background(Color(0x40FFFFFF)))
-        if (title != null) {
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = Monika.type.cardTitle, color = SheetColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    subtitle?.let { Text(it, style = Monika.type.caption, color = SheetColors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+    // Tay cầm: mở menu thì khung chọn nhảy vào menu và không lọt ra màn phía sau. Menu đang đóng thì thả ra.
+    val trapped by rememberUpdatedState(open)
+    val gamepad = LocalGamepadMode.current
+    val focus = remember { FocusRequester() }
+    if (gamepad) LaunchedEffect(Unit) { focus.requestFocus() }
+    val trap = if (gamepad) Modifier.focusRequester(focus).focusProperties { exit = { if (trapped) FocusRequester.Cancel else FocusRequester.Default } }.focusGroup() else Modifier
+    CompositionLocalProvider(LocalFocusMemory provides null) {
+        Column(
+            Modifier.windowInsetsPadding(WindowInsets.navigationBars).windowInsetsPadding(WindowInsets.systemBars.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
+                .padding(horizontal = 12.dp).padding(bottom = 12.dp)
+                .then(size)
+                .shadow(24.dp, shape, ambientColor = Color(0x66FF7A32), spotColor = Color(0x66000000))
+                .clip(shape).background(SheetColors.background).border(1.dp, SheetColors.border, shape)
+                // Chạm vào thẻ không làm đóng menu.
+                .pointerInput(Unit) { detectTapGestures {} }
+                .then(trap)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            Box(Modifier.align(Alignment.CenterHorizontally).width(40.dp).height(4.dp).clip(Radius.pill).background(Color(0x40FFFFFF)))
+            if (title != null) {
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(title, style = Monika.type.cardTitle, color = SheetColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        subtitle?.let { Text(it, style = Monika.type.caption, color = SheetColors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    }
+                    SheetClose(onDismiss)
                 }
-                SheetClose(onDismiss)
             }
-        }
-        if (header != null) {
-            Spacer(Modifier.height(12.dp))
-            header()
-        }
-        Spacer(Modifier.height(14.dp))
-        actions.chunked(columns).forEach { row ->
-            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-                row.forEach { a -> SheetTile(a, onDismiss, Modifier.weight(1f)) }
-                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            if (header != null) {
+                Spacer(Modifier.height(12.dp))
+                header()
             }
-        }
-        if (footer != null) {
-            Spacer(Modifier.height(4.dp))
-            footer()
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(14.dp))
+            actions.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                    row.forEach { a -> SheetTile(a, onDismiss, Modifier.weight(1f)) }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            if (footer != null) {
+                Spacer(Modifier.height(4.dp))
+                footer()
+                Spacer(Modifier.height(6.dp))
+            }
         }
     }
 }
@@ -191,6 +213,7 @@ private fun SheetCard(
 private fun SheetClose(onDismiss: () -> Unit) {
     Box(
         Modifier.size(36.dp).clip(Radius.pill).background(SheetColors.tile)
+            .focusRing(Radius.pill)
             .clickable(role = Role.Button, onClickLabel = "Đóng", onClick = onDismiss),
         contentAlignment = Alignment.Center,
     ) { Icon(painterResource(vn.aow.monika.R.drawable.ic_fluent_dismiss_24_regular), "Đóng", Modifier.size(18.dp), tint = SheetColors.text) }
@@ -202,7 +225,7 @@ fun SheetTile(a: SheetAction, onDismiss: () -> Unit, modifier: Modifier = Modifi
     val interaction = remember { MutableInteractionSource() }
     Column(
         modifier.alpha(if (a.enabled) 1f else 0.4f).clip(Radius.medium)
-            .pressable(interaction, { if (a.enabled) { if (!a.keepOpen) onDismiss(); a.onClick() } })
+            .pressable(interaction, { if (a.enabled) { if (!a.keepOpen) onDismiss(); a.onClick() } }, shape = Radius.medium)
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -243,7 +266,7 @@ fun SheetRow(
 ) {
     Row(
         modifier.fillMaxWidth().clip(Radius.medium).background(SheetColors.row)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.focusRing(Radius.medium).clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -263,6 +286,7 @@ fun SheetChip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick:
     Box(
         modifier.clip(Radius.pill)
             .background(if (on) primaryGradient() else Brush.linearGradient(listOf(SheetColors.tile, SheetColors.tile)))
+            .focusRing(Radius.pill)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,

@@ -85,13 +85,15 @@ fun AdaptiveNavShell(
     covered: Boolean = false,
     /** Popup nằm trong vùng nội dung (không phủ tới thanh trái) → làm tối và khóa thanh trái. */
     dimRail: Boolean = false,
+    /** Chế độ tay cầm cho mọi màn bên trong khung này. */
+    gamepad: Boolean = rememberGamepadMode(),
     overlay: @Composable BoxScope.() -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val kind = windowKind(maxWidth, maxHeight)
         val rail = railWidth(kind)
-        CompositionLocalProvider(LocalWindowKind provides kind, LocalNavRailWidth provides rail) {
+        CompositionLocalProvider(LocalWindowKind provides kind, LocalNavRailWidth provides rail, LocalGamepadMode provides gamepad) {
             content()
             if (kind == WindowKind.PORTRAIT) {
                 FloatingDock(items, selected, onSelect, Modifier.align(Alignment.BottomCenter).dockOffset(showNav && !covered))
@@ -105,6 +107,19 @@ fun AdaptiveNavShell(
                 )
             }
             overlay()
+        }
+    }
+}
+
+/**
+ * Cho bản không có menu (Play): cung cấp kiểu bố cục theo cỡ cửa sổ để các màn Thư viện đổi theo khi xoay,
+ * và chừa hai mép cho tai thỏ / thanh điều hướng. Không có thanh trái nên [LocalNavRailWidth] vẫn là 0.
+ */
+@Composable
+fun WindowKindProvider(gamepad: Boolean = rememberGamepadMode(), content: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalWindowKind provides windowKind(maxWidth, maxHeight), LocalGamepadMode provides gamepad, LocalHasDock provides false) {
+            Box(Modifier.fillMaxSize().background(Monika.colors.bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) { content() }
         }
     }
 }
@@ -141,6 +156,7 @@ fun NavRail(items: List<DockItem>, selected: Int, onSelect: (Int) -> Unit, width
                     Column(
                         Modifier.width(width - 8.dp).heightIn(min = 52.dp).clip(Radius.small)
                             .background(if (on) primaryGradient() else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)))
+                            .focusRing(Radius.small)
                             .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { onSelect(i) }
                             .semantics(mergeDescendants = true) { contentDescription = item.label },
                         horizontalAlignment = Alignment.CenterHorizontally,

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import vn.aow.monika.ui.theme.focusRing
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +38,7 @@ internal fun LibraryTaskBar(tasks: List<GameTask>, onOpen: () -> Unit, modifier:
     Column(
         modifier.padding(horizontal = 16.dp).widthIn(max = 480.dp).fillMaxWidth()
             .clip(Radius.medium).background(SheetColors.background)
+            .focusRing(Radius.large)
             .clickable(onClickLabel = "Xem tác vụ", onClick = onOpen)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
