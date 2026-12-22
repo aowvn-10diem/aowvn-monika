@@ -1,6 +1,7 @@
 package vn.aow.monika.runner
 
 import kotlinx.coroutines.flow.Flow
+import vn.aow.monika.diag.KnownFailure
 import java.io.File
 
 /**
@@ -54,13 +55,37 @@ sealed interface ModuleUpdate {
     data class NeedsConfirmation(val sessionId: Int) : ModuleUpdate
     data object Installed : ModuleUpdate
     data object Canceled : ModuleUpdate
-    data class Failed(val reason: ModuleError) : ModuleUpdate
+    /** [code] = mã lỗi gốc của Play (`SplitInstallErrorCode`), ghi kèm báo cáo để lần ra nguyên nhân. */
+    data class Failed(val reason: ModuleError, val code: Int? = null) : ModuleUpdate
 
     val terminal: Boolean get() = this is Installed || this is Canceled || this is Failed
 }
 
-/** Nhóm lỗi người chơi xử lý được, mỗi nhóm một câu hướng dẫn trong [CoreManager.moduleErrorText]. */
-enum class ModuleError { NETWORK, STORAGE, NO_PLAY_STORE, NOT_FROM_PLAY, BUSY, UNAVAILABLE, OTHER }
+/**
+ * Nhóm lỗi người chơi xử lý được, mỗi nhóm một câu hướng dẫn trong [CoreManager.moduleErrorText].
+ * [expected] = chuyện thường của người chơi hay máy (mất mạng, hết chỗ, không có Play…): chỉ ghi vệt, không gửi báo cáo.
+ */
+enum class ModuleError(val expected: Boolean) {
+    NETWORK(true), STORAGE(true), NO_PLAY_STORE(true), NOT_FROM_PLAY(true), BUSY(true), UNAVAILABLE(false), OTHER(false)
+}
 
-/** Lỗi đã có câu lời thường cho người chơi; [CoreManager.failureText] hiện nguyên câu. */
-class CoreModuleException(message: String) : java.io.IOException(message)
+/**
+ * Lỗi đã có câu lời thường cho người chơi; [CoreManager.failureText] hiện nguyên câu.
+ * Mang nhóm lỗi [reason] và mã gốc [playCode] của Play để [vn.aow.monika.diag.Diagnostics] chỉ báo lỗi thật
+ * (`UNAVAILABLE`, `OTHER`, chưa thấy tệp lõi) kèm mã số; hủy ([canceled]) và nhóm [ModuleError.expected] chỉ ghi vệt.
+ */
+class CoreModuleException(
+    message: String,
+    val reason: ModuleError? = null,
+    val playCode: Int? = null,
+    val canceled: Boolean = false,
+) : java.io.IOException(message), KnownFailure {
+    override val expected: Boolean get() = canceled || reason?.expected == true
+
+    override val diagCode: String?
+        get() = when {
+            canceled -> "play=CANCELED"
+            reason != null -> "play=${reason.name}" + (playCode?.let { " mã=$it" } ?: "")
+            else -> null
+        }
+}

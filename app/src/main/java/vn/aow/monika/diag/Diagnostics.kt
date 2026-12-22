@@ -627,11 +627,12 @@ object Diagnostics {
      */
     fun opFail(c: Context, name: String, step: String, e: Throwable, target: String? = null, expected: (Throwable) -> Boolean = { false }): Report? = runCatching {
         val code = errorCode(e)
-        // Hủy (Activity rời màn, Worker bị dừng), lỗi mạng và lỗi đã khai báo [expected] là chuyện thường:
-        // chỉ ghi vệt, không lập báo cáo.
+        // Hủy (Activity rời màn, Worker bị dừng), lỗi mạng, lỗi tự khai là chuyện thường ([KnownFailure]) và lỗi đã
+        // khai báo [expected] là chuyện thường: chỉ ghi vệt, không lập báo cáo.
         val skipReason = when {
             isCancellation(e) -> "hủy"
             isOffline(step, e) -> "lỗi mạng"
+            isKnownExpected(e) -> "chuyện thường"
             expected(e) -> "mong đợi"
             else -> null
         }
@@ -670,7 +671,7 @@ object Diagnostics {
         r
     }.getOrNull()
 
-    /** Loại/mã lỗi gọn: tên lớp ngoại lệ (+ errno nếu có, + lớp nguyên nhân gốc nếu khác). */
+    /** Loại/mã lỗi gọn: tên lớp ngoại lệ (+ errno nếu có, + lớp nguyên nhân gốc nếu khác, + mã gốc [KnownFailure.diagCode] nếu có). */
     internal fun errorCode(e: Throwable): String {
         val root = generateSequence(e) { it.cause?.takeIf { c -> c !== it } }.last()
         val errno = (e as? android.system.ErrnoException)?.errno ?: (root as? android.system.ErrnoException)?.errno
@@ -678,8 +679,12 @@ object Diagnostics {
             append(e.javaClass.simpleName.ifBlank { e.javaClass.name })
             errno?.let { append(" errno=").append(it) }
             if (root !== e) append(" <- ").append(root.javaClass.simpleName.ifBlank { root.javaClass.name })
+            chainOf(e).firstNotNullOfOrNull { (it as? KnownFailure)?.diagCode }?.let { append(" [").append(it).append(']') }
         }
     }
+
+    /** Lỗi tự khai là chuyện thường của người chơi ([KnownFailure.expected]), vd. từ chối hộp thoại tải lõi của Google Play. */
+    internal fun isKnownExpected(e: Throwable): Boolean = chainOf(e).any { it is KnownFailure && it.expected }
 
     /** Coroutine bị hủy, hoặc OkHttp báo `Canceled` khi lời gọi bị hủy. */
     internal fun isCancellation(e: Throwable): Boolean = generateSequence(e) { it.cause?.takeIf { c -> c !== it } }.any {

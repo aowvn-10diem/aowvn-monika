@@ -8,10 +8,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -26,13 +29,16 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import vn.aow.monika.config.ConfigRepository
+import vn.aow.monika.diag.Diagnostics
 import vn.aow.monika.runner.CoreManager
 import vn.aow.monika.runner.CoreModuleException
 import vn.aow.monika.runner.CoreModules
 import vn.aow.monika.runner.CoreProgress
 import vn.aow.monika.runner.ModuleError
+import vn.aow.monika.runner.ModuleSession
 import vn.aow.monika.runner.ModuleUpdate
 import vn.aow.monika.runner.PlayCoreModules
+import vn.aow.monika.runner.SplitInstaller
 import java.io.File
 import java.io.IOException
 
@@ -160,6 +166,158 @@ class PlayCoreModulesTest {
         assertEquals(listOf(3), canceled.confirms)
     }
 
+    /**
+     * Người chơi từ chối hộp thoại, mất mạng, hết chỗ… là chuyện thường: chỉ ghi vệt, không lập báo cáo `op-fail`
+     * (cùng đường RetroActivity gọi). Lỗi thật của Play (`UNAVAILABLE`, `OTHER`) vẫn báo, kèm mã số của Play.
+     */
+    @Test fun canceledOrExpectedModuleFailuresLeaveNoOpFailReport() = runBlocking {
+        File(app.filesDir, "diag").deleteRecursively()
+        Diagnostics.pending.value = null
+        Diagnostics.resetOpThrottle()
+        Diagnostics.opSender = null
+        fun opFails() = Diagnostics.list(app).filter { it.kind == "op-fail" }
+        suspend fun openGame(script: List<ModuleUpdate>) {
+            val cores = CoreManager(app, config(), FakeModules(script = script, extractTo = null))
+            val result = Diagnostics.opSuspend(app, Diagnostics.Op.OPEN_GAME, expected = Diagnostics::isOffline) {
+                step("tai-loi:mgba")
+                cores.ensureCore("mgba")
+            }
+            assertTrue(result.exceptionOrNull() is CoreModuleException)
+        }
+        try {
+            openGame(listOf(ModuleUpdate.NeedsConfirmation(3), ModuleUpdate.Canceled))
+            assertTrue("Hủy tải lõi không được thành báo cáo", opFails().isEmpty())
+            for (reason in ModuleError.entries.filter { it.expected }) {
+                openGame(listOf(ModuleUpdate.Pending, ModuleUpdate.Failed(reason, 1)))
+                assertTrue("$reason là chuyện thường, không báo", opFails().isEmpty())
+            }
+            assertEquals(
+                listOf(ModuleError.NETWORK, ModuleError.STORAGE, ModuleError.NO_PLAY_STORE, ModuleError.NOT_FROM_PLAY, ModuleError.BUSY),
+                ModuleError.entries.filter { it.expected },
+            )
+            assertTrue(
+                "Chuyện thường vẫn để lại vệt",
+                vn.aow.monika.diag.Breadcrumbs.read(app, android.os.Process.myPid()).any { it.contains("play=CANCELED") && it.contains("không báo") },
+            )
+
+            openGame(listOf(ModuleUpdate.Failed(ModuleError.OTHER, SplitInstallErrorCode.INTERNAL_ERROR)))
+            val other = opFails().single()
+            assertTrue(other.detail, other.detail.contains("play=OTHER mã=${SplitInstallErrorCode.INTERNAL_ERROR}"))
+            openGame(listOf(ModuleUpdate.Failed(ModuleError.UNAVAILABLE, SplitInstallErrorCode.MODULE_UNAVAILABLE)))
+            assertEquals(2, opFails().size)
+            assertTrue(opFails().any { it.title.contains("play=UNAVAILABLE mã=${SplitInstallErrorCode.MODULE_UNAVAILABLE}") })
+        } finally {
+            Diagnostics.resetOpThrottle()
+        }
+    }
+
+    /** Play giả cho [PlayCoreModules]: ghi thứ tự lời gọi, trả lời đồng bộ theo kịch bản của từng test. */
+    private class FakeInstaller(
+        private val onStart: FakeInstaller.(onSuccess: (Int) -> Unit, onFailure: (Int) -> Unit) -> Unit,
+    ) : SplitInstaller {
+        private var listener: ((ModuleSession) -> Unit)? = null
+        val states = mutableMapOf<Int, ModuleSession>()
+        var sessions = emptyList<ModuleSession>()
+        var afterQuery: FakeInstaller.() -> Unit = {}
+        val log = mutableListOf<String>()
+
+        fun push(state: ModuleSession) { listener?.invoke(state) }
+
+        override fun installedModules(): Set<String> = emptySet()
+        override fun registerListener(listener: (ModuleSession) -> Unit): () -> Unit {
+            log += "nghe"
+            this.listener = listener
+            return { log += "gỡ"; this.listener = null }
+        }
+        override fun startInstall(module: String, onSuccess: (Int) -> Unit, onFailure: (Int) -> Unit) {
+            log += "cài $module"
+            onStart(this, onSuccess, onFailure)
+        }
+        override fun sessionState(id: Int, onResult: (ModuleSession?) -> Unit) {
+            log += "hỏi $id"
+            onResult(states[id])
+            afterQuery(this)
+        }
+        override fun sessionStates(onResult: (List<ModuleSession>) -> Unit) {
+            log += "hỏi tất cả"
+            onResult(sessions)
+        }
+    }
+
+    /** Thu trạng thái tới khi kết thúc (như CoreManager); quá hạn = mất trạng thái, màn chơi sẽ đợi mãi. */
+    private fun FakeInstaller.updates(module: String = "playcore_mgba"): List<ModuleUpdate> = runBlocking {
+        withTimeout(5_000) {
+            PlayCoreModules(app, "mgba:arm64-v8a", this@updates).install(module)
+                .transformWhile { emit(it); !it.terminal }.toList()
+        }
+    }
+
+    @Test fun reopenedGameResumesTheDownloadStillRunning() {
+        val play = FakeInstaller { ok, _ -> ok(5) }.apply {
+            states[5] = ModuleSession(5, SplitInstallSessionStatus.DOWNLOADING, 40, 100)
+            afterQuery = {
+                push(ModuleSession(9, SplitInstallSessionStatus.INSTALLED)) // phiên khác: bỏ qua
+                push(ModuleSession(5, SplitInstallSessionStatus.INSTALLED))
+            }
+        }
+        assertEquals(listOf(ModuleUpdate.Downloading(40, 100), ModuleUpdate.Installed), play.updates())
+        assertEquals("Nghe trước khi xin cài, hỏi trạng thái một lần, gỡ khi xong",
+            listOf("nghe", "cài playcore_mgba", "hỏi 5", "gỡ"), play.log)
+    }
+
+    @Test fun sessionAlreadyFinishedBeforeListeningIsStillReported() {
+        val cases = mapOf(
+            ModuleSession(5, SplitInstallSessionStatus.INSTALLED) to ModuleUpdate.Installed,
+            ModuleSession(5, SplitInstallSessionStatus.CANCELED) to ModuleUpdate.Canceled,
+            ModuleSession(5, SplitInstallSessionStatus.FAILED, error = SplitInstallErrorCode.NETWORK_ERROR) to
+                ModuleUpdate.Failed(ModuleError.NETWORK, SplitInstallErrorCode.NETWORK_ERROR),
+        )
+        for ((state, expected) in cases) {
+            val play = FakeInstaller { ok, _ -> ok(5) }.apply { states[5] = state }
+            assertEquals(listOf(expected), play.updates())
+        }
+    }
+
+    @Test fun updatesArrivingBeforeTheSessionIdAreKept() {
+        val play = FakeInstaller { ok, _ ->
+            push(ModuleSession(5, SplitInstallSessionStatus.DOWNLOADING, 10, 100))
+            push(ModuleSession(6, SplitInstallSessionStatus.INSTALLED))
+            ok(5)
+        }.apply { states[5] = ModuleSession(5, SplitInstallSessionStatus.INSTALLED) }
+        assertEquals(listOf(ModuleUpdate.Downloading(10, 100), ModuleUpdate.Installed), play.updates())
+    }
+
+    @Test fun busyPlayResumesTheExistingSessionOfThisModule() {
+        val play = FakeInstaller { _, fail -> fail(SplitInstallErrorCode.INCOMPATIBLE_WITH_EXISTING_SESSION) }.apply {
+            sessions = listOf(
+                ModuleSession(3, SplitInstallSessionStatus.DOWNLOADING, modules = listOf("playcore_ppsspp")),
+                ModuleSession(4, SplitInstallSessionStatus.FAILED, modules = listOf("playcore_mgba")),
+                ModuleSession(8, SplitInstallSessionStatus.REQUIRES_USER_CONFIRMATION, modules = listOf("playcore_mgba")),
+            )
+            states[8] = sessions.last()
+            afterQuery = { push(ModuleSession(8, SplitInstallSessionStatus.INSTALLED)) }
+        }
+        assertEquals(listOf(ModuleUpdate.NeedsConfirmation(8), ModuleUpdate.Installed), play.updates())
+        assertEquals(listOf("nghe", "cài playcore_mgba", "hỏi tất cả", "hỏi 8", "gỡ"), play.log)
+    }
+
+    @Test fun busyPlayWithoutSessionOfThisModuleFailsWithPlayCode() {
+        val busy = FakeInstaller { _, fail -> fail(SplitInstallErrorCode.ACTIVE_SESSIONS_LIMIT_EXCEEDED) }.apply {
+            sessions = listOf(ModuleSession(3, SplitInstallSessionStatus.DOWNLOADING, modules = listOf("playcore_ppsspp")))
+        }
+        assertEquals(listOf(ModuleUpdate.Failed(ModuleError.BUSY, SplitInstallErrorCode.ACTIVE_SESSIONS_LIMIT_EXCEEDED)), busy.updates())
+
+        val other = FakeInstaller { _, fail -> fail(SplitInstallErrorCode.INTERNAL_ERROR) }
+        assertEquals(listOf(ModuleUpdate.Failed(ModuleError.OTHER, SplitInstallErrorCode.INTERNAL_ERROR)), other.updates())
+        assertEquals("Lỗi khác không đi tìm phiên cũ", listOf("nghe", "cài playcore_mgba", "gỡ"), other.log)
+    }
+
+    @Test fun moduleAlreadyPresentNeedsNoSessionQuery() {
+        val play = FakeInstaller { ok, _ -> ok(0) }
+        assertEquals(listOf(ModuleUpdate.Installed), play.updates())
+        assertEquals(listOf("nghe", "cài playcore_mgba", "gỡ"), play.log)
+    }
+
     @Test fun coreWithoutModuleForThisChipIsUnsupported() = runBlocking {
         val arm = temp.newFolder("arm") // máy armeabi-v7a: lõi NDS chỉ có module arm64
         app.applicationInfo.nativeLibraryDir = arm.absolutePath
@@ -221,7 +379,10 @@ class PlayCoreModulesTest {
         assertEquals(ModuleUpdate.Installed, update(SplitInstallSessionStatus.INSTALLED))
         assertEquals(ModuleUpdate.NeedsConfirmation(9), update(SplitInstallSessionStatus.REQUIRES_USER_CONFIRMATION))
         assertEquals(ModuleUpdate.Canceled, update(SplitInstallSessionStatus.CANCELED))
-        assertEquals(ModuleUpdate.Failed(ModuleError.NETWORK), update(SplitInstallSessionStatus.FAILED, SplitInstallErrorCode.NETWORK_ERROR))
+        assertEquals(
+            ModuleUpdate.Failed(ModuleError.NETWORK, SplitInstallErrorCode.NETWORK_ERROR),
+            update(SplitInstallSessionStatus.FAILED, SplitInstallErrorCode.NETWORK_ERROR),
+        )
         assertEquals(ModuleError.STORAGE, PlayCoreModules.errorOf(SplitInstallErrorCode.INSUFFICIENT_STORAGE))
         assertEquals(ModuleError.NO_PLAY_STORE, PlayCoreModules.errorOf(SplitInstallErrorCode.PLAY_STORE_NOT_FOUND))
         assertEquals(ModuleError.NOT_FROM_PLAY, PlayCoreModules.errorOf(SplitInstallErrorCode.APP_NOT_OWNED))

@@ -190,8 +190,8 @@ class CoreManager(
             update.terminal
         }
         when (last) {
-            is ModuleUpdate.Failed -> throw CoreModuleException(moduleErrorText(last.reason))
-            ModuleUpdate.Canceled -> throw CoreModuleException(MODULE_CANCELED)
+            is ModuleUpdate.Failed -> throw CoreModuleException(moduleErrorText(last.reason), last.reason, last.code)
+            ModuleUpdate.Canceled -> throw CoreModuleException(MODULE_CANCELED, canceled = true)
             else -> Unit
         }
     }
