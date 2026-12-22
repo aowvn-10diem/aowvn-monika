@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -88,8 +89,17 @@ class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         private const val KEY_META = "meta"
         private const val NOTIFICATION_ID = 4201
 
+        /** Một tệp tải về chỉ có đúng một lượt giải nén tại một thời điểm. */
+        internal fun workName(file: File) = "import:${file.absolutePath}"
+
+        /**
+         * #775: tệp tải xong được xếp giải nén tự động, và bấm vào lượt tải đó ở mục Tải xuống lại xếp thêm lượt nữa.
+         * Hai lượt chạy song song trên cùng tệp: lượt xong trước xoá (hoặc dời) file nén, lượt kia mở không thấy.
+         * `KEEP`: đang có lượt cho tệp này thì bỏ qua lượt mới.
+         */
         fun enqueue(context: Context, file: File, metaJson: String? = null) {
-            WorkManager.getInstance(context).enqueue(
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                workName(file), ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<ImportWorker>()
                     .setInputData(workDataOf(KEY_FILE to file.absolutePath, KEY_META to metaJson)).build()
             )

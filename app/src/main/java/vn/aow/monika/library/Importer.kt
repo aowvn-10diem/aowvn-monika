@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipInputStream
 import vn.aow.monika.util.SafeZipPath
 
@@ -24,6 +25,14 @@ data class ImportResult(
  * - File khác: chép vào thư mục riêng.
  */
 object Importer {
+
+    internal const val BUSY_MESSAGE = "Game này đang được giải nén. Hãy chờ xong rồi thử lại."
+
+    /** Thư mục game đang được giải nén tại chỗ. */
+    private val extractingDirs: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** Khoá theo bộ file nén nhiều phần (một thư mục chờ). */
+    private val partLocks = ConcurrentHashMap<String, Any>()
 
     /**
      * V112: giải nén là thao tác người dùng → lỗi thật (file hỏng, hết chỗ, lib 7-Zip lỗi…) để lại báo cáo `op-fail`.
@@ -87,7 +96,16 @@ object Importer {
      * Đủ bộ liên tục → thử giải nén; thiếu phần → trả về pending, chờ phần tiếp theo.
      */
     private fun importPart(context: Context, src: File, piece: MultiPart.Piece, passwords: List<String>, progress: ExtractProgress?): ImportResult {
-        val staging = File(GameStorage.downloads(context), "_phan/" + piece.base.replace(Regex("""[\\/:*?"<>|]"""), "_")).apply { mkdirs() }
+        val staging = File(GameStorage.downloads(context), "_phan/" + piece.base.replace(Regex("""[\\/:*?"<>|]"""), "_"))
+        // Các phần tải xong gần nhau chạy song song trên cùng thư mục chờ: lượt xong trước xoá cả thư mục
+        // trong khi lượt kia đang mở file. Nhận phần + giải nén từng lượt một.
+        return synchronized(partLocks.getOrPut(staging.path) { Any() }) {
+            importPartLocked(context, src, piece, staging, passwords, progress)
+        }
+    }
+
+    private fun importPartLocked(context: Context, src: File, piece: MultiPart.Piece, staging: File, passwords: List<String>, progress: ExtractProgress?): ImportResult {
+        staging.mkdirs()
         val moved = File(staging, src.name)
         if (src.canonicalPath != moved.canonicalPath && !src.renameTo(moved)) { src.copyTo(moved, overwrite = true); src.delete() }
         val parts = MultiPart.siblings(staging, piece)
@@ -139,6 +157,18 @@ object Importer {
 
     /** Giải nén file nén đang nằm trong thư mục game (lần đầu lỗi, hoặc user vừa nhập mật khẩu). */
     fun extractInPlace(dir: File, passwords: List<String>, progress: ExtractProgress? = null, context: Context? = null): ImportResult {
+        // Đang nhập (hoặc người chơi bấm "Giải nén" lần nữa): lượt thứ hai sẽ xoá thư mục tạm của lượt đầu
+        // và mất file nén giữa chừng, nên từ chối thay vì chạy chồng.
+        val key = dir.absolutePath
+        if (!extractingDirs.add(key)) return ImportResult(dir, BUSY_MESSAGE)
+        return try {
+            extractInPlaceLocked(dir, passwords, progress, context)
+        } finally {
+            extractingDirs.remove(key)
+        }
+    }
+
+    private fun extractInPlaceLocked(dir: File, passwords: List<String>, progress: ExtractProgress?, context: Context?): ImportResult {
         val archive = dir.listFiles().orEmpty().firstOrNull { it.isFile && ArchiveExtractor.isArchive(it) }
             ?: return ImportResult(dir, "Không tìm thấy file nén trong thư mục game.")
         val work = File(dir, ".dang-giai-nen").apply { deleteRecursively(); mkdirs() }
