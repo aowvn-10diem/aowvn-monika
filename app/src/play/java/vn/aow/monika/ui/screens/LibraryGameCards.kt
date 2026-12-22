@@ -87,7 +87,7 @@ internal fun GameTile(g: Game, onPlay: () -> Unit, onExtract: () -> Unit, onMenu
                 // Icon nhỏ đọc từ file game (NDS/Java): vẽ giữa ô, giữ nét pixel.
                 AsyncImage(cover, null, contentScale = ContentScale.Fit, filterQuality = androidx.compose.ui.graphics.FilterQuality.None, modifier = Modifier.size(88.dp).clip(Radius.small))
             } else if (cover != null) {
-                // Ảnh bìa lấy từ bài viết aow.vn lúc tải.
+                // Ảnh bìa đọc được cho game (tệp game hoặc thông tin đã lưu).
                 AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(artworkScrim(0.4f)))
             } else {
@@ -102,7 +102,7 @@ internal fun GameTile(g: Game, onPlay: () -> Unit, onExtract: () -> Unit, onMenu
             }
             Box(Modifier.align(Alignment.BottomCenter).padding(10.dp).fillMaxWidth()) {
                 when {
-                    g.evicted -> DarkButton("Chọn lại tệp", onRedownload, Modifier.fillMaxWidth(), icon = R.drawable.ic_fluent_arrow_download_24_regular, horizontalPadding = 10.dp)
+                    g.evicted -> DarkButton("Chọn lại tệp", onRedownload, Modifier.fillMaxWidth(), icon = R.drawable.ic_fluent_folder_open_24_regular, horizontalPadding = 10.dp)
                     g.locked -> DarkButton("Chọn lại tệp", onRequestAccess, Modifier.fillMaxWidth(), horizontalPadding = 10.dp)
                     waiting -> DarkButton("Giải nén", onExtract, Modifier.fillMaxWidth(), horizontalPadding = 10.dp)
                     else -> GradientButton("Chơi", onPlay, Modifier.fillMaxWidth(), icon = R.drawable.ic_fluent_play_24_filled, height = 44.dp, horizontalPadding = 10.dp)
