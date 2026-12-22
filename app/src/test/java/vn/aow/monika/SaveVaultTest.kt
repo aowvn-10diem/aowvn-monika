@@ -15,6 +15,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import vn.aow.monika.library.SaveImportFailedException
 import vn.aow.monika.library.SaveTransferException
 import vn.aow.monika.library.SaveVault
 import vn.aow.monika.library.SaveVaultFlow
@@ -157,6 +158,17 @@ class SaveVaultTest {
         put(own("save-backups"), "không phải thư mục")
         assertThrows(IOException::class.java) { import(FakeWeb(), zipOf("saves/a.srm" to "mới")) }
         assertEquals("giữ", own("saves/a.srm").readText())
+    }
+
+    @Test fun failureAfterBackupStillHandsBackTheOldSaves() {
+        put(own("saves/a.srm"), "cũ")
+        put(java, "không phải thư mục") // mục Java không ghi được → lỗi giữa chừng, sau khi save lõi đã bị ghi đè
+        val failed = assertThrows(SaveImportFailedException::class.java) {
+            import(FakeWeb(), zipOf("saves/a.srm" to "mới", "j2me/Bounce/record.rsh" to "h"))
+        }
+        assertEquals("mới", own("saves/a.srm").readText())
+        ZipFile(failed.backup).use { z -> assertEquals("cũ", z.getInputStream(z.getEntry("saves/a.srm")).readBytes().decodeToString()) }
+        java.delete()
     }
 
     @Test fun javaSavesAreNotOverwrittenWhileTheJavaGameRuns() {

@@ -1,7 +1,9 @@
 package vn.aow.monika.library
 
+import android.Manifest
 import android.app.ActivityManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -21,6 +23,9 @@ data class VaultExport(val files: Int, val missing: List<String>)
 /** Kết quả nhập: số mục đã ghi, bản sao lưu save cũ và những loại chưa nhập được. */
 data class VaultImport(val files: Int, val backup: File, val missing: List<String>)
 
+/** Nhập dở dang: save có thể đã đổi một phần; [backup] giữ nguyên save trước khi nhập. */
+class SaveImportFailedException(val backup: File, cause: Throwable) : IOException("nhập save dở dang", cause)
+
 /** Nút "Xuất save" / "Nhập save" ở Cài đặt. */
 object SaveVaultFlow {
     const val WEB_LABEL = "save game web (HTML5/Flash)"
@@ -33,10 +38,17 @@ object SaveVaultFlow {
     /** Thư mục RMS của J2ME Loader; null = app chưa đọc được nên tệp xuất/nhập sẽ thiếu save Java. */
     fun javaData(context: Context): File? = runCatching {
         val dir = File(ru.playsoftware.j2meloader.config.Config.getDataDir())
-        // Android 11+ không có quyền "mọi tệp" thì danh sách trả về thiếu mà không báo lỗi.
         val shared = dir.path.startsWith(Environment.getExternalStorageDirectory().path + File.separator)
-        dir.takeUnless { Build.VERSION.SDK_INT >= 30 && shared && !Environment.isExternalStorageManager() }
+        dir.takeIf { !shared || canUseSharedStorage(context) }
     }.onFailure { Diagnostics.recordHandled(context, COMPONENT, "tìm thư mục save Java", it) }.getOrNull()
+
+    /**
+     * Thiếu quyền thì đọc ra danh sách thiếu (Android 11+) hoặc rỗng và không ghi được (Android 10 trở xuống)
+     * mà không báo lỗi rõ, nên coi như không có thư mục save Java.
+     */
+    private fun canUseSharedStorage(context: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+        else context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
 
     suspend fun export(context: Context, out: Uri, javaData: File?, web: WebSaveStore): VaultExport = withContext(Dispatchers.IO) {
         val missing = mutableListOf<String>()
@@ -75,11 +87,18 @@ object SaveVaultFlow {
                 restoreWeb = null
             }
             val backup = backup(context, javaData, dump.takeIf { restoreWeb != null })
-            var count = SaveVault.restoreFiles(context, staged, javaData)
-            restoreWeb?.let { file ->
-                if (attempt(context, "nhập save game web") { web.restore(file) }) count++ else missing += WEB_LABEL
+            try {
+                var count = SaveVault.restoreFiles(context, staged, javaData)
+                restoreWeb?.let { file ->
+                    if (attempt(context, "nhập save game web") { web.restore(file) }) count++ else missing += WEB_LABEL
+                }
+                VaultImport(count, backup, missing)
+            } catch (e: CancellationException) {
+                throw e
+            // diag: bỏ qua — ném tiếp kèm bản sao lưu, nơi gọi ghi báo cáo và cho gửi bản sao lưu.
+            } catch (e: Exception) {
+                throw SaveImportFailedException(backup, e)
             }
-            VaultImport(count, backup, missing)
         } finally {
             work.deleteRecursively()
         }

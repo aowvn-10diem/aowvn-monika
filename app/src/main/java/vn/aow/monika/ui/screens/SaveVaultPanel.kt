@@ -4,18 +4,23 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vn.aow.monika.R
 import vn.aow.monika.diag.Diagnostics
 import vn.aow.monika.library.GameSaveBackup
+import vn.aow.monika.library.SaveImportFailedException
 import vn.aow.monika.library.SaveTransferException
 import vn.aow.monika.library.SaveVault
 import vn.aow.monika.library.SaveVaultFlow
@@ -33,8 +38,18 @@ internal fun SaveVaultPanel() {
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var backup by remember { mutableStateOf<File?>(null) }
-    val javaData = remember { SaveVaultFlow.javaData(context) }
+    var javaData by remember { mutableStateOf(SaveVaultFlow.javaData(context)) }
     var stat by remember { mutableStateOf(SaveVault.summary(context, javaData)) }
+
+    // Người chơi đi cấp quyền rồi quay lại thì câu cảnh báo phải đổi theo.
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) javaData = SaveVaultFlow.javaData(context)
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
 
     fun run(failure: String, block: suspend () -> String) {
         if (busy) return
@@ -45,11 +60,15 @@ internal fun SaveVaultPanel() {
                 block()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (e: SaveImportFailedException) {
+                Diagnostics.recordHandled(context, "save", failure, e)
+                backup = e.backup
+                "Nhập dở dang, một số save có thể đã đổi. Save trước khi nhập nằm trong bản sao lưu, bấm nút bên dưới để gửi ra ngoài."
             } catch (e: Exception) {
                 Diagnostics.recordHandled(context, "save", failure, e)
                 if (e is SaveTransferException) e.message else failure
             }
-            stat = withContext(Dispatchers.IO) { SaveVault.summary(context, javaData) }
+            stat = withContext(Dispatchers.IO) { SaveVault.summary(context, SaveVaultFlow.javaData(context)) }
             busy = false
         }
     }
@@ -58,13 +77,14 @@ internal fun SaveVaultPanel() {
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) run("Xuất thất bại") {
-            val result = SaveVaultFlow.export(context, uri, javaData, WebViewSaveStore(context))
+            val result = SaveVaultFlow.export(context, uri, SaveVaultFlow.javaData(context), WebViewSaveStore(context))
             "Đã xuất ${result.files} mục" + missingText(result.missing)
         }
     }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) run("Nhập thất bại (tệp không đúng hoặc không ghi được)") {
-            val result = SaveVaultFlow.import(context, uri, javaData, WebViewSaveStore(context))
+            backup = null
+            val result = SaveVaultFlow.import(context, uri, SaveVaultFlow.javaData(context), WebViewSaveStore(context))
             backup = result.backup
             "Đã nhập ${result.files} mục, save cũ đã được sao lưu" + missingText(result.missing)
         }
