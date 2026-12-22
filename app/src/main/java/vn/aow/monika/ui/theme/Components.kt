@@ -407,7 +407,9 @@ fun Screen(content: @Composable BoxScope.() -> Unit) {
 val DockClearance = 110.dp
 
 @Composable
-fun dockContentClearance(insets: androidx.compose.foundation.layout.WindowInsets = androidx.compose.foundation.layout.WindowInsets.navigationBars): Dp = DockClearance +
+fun dockContentClearance(insets: androidx.compose.foundation.layout.WindowInsets = androidx.compose.foundation.layout.WindowInsets.navigationBars): Dp =
+    // Ngang: thanh trái thay menu nổi, chỉ chừa lề thở.
+    (if (LocalNavRailWidth.current > 0.dp) 16.dp else DockClearance) +
     with(androidx.compose.ui.platform.LocalDensity.current) {
         insets.getBottom(this).toDp()
     }

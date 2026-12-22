@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,8 +58,8 @@ import vn.aow.monika.runner.LaunchResult
 import vn.aow.monika.ui.theme.ChipBar
 import vn.aow.monika.ui.theme.CircleButton
 import vn.aow.monika.ui.theme.DarkButton
-import vn.aow.monika.ui.theme.DockClearance
 import vn.aow.monika.ui.theme.EmptyState
+import vn.aow.monika.ui.theme.dockContentClearance
 import vn.aow.monika.ui.theme.GradientButton
 import vn.aow.monika.ui.theme.Monika
 import vn.aow.monika.ui.theme.MonikaCard
@@ -93,9 +94,9 @@ fun LibraryScreen(onSettings: () -> Unit) {
     val games = scanned.orEmpty()
     var reloadKey by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
-    var filter by remember { mutableStateOf(FILTER_ALL) }
-    var systemFilter by remember { mutableStateOf<String?>(null) }
-    var query by remember { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf(FILTER_ALL) }
+    var systemFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
     var systemSheet by remember { mutableStateOf(false) }
     var libMenu by remember { mutableStateOf(false) }
     var gameMenu by remember { mutableStateOf<Game?>(null) }
@@ -264,7 +265,9 @@ fun LibraryScreen(onSettings: () -> Unit) {
         }
         if (section == LibrarySection.PLAY) LazyVerticalGrid(
             GridCells.Fixed(2), Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = DockClearance),
+            // V152 (targetSdk 36, edge-to-edge bắt buộc): giống bản github — cộng inset thanh điều hướng
+            // vào khoảng chừa của menu nổi để hàng cuối của tab "Chơi" không bị che.
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = dockContentClearance()),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Game của lần cài trước chưa đọc được → mời chọn lại tệp (bản Play không xin quyền bộ nhớ).

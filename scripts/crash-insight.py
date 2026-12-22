@@ -337,6 +337,7 @@ def parse_frame(line):
     return {"index": index, "lib": name.group(0), "build_id": build.group(1).lower() if build else None, "text": text}
 
 
+MAIN_FRAMES = 12              # ANR: ngăn xếp Java sâu hơn native, 8 dòng chưa tới được mã của app
 MAIN_HEADER = re.compile(r'^\s*"main"(?:.*?\btid=\d+\s+([A-Za-z]+))?')
 # Khung Java trong trace ANR: chỉ nhận tên lớp/phương thức + tệp nguồn:dòng, không có chỗ cho đường dẫn hay tên game.
 JAVA_FRAME = re.compile(r"^\s*at ([A-Za-z0-9_.$<>-]+)\s*\((Native method|[A-Za-z0-9_$]+\.(?:java|kt)(?::\d+)?)?")
@@ -363,7 +364,7 @@ def main_thread_frames(body):
             frame = {"index": len(frames), "lib": None, "build_id": None, "text": text}
         if frame:
             frames.append(frame)
-        if len(frames) >= DETAIL_FRAMES - 1:
+        if len(frames) >= MAIN_FRAMES:
             break
     if not frames:
         return []

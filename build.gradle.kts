@@ -45,3 +45,11 @@ plugins {
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.kover) apply false
 }
+
+// Robolectric tự tải android-all từ Maven Central (ngoài cache Gradle) nên cũng dùng bản sao,
+// nếu không test dễ đỏ vì lỗi 429. Xem settings.gradle.kts.
+subprojects {
+    tasks.withType<Test>().configureEach {
+        systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+    }
+}

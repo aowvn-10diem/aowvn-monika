@@ -2,6 +2,17 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
+## [v0.8.20](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.20) (Bản thử)
+<!-- bien-tap: v0.8.20 -->
+> Phát hành ngày 22/12/2026 (UTC) dạng bản thử.
+
+- **Sửa lỗi:** Game ghép từ gói Monika Pack hoặc từ thông báo có bản Việt hóa nay mở chơi được từ Thư viện. ([#779](https://github.com/aowvn-10diem/aowvn-monika/pull/779))
+- **Sửa lỗi:** Bấm giải nén nhiều lần, hoặc game nhiều phần tải xong cùng lúc, không còn làm mất tệp nén vừa tải. ([#781](https://github.com/aowvn-10diem/aowvn-monika/pull/781))
+- **Sửa lỗi:** Bật hoặc tắt mã cheat không còn làm máy bị treo, hay gặp nhất ở game NDS. ([#781](https://github.com/aowvn-10diem/aowvn-monika/pull/781))
+- **Sửa lỗi:** Ghép bản Việt hóa không còn báo "Máy không đủ bộ nhớ" trong khi máy vẫn đủ. ([#785](https://github.com/aowvn-10diem/aowvn-monika/pull/785))
+- **Mới:** Hỗ trợ Android 16. ([#782](https://github.com/aowvn-10diem/aowvn-monika/pull/782))
+- Nội bộ: công cụ tạo Monika Pack và hướng dẫn tạo gói ([#780](https://github.com/aowvn-10diem/aowvn-monika/pull/780)); thông tin cập nhật trong app trỏ về bản 0.8.19 ([#774](https://github.com/aowvn-10diem/aowvn-monika/pull/774)); đặc tả bộ nút giả lập mới, chưa có trong bản này ([#784](https://github.com/aowvn-10diem/aowvn-monika/pull/784)).
+
 ## [v0.8.19](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.19) (Bản ổn định)
 <!-- bien-tap: v0.8.19 -->
 > Phát hành ngày 15/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 16/12/2026 (UTC).
