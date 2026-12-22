@@ -130,7 +130,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
           script: |
             mkdir -p out
-            adb install -r app-universal-release.apk
+            adb install -r app-github-universal-release.apk
             adb logcat -c
             maestro test .maestro --format junit --output out/maestro.xml --test-output-dir out/shots || echo FAILED > out/maestro.failed
             adb logcat -d > out/logcat.txt
