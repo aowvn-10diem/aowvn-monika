@@ -173,7 +173,7 @@ class BrowserDownloads(
                             job.pixeldrainPage = PixeldrainHost.pageUrl(target)
                             main.post { job.viaPixeldrain = true }
                             // [A109] Chuyển tới trang xem tệp thì đổi sang link API, không tải nhầm trang HTML.
-                            if (official()) {
+                            if (official() && PixeldrainHost.isViewerPage(target)) {
                                 target = (PixeldrainHost.target(target, hosts()) as? PixeldrainHost.Target.Single)?.directUrl
                                     ?: throw IOException("Link Pixeldrain này chưa tải thẳng được.")
                             }

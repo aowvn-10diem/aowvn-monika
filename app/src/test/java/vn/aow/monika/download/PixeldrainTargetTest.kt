@@ -27,6 +27,12 @@ class PixeldrainTargetTest {
         assertEquals(Target.Unsupported, of("https://pixeldrain.com@evil.test/u/abc123"))
     }
 
+    @Test fun chiTrangXemMoiDoiSangApi() {
+        assertEquals(true, PixeldrainHost.isViewerPage("https://pixeldrain.com/u/abc"))
+        assertEquals(false, PixeldrainHost.isViewerPage("https://pixeldrain.com/api/file/abc?download&x=1"))
+        assertEquals("máy chủ phát tệp thì đi theo nguyên địa chỉ", false, PixeldrainHost.isViewerPage("https://cdn.pixeldrain.com/abc"))
+    }
+
     @Test fun trangDeMoBangTrinhDuyetNgoai() {
         assertEquals("https://pixeldrain.com/u/abc", PixeldrainHost.pageUrl("https://pixeldrain.com/api/file/abc?download"))
         assertEquals("https://pixeldrain.com/d/abc", PixeldrainHost.pageUrl("https://pixeldrain.com/api/filesystem/abc?attach"))

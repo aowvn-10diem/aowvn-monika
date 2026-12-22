@@ -57,6 +57,11 @@ object PixeldrainHost {
         } ?: Target.Unsupported
     }
 
+    /** Trang web (`/u/`, `/d/`, `/l/`) chứ không phải địa chỉ trả tệp (API, máy chủ phát tệp). */
+    fun isViewerPage(url: String): Boolean =
+        // diag: bỏ qua URL hỏng — coi như không phải trang xem, để luồng tải báo lỗi của nó.
+        matches(url) && runCatching { URI(url.trim()).rawPath }.getOrNull().orEmpty().trimStart('/').substringBefore('/') in setOf("u", "d", "l")
+
     fun fileUrl(id: String): String = "$SITE/api/file/$id?download"
 
     /** Trang web tương ứng để người dùng mở bằng trình duyệt ngoài (link API → trang xem tệp). */
