@@ -72,6 +72,7 @@ class TargetSdk36BackOptOutTest {
         ".apkinstall.ApkInstallActivity",
         // V212: bản Play tắt đăng nhập ([A65]), không khai cửa nhận link đăng nhập web.
         ".account.AuthCallbackActivity",
+        ".download.PixeldrainActivity",
     )
 
     @Test fun gameActivitiesOptOutSoAndroid16StillDeliversBackKey() {

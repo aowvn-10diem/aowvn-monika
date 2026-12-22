@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -173,7 +174,8 @@ internal fun LibraryPlayPage(
                     }
                     if (hero != null && !sideHero) item(key = "hero", span = full) {
                         if (kind == WindowKind.SHORT_LANDSCAPE) LibraryHeroStrip(hero) { actions.onPlay(hero) }
-                        else LibraryHero(hero, { actions.onPlay(hero) }, Modifier.fillMaxWidth().height(208.dp))
+                        // Cao tối thiểu 208dp: tên hai dòng hay cỡ chữ lớn thì bìa cao thêm, không cắt nút "Chơi tiếp".
+                        else LibraryHero(hero, { actions.onPlay(hero) }, Modifier.fillMaxWidth().heightIn(min = 208.dp))
                     }
                     if (state.games.isNotEmpty()) item(key = "chips", span = full) {
                         ChipBar(

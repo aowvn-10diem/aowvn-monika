@@ -17,7 +17,7 @@ internal fun FeedOff(onEnable: () -> Unit) {
     EmptyState(
         R.drawable.fluent3d_newspaper,
         "Bài viết đang tắt",
-        "Bản tự build không tự tải bài viết từ aow.vn. Bật để xem tin và nhận thông báo bài mới.",
+        "Bật để xem tin từ aow.vn và nhận thông báo bài mới.",
     ) {
         GradientButton("Bật bài viết", onEnable)
     }

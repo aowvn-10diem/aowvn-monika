@@ -116,7 +116,7 @@ class FeedViewModel(
                     posts.addAll(it.filter { p -> posts.none { old -> old.id == p.id } })
                     endReached = it.isEmpty()
                 }
-                .onFailure { error = it.message ?: "Lỗi mạng" }
+                .onFailure { error = vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.LOAD_PAGE) }
             loading = false
         }
     }
@@ -129,6 +129,8 @@ fun GamesScreen(onOpen: (Post) -> Unit, focusSearch: Boolean = false, vm: FeedVi
     val c = Monika.colors
     val cfg by AppGraph.config.config.collectAsState()
     var feedOn by remember { mutableStateOf(AppGraph.feedEnabled) }
+    // V212: quyền thông báo xin lúc người chơi bật bài viết, không xin lúc mở app.
+    val askNotifications = rememberNotificationAsk()
     var text by remember { mutableStateOf(vm.query) }
     LaunchedEffect(Unit) { if (vm.posts.isEmpty() && !vm.loading) vm.load(reset = true) }
     val focus = remember { FocusRequester() }
@@ -176,6 +178,7 @@ fun GamesScreen(onOpen: (Post) -> Unit, focusSearch: Boolean = false, vm: FeedVi
                     FeedOff {
                         AppGraph.setFeedEnabled(true)
                         feedOn = true
+                        askNotifications()
                         vm.load(reset = true)
                     }
                 }

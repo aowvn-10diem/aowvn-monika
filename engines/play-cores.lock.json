@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "_ghi_chu": "V212: lõi và trình chạy ĐÓNG SẴN trong bản Google Play (không tải mã từ mạng). Mỗi lõi dựng từ nguồn ghim theo công thức V198 trong engines/sources.lock.json (scripts/prepare-core-build.py). Workflow dựng AAB lấy tệp .so trong gói <core>-<abi>.zip, đổi tên thành jniName, đổ vào app/build/generated/play-cores/jni/<abi>/; tệp hệ thống vào app/build/generated/play-cores/assets/play-cores/system/<core>.zip; Ruffle vào app/build/generated/play-ruffle/assets/ruffle/. sha256 trống = chưa có bản dựng đã kiểm; workflow phải điền và đối chiếu trước khi đóng AAB. scripts/play-config.py chỉ giữ hệ máy có lõi ở đây.",
+  "jniName": "lib{core}_libretro_android.so",
+  "cores": {
+    "mgba": {
+      "systems": ["gba"],
+      "abis": ["arm64-v8a", "armeabi-v7a"],
+      "source": "engines/sources.lock.json#cores.mgba",
+      "license": "MPL-2.0",
+      "sha256": {}
+    },
+    "ppsspp": {
+      "systems": ["psp"],
+      "abis": ["arm64-v8a", "armeabi-v7a"],
+      "source": "engines/sources.lock.json#cores.ppsspp",
+      "license": "GPL-2.0-or-later",
+      "systemFiles": "ppsspp-system",
+      "_ghi_chu": "Tệp hệ thống PPSSPP (phông flash0, dữ liệu) lấy từ thư mục assets/ của đúng commit ppsspp đã ghim, nén thành PPSSPP/... trong ppsspp.zip.",
+      "sha256": {}
+    },
+    "pcsx_rearmed": {
+      "systems": ["ps1"],
+      "abis": ["arm64-v8a", "armeabi-v7a"],
+      "source": "engines/sources.lock.json#cores.pcsx_rearmed",
+      "license": "GPL-2.0-only",
+      "_ghi_chu": "BIOS HLE có sẵn trong lõi; không kèm BIOS Sony.",
+      "sha256": {}
+    },
+    "melondsds": {
+      "systems": ["nds"],
+      "abis": ["arm64-v8a"],
+      "source": "engines/sources.lock.json#cores.melondsds",
+      "license": "GPL-3.0-or-later",
+      "_ghi_chu": "Firmware/BIOS thay thế (freebios) dựng sẵn trong lõi; không kèm BIOS Nintendo. Máy armv7 chưa có lõi NDS ở bản Play.",
+      "sha256": {}
+    }
+  },
+  "ruffle": {
+    "package": "@ruffle-rs/ruffle",
+    "version": "0.8.0",
+    "license": "MIT OR Apache-2.0",
+    "tarball": "https://registry.npmjs.org/@ruffle-rs/ruffle/-/ruffle-0.8.0.tgz",
+    "integrity": "sha512-zN3i1HFjSrH0VhdUlz0c5Fd2aVqYz4pgQ4UlmmeJ/GdCcIdgIl4uWOdPwG+LoU/4JuuNAnPecjtoLbgiSTRCCw==",
+    "tarballSha256": "33e36db218a69723bf9263ccaddcabf2a8cf59d4634e28fa89a60d6969357363",
+    "assetDir": "ruffle",
+    "files": {
+      "ruffle.js": "3abfdeee9373e3ad654973d31cbb255d75dfdcbf44124d5d9882f026d99bc8b7",
+      "ruffle_web_bg.QDRSAAAZ.wasm": "ab23c8d226603425f4f4b620aa035c64df46dba9e8149e7e33ef54e0a25547cb",
+      "ruffle_web-wasm_mvp_bg.UMWKJ7EM.wasm": "070f9859d2ebe421388cc437ccf950fe98c344850ba91faf340730a00e14df44",
+      "LICENSE_MIT": "4de9338a7879c68e911742a7d691f0797ff1ef8d8a6fb978b0c711e258fe959c",
+      "LICENSE_APACHE": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+    }
+  }
+}

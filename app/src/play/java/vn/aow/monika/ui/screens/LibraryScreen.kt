@@ -141,7 +141,8 @@ fun LibraryScreen(onSettings: () -> Unit) {
     val infoTick by AppGraph.gameInfo.updated.collectAsState()
     // V132: cấu hình từ xa tăng bản → quét lại danh sách, không cần khởi động lại app.
     val config by AppGraph.config.config.collectAsState()
-    LaunchedEffect(reloadKey, playedTick, infoTick, config.configVersion) {
+    val ghepTick by vn.aow.monika.ghep.GhepRequests.completed.collectAsState()
+    LaunchedEffect(reloadKey, playedTick, infoTick, ghepTick, config.configVersion) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             val listed = withContext(Dispatchers.IO) { AppGraph.library.list() to AppGraph.library.cachedDocuments }
             documents = listed.second
@@ -179,7 +180,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
                             else -> messages += "\"${r.dir.name}\" chưa giải nén được: ${r.error}\nBấm \"Giải nén\" ở game đó để thử lại."
                         }
                     }
-                    .onFailure { messages += "Lỗi thêm game: ${it.message}" }
+                    .onFailure { messages += vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.ADD_GAME) }
             }
             busy = false
             reloadKey++

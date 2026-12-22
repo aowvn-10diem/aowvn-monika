@@ -44,8 +44,8 @@ android {
         // App thuần Việt: chỉ giữ tài nguyên tiếng Việt (J2ME Loader và thư viện kèm theo cũng hiện tiếng Việt
         // kể cả khi máy đặt ngôn ngữ khác). Bỏ ~40 ngôn ngữ thừa → APK nhẹ hơn.
         resourceConfigurations += listOf("vi")
-        versionCode = 65
-        versionName = "0.8.20"
+        versionCode = 66
+        versionName = "0.8.21"
         // V56: runner chỉ nằm trong APK instrumentation, không thêm lối vào app phát hành.
         testInstrumentationRunner = "vn.aow.monika.testlab.KirikiriArmRunner"
         // Link file cấu hình từ xa (Cloudflare Worker, repo giữ private).
@@ -116,7 +116,25 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        // Mặc định JVM test chỉ có 512 MB; hơn 1.600 ca Robolectric chạy chung đã tràn bộ nhớ trên CI.
+        unitTests.all { it.maxHeapSize = "2g" }
+    }
+    // V212: Android Lint chỉ chạy bộ kiểm chính sách Play; workflow `bundle-play.yml` gọi `lintPlayRelease`
+    // trước khi đóng AAB, có lỗi là dừng. Chỉ dùng mã có sẵn ở AGP 8.7 (mã lạ làm lint báo lỗi cấu hình).
+    // V212: bộ lint chính sách Play chỉ bật khi workflow dựng AAB truyền `-Pmonika.lintPlay=true`,
+    // để build thường và lintVital của bản phát hành GitHub giữ nguyên hành vi cũ.
+    if (providers.gradleProperty("monika.lintPlay").orNull == "true") {
+        lint {
+            checkOnly += setOf(
+                "ExpiredTargetSdkVersion", "ScopedStorage", "QueryAllPackagesPermission",
+                "UnsafeDynamicallyLoadedCode", "ExportedService", "ExportedReceiver",
+                "MissingPermission", "ForegroundServiceType",
+            )
+            abortOnError = true
+        }
+    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -153,13 +171,29 @@ val playConfig by tasks.registering(Exec::class) {
     val source = rootProject.file("config/monika-config.json")
     val script = rootProject.file("scripts/play-config.py")
     val output = layout.buildDirectory.file("generated/play-assets/monika-config.json")
-    inputs.files(source, script)
+    // V212: catalog Play chỉ giữ hệ có lõi đóng sẵn, đọc từ tệp khóa này.
+    val playCores = rootProject.file("engines/play-cores.lock.json")
+    inputs.files(source, script, playCores)
     outputs.file(output)
     commandLine("python3", script.absolutePath, source.absolutePath, output.get().asFile.absolutePath)
 }
 android.sourceSets["play"].assets.srcDir(playConfig.map {
     layout.buildDirectory.dir("generated/play-assets").get().asFile
 })
+// V212: lõi libretro + tệp hệ thống và Ruffle đóng sẵn cho bản Play (khai trong `engines/play-cores.lock.json`).
+// Workflow dựng AAB đổ tệp vào các thư mục sinh ra này trước khi build; Gradle không tải gì. Build thường (debug, CI)
+// để trống vẫn build được — khi đó bản Play báo "chưa hỗ trợ" cho hệ thiếu lõi.
+android.sourceSets["play"].jniLibs.srcDir(layout.buildDirectory.dir("generated/play-cores/jni"))
+android.sourceSets["play"].assets.srcDir(layout.buildDirectory.dir("generated/play-cores/assets"))
+android.sourceSets["play"].assets.srcDir(layout.buildDirectory.dir("generated/play-ruffle/assets"))
+// libretrodroid `dlopen` lõi theo đường dẫn tuyệt đối → bản Play cần `.so` được giải ra nativeLibraryDir,
+// cả khi cài từ APK lẫn từ AAB qua Google Play. Chỉ flavor play; bản GitHub giữ nguyên cách đóng gói.
+androidComponents {
+    onVariants(selector().withFlavor("distribution" to "play")) { variant ->
+        variant.packaging.jniLibs.useLegacyPackaging.set(true)
+        variant.packaging.jniLibs.useLegacyPackagingFromBundle.set(true)
+    }
+}
 // AGP chuyển srcDir thành File khi tạo một số task nên vẫn cần cạnh dependency tường minh.
 tasks.matching {
     it.name.startsWith("mergePlay") && it.name.endsWith("Assets") ||

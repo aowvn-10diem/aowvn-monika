@@ -85,7 +85,7 @@ fun PostScreen(postId: String, onGo: (String) -> Unit = {}, onBack: () -> Unit) 
         when {
             result == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner() }
             result.isFailure -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                EmptyState(R.drawable.fluent3d_newspaper, "Không mở được bài", result.exceptionOrNull()?.message.orEmpty()) {
+                EmptyState(R.drawable.fluent3d_newspaper, "Không mở được bài", vn.aow.monika.ui.UserErrorText.of(result.exceptionOrNull(), vn.aow.monika.ui.UserErrorText.Action.LOAD_PAGE)) {
                     DarkButton("Quay lại", onBack)
                 }
             }
@@ -125,7 +125,7 @@ private fun PostContent(post: Post, onGo: (String) -> Unit, onBack: () -> Unit) 
             modifier = Modifier.fillMaxSize(),
         )
         // Mọi thao tác dồn xuống thanh nổi dưới đáy (vùng ngón cái): Quay lại · Tải game · Menu.
-        val direct = links.firstOrNull { it.directUrl != null }
+        val direct = links.firstOrNull { it.directUrl != null } ?: links.firstOrNull { downloadsInApp(it) }
         Row(
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 18.dp)
                 .softShadow(Radius.pill, floating = true)
@@ -142,7 +142,7 @@ private fun PostContent(post: Post, onGo: (String) -> Unit, onBack: () -> Unit) 
                     { if (direct != null) startDownload(direct.pageUrl) else sheet = PostSheet.LINKS },
                     Modifier.weight(1f),
                     icon = R.drawable.ic_fluent_arrow_download_24_regular,
-                    subtitle = direct?.let { listOf(it.label, it.hostName).filter(String::isNotBlank).distinct().joinToString(" · ") } ?: "${links.size} link",
+                    subtitle = direct?.let { linkSubtitle(it) } ?: "${links.size} link",
                 )
                 else -> DarkButton("Đánh giá bản dịch", { showReviews = true }, Modifier.weight(1f), icon = R.drawable.ic_fluent_star_24_regular)
             }
@@ -178,10 +178,15 @@ private fun PostContent(post: Post, onGo: (String) -> Unit, onBack: () -> Unit) 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     links.forEach { link ->
                         val title = listOf(link.label.ifBlank { "Tải" }, link.hostName).distinct().joinToString(" · ")
+                        val inApp = downloadsInApp(link)
                         SheetRow(
-                            title, icon = if (link.directUrl != null) R.drawable.ic_fluent_arrow_download_24_regular else R.drawable.ic_fluent_open_24_regular,
-                            subtitle = if (link.directUrl != null) "Tải trong app" else "Mở trình duyệt",
-                            trailing = { SheetChip(if (link.directUrl != null) "Tải" else "Mở", link.directUrl != null) { close(); startDownload(link.pageUrl) } },
+                            title, icon = if (inApp) R.drawable.ic_fluent_arrow_download_24_regular else R.drawable.ic_fluent_open_24_regular,
+                            subtitle = when {
+                                !inApp -> "Mở trình duyệt"
+                                link.directUrl == null -> "Tải trong app · ${vn.aow.monika.download.PixeldrainHost.WARNING}"
+                                else -> "Tải trong app"
+                            },
+                            trailing = { SheetChip(if (inApp) "Tải" else "Mở", inApp) { close(); startDownload(link.pageUrl) } },
                             onClick = { close(); startDownload(link.pageUrl) },
                         )
                     }
@@ -208,6 +213,15 @@ private fun PostContent(post: Post, onGo: (String) -> Unit, onBack: () -> Unit) 
 
     if (showReviews) ReviewsSheet(post.id) { showReviews = false }
 }
+
+/** Link tải được ngay trong app: host tải thẳng, hoặc Pixeldrain khi là APK chính chủ [A109]. */
+internal fun downloadsInApp(link: vn.aow.monika.download.DownloadLink): Boolean =
+    link.directUrl != null || (AppGraph.officialBuild && vn.aow.monika.download.PixeldrainHost.matches(link.pageUrl))
+
+/** Chữ nhỏ trên nút "Tải game"; tệp Pixeldrain ghi rõ là bên thứ ba. */
+internal fun linkSubtitle(link: vn.aow.monika.download.DownloadLink): String =
+    listOf(link.label, link.hostName).filter(String::isNotBlank).distinct().joinToString(" · ") +
+        if (vn.aow.monika.download.PixeldrainHost.matches(link.pageUrl)) " (bên thứ ba)" else ""
 
 private enum class PostSheet { NONE, MENU, LINKS, COMMUNITY }
 
@@ -262,18 +276,20 @@ private fun createPostWebView(context: Context, scope: CoroutineScope, post: Pos
 
 /** Bấm link: host tải thẳng → tải trong app (kèm tên + ảnh bìa từ bài); còn lại → trình duyệt. */
 fun handleLink(context: Context, scope: CoroutineScope, url: String, post: Post? = null, onStarted: (Long) -> Unit = {}) {
+    val meta = post?.let {
+        GameMeta(GameMeta.cleanTitle(it.title), GameMeta.largeCover(it.thumbnail), it.url, it.id, it.labels)
+    }
+    // [A109] Bản chính chủ: link Pixeldrain tải trong app, kèm tên + ảnh bìa của bài.
+    if (vn.aow.monika.download.PixeldrainRoute.take(context, url, meta)) return
     val direct = LinkResolver.resolve(url, AppGraph.config.current.downloadHosts)?.directUrl
     if (direct == null) {
         openInApp(context, url)
         return
     }
-    val meta = post?.let {
-        GameMeta(GameMeta.cleanTitle(it.title), GameMeta.largeCover(it.thumbnail), it.url, it.id, it.labels)
-    }
     scope.launch {
         runCatching { AppGraph.downloader.enqueue(direct, meta = meta) }
             .onSuccess { id -> onStarted(id) }
-            .onFailure { Toast.makeText(context, "Lỗi: ${it.message}", Toast.LENGTH_LONG).show() }
+            .onFailure { Toast.makeText(context, vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.DOWNLOAD), Toast.LENGTH_LONG).show() }
     }
 }
 

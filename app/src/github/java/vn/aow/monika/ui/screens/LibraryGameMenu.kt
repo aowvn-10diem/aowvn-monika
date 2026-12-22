@@ -63,7 +63,7 @@ internal fun androidx.compose.foundation.layout.BoxScope.GameMenuSheet(
     var patchTarget by remember { mutableStateOf<Game?>(null) }
     val patchPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val target = patchTarget; patchTarget = null
-        if (uri != null && target != null) scope.launch {
+        if (uri != null && target != null && !vn.aow.monika.patch.PatchFlow.handOffToGhep(context, uri)) scope.launch {
             val msg = vn.aow.monika.patch.PatchFlow.run(context, target.entry!!, uri)
             Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
             onPatched()

@@ -162,7 +162,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                             testing = true
                             scope.launch {
                                 val r = runCatching { AppGraph.screenTranslator.translateTexts(listOf(if (lang == "ja") "こんにちは、勇者よ。" else "Welcome, hero. Your journey begins here.")).first() }
-                                Toast.makeText(context, r.getOrElse { "Lỗi: ${it.message}" }, Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, r.getOrElse { vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.TRANSLATE) }, Toast.LENGTH_LONG).show()
                                 testing = false
                             }
                         }, R.drawable.ic_fluent_globe_24_regular)
@@ -231,27 +231,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                     primaryGradient(),
                     "Save game", "Monika quản lý · sao lưu / chuyển máy",
                 ) {
-                    val ctx = androidx.compose.ui.platform.LocalContext.current
-                    val scope = androidx.compose.runtime.rememberCoroutineScope()
-                    var msg by remember { mutableStateOf<String?>(null) }
-                    var stat by remember { mutableStateOf(vn.aow.monika.library.SaveVault.summary(ctx)) }
-                    val exp = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")) { u ->
-                        if (u != null) scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                            val n = runCatching { vn.aow.monika.library.SaveVault.export(ctx, u) }.getOrDefault(-1)
-                            msg = if (n >= 0) "Đã xuất $n file save" else "Xuất thất bại"
-                        }
-                    }
-                    val imp = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { u ->
-                        if (u != null) scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                            val n = runCatching { vn.aow.monika.library.SaveVault.import(ctx, u) }.getOrDefault(-1)
-                            stat = vn.aow.monika.library.SaveVault.summary(ctx)
-                            msg = if (n >= 0) "Đã nhập $n file save" else "Nhập thất bại (file không đúng)"
-                        }
-                    }
-                    Text("Đang giữ ${stat.first} file save · ${stat.second / 1024} KB (save pin, save state mọi giả lập, dữ liệu 3DS).", style = Monika.type.caption, color = c.textSecondary)
-                    SoftPillButton("Xuất save ra file .zip", { exp.launch("aow-monika-save.zip") }, R.drawable.ic_fluent_document_24_regular)
-                    SoftPillButton("Nhập save từ file .zip", { imp.launch(arrayOf("application/zip", "application/octet-stream")) }, R.drawable.ic_fluent_document_24_regular)
-                    msg?.let { Text(it, style = Monika.type.bodyStrong, color = c.text) }
+                    SaveVaultPanel()
                 }
 
                 SettingGroup(
@@ -278,8 +258,8 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                         val installed = remember(id, refreshTick) { AppGraph.cores.installedVersion(id) }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(id, style = Monika.type.body, color = c.text, modifier = Modifier.weight(1f))
-                            Tag(when (installed) { null -> "Chưa cài"; def.version -> "Đã có"; else -> "Có bản mới" }, accent = installed == def.version)
-                            if (installed != null) SoftPillButton("Xóa", { AppGraph.cores.delete(id); refreshTick++ }, modifier = Modifier.padding(start = 8.dp))
+                            // V212: lõi đóng sẵn trong APK nên không có nút Xóa; thiếu lõi là bản này chưa hỗ trợ.
+                            Tag(if (installed != null) "Đã có" else "Chưa hỗ trợ", accent = installed != null)
                         }
                     }
                 }

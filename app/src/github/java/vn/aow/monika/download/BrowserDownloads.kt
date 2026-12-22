@@ -43,10 +43,11 @@ enum class DlState { RUNNING, READY, SAVING, SAVED, FAILED, CANCELED }
  * 4xx là link chết / tệp đã bị xoá / máy chủ chặn — chuyện của nguồn tải, người chơi chỉ cần link khác;
  * 5xx mới là sự cố phía máy chủ cần biết (có thể do app gửi sai).
  */
-class HttpStatusException(val code: Int) : IOException(
-    if (code in 400..499) "Máy chủ trả lỗi $code — liên kết có thể đã hỏng hoặc tệp đã bị xoá"
-    else "Máy chủ trả lỗi $code"
-) {
+class HttpStatusException(
+    val code: Int,
+    message: String = if (code in 400..499) "Máy chủ trả lỗi $code — liên kết có thể đã hỏng hoặc tệp đã bị xoá. Hãy tìm link tải khác trong bài viết."
+    else "Máy chủ trả lỗi $code. Hãy thử lại sau ít phút.",
+) : IOException(message), vn.aow.monika.ui.UserFacingError {
     val serverSide: Boolean get() = code >= 500
 }
 
@@ -71,6 +72,12 @@ class DlJob(val id: Int, val url: String, val userAgent: String?, val referer: S
     var confirmed by mutableStateOf(false)
     /** V193: người dùng đã thấy cảnh báo nguồn Pixeldrain và đồng ý tải — tách khỏi [confirmed] (tên/nơi lưu). */
     var pixeldrainConfirmed = false
+    /** Link ban đầu hoặc một bước chuyển hướng là Pixeldrain → bảng tải ghi nguồn bên thứ ba. */
+    var viaPixeldrain by mutableStateOf(false)
+    /** Màn mở bảng tải này tự lo lưu khi đóng; trình duyệt đóng không được lưu hộ. */
+    var ownSheet = false
+    /** Link Pixeldrain đang tải (sau chuyển hướng), để mở trình duyệt ngoài khi lỗi. */
+    @Volatile var pixeldrainPage: String? = null
     @Volatile var dest: SaveDest? = null
     @Volatile var call: Call? = null
     @Volatile var savedName: String = ""
@@ -87,7 +94,14 @@ class DlJob(val id: Int, val url: String, val userAgent: String?, val referer: S
  * người dùng đồng ý thì chuyển file sang đúng chỗ (cùng ổ = đổi tên tức thì, không chép) → thông báo hoàn tất.
  * Tải nền có dịch vụ nền + thông báo tiến độ, tiến độ hiện ở góc trình duyệt.
  */
-class BrowserDownloads(private val context: Context, private val http: OkHttpClient, private val prefs: Prefs) {
+class BrowserDownloads(
+    private val context: Context,
+    private val http: OkHttpClient,
+    private val prefs: Prefs,
+    /** [A109] APK chính chủ: được tải Pixeldrain không cần dán link. */
+    private val official: () -> Boolean = { false },
+    private val hosts: () -> List<vn.aow.monika.config.DownloadHost> = { emptyList() },
+) {
     val jobs = mutableStateListOf<DlJob>()
     /** Lượt tải cần hỏi tên / nơi lưu (hiện menu popup). */
     var sheetFor by mutableStateOf<DlJob?>(null)
@@ -110,6 +124,10 @@ class BrowserDownloads(private val context: Context, private val http: OkHttpCli
         val job = DlJob(ids.getAndIncrement(), url, userAgent, referer, mime, meta)
         job.name = suggestName(url, contentDisposition, mime)
         job.pixeldrainConfirmed = pixeldrainConfirmed
+        if (PixeldrainHost.matches(url)) {
+            job.viaPixeldrain = true
+            job.pixeldrainPage = PixeldrainHost.pageUrl(url)
+        }
         // V193 G2: chốt chặn cuối — không có đồng ý cảnh báo Pixeldrain thì không phát request nào.
         if (PixeldrainHost.matches(url) && !job.pixeldrainConfirmed) {
             job.error = "${PixeldrainHost.WARNING} Hãy dán link Pixeldrain trong mục Tải xuống để xác nhận."
@@ -146,15 +164,30 @@ class BrowserDownloads(private val context: Context, private val http: OkHttpCli
                     if (r.code in 300..399) {
                         val location = r.header("Location") ?: throw IOException("Chuyển hướng thiếu Location")
                         val next = r.request.url.resolve(location) ?: throw IOException("Chuyển hướng không hợp lệ")
-                        // Chốt từng hop: không gửi request tới Pixeldrain nếu chưa có đồng ý cảnh báo Pixeldrain.
-                        if (PixeldrainHost.matches(next.toString()) && !job.pixeldrainConfirmed) {
-                            throw IOException("${PixeldrainHost.WARNING} Link này chuyển tới Pixeldrain; hãy dán link Pixeldrain trong mục Tải xuống để xác nhận.")
+                        var target = next.toString()
+                        if (PixeldrainHost.matches(target)) {
+                            // Chốt từng hop: bản không chính chủ chưa đồng ý cảnh báo thì không gửi request tới Pixeldrain.
+                            if (!job.pixeldrainConfirmed && !official()) {
+                                throw vn.aow.monika.ui.UserFacingIOException("${PixeldrainHost.WARNING} Link này chuyển tới Pixeldrain; hãy dán link Pixeldrain trong mục Tải xuống để xác nhận.")
+                            }
+                            job.pixeldrainPage = PixeldrainHost.pageUrl(target)
+                            main.post { job.viaPixeldrain = true }
+                            // [A109] Chuyển tới trang xem tệp thì đổi sang link API, không tải nhầm trang HTML.
+                            if (official() && PixeldrainHost.isViewerPage(target)) {
+                                target = (PixeldrainHost.target(target, hosts()) as? PixeldrainHost.Target.Single)?.directUrl
+                                    ?: throw vn.aow.monika.ui.UserFacingIOException("Link Pixeldrain này chưa tải thẳng được. Hãy mở bằng trình duyệt.")
+                            }
                         }
                         if (++hops > MAX_REDIRECTS) throw IOException("Quá nhiều chuyển hướng")
-                        nextUrl = next.toString()
+                        nextUrl = target
                         return@use
                     }
-                    if (!r.isSuccessful) throw HttpStatusException(r.code)
+                    if (!r.isSuccessful) {
+                        if (!official() || !PixeldrainHost.matches(url)) throw HttpStatusException(r.code)
+                        // diag: bỏ qua thân lỗi đứt giữa chừng — vẫn báo theo mã HTTP.
+                        val body = runCatching { r.peekBody(4096).string() }.getOrDefault("")
+                        throw HttpStatusException(r.code, PixeldrainHost.errorText(PixeldrainApi.errorValue(body), r.code))
+                    }
                     // Kiểm "đã xác nhận" LẠI trên luồng chính lúc áp tên: nếu người dùng đặt tên đúng lúc tiêu đề máy chủ về (race), tên người dùng đặt không được bị đè.
                     r.header("Content-Disposition")?.let { cd -> main.post { if (!job.confirmed) job.name = suggestName(job.url, cd, job.mime) } }
                     val len = r.body!!.contentLength()
@@ -198,8 +231,17 @@ class BrowserDownloads(private val context: Context, private val http: OkHttpCli
                 // 4xx = link chết/nguồn chặn (người chơi đổi link là xong) → chỉ ghi vệt; 5xx mới lập báo cáo.
                 expected = { it is HttpStatusException && !it.serverSide },
             )
-            main.post { job.error = e.message ?: "Lỗi mạng"; job.state = DlState.FAILED }
-            Notifier.downloadDone(context, "Tải thất bại", "${job.name}: ${e.message ?: "lỗi mạng"}", Intent(context, MainActivity::class.java))
+            // Lỗi HTTP (gồm lời của PixeldrainHost.errorText cho link Pixeldrain) giữ nguyên câu; lỗi khác đổi sang lời thường.
+            val shown = (e as? HttpStatusException)?.message
+                ?: vn.aow.monika.ui.UserErrorText.of(e, vn.aow.monika.ui.UserErrorText.Action.DOWNLOAD)
+            main.post { job.error = shown; job.state = DlState.FAILED }
+            // [A109] Bản chính chủ: lượt Pixeldrain lỗi thì bấm thông báo mở trang của họ trong trình duyệt ngoài.
+            val page = job.pixeldrainPage?.takeIf { official() }
+            Notifier.downloadDone(
+                context, "Tải thất bại",
+                "${job.name}: $shown" + if (page != null) " Bấm để mở bằng trình duyệt." else "",
+                page?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it)) } ?: Intent(context, MainActivity::class.java),
+            )
         } finally {
             onJobFinished?.invoke(job)
         }
@@ -225,7 +267,7 @@ class BrowserDownloads(private val context: Context, private val http: OkHttpCli
 
     /** Lượt tải bị bỏ dở chưa chọn nơi lưu (đóng trình duyệt) → lưu theo lựa chọn lần trước, không để mất. */
     fun autoConfirmPending() {
-        jobs.filter { !it.confirmed && (it.state == DlState.RUNNING || it.state == DlState.READY) }.forEach { confirm(it, it.name, defaultDest()) }
+        jobs.filter { !it.ownSheet && !it.confirmed && (it.state == DlState.RUNNING || it.state == DlState.READY) }.forEach { confirm(it, it.name, defaultDest()) }
     }
 
     fun defaultDest(): SaveDest = when (prefs.dlDest) {
@@ -268,8 +310,8 @@ class BrowserDownloads(private val context: Context, private val http: OkHttpCli
                     openIntent = viewIntent(uri, mimeOf(name))
                 }
                 is SaveDest.Folder -> {
-                    val tree = DocumentFile.fromTreeUri(context, Uri.parse(dest.treeUri)) ?: throw IOException("Không mở được thư mục đã chọn")
-                    val doc = tree.createFile(mimeOf(name), name) ?: throw IOException("Không tạo được file trong thư mục đã chọn")
+                    val tree = DocumentFile.fromTreeUri(context, Uri.parse(dest.treeUri)) ?: throw vn.aow.monika.ui.UserFacingIOException("Không mở được thư mục đã chọn (có thể đã bị xoá hoặc hết quyền). Hãy bấm \"Chọn thư mục khác…\" để chọn thư mục lưu khác rồi tải lại.")
+                    val doc = tree.createFile(mimeOf(name), name) ?: throw vn.aow.monika.ui.UserFacingIOException("Không tạo được tệp trong thư mục đã chọn. Hãy bấm \"Chọn thư mục khác…\" để chọn thư mục lưu khác rồi tải lại.")
                     context.contentResolver.openOutputStream(doc.uri)!!.use { o -> job.part.inputStream().use { it.copyTo(o) } }
                     job.part.delete()
                     job.savedName = doc.name ?: name
@@ -285,8 +327,9 @@ class BrowserDownloads(private val context: Context, private val http: OkHttpCli
             Notifier.downloadDone(context, "Đã tải xong", "${job.savedName.ifBlank { name }} · lưu ở $place", openIntent)
         } catch (e: Exception) {
             vn.aow.monika.diag.Diagnostics.opFail(context, vn.aow.monika.diag.Diagnostics.Op.DOWNLOAD, "luu-file", e, name)
-            main.post { job.error = e.message ?: "Không lưu được"; job.state = DlState.FAILED }
-            Notifier.downloadDone(context, "Không lưu được file", "$name: ${e.message}", Intent(context, MainActivity::class.java))
+            val shown = vn.aow.monika.ui.UserErrorText.of(e, vn.aow.monika.ui.UserErrorText.Action.SAVE_FILE)
+            main.post { job.error = shown; job.state = DlState.FAILED }
+            Notifier.downloadDone(context, "Không lưu được file", "$name: $shown", Intent(context, MainActivity::class.java))
         }
     }
 
@@ -305,7 +348,10 @@ class BrowserDownloads(private val context: Context, private val http: OkHttpCli
             job.savedName = name
             return uri
         }
-        val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+        // Android 9 trở xuống: chưa có quyền ghi thì Tải xuống công khai không ghi được → lưu Tải xuống riêng của app.
+        val shared = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+        val dir = if ((shared.isDirectory || shared.mkdirs()) && shared.canWrite()) shared
+        else context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: throw IOException("Không ghi được vào Tải xuống")
         val target = unique(File(dir.apply { mkdirs() }, name))
         if (!job.part.renameTo(target)) { job.part.inputStream().use { i -> target.outputStream().use { i.copyTo(it) } }; job.part.delete() }
         job.savedName = target.name
