@@ -44,3 +44,6 @@
 -keep class com.mexa.** { *; }
 -keep class com.mot.iden.** { *; }
 -keep class ru.woesss.** { *; }
+# Aow Monika (V212): bản Play không đóng gói mobile-ffmpeg (compileOnly ở :j2me, chỉ bản GitHub có).
+# InternalDataSource vẫn tham chiếu lớp FFmpeg nhưng chỉ gọi khi FfmpegSupport dò thấy → R8 bỏ qua lớp thiếu.
+-dontwarn com.arthenica.mobileffmpeg.**

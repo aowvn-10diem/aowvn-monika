@@ -79,6 +79,49 @@ def for_play(source, cores=None):
     # giá trị trong catalog gốc. Để trống = bản Play bỏ qua tự kiểm cho tới khi điền SHA-256 chứng thư
     # Play App Signing vào đây.
     cfg['security'] = {'officialCertSha256': ''}
+    strip_play_extras(cfg)
+    return cfg
+
+
+# --- V212: bỏ phần catalog Play có thể bị coi là hỗ trợ lấy game trái phép (khối riêng) --------------
+# Mật khẩu giải nén của trang chia sẻ, bộ chặn quảng cáo (trình duyệt trong app không có ở bản Play),
+# tải trước lõi/gói từ mạng, kênh diễn đàn và mọi câu "xin game" ở mục cộng đồng.
+FORBIDDEN_COMMUNITY_WORDS = ('xin game',)
+FORBIDDEN_COMMUNITY_HOSTS = ('forum.aowvn.org',)
+
+
+def _community_text_ok(text):
+    return not any(word in (text or '').casefold() for word in FORBIDDEN_COMMUNITY_WORDS)
+
+
+def _clean_subtitle(text):
+    # "Hỏi đáp, xin game" -> "Hỏi đáp": bỏ từng vế có chữ cấm, giữ phần còn lại.
+    parts = [part.strip() for part in (text or '').split(',')]
+    return ', '.join(part for part in parts if part and _community_text_ok(part))
+
+
+def strip_play_extras(cfg):
+    cfg['archivePasswords'] = []
+    cfg['adblock'] = {**cfg.get('adblock', {}), 'enabled': False, 'lists': [], 'allow': []}
+    cfg['prefetchCores'] = []
+    cfg['prefetchByExtension'] = {}
+    community = cfg.get('community')
+    if isinstance(community, dict):
+        channels = []
+        for channel in community.get('channels', []):
+            url = channel.get('url', '')
+            if channel.get('id') == 'forum' or any(host in url for host in FORBIDDEN_COMMUNITY_HOSTS):
+                continue
+            channel = {**channel, 'subtitle': _clean_subtitle(channel.get('subtitle', ''))}
+            if not _community_text_ok(channel.get('name', '')):
+                continue
+            channels.append(channel)
+        community['channels'] = channels
+        if not channels:
+            # CommunityConfig.shown() tự dựng kênh Facebook "Hỏi đáp, xin game" khi danh sách trống:
+            # xoá luôn link gốc để không còn kênh nào hiện ở bản Play.
+            community['facebookGroup'] = ''
+            community['discord'] = ''
     return cfg
 
 

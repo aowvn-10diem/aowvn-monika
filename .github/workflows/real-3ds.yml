@@ -76,7 +76,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with: {cache-provider: basic}
       - name: Cài SDK/NDK như bản dựng sản phẩm
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-33" "ndk;22.1.7171670" "cmake;3.22.1" > /dev/null
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-33" "ndk;22.1.7171670" "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
       - name: Cài 7-Zip (giải RAR/7z/zip của gói game)
         if: ${{ inputs.rom == 'real' }}
         run: sudo apt-get update -qq && sudo apt-get install -y -qq 7zip > /dev/null
