@@ -41,6 +41,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -134,6 +142,7 @@ fun BoxScope.MonikaMenuSheet(
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun SheetCard(
     onDismiss: () -> Unit,
@@ -146,6 +155,11 @@ private fun SheetCard(
     size: Modifier,
 ) {
     val shape = Radius.hero
+    // Tay cầm: mở menu thì khung chọn nhảy vào menu và không lọt ra màn phía sau.
+    val gamepad = LocalGamepadMode.current
+    val focus = remember { FocusRequester() }
+    if (gamepad) LaunchedEffect(Unit) { focus.requestFocus() }
+    val trap = if (gamepad) Modifier.focusRequester(focus).focusProperties { exit = { FocusRequester.Cancel } }.focusGroup() else Modifier
     Column(
         Modifier.windowInsetsPadding(WindowInsets.navigationBars).windowInsetsPadding(WindowInsets.systemBars.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
             .padding(horizontal = 12.dp).padding(bottom = 12.dp)
@@ -153,7 +167,8 @@ private fun SheetCard(
             .shadow(24.dp, shape, ambientColor = Color(0x66FF7A32), spotColor = Color(0x66000000))
             .clip(shape).background(SheetColors.background).border(1.dp, SheetColors.border, shape)
             // Chạm vào thẻ không làm đóng menu.
-            .clickable(remember { MutableInteractionSource() }, null) {}
+            .pointerInput(Unit) { detectTapGestures {} }
+            .then(trap)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
@@ -191,6 +206,7 @@ private fun SheetCard(
 private fun SheetClose(onDismiss: () -> Unit) {
     Box(
         Modifier.size(36.dp).clip(Radius.pill).background(SheetColors.tile)
+            .focusRing(Radius.pill)
             .clickable(role = Role.Button, onClickLabel = "Đóng", onClick = onDismiss),
         contentAlignment = Alignment.Center,
     ) { Icon(painterResource(vn.aow.monika.R.drawable.ic_fluent_dismiss_24_regular), "Đóng", Modifier.size(18.dp), tint = SheetColors.text) }
@@ -202,7 +218,7 @@ fun SheetTile(a: SheetAction, onDismiss: () -> Unit, modifier: Modifier = Modifi
     val interaction = remember { MutableInteractionSource() }
     Column(
         modifier.alpha(if (a.enabled) 1f else 0.4f).clip(Radius.medium)
-            .pressable(interaction, { if (a.enabled) { if (!a.keepOpen) onDismiss(); a.onClick() } })
+            .pressable(interaction, { if (a.enabled) { if (!a.keepOpen) onDismiss(); a.onClick() } }, shape = Radius.medium)
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -243,7 +259,7 @@ fun SheetRow(
 ) {
     Row(
         modifier.fillMaxWidth().clip(Radius.medium).background(SheetColors.row)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.focusRing(Radius.medium).clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -263,6 +279,7 @@ fun SheetChip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick:
     Box(
         modifier.clip(Radius.pill)
             .background(if (on) primaryGradient() else Brush.linearGradient(listOf(SheetColors.tile, SheetColors.tile)))
+            .focusRing(Radius.pill)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,

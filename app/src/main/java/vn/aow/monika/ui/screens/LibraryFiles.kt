@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import vn.aow.monika.ui.theme.focusRing
 import vn.aow.monika.ui.theme.WindowKind
 import vn.aow.monika.ui.theme.LocalWindowKind
 import vn.aow.monika.ui.theme.DarkButton
@@ -325,7 +326,7 @@ internal fun LibraryFileRow(entry: LibraryFileEntry, onOpen: () -> Unit, onDelet
             }
             // Nút xoá nhẹ (nền chip) để không tranh chỗ với hành động chính là bấm mở tệp.
             Box(
-                Modifier.size(40.dp).clip(Radius.pill).background(c.chip).clickable(onClick = onDelete),
+                Modifier.size(40.dp).clip(Radius.pill).background(c.chip).focusRing(Radius.pill).clickable(onClick = onDelete),
                 contentAlignment = Alignment.Center,
             ) {
                 MonikaIcon(

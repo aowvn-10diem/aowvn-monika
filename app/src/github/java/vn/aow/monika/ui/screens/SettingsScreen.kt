@@ -55,6 +55,7 @@ import vn.aow.monika.download.DownloadLink
 import vn.aow.monika.download.LinkResolver
 import vn.aow.monika.runner.ExternalApps
 import vn.aow.monika.ui.theme.ChipBar
+import vn.aow.monika.ui.theme.GamepadModeSetting
 import vn.aow.monika.ui.theme.CircleButton
 import vn.aow.monika.ui.theme.DarkButton
 import vn.aow.monika.ui.theme.GradientButton
@@ -130,6 +131,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                         "Tự động: máy mạnh dùng hiệu ứng đầy đủ, máy yếu (RAM < 3GB hoặc < 6 nhân) dùng bản tiết kiệm, và tắt hẳn khi bạn tắt hiệu ứng trong Cài đặt Android.",
                         style = Monika.type.caption, color = c.textSecondary,
                     )
+                    GamepadModeSetting()
                 }
 
                 SettingGroup("controller", open, { open = it }, R.drawable.ic_fluent_xbox_controller_24_regular, primaryGradient(), "Tay cầm ảo", "Rung, hiệu ứng bấm và cỡ nút") {

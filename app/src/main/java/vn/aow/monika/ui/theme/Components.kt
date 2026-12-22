@@ -96,11 +96,11 @@ fun Modifier.softShadow(shape: Shape, floating: Boolean = false): Modifier {
 
 /** Nhấn thẻ/nút → thu nhỏ 0.98 (tắt khi máy tắt hiệu ứng). */
 @Composable
-fun Modifier.pressable(interaction: MutableInteractionSource, onClick: () -> Unit, role: Role = Role.Button, target: Float = 0.97f): Modifier {
+fun Modifier.pressable(interaction: MutableInteractionSource, onClick: () -> Unit, role: Role = Role.Button, target: Float = 0.97f, shape: Shape = Radius.pill): Modifier {
     val motion = Monika.motion
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed && motion.enabled) target else 1f, tween(motion.fast.coerceAtLeast(1)), label = "press")
-    return graphicsLayer { scaleX = scale; scaleY = scale }.clickable(interaction, null, role = role, onClick = onClick)
+    return graphicsLayer { scaleX = scale; scaleY = scale }.focusRing(shape).clickable(interaction, null, role = role, onClick = onClick)
 }
 
 @Composable
@@ -270,6 +270,7 @@ fun SectionTabs(items: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
             Box(
                 Modifier.weight(1f).height(38.dp).clip(Radius.pill)
                     .background(primaryGradient(), alpha = fade)
+                    .focusRing(Radius.pill)
                     .selectable(selected = on, role = Role.Tab, onClick = { onSelect(index) })
                     .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center,
@@ -325,7 +326,7 @@ fun MonikaCard(
     val interaction = remember { MutableInteractionSource() }
     Column(
         modifier.softShadow(shape).clip(shape).background(if (dark) c.surfaceDark else c.surface)
-            .then(if (onClick != null) Modifier.pressable(interaction, onClick, target = 0.98f) else Modifier)
+            .then(if (onClick != null) Modifier.pressable(interaction, onClick, target = 0.98f, shape = shape) else Modifier)
             .padding(padding),
         content = content,
     )
@@ -407,10 +408,16 @@ fun Screen(content: @Composable BoxScope.() -> Unit) {
 /** Khoảng đệm đáy nội dung để menu nổi không che (spec: 110dp). */
 val DockClearance = 110.dp
 
+/** Thanh phụ ở đáy (gợi ý nút tay cầm) làm nội dung phải chừa thêm. */
+val LocalBottomBarExtra = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
+/** false ở bản không có menu nổi (Play): đáy danh sách không phải chừa chỗ cho menu. */
+val LocalHasDock = androidx.compose.runtime.staticCompositionLocalOf { true }
+
 @Composable
 fun dockContentClearance(insets: androidx.compose.foundation.layout.WindowInsets = androidx.compose.foundation.layout.WindowInsets.navigationBars): Dp =
     // Ngang: thanh trái thay menu nổi, chỉ chừa lề thở.
-    (if (LocalNavRailWidth.current > 0.dp) 16.dp else DockClearance) +
+    (if (LocalNavRailWidth.current > 0.dp || !LocalHasDock.current) 16.dp else DockClearance) + LocalBottomBarExtra.current +
     with(androidx.compose.ui.platform.LocalDensity.current) {
         insets.getBottom(this).toDp()
     }

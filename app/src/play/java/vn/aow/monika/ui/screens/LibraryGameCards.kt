@@ -17,6 +17,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import vn.aow.monika.ui.theme.focusRing
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +58,7 @@ private val tileGradients = listOf(
 )
 
 /** Ô game: ảnh bìa gradient + minh họa 3D (chưa có ảnh bìa thật), tên, hệ máy. Bấm ô = mở trang chi tiết (V139). */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun GameTile(g: Game, onPlay: () -> Unit, onExtract: () -> Unit, onMenu: () -> Unit, onRedownload: () -> Unit, onRequestAccess: () -> Unit) {
     val c = Monika.colors
@@ -65,7 +71,13 @@ internal fun GameTile(g: Game, onPlay: () -> Unit, onExtract: () -> Unit, onMenu
         Box(
             Modifier.fillMaxWidth().aspectRatio(0.8f).clip(Radius.medium)
                 // Bấm ô = trang chi tiết; giữ lâu = menu của game.
-                .pointerInput(g.key) { detectTapGestures(onTap = { if (opensPage) openGamePage(context, g) }, onLongPress = { onMenu() }) }
+                .openMenuKey(onMenu)
+                .focusRing(Radius.medium)
+                // Ô mở được trang game thì chọn được bằng tay cầm; ô khác chỉ có nút riêng và giữ lâu.
+                .then(
+                    if (opensPage) Modifier.combinedClickable(remember { MutableInteractionSource() }, null, onLongClick = onMenu) { openGamePage(context, g) }
+                    else Modifier.pointerInput(g.key) { detectTapGestures(onLongPress = { onMenu() }) },
+                )
                 .semantics { contentDescription = "Mở trang game ${g.name}" }
                 .background(if (waiting) Brush.linearGradient(listOf(c.surfaceSoft, c.track)) else tileGradients[(g.name.hashCode() and 0x7fffffff) % tileGradients.size]),
             contentAlignment = Alignment.Center,
