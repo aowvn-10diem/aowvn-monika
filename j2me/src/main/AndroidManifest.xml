@@ -44,8 +44,8 @@
             android:name=".config.ConfigActivity"
             android:exported="true"
             android:windowSoftInputMode="stateHidden" />
-        <!-- [V152] Back của midlet vẫn đi key event (ánh xạ về phím menu/KEY_OPTIONS_MENU) nên chỉ
-             activity này opt-out predictive back; Android 16 vẫn giao KEYCODE_BACK. Thêm density/
+        <!-- [V152] Back của midlet vẫn đi key event (ánh xạ về phím menu/KEY_OPTIONS_MENU) nên
+             activity này opt-out predictive back (KeyMapperActivity bên dưới cũng vậy); Android 16 vẫn giao KEYCODE_BACK. Thêm density/
              layoutDirection/navigation để đổi kiểu điều hướng, mật độ màn hình không dựng lại midlet. -->
         <activity
             android:name="javax.microedition.shell.MicroActivity"
@@ -64,7 +64,8 @@
             </intent-filter>
         </activity>
         <activity
-            android:theme="@style/AppTheme" android:name=".settings.KeyMapperActivity" android:exported="false" />
+            android:theme="@style/AppTheme" android:name=".settings.KeyMapperActivity" android:exported="false"
+            android:enableOnBackInvokedCallback="false" />
         <activity
             android:name=".filepicker.FilteredFilePickerActivity"
             android:exported="false"

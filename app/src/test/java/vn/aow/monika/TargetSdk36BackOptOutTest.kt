@@ -160,4 +160,13 @@ class TargetSdk36BackOptOutTest {
             assertTrue("MicroActivity: configChanges thiếu $expected (đổi kiểu điều hướng sẽ dựng lại midlet)", expected in changes)
         }
     }
+
+    @Test fun j2meKeyMapperOptsOutSoBackCanBeAssigned() {
+        val manifest = File(appModule().parentFile, "j2me/src/main/AndroidManifest.xml").readText()
+        // Hộp gán phím đang mở: Back phải tới dispatchKeyEvent, không được đóng màn hình.
+        assertTrue(
+            "KeyMapperActivity: phải opt-out predictive back",
+            activityBlock(manifest, ".settings.KeyMapperActivity").contains(optOut),
+        )
+    }
 }
