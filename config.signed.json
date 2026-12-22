@@ -1,7 +1,7 @@
-v1:91025c17dfd987a2decf569c00c4defc2855d9d268184ed4ae1fa320dc6e9fb46b2a07e0468f59250fd71cfe65ad1afe743ecc38e5e852f4eda20f8412441e0d
+v1:be4481b19c9529153a8946e80e1aa88b5fae6acf2ea6617063f87ac87057e7a7caf82839fd1467d87b8240cc02eeaab59578288415f2b09eeebf33e183cac709
 {
   "documentExtensions": ["pdf", "doc", "docx", "txt", "epub"],
-  "configVersion": 74,
+  "configVersion": 75,
   "_huong_dan": "Sửa file này rồi push lên nhánh main là app tự cập nhật (không cần phát hành APK mới). Chi tiết: docs/CAP-NHAT.md",
   "app": {
     "latestVersionCode": 67,
@@ -30,6 +30,34 @@ v1:91025c17dfd987a2decf569c00c4defc2855d9d268184ed4ae1fa320dc6e9fb46b2a07e0468f5
       "Đối chiếu địa chỉ nơi tải với danh sách bên trên. Tên và biểu tượng giống nhau chưa đủ để xác nhận bản chính thức.",
       "Trên máy tính có Android SDK Build-Tools, đổi tên tệp APK thành app.apk rồi chạy: apksigner verify --print-certs app.apk. Đối chiếu dòng Signer #1 certificate SHA-256 digest với chứng thư bên trên.",
       "Trước khi ủng hộ, đối chiếu ngân hàng, số tài khoản và chủ tài khoản trong mục Ủng hộ. Gặp thông tin khác hoặc nguồn tải đáng ngờ, hãy bấm Báo bản giả."
+    ]
+  },
+  "home": {
+    "_huong_dan": "Trang chủ bản APK. Thứ tự sections là thứ tự trên màn; kệ (shelf) lấy bài theo label trên aow.vn; style: cover | wide | grid (trống = xen kẽ).",
+    "heroCount": 5,
+    "shelfSize": 10,
+    "maxShelves": 6,
+    "refreshMinutes": 15,
+    "sections": [
+      { "type": "hero" },
+      { "type": "chips" },
+      { "type": "notify" },
+      { "type": "continue", "title": "Tiếp tục chơi" },
+      { "type": "checkin" },
+      { "type": "latest", "title": "Mới đăng" },
+      { "type": "daily", "title": "Hôm nay chơi gì" },
+      { "type": "shelf", "title": "Nintendo DS", "label": "Game NDS Việt Hóa", "systems": ["nds"] },
+      { "type": "unplayed", "title": "Có trong máy, chưa chơi" },
+      { "type": "shelf", "title": "Nintendo 3DS", "label": "Game 3DS Việt Hoá", "systems": ["3ds"] },
+      { "type": "shelf", "title": "PSP", "label": "Game PS & PSP Việt Hóa", "systems": ["psp", "ps1"] },
+      { "type": "shelf", "title": "Game Boy Advance", "label": "Game GBA Việt Hóa", "systems": ["gba"] },
+      { "type": "shelf", "title": "Java", "label": "Game Java Việt Hóa", "systems": ["java"], "style": "grid" },
+      { "type": "shelf", "title": "PC", "label": "Game PC Việt Hóa" },
+      { "type": "shelf", "title": "Android", "label": "Game Android Việt Hóa", "systems": ["apk"] },
+      { "type": "shelf", "title": "RPG Maker", "label": "RPGmaker Việt Hoá", "systems": ["rpg2k", "rpgmv", "rgss"] },
+      { "type": "shelf", "title": "Visual Novel", "label": "Visual Novel Việt Hóa", "systems": ["tyrano", "renpy", "onscripter"] },
+      { "type": "support" },
+      { "type": "community", "title": "Cộng đồng AowVN" }
     ]
   },
   "feed": {
