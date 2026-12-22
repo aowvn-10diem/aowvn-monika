@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import vn.aow.monika.AppGraph
 import vn.aow.monika.R
 import vn.aow.monika.ui.screens.allFilesAccessIntent
+import vn.aow.monika.ui.screens.rememberStorageWriteAsk
 
 /** Câu nói trước khi Android hỏi quyền: vì sao cần, bật gì, Monika làm gì với tệp. */
 internal fun githubFindNote(sdk: Int = Build.VERSION.SDK_INT): String =
@@ -66,6 +67,8 @@ fun OnboardingRoute(onDone: (openLibrary: Boolean) -> Unit) {
 
     val settingsAccess = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { accessReturned() }
     val legacyAccess = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { accessReturned() }
+    // Android 10 trở xuống: hỏi quyền ghi trước khi chép game, để game không nằm lại ở thư mục riêng.
+    val storageAsk = rememberStorageWriteAsk()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
             phase = OnboardingPhase.Working("Đang thêm game…")
@@ -107,7 +110,7 @@ fun OnboardingRoute(onDone: (openLibrary: Boolean) -> Unit) {
             onPrimary = ::findGames,
             startTip = "Bấm Tìm game trong máy, Monika tự tìm và xếp game cho bạn.",
             secondaryLabel = "Chọn tệp game",
-            onSecondary = { picker.launch(arrayOf("*/*")) },
+            onSecondary = { storageAsk { picker.launch(arrayOf("*/*")) } },
         ),
         onPlay = play,
         onFinish = { onDone(phase is OnboardingPhase.Found) },

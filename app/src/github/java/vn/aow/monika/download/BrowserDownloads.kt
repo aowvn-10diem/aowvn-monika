@@ -305,7 +305,10 @@ class BrowserDownloads(private val context: Context, private val http: OkHttpCli
             job.savedName = name
             return uri
         }
-        val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+        // Android 9 trở xuống: chưa có quyền ghi thì Tải xuống công khai không ghi được → lưu Tải xuống riêng của app.
+        val public = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+        val dir = if ((public.isDirectory || public.mkdirs()) && public.canWrite()) public
+        else context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: throw IOException("Không ghi được vào Tải xuống")
         val target = unique(File(dir.apply { mkdirs() }, name))
         if (!job.part.renameTo(target)) { job.part.inputStream().use { i -> target.outputStream().use { i.copyTo(it) } }; job.part.delete() }
         job.savedName = target.name
