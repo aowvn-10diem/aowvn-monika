@@ -133,6 +133,22 @@ class OnboardingTest {
         rule.onNodeWithText("Màn chào").assertDoesNotExist()
     }
 
+    @Test fun monikaPackApkNeverShowsOnboardingAfterPatching() {
+        vn.aow.monika.ghep.GhepRequests.pending.value = null
+        val pack = vn.aow.monika.config.PatchEntry(id = "p", title = "Game P", system = "gba", romCrc32 = "0000abcd", version = "1.0")
+        vn.aow.monika.ghep.PackLaunch.markDone(rule.activity, pack.id, pack.version)
+        rule.setContent {
+            MonikaTheme {
+                OnboardingGate(
+                    skip = vn.aow.monika.ghep.PackLaunch.skipsOnboarding(rule.activity) { listOf(pack) },
+                    onboarding = { Text("Màn chào") }, hasGames = { false },
+                ) { Text("Nội dung app") }
+            }
+        }
+        waitText("Nội dung app")
+        rule.onNodeWithText("Màn chào").assertDoesNotExist()
+    }
+
     @Test fun existingPlayerWithGamesSkipsOnboarding() {
         File(GameStorage.games(rule.activity), ownGame).apply { mkdirs() }.resolve("game.gba").writeBytes(ByteArray(64))
         rule.setContent {

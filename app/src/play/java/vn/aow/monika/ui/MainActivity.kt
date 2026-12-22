@@ -37,7 +37,8 @@ class MainActivity : ComponentActivity() {
             MonikaTheme {
                 // V212: lần đầu mở (chưa có game) hiện màn chào "Thêm game"; mở từ tệp / trang game thì vào thẳng.
                 OnboardingGate(
-                    skip = pendingGame != null || AppGraph.pendingImports.value.isNotEmpty(),
+                    skip = pendingGame != null || AppGraph.pendingImports.value.isNotEmpty() ||
+                        vn.aow.monika.ghep.PackLaunch.skipsOnboarding(this@MainActivity),
                     onboarding = { done -> OnboardingRoute(done) },
                 ) {
                     var page by rememberSaveable { mutableStateOf("library") }

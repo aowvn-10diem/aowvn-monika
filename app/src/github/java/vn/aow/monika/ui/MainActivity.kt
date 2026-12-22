@@ -191,7 +191,8 @@ private fun MonikaRoot(deepLink: String?, onOpenLibrary: () -> Unit, onDeepLinkH
         },
     ) {
         OnboardingGate(
-            skip = deepLink != null || AppGraph.pendingImports.value.isNotEmpty(),
+            skip = deepLink != null || AppGraph.pendingImports.value.isNotEmpty() ||
+                vn.aow.monika.ghep.PackLaunch.skipsOnboarding(context),
             onboarding = { done -> OnboardingRoute(done) },
             onOpenLibrary = onOpenLibrary,
         ) { MonikaNav(deepLink, onDeepLinkHandled) }
