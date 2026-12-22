@@ -44,9 +44,9 @@ enum class DlState { RUNNING, READY, SAVING, SAVED, FAILED, CANCELED }
  * 5xx mới là sự cố phía máy chủ cần biết (có thể do app gửi sai).
  */
 class HttpStatusException(val code: Int) : IOException(
-    if (code in 400..499) "Máy chủ trả lỗi $code — liên kết có thể đã hỏng hoặc tệp đã bị xoá"
-    else "Máy chủ trả lỗi $code"
-) {
+    if (code in 400..499) "Máy chủ trả lỗi $code — liên kết có thể đã hỏng hoặc tệp đã bị xoá. Hãy tìm link tải khác trong bài viết."
+    else "Máy chủ trả lỗi $code. Hãy thử lại sau ít phút."
+), vn.aow.monika.ui.UserFacingError {
     val serverSide: Boolean get() = code >= 500
 }
 
@@ -198,8 +198,9 @@ class BrowserDownloads(private val context: Context, private val http: OkHttpCli
                 // 4xx = link chết/nguồn chặn (người chơi đổi link là xong) → chỉ ghi vệt; 5xx mới lập báo cáo.
                 expected = { it is HttpStatusException && !it.serverSide },
             )
-            main.post { job.error = e.message ?: "Lỗi mạng"; job.state = DlState.FAILED }
-            Notifier.downloadDone(context, "Tải thất bại", "${job.name}: ${e.message ?: "lỗi mạng"}", Intent(context, MainActivity::class.java))
+            val shown = vn.aow.monika.ui.UserErrorText.of(e, vn.aow.monika.ui.UserErrorText.Action.DOWNLOAD)
+            main.post { job.error = shown; job.state = DlState.FAILED }
+            Notifier.downloadDone(context, "Tải thất bại", "${job.name}: $shown", Intent(context, MainActivity::class.java))
         } finally {
             onJobFinished?.invoke(job)
         }
@@ -285,8 +286,9 @@ class BrowserDownloads(private val context: Context, private val http: OkHttpCli
             Notifier.downloadDone(context, "Đã tải xong", "${job.savedName.ifBlank { name }} · lưu ở $place", openIntent)
         } catch (e: Exception) {
             vn.aow.monika.diag.Diagnostics.opFail(context, vn.aow.monika.diag.Diagnostics.Op.DOWNLOAD, "luu-file", e, name)
-            main.post { job.error = e.message ?: "Không lưu được"; job.state = DlState.FAILED }
-            Notifier.downloadDone(context, "Không lưu được file", "$name: ${e.message}", Intent(context, MainActivity::class.java))
+            val shown = vn.aow.monika.ui.UserErrorText.of(e, vn.aow.monika.ui.UserErrorText.Action.SAVE_FILE)
+            main.post { job.error = shown; job.state = DlState.FAILED }
+            Notifier.downloadDone(context, "Không lưu được file", "$name: $shown", Intent(context, MainActivity::class.java))
         }
     }
 

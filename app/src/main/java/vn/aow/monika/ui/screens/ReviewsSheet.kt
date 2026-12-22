@@ -88,7 +88,7 @@ fun ReviewsSheet(postId: String, onDismiss: () -> Unit) {
                     scope.launch {
                         runCatching { AppGraph.aow.saveReview(postId, recommended, text, mine?.createdAt) }
                             .onSuccess { Toast.makeText(context, "Đã lưu đánh giá", Toast.LENGTH_SHORT).show(); reload++ }
-                            .onFailure { Toast.makeText(context, "Không lưu được: ${it.message}", Toast.LENGTH_LONG).show() }
+                            .onFailure { Toast.makeText(context, vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.SAVE_REVIEW), Toast.LENGTH_LONG).show() }
                         saving = false
                     }
                 }, Modifier.fillMaxWidth(), icon = R.drawable.ic_fluent_star_24_filled, height = 46.dp)

@@ -377,7 +377,7 @@ class RetroActivity : ComponentActivity() {
                 AppGraph.cores.ensureCore(coreId, onProgress = { updateStartup(it.stage, it.text) })
             }.getOrElse {
                 startup.finish()
-                startupText = "Không tải được lõi giả lập.\n${it.message}\n\nKiểm tra mạng rồi mở lại game."
+                startupText = vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.LOAD_CORE)
                 Diagnostics.stage(this@RetroActivity, "core-download-failed")
                 return@launch
             }
@@ -702,7 +702,7 @@ class RetroActivity : ComponentActivity() {
             translateResult = if (shot == null) vn.aow.monika.translate.TranslateResult(emptyList(), "Không chụp được màn hình game")
             else runCatching { AppGraph.screenTranslator.translateFrame(shot) }.fold(
                 { vn.aow.monika.translate.TranslateResult(it, if (it.isEmpty()) "Không thấy chữ nào để dịch trong khung này" else null) },
-                { vn.aow.monika.translate.TranslateResult(emptyList(), it.message ?: "Dịch không được") },
+                { vn.aow.monika.translate.TranslateResult(emptyList(), vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.TRANSLATE)) },
             )
             translateBusy = false
         }

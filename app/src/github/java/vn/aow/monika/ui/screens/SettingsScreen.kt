@@ -117,7 +117,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                         SoftPillButton("Cập nhật cấu hình", {
                             scope.launch {
                                 val r = AppGraph.config.refresh(force = true)
-                                Toast.makeText(context, if (r.isSuccess) "Đã cập nhật cấu hình" else "Chưa cập nhật được: ${r.exceptionOrNull()?.message}", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, if (r.isSuccess) "Đã cập nhật cấu hình" else vn.aow.monika.ui.UserErrorText.of(r.exceptionOrNull(), vn.aow.monika.ui.UserErrorText.Action.UPDATE_CONFIG), Toast.LENGTH_SHORT).show()
                             }
                         }, R.drawable.ic_fluent_arrow_sync_24_regular)
                     }
@@ -184,7 +184,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                             testing = true
                             scope.launch {
                                 val r = runCatching { AppGraph.screenTranslator.translateTexts(listOf(if (lang == "ja") "こんにちは、勇者よ。" else "Welcome, hero. Your journey begins here.")).first() }
-                                Toast.makeText(context, r.getOrElse { "Lỗi: ${it.message}" }, Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, r.getOrElse { vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.TRANSLATE) }, Toast.LENGTH_LONG).show()
                                 testing = false
                             }
                         }, R.drawable.ic_fluent_globe_24_regular)
@@ -407,7 +407,7 @@ fun ExternalAppDetails(app: ExternalApp, installed: Boolean) {
                         if (page == null) pageError = "Không tìm thấy trang trên aow.vn."
                         else if (links.isEmpty()) pageError = "Trang chưa có link tải. Admin đang cập nhật."
                     }
-                    .onFailure { pageError = "Không đọc được trang: ${it.message}" }
+                    .onFailure { pageError = vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.LOAD_PAGE) }
                 loading = false
             }
         } else startToolDownload(context, scope, url)

@@ -38,7 +38,7 @@ class LocalAdb(private val context: Context) : AbsAdbConnectionManager(), AdbShe
         } catch (e: AdbPairingRequiredException) {
             Connect.NeedPairing
         } catch (e: Exception) {
-            Connect.Failed("Không kết nối được: ${e.message ?: e.javaClass.simpleName}")
+            Connect.Failed(vn.aow.monika.ui.UserErrorText.of(e, vn.aow.monika.ui.UserErrorText.Action.CONNECT))
         }
     }
 

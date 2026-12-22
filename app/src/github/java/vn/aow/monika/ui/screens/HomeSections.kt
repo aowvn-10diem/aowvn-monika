@@ -207,7 +207,7 @@ internal fun CheckinStrip() {
         scope.launch {
             runCatching { AppGraph.aow.checkinFast() }
                 .onSuccess { r -> android.widget.Toast.makeText(context, if (r.pointAwarded) "Hoàn thành chuỗi 14 ngày! +1 điểm" else "Điểm danh thành công! Ngày ${r.profile.progress}/14", android.widget.Toast.LENGTH_SHORT).show() }
-                .onFailure { android.widget.Toast.makeText(context, "Không điểm danh được: ${it.message}", android.widget.Toast.LENGTH_LONG).show() }
+                .onFailure { android.widget.Toast.makeText(context, vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.CHECKIN), android.widget.Toast.LENGTH_LONG).show() }
         }
     }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
