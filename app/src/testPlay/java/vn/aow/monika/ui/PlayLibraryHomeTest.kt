@@ -253,6 +253,14 @@ class PlayLibraryHomeTest {
         few.forEach { assertReady(tile(it.name), "ô game ${it.name}", it.key) }
         assertReady(hasText(INVITE_SUBTITLE), "ô mời thêm game", "invite")
         rule.onAllNodes(hasText(UNPLAYED_TITLE)).fetchSemanticsNodes().let { assertTrue("ít game thì không có kệ", it.isEmpty()) }
+        // Hai ô game cạnh nhau: từ ô thứ hai sang trái là tới ô thứ nhất.
+        assertReady(tile(few[1].name), "ô game ${few[1].name}", few[1].key)
+        press(Key.DirectionLeft)
+        val tileBounds = few.map { g -> rule.onAllNodes(tile(g.name) and isFocusable()).fetchSemanticsNodes().map { it.boundsInRoot } }
+        assertTrue(
+            "Trái từ ${few[1].name} không tới ${few[0].name}, đang ở \"${focusedLabel()}\"; vị trí hai ô $tileBounds",
+            few[0].name in focusedLabel(),
+        )
         val seen = sweep(hasText("Chơi tiếp"), rows = 7)
         val lost = missing(seen, few.map { "Mở trang game ${it.name}" } + INVITE_SUBTITLE)
         assertTrue("D-pad không tới được $lost; đã tới: $seen", lost.isEmpty())
