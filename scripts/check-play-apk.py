@@ -41,6 +41,10 @@ NETWORK_CODE_TEXT = (
 # lõi, engine, trình chạy và hệ máy. Mục dữ liệu không phải mã (vd. danh sách chặn quảng cáo) do bộ lọc khác xử lý.
 CATALOG_NETWORK_TEXT = ('buildbot.libretro.com', 'releases/download', 'cdn.jsdelivr.net', 'unpkg.com')
 CATALOG_CODE_SECTIONS = ('app', 'cores', 'modules', 'webPlayers', 'systems', 'externalApps', 'downloadHosts')
+# V212 PR 2b: thư viện Play Feature Delivery (chỉ bản Play) có thể khai <queries> để thấy Cửa hàng Google Play trên
+# Android 11+. Chỉ cho đúng gói Play Store và intent gắn với dịch vụ Play Core; mọi truy vấn khác vẫn bị chặn.
+ALLOWED_QUERY_PACKAGES = frozenset({'com.android.vending'})
+ALLOWED_QUERY_ACTION_PREFIX = 'com.google.android.play.core.'
 REQUIRED_ASSETS = (
     'assets/licenses/j2me-loader.txt', 'assets/licenses/fluent-system-icons.txt',
     'assets/rgss/monika-win32api.rb', 'assets/rgss/monika-ruby18.rb',
@@ -56,6 +60,57 @@ def decoded_manifest(apk, raw):
     if not aapt:
         raise ValueError('Cần aapt2 để kiểm manifest nhị phân')
     return subprocess.check_output([aapt, 'dump', 'xmltree', str(apk), '--file', 'AndroidManifest.xml'], text=True)
+
+
+def query_problems(manifest):
+    """Mọi khối <queries> trong manifest (XML hoặc bản `aapt2 dump xmltree`), trả danh sách mục không được phép."""
+    import re
+    import xml.etree.ElementTree as ET
+    problems, blocks = [], 0
+    if manifest.lstrip().startswith('<'):
+        android = '{http://schemas.android.com/apk/res/android}name'
+        try:
+            root = ET.fromstring(manifest)
+        except ET.ParseError:
+            return ['manifest không đọc được'] if '<queries' in manifest else []
+        for queries in root.iter('queries'):
+            blocks += 1
+            if not len(queries):
+                problems.append('queries rỗng')
+            for child in queries:
+                if child.tag == 'package' and child.get(android) in ALLOWED_QUERY_PACKAGES:
+                    continue
+                if child.tag == 'intent' and len(child) and all(
+                        e.tag == 'action' and (e.get(android) or '').startswith(ALLOWED_QUERY_ACTION_PREFIX) for e in child):
+                    continue
+                problems.append('queries/' + child.tag + ' ' + str(child.get(android)))
+        return problems
+    lines = manifest.splitlines()
+    for index, line in enumerate(lines):
+        if line.strip().split(' (')[0] != 'E: queries':
+            continue
+        blocks += 1
+        depth = len(line) - len(line.lstrip())
+        body = []
+        for inner in lines[index + 1:]:
+            if len(inner) - len(inner.lstrip()) <= depth:
+                break
+            body.append(inner.strip())
+        elements = [b.split(' (')[0][3:] for b in body if b.startswith('E: ')]
+        names = re.findall(r':name\(0x01010003\)="([^"]*)"', '\n'.join(body))
+        if not elements:
+            problems.append('queries rỗng')
+        for element in elements:
+            if element not in ('package', 'intent', 'action'):
+                problems.append('queries/' + element)
+        for value in names:
+            if value not in ALLOWED_QUERY_PACKAGES and not value.startswith(ALLOWED_QUERY_ACTION_PREFIX):
+                problems.append('queries ' + value)
+        if elements.count('intent') > elements.count('action'):
+            problems.append('queries/intent không có action')
+    if blocks == 0 and ('<queries' in manifest or 'E: queries ' in manifest):
+        problems.append('queries')
+    return problems
 
 
 def check_no_network_code(archive, dex_files, catalog_raw):
@@ -84,7 +139,7 @@ def check(apk):
         manifest = decoded_manifest(apk, archive.read('AndroidManifest.xml'))
         if 'com.aow.monika.play' not in manifest:
             raise ValueError('Sai applicationId bản Play')
-        if any(p in manifest for p in FORBIDDEN_PERMISSIONS) or '<queries' in manifest or 'E: queries ' in manifest:
+        if any(p in manifest for p in FORBIDDEN_PERMISSIONS) or query_problems(manifest):
             raise ValueError('Manifest Play còn quyền hoặc queries bị cấm')
         dex_files = [n for n in archive.namelist() if n.startswith('classes') and n.endswith('.dex')]
         if not dex_files:

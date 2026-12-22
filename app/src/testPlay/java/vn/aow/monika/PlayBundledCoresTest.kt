@@ -135,6 +135,8 @@ class PlayBundledCoresTest {
         val files = listOf(
             "runner/CoreManager.kt", "runner/RuffleSource.kt", "pack/SimpleModule.kt", "pack/PackManager.kt",
             "azahar/AzaharModule.kt", "library/SevenZipPack.kt",
+            // V212 PR 2b: module lõi do Google Play tải và cài, app không tự tải hay nạp tệp tải về.
+            "runner/CoreModules.kt", "runner/PlayCoreModules.kt", "runner/CoreModuleConfirmActivity.kt",
         ).map { File(appModule(), "src/play/java/vn/aow/monika/$it") }
         val banned = listOf("okhttp3", "System.load(", "System.loadLibrary(", "Request.Builder", "HttpURLConnection", "DexClassLoader")
         val hits = files.flatMap { file ->

@@ -256,6 +256,164 @@ class StageTest(unittest.TestCase):
             self.run_stage()
 
 
+class ModuleStageTest(StageTest):
+    """V212 PR 2b: --modules đổ mỗi lõi vào thư mục module Play riêng; gói chính không còn lõi nào."""
+
+    def run_stage(self):
+        return pb.stage(self.lock, self.artifacts, self.root / "jni", self.root / "assets", self.root / "bao-cao",
+                        modules=self.root / "modules")
+
+    def test_good_cores_are_staged_with_licenses_and_system_files(self):
+        rows = self.run_stage()
+        modules = self.root / "modules"
+        self.assertEqual(sorted(p.relative_to(modules).as_posix() for p in modules.rglob("*") if p.is_file()),
+                         ["mgba/jni/arm64-v8a/libmgba_libretro_android.so",
+                          "mgba/jni/armeabi-v7a/libmgba_libretro_android.so",
+                          "ppsspp/assets/play-cores/system/ppsspp.zip",
+                          "ppsspp/jni/arm64-v8a/libppsspp_libretro_android.so"])
+        self.assertFalse((self.root / "jni").exists(), "gói chính không được có lõi khi dùng module")
+        self.assertFalse((self.root / "assets/play-cores").exists())
+        self.assertEqual({r["module"] for r in rows}, {"playcore_mgba", "playcore_ppsspp"})
+        self.assertIn("| playcore_ppsspp |", (self.root / "bao-cao/LOI-VA-GIAY-PHEP.md").read_text(encoding="utf-8"))
+
+    def test_existing_output_is_not_overwritten(self):
+        (self.root / "modules/mgba").mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, "không ghi đè"):
+            self.run_stage()
+
+
+class ModuleManifestTest(unittest.TestCase):
+    """V212 PR 2b: mỗi lõi trong tệp khóa có module tải khi cần, gộp vào APK chung, không mã, có tên hiện."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.lock = pb.load_play_lock()
+        self.dir = self.root / "playcores"
+        for core in self.lock["cores"]:
+            target = self.dir / core / "src/main/AndroidManifest.xml"
+            target.parent.mkdir(parents=True)
+            target.write_bytes((pb.MODULES_DIR / core / "src/main/AndroidManifest.xml").read_bytes())
+        self.titles = self.root / "playcores.xml"
+        self.titles.write_bytes(pb.MODULE_TITLES.read_bytes())
+
+    def check(self):
+        return pb.check_modules(self.lock, self.dir, self.titles)
+
+    def test_real_modules_match_lock(self):
+        self.assertEqual(pb.check_modules(self.lock), ["playcore_" + c for c in sorted(self.lock["cores"])])
+        self.assertEqual(self.check(), pb.check_modules(self.lock))
+
+    def edit(self, core, old, new):
+        path = self.dir / core / "src/main/AndroidManifest.xml"
+        text = path.read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        path.write_text(text.replace(old, new), encoding="utf-8")
+
+    def test_bad_modules_are_rejected(self):
+        cases = [
+            (lambda: self.edit("mgba", "<dist:on-demand />", "<dist:install-time />"), "on-demand"),
+            (lambda: self.edit("mgba", 'dist:include="true"', 'dist:include="false"'), "fusing"),
+            (lambda: self.edit("mgba", 'android:hasCode="false" />',
+                               'android:hasCode="true"><service android:name="x" /></application>'), "không được có mã"),
+            (lambda: self.edit("mgba", "<application", '<uses-permission android:name="a" />\n    <application'),
+             "chỉ được có"),
+            (lambda: self.edit("ppsspp", "playcore_title_ppsspp", "playcore_title_mgba"), "dist:title"),
+            (lambda: (self.dir / "snes9x").mkdir(), "module thừa"),
+            (lambda: (self.dir / "melondsds/src/main/AndroidManifest.xml").unlink(), "manifest hỏng"),
+            (lambda: self.titles.write_text("<resources/>", encoding="utf-8"), "thiếu tên module"),
+        ]
+        for change, pattern in cases:
+            with self.subTest(pattern=pattern):
+                self.setUp()
+                change()
+                with self.assertRaisesRegex(ValueError, pattern):
+                    self.check()
+        lock = copy.deepcopy(self.lock)
+        lock["cores"]["gambatte"] = lock["cores"]["mgba"]
+        with self.assertRaisesRegex(ValueError, "thiếu module playcores/gambatte"):
+            pb.check_modules(lock, self.dir, self.titles)
+
+    def test_gradle_reads_the_same_lock_and_module_name(self):
+        root = pb.ROOT
+        settings = (root / "settings.gradle.kts").read_text(encoding="utf-8")
+        app = (root / "app/build.gradle.kts").read_text(encoding="utf-8")
+        common = (root / "build.gradle.kts").read_text(encoding="utf-8")
+        for text in (settings, app):
+            self.assertIn('providers.gradleProperty("monika.playModules").orNull == "true"', text)
+            self.assertIn("engines/play-cores.lock.json", text)
+        self.assertIn('":playcore_$core"', settings)
+        self.assertIn('":playcore_$it"', app)
+        self.assertIn('startsWith("playcore_")', common)
+        self.assertIn("com.android.dynamic-feature", common)
+        core_modules = (root / "app/src/play/java/vn/aow/monika/runner/CoreModules.kt").read_text(encoding="utf-8")
+        self.assertIn('const val PREFIX = "playcore_"', core_modules)
+        self.assertEqual(pb.MODULE_PREFIX, "playcore_")
+        # Thư viện Play chỉ vào bản Play; bản GitHub không kéo.
+        self.assertIn('"playImplementation"(libs.play.feature.delivery)', app)
+        self.assertNotIn("implementation(libs.play.feature.delivery)", app.replace('"playImplementation"(libs.play.feature.delivery)', ""))
+        for source in ("github", "main"):
+            self.assertFalse(any("com.google.android.play.core" in p.read_text(encoding="utf-8")
+                                 for p in (root / "app/src" / source).rglob("*.kt")), source)
+
+
+class AabLayoutTest(unittest.TestCase):
+    """V212 PR 2b: lõi trong AAB nằm đúng module của nó (hoặc base khi tắt module)."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.lock = pb.load_play_lock()
+
+    def names(self, modules):
+        out = ["base/manifest/AndroidManifest.xml", "base/lib/arm64-v8a/libretrodroid.so"]
+        for core, item in self.lock["cores"].items():
+            home = "playcore_" + core if modules else "base"
+            if modules:
+                out.append(f"{home}/manifest/AndroidManifest.xml")
+            out += [f"{home}/lib/{abi}/lib{core}_libretro_android.so" for abi in item["abis"]]
+            if item.get("systemFiles"):
+                out.append(f"{home}/assets/play-cores/system/{core}.zip")
+        return out
+
+    def aab(self, names):
+        path = Path(self.temp.name) / "app.aab"
+        with zipfile.ZipFile(path, "w") as archive:
+            for name in names:
+                archive.writestr(name, b"x")
+        return path
+
+    def test_cores_in_their_modules_or_in_base(self):
+        table = pb.aab_layout(self.lock, self.aab(self.names(True)), modules=True)
+        self.assertIn("| ppsspp | playcore_ppsspp |", table)
+        table = pb.aab_layout(self.lock, self.aab(self.names(False)), modules=False)
+        self.assertIn("| ppsspp | base |", table)
+
+    def test_misplaced_missing_or_unknown_module_fails(self):
+        good = self.names(True)
+        cases = [
+            ([n for n in good if n != "playcore_mgba/lib/armeabi-v7a/libmgba_libretro_android.so"], "thiếu playcore_mgba"),
+            (good + ["base/lib/arm64-v8a/libmgba_libretro_android.so"], "mgba còn nằm ở base"),
+            ([n for n in good if not n.startswith("playcore_ppsspp/assets/")], "thiếu playcore_ppsspp/assets"),
+            (good + ["base/assets/play-cores/system/ppsspp.zip"], "tệp hệ thống ppsspp còn nằm ở base"),
+            ([n for n in good if n != "playcore_melondsds/manifest/AndroidManifest.xml"], "thiếu module playcore_melondsds"),
+            (good + ["playcore_snes9x/manifest/AndroidManifest.xml"], "module lạ playcore_snes9x"),
+        ]
+        for names, pattern in cases:
+            with self.subTest(pattern=pattern), self.assertRaisesRegex(ValueError, pattern):
+                pb.aab_layout(self.lock, self.aab(names), modules=True)
+        with self.assertRaisesRegex(ValueError, "mgba còn nằm ở playcore_mgba"):
+            pb.aab_layout(self.lock, self.aab(self.names(False) + ["playcore_mgba/lib/arm64-v8a/libmgba_libretro_android.so"]),
+                          modules=False)
+
+    def test_cli_requires_choosing_modules_or_base(self):
+        path = self.aab(self.names(True))
+        self.assertEqual(pb.main(["aab", "--aab", str(path), "--modules"]), 0)
+        with self.assertRaises(SystemExit):
+            pb.main(["aab", "--aab", str(path)])
+
+
 class ApkTableTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

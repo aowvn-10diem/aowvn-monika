@@ -45,3 +45,16 @@ include(":j2me", ":dexlib")
 include(":loader")
 // Đọc PDF trong app: PdfRenderer có sẵn của Android (không thêm thư viện ngoài).
 include(":reader")
+// V212 PR 2b: mỗi lõi bản Google Play một module Play Feature Delivery (tải khi cần), CHỈ khi dựng bản Play qua
+// `-Pmonika.playModules=true` (workflow bundle-play.yml). Danh sách lõi lấy từ engines/play-cores.lock.json;
+// cấu hình module chung ở build.gradle.kts gốc, manifest ở playcores/<lõi>/. Cờ tắt → không có module nào.
+if (providers.gradleProperty("monika.playModules").orNull == "true") {
+    @Suppress("UNCHECKED_CAST")
+    val playLock = groovy.json.JsonSlurper().parse(file("engines/play-cores.lock.json")) as Map<String, Any?>
+    @Suppress("UNCHECKED_CAST")
+    for (core in (playLock["cores"] as Map<String, Any?>).keys.sorted()) {
+        val playModule = ":playcore_$core"
+        include(playModule)
+        project(playModule).projectDir = file("playcores/$core")
+    }
+}

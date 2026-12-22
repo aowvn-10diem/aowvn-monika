@@ -17,6 +17,9 @@ open class MonikaApp : Application(), coil.ImageLoaderFactory {
     }
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
+        // V212 PR 2b: lõi là module Play tải khi cần → SplitCompat để mọi tiến trình (cả `:game`) thấy module vừa cài.
+        // Không dựng với module lõi (PLAY_CORE_MODULES rỗng) thì bỏ qua, giữ y hành vi lõi đóng sẵn.
+        if (BuildConfig.PLAY_CORE_MODULES.isNotEmpty()) com.google.android.play.core.splitcompat.SplitCompat.install(this)
         val process = if (Build.VERSION.SDK_INT >= 28) getProcessName() else ""
         if (!process.endsWith(":crash")) CrashReporter.install(this)
         if (!process.endsWith(":game") && !process.endsWith(":crash")) initJ2me()

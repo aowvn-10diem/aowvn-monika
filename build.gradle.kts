@@ -40,6 +40,7 @@ buildscript {
 
 plugins {
     alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.android.dynamic.feature) apply false
     alias(libs.plugins.kotlin.android) apply false
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.kotlin.serialization) apply false
@@ -52,4 +53,39 @@ subprojects {
     tasks.withType<Test>().configureEach {
         systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
     }
+}
+
+// V212 PR 2b: mỗi lõi bản Google Play là một module Play Feature Delivery `:playcore_<lõi>` (thư mục
+// `playcores/<lõi>/`, chỉ có manifest; tải khi người chơi mở hệ đó). settings.gradle.kts chỉ include các module này
+// khi dựng bản Play với `-Pmonika.playModules=true`, nên build GitHub/debug/CI thường không đổi, không chậm thêm.
+// Một lõi bị Play bắt lỗi chính sách thì gỡ riêng module của lõi đó, các lõi khác giữ nguyên.
+// Cách chia module theo lõi tham khảo Lemuroid (GPLv3, lemuroid-cores/lemuroid_core_*); mã ở đây viết lại.
+subprojects {
+    if (!name.startsWith("playcore_")) return@subprojects
+    val core = name.removePrefix("playcore_")
+    apply(plugin = "com.android.dynamic-feature")
+    extensions.configure<com.android.build.api.dsl.DynamicFeatureExtension> {
+        namespace = "vn.aow.monika.playcore.$core"
+        compileSdk = 36
+        defaultConfig { minSdk = 26 }
+        // Phải trùng chiều/flavor với `:app` (module dynamic-feature đi theo biến thể của gói chính).
+        flavorDimensions += "distribution"
+        productFlavors {
+            create("github") { dimension = "distribution" }
+            create("play") { dimension = "distribution" }
+        }
+        packaging {
+            jniLibs {
+                // Giống gói chính bản Play: giải `.so` ra nativeLibraryDir để libretrodroid `dlopen` theo đường dẫn.
+                useLegacyPackaging = true
+                // Lõi đã strip lúc dựng (prepare-core-build.py) và đã đối chiếu SHA-256 với tệp khóa: giữ nguyên byte.
+                keepDebugSymbols += "**/*_libretro_android.so"
+            }
+        }
+        // Workflow `bundle-play.yml` đổ lõi vào đây (scripts/play-bundle.py stage --modules); Gradle không tải gì.
+        val generated = rootProject.file("app/build/generated/play-cores/modules/$core")
+        sourceSets["main"].jniLibs.srcDir(File(generated, "jni"))
+        sourceSets["main"].assets.srcDir(File(generated, "assets"))
+    }
+    dependencies { "implementation"(project(":app")) }
 }
