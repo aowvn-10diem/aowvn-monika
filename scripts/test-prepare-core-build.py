@@ -37,15 +37,18 @@ class CoreBuildTest(unittest.TestCase):
             ("citra", "arm64-v8a"),
             ("fceumm", "arm64-v8a"), ("fceumm", "armeabi-v7a"),
             ("gambatte", "arm64-v8a"), ("gambatte", "armeabi-v7a"),
+            ("melondsds", "arm64-v8a"),
             ("mgba", "arm64-v8a"), ("mgba", "armeabi-v7a"),
+            ("pcsx_rearmed", "arm64-v8a"), ("pcsx_rearmed", "armeabi-v7a"),
             ("ppsspp", "arm64-v8a"), ("ppsspp", "armeabi-v7a")])
         self.assertEqual((items[0]["ndk"], items[0]["timeout"]), ("29.0.14206865", 120))
         self.assertEqual((items[1]["ndk"], items[1]["timeout"]), ("22.1.7171670", 25))
         self.assertEqual(len(lock["inventory"]["cores"]), 22)
-        self.assertEqual(len(set(lock["inventory"]["cores"]) - set(lock["cores"])), 17)
+        self.assertEqual(len(set(lock["inventory"]["cores"]) - set(lock["cores"])), 15)
 
     def test_repository_recipe_and_license_are_bound_to_each_core(self):
-        for name, wrong in [('fceumm', 'gambatte'), ('gambatte', 'fceumm'), ('mgba', 'fceumm'), ('ppsspp', 'mgba'), ('citra', 'mgba')]:
+        for name, wrong in [('fceumm', 'gambatte'), ('gambatte', 'fceumm'), ('mgba', 'fceumm'), ('ppsspp', 'mgba'), ('citra', 'mgba'),
+                            ('pcsx_rearmed', 'fceumm'), ('melondsds', 'mgba')]:
             for key in ['repository', 'recipe', 'license', 'licenseFiles']:
                 data = copy.deepcopy(self.raw)
                 data['cores'][name][key] = data['cores'][wrong][key]
@@ -106,7 +109,7 @@ class CoreBuildTest(unittest.TestCase):
 
     def test_unknown_core_abi_fails_before_network(self):
         with patch.object(corebuild, "checkout") as fetch:
-            for core, abi in [("melondsds", "arm64-v8a"), ("fceumm", "x86")]:
+            for core, abi in [("snes9x", "arm64-v8a"), ("melondsds", "armeabi-v7a"), ("fceumm", "x86")]:
                 with self.assertRaisesRegex(ValueError, "chưa có recipe"):
                     corebuild.prepare(self.load(), core, abi, self.root / "ndk",
                                       self.root / "out", self.lock_path)
@@ -196,6 +199,95 @@ class CoreBuildTest(unittest.TestCase):
         self.write(data)
         with self.assertRaisesRegex(ValueError, "Toolchain riêng"):
             self.load()
+
+    def test_v212_play_cores_are_pinned_to_real_commits(self):
+        lock = self.load()
+        pcsx, mds = lock["cores"]["pcsx_rearmed"], lock["cores"]["melondsds"]
+        self.assertEqual(pcsx["abis"], ["arm64-v8a", "armeabi-v7a"])
+        self.assertEqual(mds["abis"], ["arm64-v8a"])
+        self.assertEqual(corebuild.toolchain_of(lock, "melondsds")["ndk"], "29.0.14206865")
+        self.assertEqual(corebuild.toolchain_of(lock, "pcsx_rearmed")["ndk"], "22.1.7171670")
+        self.assertEqual({m["name"] for m in mds["fetchContent"]}, set(corebuild.MDS_FETCH_REPOS))
+        self.assertNotIn("fetchContent", pcsx)
+
+    def test_melondsds_fetch_content_is_bound_to_recipe(self):
+        for change in (lambda c: c.pop("fetchContent"),
+                       lambda c: c["fetchContent"].pop(),
+                       lambda c: c["fetchContent"][0].update(commit="jtg/fix-uninitialized-opengl"),
+                       lambda c: c["fetchContent"][0].update(commit="a" * 39),
+                       lambda c: c["fetchContent"][1].update(repository="https://example.org/x.git"),
+                       lambda c: c["fetchContent"][2].update(name="../outside"),
+                       lambda c: c["fetchContent"].append(dict(c["fetchContent"][0]))):
+            data = copy.deepcopy(self.raw)
+            change(data["cores"]["melondsds"])
+            self.write(data)
+            with self.assertRaisesRegex(ValueError, "FetchContent"):
+                self.load()
+        data = copy.deepcopy(self.raw)
+        data["cores"]["mgba"]["fetchContent"] = data["cores"]["melondsds"]["fetchContent"]
+        self.write(data)
+        with self.assertRaisesRegex(ValueError, "FetchContent"):
+            self.load()
+
+    def test_pcsx_skips_only_the_frontend_submodule(self):
+        source = self.root / "source"; source.mkdir()
+        line = "160000 commit " + "a" * 40 + "\tfrontend/libpicofe"
+        with patch.object(corebuild, "run", return_value=line):
+            self.assertEqual(set(), corebuild.verify_gitlinks(source, "", {}, corebuild.PCSX_UNUSED_SUBMODULES))
+        with patch.object(corebuild, "run", return_value=line.replace("libpicofe", "other")), \
+                self.assertRaisesRegex(ValueError, "khớp lock"):
+            corebuild.verify_gitlinks(source, "", {}, corebuild.PCSX_UNUSED_SUBMODULES)
+
+    def test_pcsx_needs_zlib_but_other_ndk_cores_do_not(self):
+        self.assertIn("libz.so", corebuild.NEEDED_BY_CORE["pcsx_rearmed"])
+        self.assertNotIn("libz.so", corebuild.NEEDED_BY_CORE.get("fceumm", corebuild.NEEDED))
+        self.assertIn("pcsx_rearmed", corebuild.RECIPES)
+        self.assertNotIn("pcsx_rearmed", corebuild.CMAKE_CORES)
+
+    def test_melondsds_checkout_fetches_each_pinned_dependency_into_fetch_content_dir(self):
+        core = copy.deepcopy(self.raw["cores"]["melondsds"])
+        source = self.root / "source"
+        calls = []
+        def fake_fetch(repository, commit, directory):
+            calls.append((repository, commit, directory))
+        with patch.object(corebuild, "fetch_pinned", side_effect=fake_fetch), \
+                self.assertRaisesRegex(ValueError, "giấy phép"):
+            corebuild.checkout(core, source)  # chưa có tệp giấy phép thật trong thư mục giả
+        self.assertEqual(calls[0][:2], (core["repository"], core["commit"]))
+        deps = {d.name: (r, c) for r, c, d in calls[1:]}
+        self.assertEqual(set(deps), {n.lower() + "-src" for n in corebuild.MDS_FETCH_REPOS})
+        self.assertTrue(all(d.parent == source / corebuild.MDS_DEPS_DIR for _, _, d in calls[1:]))
+        melon = next(m for m in core["fetchContent"] if m["name"] == "melonDS")
+        self.assertEqual(deps["melonds-src"], (melon["repository"], melon["commit"]))
+
+    def test_melondsds_build_is_offline_and_finds_single_output(self):
+        source = self.root / "src" / "source"; source.mkdir(parents=True)
+        out = self.root / "src" / "cmake-build" / "src" / "libretro"
+        def fake_run(args, cwd=None):
+            if "--build" in [str(a) for a in args]:
+                out.mkdir(parents=True, exist_ok=True)
+                (out / corebuild.MDS_OUTPUT).write_bytes(b"elf")
+            return ""
+        with patch.object(corebuild, "run", side_effect=fake_run) as run:
+            library, symbols = corebuild.build("melondsds", source, "arm64-v8a", Path("/ndk"), "cmake", "ninja")
+        configure = [str(a) for a in run.call_args_list[0].args[0]]
+        self.assertIn("-DFETCHCONTENT_FULLY_DISCONNECTED=ON", configure)
+        self.assertIn("-DFETCHCONTENT_BASE_DIR=" + str(source / corebuild.MDS_DEPS_DIR), configure)
+        self.assertIn("-DANDROID_PLATFORM=android-26", configure)
+        self.assertEqual(library, out / corebuild.MDS_OUTPUT)
+        self.assertEqual(library, symbols)
+        (out / corebuild.MDS_OUTPUT).unlink()
+        with patch.object(corebuild, "run", return_value=""), self.assertRaisesRegex(ValueError, "Không thấy"):
+            corebuild.build("melondsds", source, "arm64-v8a", Path("/ndk"), "cmake", "ninja")
+
+    def test_pcsx_uses_ndk_build_with_its_android_mk(self):
+        source = Path("/s/source")
+        with patch.object(corebuild, "run", return_value="") as run:
+            library, _ = corebuild.build("pcsx_rearmed", source, "armeabi-v7a", Path("/ndk"))
+        args = [str(a) for a in run.call_args.args[0]]
+        self.assertIn("APP_BUILD_SCRIPT=/s/source/jni/Android.mk", args)
+        self.assertIn("APP_ABI=armeabi-v7a", args)
+        self.assertEqual(library, source / "libs/armeabi-v7a/libretro.so")
 
     def test_citra_build_stops_when_lto_is_not_enabled(self):
         def build(configure_output):

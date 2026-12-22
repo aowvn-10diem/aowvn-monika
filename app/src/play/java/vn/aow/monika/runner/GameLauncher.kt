@@ -58,6 +58,8 @@ class GameLauncher(private val configRepo: ConfigRepository) {
                 val usable = pickCore(
                     vn.aow.monika.AppGraph.prefs.coreOverride(system.id), configRepo.current.cores.keys, system.core, system.altCores,
                 ) { vn.aow.monika.AppGraph.cores.supports(it) } ?: return LaunchResult.Failed("Cấu hình hệ ${system.name} thiếu 'core'.")
+                // V212: lõi chỉ có khi đóng sẵn trong APK; không có thì báo lời thường, không mở màn tải lõi.
+                if (!vn.aow.monika.AppGraph.cores.supports(usable)) return LaunchResult.Failed(CoreManager.UNSUPPORTED)
                 RetroActivity.start(activity, usable, entry, system.name, game.name, system.pad, game.key, system.id)
                 LaunchResult.Started
             }

@@ -29,6 +29,18 @@ FORBIDDEN_PERMISSIONS = (
     # [A65] :j2me kéo micro, vị trí, Bluetooth và shortcut vào manifest chung — bản Play gỡ hết.
     'RECORD_AUDIO', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'BLUETOOTH', 'INSTALL_SHORTCUT',
 )
+# V212: lớp/chuỗi chỉ có ở mã tải-nạp từ mạng của bản GitHub. Bản Play dùng lớp cùng tên nhưng không tải,
+# nên chặn theo lớp riêng của GitHub và câu báo lỗi tải chỉ bản tải mới có.
+NETWORK_CODE_CLASSES = (
+    b'Lvn/aow/monika/pack/PackWorker', b'Lvn/aow/monika/pack/PackChoiceReceiver',
+)
+NETWORK_CODE_TEXT = (
+    'Tải lõi thất bại', 'Tải engine thất bại', 'Đang tải engine 3DS',
+)
+# Catalog Play không được trỏ tới nơi tải mã thực thi (buildbot, GitHub Releases, CDN script) ở các mục chứa
+# lõi, engine, trình chạy và hệ máy. Mục dữ liệu không phải mã (vd. danh sách chặn quảng cáo) do bộ lọc khác xử lý.
+CATALOG_NETWORK_TEXT = ('buildbot.libretro.com', 'releases/download', 'cdn.jsdelivr.net', 'unpkg.com')
+CATALOG_CODE_SECTIONS = ('app', 'cores', 'modules', 'webPlayers', 'systems', 'externalApps', 'downloadHosts')
 REQUIRED_ASSETS = (
     'assets/licenses/j2me-loader.txt', 'assets/licenses/fluent-system-icons.txt',
     'assets/rgss/monika-win32api.rb', 'assets/rgss/monika-ruby18.rb',
@@ -44,6 +56,22 @@ def decoded_manifest(apk, raw):
     if not aapt:
         raise ValueError('Cần aapt2 để kiểm manifest nhị phân')
     return subprocess.check_output([aapt, 'dump', 'xmltree', str(apk), '--file', 'AndroidManifest.xml'], text=True)
+
+
+def check_no_network_code(archive, dex_files, catalog_raw):
+    """V212: bản Play không còn mã tải/nạp lõi, module, engine từ mạng; catalog không còn nơi tải mã."""
+    for name in dex_files:
+        data = archive.read(name)
+        if any(marker in data for marker in NETWORK_CODE_CLASSES):
+            raise ValueError('DEX Play còn lớp tải gói engine từ mạng')
+        if any(text.encode(enc) in data for text in NETWORK_CODE_TEXT for enc in ('utf-8', 'utf-16le')):
+            raise ValueError('DEX Play còn mã tải lõi/engine từ mạng')
+    cfg = json.loads(catalog_raw)
+    code = json.dumps({key: cfg.get(key) for key in CATALOG_CODE_SECTIONS}, ensure_ascii=False)
+    if any(text in code for text in CATALOG_NETWORK_TEXT):
+        raise ValueError('Catalog Play còn nơi tải mã thực thi')
+    if any((player or {}).get('script') or (player or {}).get('module') for player in cfg.get('webPlayers', {}).values()):
+        raise ValueError('Catalog Play còn trình chạy web lấy mã từ ngoài')
 
 
 def check(apk):
@@ -72,6 +100,7 @@ def check(apk):
                 data = archive.read(name)
                 if any(value.encode(enc) in data for value in FORBIDDEN_TEXT for enc in ('utf-8', 'utf-16le')):
                     raise ValueError('Artifact Play còn chuỗi phân phối ngoài hoặc ủng hộ')
+        check_no_network_code(archive, dex_files, archive.read('assets/monika-config.json'))
         cfg = json.loads(archive.read('assets/monika-config.json'))
         if cfg.get('official'):
             raise ValueError('Catalog Play còn nơi tải APK ngoài và dữ liệu xác nhận ủng hộ')

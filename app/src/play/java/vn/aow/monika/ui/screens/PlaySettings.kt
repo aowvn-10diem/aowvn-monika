@@ -258,8 +258,8 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                         val installed = remember(id, refreshTick) { AppGraph.cores.installedVersion(id) }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(id, style = Monika.type.body, color = c.text, modifier = Modifier.weight(1f))
-                            Tag(when (installed) { null -> "Chưa cài"; def.version -> "Đã có"; else -> "Có bản mới" }, accent = installed == def.version)
-                            if (installed != null) SoftPillButton("Xóa", { AppGraph.cores.delete(id); refreshTick++ }, modifier = Modifier.padding(start = 8.dp))
+                            // V212: lõi đóng sẵn trong APK nên không có nút Xóa; thiếu lõi là bản này chưa hỗ trợ.
+                            Tag(if (installed != null) "Đã có" else "Chưa hỗ trợ", accent = installed != null)
                         }
                     }
                 }
