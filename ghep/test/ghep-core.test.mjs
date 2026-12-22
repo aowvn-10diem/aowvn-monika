@@ -184,7 +184,7 @@ test('buildPackage: gói tạo ra mở lại được, khớp đúng ROM và gh�
   const dst = new Uint8Array(2048).fill(6);
   const url = 'https://aow.vn/tep/dao-thu.bps';
   const made = await make(bpsReplace(src, dst), src, 'dao.sfc', { patchUrl: url });
-  assert.equal(made.id, 'dao-thu-vi');
+  assert.match(made.id, /^dao-thu-vi-[0-9a-f]{8}$/);
   const { manifest, patch } = await openPackage(made.zip);
   assert.equal(manifest.outputName, 'Đảo Thử (Việt hóa).sfc');
   assert.equal(manifest.patchUrl, url);
@@ -209,6 +209,34 @@ test('buildPackage: bản vá làm cho ROM không header thì ghi headerless, kh
   assert.equal(matchRom(made.manifest.sources[0], (await romFile(headered, 'dao.smc')).rom), true);
   assert.equal(made.packEntry, null);
   assert.match(made.warnings.join(' '), /header/);
+});
+
+test('buildPackage: đường dẫn có dấu cách và [ ] được mã hóa để app đọc được', async () => {
+  const src = new Uint8Array(1024).fill(5);
+  const made = await make(bpsReplace(src, src), src, 'dao.sfc', { patchUrl: 'https://raw.githubusercontent.com/aowvn-10diem/x/main/Game [T-Vi].bps' });
+  assert.equal(made.packEntry.patchUrl, 'https://raw.githubusercontent.com/aowvn-10diem/x/main/Game%20%5BT-Vi%5D.bps');
+  assert.ok(patchUrlProblem('https://aow.vn/Game [T-Vi].bps'));
+  assert.ok(patchUrlProblem('https://aow.vn/a%zz'));
+});
+
+test('buildPackage: tên dài chữ nhiều byte vẫn trong 255 byte, id không trùng giữa các game', async () => {
+  const src = new Uint8Array(1024).fill(5);
+  const other = new Uint8Array(1024).fill(9);
+  const game = 'ゲ'.repeat(90);
+  const a = await make(bpsReplace(src, src), src, 'dao.sfc', { game });
+  const b = await make(bpsReplace(other, other), other, 'dao.sfc', { game });
+  assert.ok(new TextEncoder().encode(a.manifest.outputName + '.part').length <= 255);
+  assert.notEqual(a.id, b.id);
+});
+
+test('openPackage: tên bản vá có dấu cách và tiếng Việt mở được như app', async () => {
+  const patch = cat([enc.encode('PATCH'), enc.encode('EOF')]);
+  const manifest = validManifest(await sha256Hex(patch), { patchFile: 'bản vá.ips', patchFormat: 'IPS' });
+  const zip = makeZip([
+    { name: 'manifest.json', data: enc.encode(JSON.stringify(manifest)) },
+    { name: 'bản vá.ips', data: patch },
+  ]);
+  assert.equal((await openPackage(zip)).manifest.patchFile, 'bản vá.ips');
 });
 
 test('slug: bỏ dấu tiếng Việt', () => {

@@ -105,7 +105,10 @@ export function romForSource(bytes, source) {
 const HEX8 = /^[0-9a-f]{8}$/;
 const HEX40 = /^[0-9a-f]{40}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
-const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const utf8Length = (s) => new TextEncoder().encode(s).length;
+/** Cùng luật với PatchPack.checkFileName của app. */
+export const isFileName = (name) => name.trim() !== '' && !name.startsWith('.') && !name.endsWith('.part')
+  && !/[\u0000-\u001f\u007f/\\:*?"<>|]/.test(name) && utf8Length(name) <= 255;
 
 /** Kiểm và chuẩn hóa manifest. Ném GhepError bằng tiếng Việt khi sai. */
 export function parseManifest(raw) {
@@ -121,10 +124,11 @@ export function parseManifest(raw) {
   const patchFormat = str('patchFormat', 16).toUpperCase();
   if (!FORMATS.has(patchFormat)) fail(`Định dạng bản vá "${patchFormat}" không được hỗ trợ.`);
   const patchFile = str('patchFile', 128);
-  if (!SAFE_NAME.test(patchFile)) fail('Tên tệp bản vá trong manifest không hợp lệ.');
+  if (!isFileName(patchFile)) fail('Tên tệp bản vá trong manifest không hợp lệ.');
   const patchSha256 = str('patchSha256', 64).toLowerCase();
   if (!HEX64.test(patchSha256)) fail('patchSha256 phải là 64 ký tự hex.');
-  const outputName = str('outputName', 160);
+  const outputName = str('outputName');
+  if (!isFileName(outputName)) fail('Tên tệp kết quả trong gói không hợp lệ.');
   const version = str('version', 32);
 
   if (!Array.isArray(raw.sources) || raw.sources.length < 1 || raw.sources.length > MAX_SOURCES) {
@@ -203,7 +207,7 @@ export async function readPackage(bytes) {
     if (flags & 1) fail('Gói có mật khẩu, Monika không mở.');
     if (csize === 0xFFFFFFFF || usize === 0xFFFFFFFF || loff === 0xFFFFFFFF) fail('Gói dạng zip64 chưa được hỗ trợ.');
     if (method !== 0 && method !== 8) fail('Gói dùng kiểu nén chưa được hỗ trợ.');
-    if (name !== 'manifest.json' && !SAFE_NAME.test(name)) fail(`Tên mục không an toàn trong gói: "${name}".`);
+    if (!isFileName(name)) fail(`Tên mục không an toàn trong gói: "${name}".`);
     if (entries.has(name)) fail('Gói có mục trùng tên.');
     entries.set(name, { method, csize, usize, loff });
   }
@@ -403,14 +407,21 @@ const PATCH_HOSTS = {
   'www.aow.vn': '/',
 };
 
+const URI_ILLEGAL = /[\u0000-\u0020\u007f\[\]<>"{}|\\^`]|%(?![0-9A-Fa-f]{2})/;
+
+/** Mã hóa khoảng trắng, [ ] và các ký tự tương tự (tên bản vá kiểu "Game [T-Vi].bps" rất hay gặp). */
+export const encodeUrl = (url) => url.trim().replace(new RegExp(URI_ILLEGAL.source, 'g'), (c) => encodeURIComponent(c));
+
 /** Trả về null nếu app tải được đường dẫn này, ngược lại là lời giải thích. */
 export function patchUrlProblem(url) {
+  // java.net.URI của app từ chối các ký tự này dù trình duyệt chấp nhận.
+  if (URI_ILLEGAL.test(url)) return 'Đường dẫn có khoảng trắng hoặc ký tự app không đọc được.';
   let u;
   try { u = new URL(url); } catch { return 'Đường dẫn không hợp lệ.'; }
   // URL() tự bỏ cổng mặc định nên kiểm thêm trên chuỗi gốc: app từ chối mọi cổng ghi rõ.
   if (u.protocol !== 'https:' || u.username || u.password || u.port || /^https:\/\/[^/?#]*:\d/i.test(url)) return 'Đường dẫn phải bắt đầu bằng https:// và không kèm tài khoản hay cổng.';
   const prefix = PATCH_HOSTS[u.hostname];
-  if (!prefix || !u.pathname.startsWith(prefix) || url.includes('..') || url.length > 2048) {
+  if (!prefix || !u.pathname.startsWith(prefix) || url.replace(/%2e/gi, '.').includes('..') || url.length > 2048) {
     return 'App chỉ tải bản vá từ GitHub của aowvn-10diem, aow.vn hoặc monika.aow.vn.';
   }
   return null;
@@ -421,7 +432,17 @@ export function slug(text) {
     .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100) || 'game';
 }
 
-export const safeFileName = (name) => name.replace(/[\u0000-\u001f\u007f/\\:*?"<>|]/g, '_').replace(/^\.+/, '').trim().slice(0, 100);
+/** Bỏ ký tự cấm và cắt theo byte UTF-8 (hệ tệp giới hạn 255 byte, còn phải chừa " (Việt hóa)", đuôi và ".part"). */
+export function safeFileName(name, maxBytes = 180) {
+  let out = '';
+  let used = 0;
+  for (const ch of name.replace(/[\u0000-\u001f\u007f/\\:*?"<>|]/g, '_').replace(/^\.+/, '')) {
+    used += utf8Length(ch);
+    if (used > maxBytes) break;
+    out += ch;
+  }
+  return out.trim();
+}
 
 /** Zip kiểu lưu nguyên (không nén): đủ cho gói 2 mục, app và trang ghép đều đọc được. */
 export function makeZip(entries) {
@@ -508,11 +529,12 @@ export async function buildPackage({ patch, rom, romBytes, game, system, version
 
   const v = headerless ? rom.headerless : rom;
   const size = headerless ? rom.size - (rom.size % 1024 === 512 ? 512 : 16) : rom.size;
-  const id = `${slug(title)}-vi`;
+  // Kèm mã ROM: tên không có chữ Latin đều ra "game", mà app nhớ lời báo theo id@version.
+  const id = `${slug(title)}-vi-${v.crc32}`;
   const patchFile = `patch.${format === 'XDELTA' ? 'xdelta' : format.toLowerCase()}`;
   const ext = extOf(rom.name);
   const outputName = `${safeFileName(title)} (Việt hóa)${ext ? '.' + ext : ''}`;
-  const url = patchUrl.trim();
+  const url = patchUrl.trim() ? encodeUrl(patchUrl) : '';
   if (url) { const bad = patchUrlProblem(url); if (bad) fail(bad); }
 
   const patchSha256 = await sha256Hex(patch);
