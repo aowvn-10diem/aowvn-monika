@@ -107,6 +107,50 @@ class UserErrorTextTest {
         assertEquals("Tệp quá lớn. Thử lại.", UserErrorText.of(own, UserErrorText.Action.PATCH))
     }
 
+    /** Máy chip 32 bit mở game 3DS (chỉ có lõi arm64): câu nói rõ máy chưa chơi được hệ đó, không bảo "mở lại game". */
+    @Test fun mayChip32BitChuaChoiDuocHeMay() {
+        val text = UserErrorText.deviceNotSupported(listOf("Nintendo 3DS"), "armeabi-v7a")
+        assertEquals("Máy của bạn dùng chip 32 bit nên chưa chơi được game Nintendo 3DS. " +
+            "Hãy chơi game này trên điện thoại chip 64 bit, hoặc chọn game hệ máy khác.", text)
+        val actions = listOf(UserErrorText.Action.LOAD_CORE, UserErrorText.Action.INSTALL_PACK, UserErrorText.Action.START_ENGINE, UserErrorText.Action.OPEN_GAME)
+        for (action in actions) {
+            val shown = UserErrorText.of(UserFacingIOException(text, IOException("Lõi citra chỉ chạy trên arm64-v8a (máy: armeabi-v7a)")), action)
+            assertEquals("$action", text, shown)
+            assertFalse("$action: $shown", shown.lowercase().contains("mở lại"))
+            // Tầng trên bọc lại (runCatching, worker) vẫn giữ câu.
+            assertEquals("$action", text, UserErrorText.of(RuntimeException(UserFacingIOException(text)), action))
+        }
+        val unknown = UserErrorText.deviceNotSupported(emptyList(), "x86_64")
+        assertTrue(unknown, unknown.contains("chưa chạy được phần này") && !unknown.contains("32 bit"))
+        assertEquals(unknown, UserErrorText.of(UserFacingIOException(unknown), UserErrorText.Action.INSTALL_PACK))
+    }
+
+    /** Bản Google Play không có 7-Zip: gặp .rar/.7z báo rõ cách khác, không bảo "kiểm tra mạng" hay tải lại. */
+    @Test fun banPlayBaoRoChuaMoDuocRar7z() {
+        assertEquals(!vn.aow.monika.BuildConfig.APK_DOWNLOAD_ALLOWED, ArchiveExtractor.isPlayBuild)
+        val missing = vn.aow.monika.library.SevenZipNative.PackUnavailableError("Gói 7-Zip chưa tải được")
+        val play = ArchiveExtractor.extractorUnavailable(missing, play = true)
+        assertTrue(play is ArchiveExtractor.NeedsExtractorPackException)
+        assertEquals("Bản Google Play chưa mở được tệp .rar/.7z. Hãy giải nén trên máy tính hoặc dùng tệp .zip.", play.message)
+        assertEquals(play.message, UserErrorText.of(play, UserErrorText.Action.EXTRACT))
+        assertEquals(play.message, ArchiveExtractor.extractorUnavailable(UnsatisfiedLinkError("x"), play = true).message)
+        // Bản GitHub giữ hành vi cũ: thiếu gói = chờ tải; lỗi nạp thư viện = lỗi thật nhưng vẫn giữ câu viết sẵn.
+        val github = ArchiveExtractor.extractorUnavailable(missing, play = false)
+        assertTrue(github is ArchiveExtractor.NeedsExtractorPackException)
+        assertTrue(github.message!!.contains("cần tải bộ giải nén"))
+        val broken = ArchiveExtractor.extractorUnavailable(UnsatisfiedLinkError("dlopen failed"), play = false)
+        assertFalse(broken is ArchiveExtractor.NeedsExtractorPackException)
+        assertEquals(broken.message, UserErrorText.of(broken, UserErrorText.Action.EXTRACT))
+    }
+
+    /** Các câu viết sẵn ném bằng UserFacingIOException không bị thay bằng câu chung. */
+    @Test fun cauVietSanCuaGiaiNenVaTaiXuongDuocGiu() {
+        listOf(
+            "File nén không còn trên máy. Hãy tải hoặc thêm lại file rồi thử." to UserErrorText.Action.EXTRACT,
+            "Không tạo được tệp trong thư mục đã chọn. Hãy bấm \"Chọn thư mục khác…\" để chọn thư mục lưu khác rồi tải lại." to UserErrorText.Action.DOWNLOAD,
+        ).forEach { (text, action) -> assertEquals(text, UserErrorText.of(UserFacingIOException(text), action)) }
+    }
+
     /**
      * Quét nguồn cả ba source set: không còn chỗ ghép thẳng `message` của ngoại lệ vào chữ hiện cho người chơi
      * (Toast, Text, Snackbar, Notifier, biến trạng thái giao diện). Dùng [UserErrorText.of] thay thế.

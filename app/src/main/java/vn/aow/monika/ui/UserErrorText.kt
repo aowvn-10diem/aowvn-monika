@@ -102,6 +102,21 @@ object UserErrorText {
     fun unknown(action: Action): String =
         "Có lỗi khi ${action.doing}. ${action.fix.replaceFirstChar { it.uppercase() }}; nếu vẫn lỗi, vào Cài đặt → Nhật ký lỗi để gửi báo lỗi."
 
+    /**
+     * Máy không chạy được lõi/engine của hệ máy (thường là chip 32 bit, còn lõi chỉ có bản arm64, vd. 3DS). Mở lại không giúp được:
+     * câu nói rõ máy này chưa chơi được hệ đó và việc người chơi làm được. [systemNames] trống = chưa biết hệ máy nào.
+     */
+    fun deviceNotSupported(systemNames: List<String>, deviceAbi: String): String {
+        val is32 = deviceAbi in abi32
+        val chip = if (is32) "dùng chip 32 bit" else "dùng loại chip chưa được hỗ trợ"
+        val other = if (is32) "điện thoại chip 64 bit" else "điện thoại khác"
+        val names = systemNames.filter { it.isNotBlank() }.distinct()
+        return if (names.isEmpty()) "Máy của bạn $chip nên chưa chạy được phần này. Hãy dùng $other, hoặc chọn game hệ máy khác."
+        else "Máy của bạn $chip nên chưa chơi được game ${names.joinToString(" / ")}. Hãy chơi game này trên $other, hoặc chọn game hệ máy khác."
+    }
+
+    private val abi32 = setOf("armeabi-v7a", "armeabi", "x86")
+
     /** Phân loại theo kiểu ngoại lệ trên cả chuỗi `cause`. Trả về nhóm và (nếu có) câu tiếng Việt viết sẵn. */
     fun classify(e: Throwable?): Pair<Kind, String?> {
         val chain = generateSequence(e) { it.cause.takeIf { c -> c !== it } }.take(8).toList()

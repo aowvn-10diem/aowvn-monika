@@ -92,7 +92,10 @@ class CoreManager(
         val def = configRepo.current.cores[id] ?: throw IOException("Cấu hình chưa có lõi '$id'")
         if (!def.supportsAbi()) {
             val allowed = if (def.artifacts.isEmpty()) def.abis else def.artifacts.keys.filter { def.abis.isEmpty() || it in def.abis }
-            throw IOException("Lõi này chỉ chạy trên máy ${allowed.joinToString(" / ")} (máy bạn: $abi).")
+            // Máy không chạy được lõi (vd. 3DS chỉ có citra arm64): nói rõ máy này chưa chơi được hệ đó, không bảo "mở lại game".
+            val systems = configRepo.current.systems.filter { it.core == id || id in it.altCores }.map { it.name }
+            throw vn.aow.monika.ui.UserFacingIOException(vn.aow.monika.ui.UserErrorText.deviceNotSupported(systems, abi),
+                IOException("Lõi $id chỉ chạy trên ${allowed.joinToString(" / ")} (máy: $abi)"))
         }
         suspend fun emit(progress: CoreProgress) {
             onProgress(progress)

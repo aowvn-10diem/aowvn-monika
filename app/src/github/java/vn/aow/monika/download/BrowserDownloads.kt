@@ -269,8 +269,8 @@ class BrowserDownloads(private val context: Context, private val http: OkHttpCli
                     openIntent = viewIntent(uri, mimeOf(name))
                 }
                 is SaveDest.Folder -> {
-                    val tree = DocumentFile.fromTreeUri(context, Uri.parse(dest.treeUri)) ?: throw IOException("Không mở được thư mục đã chọn")
-                    val doc = tree.createFile(mimeOf(name), name) ?: throw IOException("Không tạo được file trong thư mục đã chọn")
+                    val tree = DocumentFile.fromTreeUri(context, Uri.parse(dest.treeUri)) ?: throw vn.aow.monika.ui.UserFacingIOException("Không mở được thư mục đã chọn (có thể đã bị xoá hoặc hết quyền). Hãy bấm \"Chọn thư mục khác…\" để chọn thư mục lưu khác rồi tải lại.")
+                    val doc = tree.createFile(mimeOf(name), name) ?: throw vn.aow.monika.ui.UserFacingIOException("Không tạo được tệp trong thư mục đã chọn. Hãy bấm \"Chọn thư mục khác…\" để chọn thư mục lưu khác rồi tải lại.")
                     context.contentResolver.openOutputStream(doc.uri)!!.use { o -> job.part.inputStream().use { it.copyTo(o) } }
                     job.part.delete()
                     job.savedName = doc.name ?: name

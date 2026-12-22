@@ -34,11 +34,13 @@ class LocalAdb(private val context: Context) : AbsAdbConnectionManager(), AdbShe
     /** Tự tìm cổng (mDNS) rồi kết nối. Chưa ghép đôi → NeedPairing. */
     suspend fun connect(timeoutMs: Long = 20_000): Connect = withContext(Dispatchers.IO) {
         try {
-            if (isConnected || autoConnect(context, timeoutMs)) Connect.Ok else Connect.Failed("Không kết nối được. Hãy bật Gỡ lỗi không dây và kết nối Wi-Fi.")
+            if (isConnected || autoConnect(context, timeoutMs)) Connect.Ok else Connect.Failed(NOT_CONNECTED)
         } catch (e: AdbPairingRequiredException) {
             Connect.NeedPairing
         } catch (e: Exception) {
-            Connect.Failed(vn.aow.monika.ui.UserErrorText.of(e, vn.aow.monika.ui.UserErrorText.Action.CONNECT))
+            // Bị từ chối kết nối (Gỡ lỗi không dây đang tắt) cũng ra nhóm "mạng": hướng dẫn bật Gỡ lỗi không dây, không bảo bật dữ liệu di động.
+            val offline = vn.aow.monika.ui.UserErrorText.classify(e).first == vn.aow.monika.ui.UserErrorText.Kind.OFFLINE
+            Connect.Failed(if (offline) NOT_CONNECTED else vn.aow.monika.ui.UserErrorText.of(e, vn.aow.monika.ui.UserErrorText.Action.CONNECT))
         }
     }
 
@@ -57,5 +59,9 @@ class LocalAdb(private val context: Context) : AbsAdbConnectionManager(), AdbShe
             // Đóng đầu ghi = báo hết dữ liệu; đầu ra (nếu còn đọc được) nói kết quả. Không đọc được thì trả rỗng — nơi gọi tự kiểm lại.
             runCatching { s.openInputStream().bufferedReader().readText() }.getOrDefault("")
         } finally { runCatching { s.close() } }
+    }
+
+    private companion object {
+        const val NOT_CONNECTED = "Không kết nối được. Hãy bật Gỡ lỗi không dây và kết nối Wi-Fi."
     }
 }
