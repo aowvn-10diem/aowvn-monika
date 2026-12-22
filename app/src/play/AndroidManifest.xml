@@ -4,8 +4,10 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- V212: bản Play không chạy dịch vụ nền dataSync. Ba worker dùng nó (ImportWorker, CorePrefetchWorker,
+         PackWorker) chỉ được xếp từ lượt tải của bản GitHub hoặc khi catalog có link gói (catalog Play để trống),
+         nên bản Play không khai quyền và loại dịch vụ, khỏi phải khai báo dịch vụ nền trên Play Console.
+         Nối lại một worker trên vào bản Play thì phải khai lại cả quyền lẫn foregroundServiceType. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" tools:node="remove" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" tools:node="remove" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" tools:node="remove" />
@@ -85,7 +87,6 @@
         <!-- V212: bản Play tắt đăng nhập ([A65]) nên không khai AuthCallbackActivity (scheme đăng nhập web):
              không còn activity exported mở được từ trình duyệt mà không dùng tới. Bản GitHub giữ nguyên. -->
         <receiver android:name=".pack.PackChoiceReceiver" android:exported="false" />
-        <service android:name="androidx.work.impl.foreground.SystemForegroundService" android:foregroundServiceType="dataSync" tools:node="merge" />
         <service android:name=".runner.GameWarmService" android:process=":game" android:exported="false" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />

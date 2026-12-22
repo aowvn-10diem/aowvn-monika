@@ -340,4 +340,37 @@ class PlayCatalogExtrasTest(unittest.TestCase):
         self.assertIn('AuthCallbackActivity', github, 'Bản GitHub vẫn giữ đăng nhập')
 
 
+
+class PlayNoDataSyncTest(unittest.TestCase):
+    """V212: bản Play gỡ FGS dataSync; chặn việc nối lại worker cần nó mà quên khai lại quyền."""
+    ENTRY_POINTS = ('ImportWorker.enqueue', 'CorePrefetchWorker.enqueue', 'Prefetch.onDownloadStart',
+                    'PackManager.request', 'PackManager.prefetch')
+
+    def test_play_manifest_declares_no_data_sync(self):
+        import re
+        manifest = (ROOT / 'app/src/play/AndroidManifest.xml').read_text(encoding='utf-8')
+        body = re.sub(r'<!--.*?-->', '', manifest, flags=re.S)
+        scanner.check_no_data_sync(body)
+        self.assertNotIn('dataSync', body)
+        github = (ROOT / 'app/src/github/AndroidManifest.xml').read_text(encoding='utf-8')
+        self.assertIn('FOREGROUND_SERVICE_DATA_SYNC', github, 'Bản GitHub giữ nguyên dịch vụ nền')
+
+    def test_scanner_rejects_data_sync_permission(self):
+        with self.assertRaises(ValueError):
+            scanner.check_no_data_sync('<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>')
+
+    def test_play_code_never_enqueues_data_sync_workers(self):
+        hits = []
+        for path in (ROOT / 'app/src/play').rglob('*.kt'):
+            text = path.read_text(encoding='utf-8')
+            hits += ['%s: %s' % (path.relative_to(ROOT), e) for e in self.ENTRY_POINTS if e in text]
+        self.assertEqual([], hits, 'Nối worker dataSync vào bản Play thì khai lại quyền + foregroundServiceType')
+
+    def test_play_catalog_has_no_pack_link_so_pack_worker_never_runs(self):
+        cfg = policy.for_play(json.loads((ROOT / 'config/monika-config.json').read_text(encoding='utf-8')))
+        self.assertEqual([], [k for k, m in cfg.get('modules', {}).items() if m.get('url')])
+        for source_set in ('main', 'play'):
+            self.assertFalse((ROOT / 'app/src' / source_set / 'assets/engines').exists(), 'Gói engine đóng sẵn làm PackWorker chạy')
+
+
 if __name__ == '__main__': unittest.main()

@@ -164,10 +164,18 @@ def check_login_removed(manifest):
         raise ValueError('Manifest Play còn AuthCallbackActivity / scheme đăng nhập')
 
 
+def check_no_data_sync(manifest):
+    """Bản Play không chạy dịch vụ nền dataSync (khỏi khai báo FGS trên Play Console)."""
+    if 'FOREGROUND_SERVICE_DATA_SYNC' in manifest:
+        raise ValueError('Manifest Play còn quyền FOREGROUND_SERVICE_DATA_SYNC')
+
+
 def check_v212(apk):
     with zipfile.ZipFile(apk) as archive:
         check_catalog_extras(json.loads(archive.read('assets/monika-config.json')))
-        check_login_removed(decoded_manifest(apk, archive.read('AndroidManifest.xml')))
+        manifest = decoded_manifest(apk, archive.read('AndroidManifest.xml'))
+    check_login_removed(manifest)
+    check_no_data_sync(manifest)
 
 
 def check(apk):
