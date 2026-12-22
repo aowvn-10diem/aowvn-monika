@@ -2,7 +2,8 @@ name: Dựng AAB bản Google Play (V212, chạy tay, không đăng)
 
 # Chạy tay trên main. Dựng lõi bản Play từ nguồn ghim, lấy Ruffle bản ghim, chạy Android Lint bộ chính sách,
 # đóng AAB và tách APK chung để quét chính sách. Kết quả CHỈ nằm trong artifact của lượt chạy:
-# không tạo release, tag, không đăng lên Google Play hay nơi nào khác. Ký chỉ khi người chạy chọn `ky`.
+# không tạo release, tag, không đăng lên Google Play hay nơi nào khác. Không đọc khóa ký: AAB xuất ra CHƯA KÝ,
+# sếp tự ký trên máy mình (docs/play/HUONG-DAN-DANG-PLAY.md).
 on:
   workflow_dispatch:
     inputs:
@@ -10,10 +11,6 @@ on:
         description: "SHA đầy đủ 40 ký tự trên main để dựng (bỏ trống = commit main lúc bấm)"
         required: false
         default: ""
-      ky:
-        description: "Ký AAB bằng khóa phát hành sẵn có (mặc định không ký: AAB để trống chữ ký)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -171,62 +168,27 @@ jobs:
       # packagePlayReleaseUniversalApk = `bundletool build-apks --mode=universal` có sẵn trong Android Gradle Plugin
       # (bundletool đi theo phiên bản AGP ghim ở libs.versions.toml), không tải jar bundletool riêng.
       - name: Dựng AAB (không ký)
-        if: ${{ !inputs.ky }}
         run: ./gradlew bundlePlayRelease packagePlayReleaseUniversalApk --console=plain
-      - name: Dựng AAB đã ký bằng khóa phát hành sẵn có
-        if: ${{ inputs.ky }}
-        env:
-          KEYSTORE_BASE64: ${{ secrets.MONIKA_KEYSTORE_BASE64 }}
-          MONIKA_KEYSTORE_PASSWORD: ${{ secrets.MONIKA_KEYSTORE_PASSWORD }}
-          MONIKA_KEY_ALIAS: ${{ secrets.MONIKA_KEY_ALIAS }}
-          MONIKA_KEY_PASSWORD: ${{ secrets.MONIKA_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          for name in KEYSTORE_BASE64 MONIKA_KEYSTORE_PASSWORD MONIKA_KEY_ALIAS MONIKA_KEY_PASSWORD; do
-            if [ -z "${!name:-}" ]; then echo "::error::Thiếu cấu hình ký: $name"; exit 1; fi
-          done
-          umask 077
-          export MONIKA_KEYSTORE="$RUNNER_TEMP/monika-play.jks"
-          trap 'rm -f "$MONIKA_KEYSTORE"' EXIT
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$MONIKA_KEYSTORE"
-          test -s "$MONIKA_KEYSTORE" || { echo "::error::Không có tệp ký hợp lệ"; exit 1; }
-          ./gradlew bundlePlayRelease packagePlayReleaseUniversalApk --console=plain
-      - name: Kiểm chữ ký AAB, mapping R8
-        env:
-          KY: ${{ inputs.ky }}
+      - name: Gỡ chữ ký debug khỏi AAB, kiểm mapping R8
         run: |
           set -euo pipefail
           AAB=app/build/outputs/bundle/playRelease/app-play-release.aab
           MAPPING=app/build/outputs/mapping/playRelease/mapping.txt
           test -s "$AAB" && test -s "$MAPPING"
           python3 scripts/check-r8-mapping.py "$MAPPING"
-          if [ "$KY" = true ]; then
-            VERIFY=$(jarsigner -verify "$AAB" 2>&1 || true)
-            grep -q 'jar verified' <<<"$VERIFY" || { echo "::error::AAB chưa có chữ ký hợp lệ"; exit 1; }
-            keytool -printcert -jarfile "$AAB" > "$RUNNER_TEMP/aab-cert.txt"
-            grep -q '^Owner:' "$RUNNER_TEMP/aab-cert.txt" || { echo "::error::AAB chưa có chữ ký"; exit 1; }
-            if grep -Eiq 'CN[[:space:]]*=[[:space:]]*Android Debug' "$RUNNER_TEMP/aab-cert.txt"; then
-              echo "::error::AAB ký debug bị chặn"; exit 1
-            fi
-            SUFFIX=da-ky
-          else
-            # Không chọn ký: Gradle ký bằng khóa debug, gỡ chữ ký đó để AAB để trống (sếp tự ký hoặc ký sau).
-            zip -q -d "$AAB" 'META-INF/*'
-            VERIFY=$(jarsigner -verify "$AAB" 2>&1 || true)
-            grep -q 'jar is unsigned' <<<"$VERIFY" || { echo "::error::AAB vẫn còn chữ ký"; exit 1; }
-            SUFFIX=chua-ky
-          fi
+          # Gradle ký bằng khóa debug khi không có khóa phát hành; gỡ để AAB để trống chữ ký (sếp tự ký).
+          zip -q -d "$AAB" 'META-INF/*'
+          VERIFY=$(jarsigner -verify "$AAB" 2>&1 || true)
+          grep -q 'jar is unsigned' <<<"$VERIFY" || { echo "::error::AAB vẫn còn chữ ký"; exit 1; }
+          SUFFIX=chua-ky
           SHORT=${SELECTED_SHA:0:7}
           cp "$AAB" "$RUNNER_TEMP/ra/aowvn-monika-play-$SHORT-$SUFFIX.aab"
           cp "$MAPPING" "$RUNNER_TEMP/ra/mapping-play-$SHORT.txt"
       - name: Tách APK chung từ AAB, quét chính sách Play và đếm hệ có lõi
-        env:
-          KY: ${{ inputs.ky }}
         run: |
           set -euo pipefail
           APK=$(find app/build/outputs/apk_from_bundle/playRelease -name '*-universal.apk' -type f -print -quit)
           test -n "$APK" || { echo "::error::Không có APK chung tách từ AAB"; exit 1; }
-          if [ "$KY" = true ]; then python3 scripts/verify-apk-cert.py "$APK"; fi
           HELP=$(python3 scripts/check-play-apk.py --help)
           grep -q -- '--page-align' <<<"$HELP" \
             || { echo "::error::check-play-apk.py chưa có --page-align (cần PR kiểm căn trang 16 KB gộp trước)"; exit 1; }
@@ -238,8 +200,8 @@ jobs:
             python3 scripts/do-chi-so.py --play-systems "$RUNNER_TEMP/catalog-play.json" \
               --play-cores engines/play-cores.lock.json | tee "$RUNNER_TEMP/ra/chi-so-play.md" >> "$GITHUB_STEP_SUMMARY"
           fi
-          # APK ký debug chỉ để thử trên máy; bản ký thật không đưa APK ra ngoài AAB.
-          if [ "$KY" != true ]; then cp "$APK" "$RUNNER_TEMP/ra/aowvn-monika-play-${SELECTED_SHA:0:7}-thu-may-debug.apk"; fi
+          # APK ký debug chỉ để thử trên máy, không nộp Play.
+          cp "$APK" "$RUNNER_TEMP/ra/aowvn-monika-play-${SELECTED_SHA:0:7}-thu-may-debug.apk"
       - name: Ghi SHA-256 các tệp kết quả
         run: |
           set -euo pipefail
