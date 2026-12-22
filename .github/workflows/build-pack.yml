@@ -1,0 +1,85 @@
+name: Tạo Monika Pack
+
+# Chạy tay. Lấy APK bản CHÍNH THỨC mới nhất, thêm assets/monika-pack.json, ký lại bằng khóa phát hành sẵn có.
+# Không tạo release, tag hay đăng đi đâu: APK chỉ nằm trong artifact của lượt chạy.
+on:
+  workflow_dispatch:
+    inputs:
+      goi:
+        description: "Dán nội dung Monika Pack từ monika.aow.vn/ghep/tao-goi.html (hoặc id trong config patches, hoặc URL tệp monika-pack.json)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-pack
+  cancel-in-progress: false
+
+jobs:
+  pack:
+    if: github.repository == 'aowvn-10diem/aowvn-monika' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Kiểm thông tin gói và tệp bản vá
+        env:
+          GOI: ${{ inputs.goi }}
+        run: python3 scripts/build-pack.py prepare --out "$RUNNER_TEMP/monika-pack.json"
+      - name: Lấy APK bản chính thức mới nhất và kiểm chứng thư
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/goc"
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern 'AowVN-Monika-v*.apk' --pattern 'SHA256SUMS-v*.txt' --dir "$RUNNER_TEMP/goc"
+          cd "$RUNNER_TEMP/goc"
+          grep -E '  AowVN-Monika-v[^ ]*\.apk$' SHA256SUMS-v*.txt | sha256sum --check --strict
+          python3 "$GITHUB_WORKSPACE/scripts/verify-apk-cert.py" AowVN-Monika-v*.apk
+      - name: Thêm monika-pack.json và căn chỉnh
+        run: |
+          set -euo pipefail
+          APK=$(ls "$RUNNER_TEMP"/goc/AowVN-Monika-v*.apk)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "BT=$BT" >> "$GITHUB_ENV"
+          mkdir "$RUNNER_TEMP/ra"
+          echo "OUT=$RUNNER_TEMP/ra/$(basename "$APK" .apk)-pack.apk" >> "$GITHUB_ENV"
+          python3 scripts/build-pack.py inject --apk "$APK" --pack "$RUNNER_TEMP/monika-pack.json" --out "$RUNNER_TEMP/chua-ky.apk"
+          "$BT/zipalign" -P 16 -f 4 "$RUNNER_TEMP/chua-ky.apk" "$RUNNER_TEMP/da-can.apk"
+      - name: Ký bằng khóa phát hành sẵn có
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MONIKA_KEYSTORE_BASE64 }}
+          MONIKA_KEYSTORE_PASSWORD: ${{ secrets.MONIKA_KEYSTORE_PASSWORD }}
+          MONIKA_KEY_ALIAS: ${{ secrets.MONIKA_KEY_ALIAS }}
+          MONIKA_KEY_PASSWORD: ${{ secrets.MONIKA_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 MONIKA_KEYSTORE_PASSWORD MONIKA_KEY_ALIAS MONIKA_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then echo "::error::Thiếu cấu hình ký: $name"; exit 1; fi
+          done
+          umask 077
+          KS="$RUNNER_TEMP/monika-pack.jks"
+          trap 'rm -f "$KS"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KS"
+          "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$MONIKA_KEY_ALIAS" \
+            --ks-pass env:MONIKA_KEYSTORE_PASSWORD --key-pass env:MONIKA_KEY_PASSWORD \
+            --v4-signing-enabled false --out "$OUT" "$RUNNER_TEMP/da-can.apk"
+      - name: Kiểm APK đã ký và ghi SHA-256
+        run: |
+          set -euo pipefail
+          "$BT/apksigner" verify "$OUT"
+          "$BT/zipalign" -c -P 16 4 "$OUT"
+          python3 scripts/verify-apk-cert.py "$OUT"
+          cp "$RUNNER_TEMP/monika-pack.json" "$RUNNER_TEMP/ra/"
+          cd "$RUNNER_TEMP/ra"
+          sha256sum ./*.apk monika-pack.json | tee SHA256SUMS.txt
+          { echo '### Monika Pack'; echo '```text'; cat SHA256SUMS.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: monika-pack
+          path: ${{ runner.temp }}/ra/
+          if-no-files-found: error
+          retention-days: 14

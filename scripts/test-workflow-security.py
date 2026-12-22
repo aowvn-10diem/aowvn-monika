@@ -467,6 +467,31 @@ class WorkflowSecurityTest(unittest.TestCase):
                     f"{path.name}: action ngoài actions/github/./ chưa ghim SHA 40 ký tự: {uses}",
                 )
 
+    def test_build_pack_is_manual_read_only_and_never_publishes(self):
+        """G4b: workflow ký Monika Pack chỉ chạy tay trên main, chỉ đọc, bí mật ở đúng bước ký."""
+        path = WORKFLOWS_DIR / "build-pack.yml"
+        text = path.read_text(encoding="utf-8")
+        document = yaml.safe_load(text)
+        self.assertEqual(workflow_triggers(document), {"workflow_dispatch"})
+        self.assertEqual(document.get("permissions"), {"contents": "read"})
+        for job in document["jobs"].values():
+            self.assertNotIn("permissions", job)
+            self.assertIn("github.repository == 'aowvn-10diem/aowvn-monika'", job["if"])
+            self.assertIn("github.ref == 'refs/heads/main'", job["if"])
+        for command in ("gh release create", "gh release upload", "gh release edit", "git push", "action-gh-release",
+                        "pixeldrain", "set -x"):
+            self.assertNotIn(command, text)
+        with_secrets = [step for step in iter_steps(document) if "secrets." in yaml.safe_dump(step)]
+        self.assertEqual(len(with_secrets), 1, "bí mật ký chỉ được đưa vào đúng 1 bước")
+        signing = with_secrets[0]
+        self.assertNotIn("uses", signing)
+        self.assertEqual(text.count("secrets."), len(signing["env"]))
+        release = (WORKFLOWS_DIR / "release.yml").read_text(encoding="utf-8")
+        for name in re.findall(r"secrets\.(\w+)", text):
+            self.assertIn(f"secrets.{name}", release, "chỉ dùng bí mật ký sẵn có của release.yml")
+        # Bước ký không chạy mã trong repo khi đang cầm khóa.
+        self.assertNotIn("scripts/", signing["run"])
+
     def test_workflow_floor_never_below_main_baseline(self):
         """Sàn quét không được hạ: main từng dùng 40, hạ nữa là tự bịt mắt trước workflow mới."""
         self.assertGreaterEqual(
