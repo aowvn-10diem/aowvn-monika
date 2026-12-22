@@ -14,6 +14,7 @@ import java.io.File
 /** Luồng "vá Việt hóa" cho 1 game trong Thư viện: đọc bản vá từ Uri → vá → ghi "(Việt hóa)" cạnh ROM gốc. Trả thông điệp cho người chơi. */
 object PatchFlow {
     private val IN_MEMORY = setOf(PatchFormat.IPS, PatchFormat.BPS, PatchFormat.UPS)
+    private val NOT_PATCHABLE = setOf("cue", "m3u", "gdi", "ccd", "chd", "pbp", "cso")
 
     /**
      * Người chơi chọn ROM/bản vá không phù hợp (ROM quá lớn, bản vá sai định dạng hoặc của ROM khác)
@@ -43,6 +44,12 @@ object PatchFlow {
         val patch = File(context.cacheDir, "va-ban-va-${System.nanoTime()}.tmp")
         var unfinished: File? = null
         try {
+            // Game đĩa mở bằng tệp mục lục (.cue, .m3u…) hoặc tệp nén: áp bản vá vào đó chỉ ra tệp hỏng, có bộ vá không tự phát hiện được.
+            val ext = rom.extension.lowercase()
+            if (ext in NOT_PATCHABLE) {
+                inputFail(context, "kiem-tra-rom", PatchException("tệp mục lục hoặc tệp nén .$ext"), rom)
+                return@withContext "Chưa vá được game dạng .$ext trong app: bản vá cần tệp dữ liệu gốc (như .bin, .iso), không phải tệp mục lục hay tệp nén."
+            }
             val input = try {
                 context.contentResolver.openInputStream(patchUri)
             } catch (e: java.io.FileNotFoundException) {
@@ -65,9 +72,10 @@ object PatchFlow {
             }
             // Mỗi thư mục = 1 game: bản vá nằm trong thư mục riêng "<tên> (Việt hóa)" để hiện thành game riêng trong Thư viện.
             val root = vn.aow.monika.library.GameStorage.games(context)
-            var dir = File(root, "${rom.parentFile?.name ?: rom.nameWithoutExtension} (Việt hóa)")
+            val base = ownFolderName(context, rom) ?: rom.nameWithoutExtension
+            var dir = File(root, "$base (Việt hóa)")
             var n = 2
-            while (dir.exists()) dir = File(root, "${rom.parentFile?.name ?: rom.nameWithoutExtension} (Việt hóa $n)").also { n++ }
+            while (dir.exists()) dir = File(root, "$base (Việt hóa $n)").also { n++ }
             if (!dir.mkdirs()) {
                 Diagnostics.opFail(context, Diagnostics.Op.PATCH_ROM, "tao-thu-muc", java.io.IOException("mkdirs thất bại"), rom.name)
                 return@withContext "Không tạo được thư mục cho bản đã vá."
@@ -92,5 +100,11 @@ object PatchFlow {
             // Vá hỏng giữa chừng: xóa thư mục vừa tạo (tên mới, không đụng gì có sẵn) để Thư viện không hiện game rỗng.
             unfinished?.deleteRecursively()
         }
+    }
+
+    /** Tên thư mục riêng của game trong kho Monika (cấp ngay dưới kho). ROM để ở Tải xuống, thẻ nhớ… thì null: thư mục cha ở đó không phải tên game. */
+    private fun ownFolderName(context: Context, rom: File): String? {
+        val roots = vn.aow.monika.library.GameStorage.gameDirs(context).map { it.canonicalFile }
+        return generateSequence(rom.canonicalFile.parentFile) { it.parentFile }.firstOrNull { it.parentFile in roots }?.name
     }
 }

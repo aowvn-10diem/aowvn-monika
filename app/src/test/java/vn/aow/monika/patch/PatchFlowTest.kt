@@ -76,6 +76,52 @@ class PatchFlowTest {
         assertTrue(File(GameStorage.games(context), "Pokemon (Việt hóa 2)/game.gba").isFile)
     }
 
+    @Test fun romOutsideTheLibraryIsNamedAfterItsFileNotItsFolder() {
+        val download = tmp.newFolder("Download")
+        val rom = File(download, "Plants vs Zombies.nds").apply { writeBytes(ByteArray(16) { it.toByte() }) }
+        val patch = patchFile(ips(0, byteArrayOf(9)))
+
+        val first = run(rom, patch)
+        val second = run(rom, patch)
+
+        assertTrue(first, first.contains("\"Plants vs Zombies (Việt hóa)\""))
+        assertTrue(second, second.contains("\"Plants vs Zombies (Việt hóa 2)\""))
+        assertTrue(File(GameStorage.games(context), "Plants vs Zombies (Việt hóa)/Plants vs Zombies.nds").isFile)
+        assertEquals(listOf("Plants vs Zombies.nds"), download.list().orEmpty().toList())
+    }
+
+    @Test fun romDeepInsideAGameFolderKeepsTheGameFolderName() {
+        val disc = File(rom().parentFile, "disc1").apply { mkdirs() }
+        val rom = File(disc, "track.bin").apply { writeBytes(ByteArray(16)) }
+
+        val message = run(rom, patchFile(ips(0, byteArrayOf(9))))
+
+        assertTrue(message, message.contains("\"Pokemon (Việt hóa)\""))
+    }
+
+    @Test fun romLooseInTheLibraryFolderIsNamedAfterItsFile() {
+        val rom = File(GameStorage.games(context), "Le.gba").apply { writeBytes(ByteArray(16)) }
+
+        val message = run(rom, patchFile(ips(0, byteArrayOf(9))))
+
+        assertTrue(message, message.contains("\"Le (Việt hóa)\""))
+    }
+
+    @Test fun discIndexAndCompressedImagesAreRefusedBeforeAnyFolderIsMade() {
+        val dir = rom().parentFile!!
+        // PPF1 không có khối kiểm tra: áp nhầm vào .cue sẽ ra tệp rác mà vẫn báo thành công.
+        val ppf1 = "PPF10".toByteArray() + byteArrayOf(0) + ByteArray(50) + byteArrayOf(0, 0, 0, 0, 1, 9)
+        for (name in listOf("game.cue", "game.M3U", "game.chd", "game.pbp", "game.cso")) {
+            val disc = File(dir, name).apply { writeText("FILE \"game.bin\" BINARY\n") }
+
+            val message = run(disc, patchFile(ppf1))
+
+            assertTrue(message, message.startsWith("Chưa vá được game dạng .${disc.extension.lowercase()}"))
+        }
+        assertEquals(listOf("Pokemon"), folders())
+        assertEquals(emptyList<String>(), leftoverPatches())
+    }
+
     @Test fun unknownPatchFormatIsRejectedWithoutCreatingFolders() {
         val rom = rom()
 
