@@ -160,7 +160,8 @@ class RetroActivity : ComponentActivity() {
 
         val key = "${File(gamePath).nameWithoutExtension}-${gamePath.hashCode()}"
         // Cheat chung của Monika: nhận diện game theo tên → tự thêm mã từ kho libretro-database (mặc định tắt).
-        cheats = CheatController(this, key, intent.getStringExtra(EXTRA_SYSTEM_ID).orEmpty(), listOf(title, File(gamePath).nameWithoutExtension), LibretroCheats { retroView })
+        cheats = CheatController(this, key, intent.getStringExtra(EXTRA_SYSTEM_ID).orEmpty(), listOf(title, File(gamePath).nameWithoutExtension),
+            LibretroCheats(coreId, { retroView }, onTooLong = { showToast("$it mã cheat quá dài nên chưa bật được", 3000) }))
         // Lõi melondsds lưu riêng (không dùng lẫn file save/state của lõi cũ như desmume): định dạng không đảm bảo giống nhau,
         // ghi đè nhầm có thể làm mất tiến trình. Đổi lại lõi cũ thì save cũ vẫn còn nguyên.
         val profile = AppGraph.config.current.saveTransfer.systems[intent.getStringExtra(EXTRA_SYSTEM_ID)]
@@ -299,6 +300,8 @@ class RetroActivity : ComponentActivity() {
             root.removeView(loading)
         }
         setContentView(root)
+        // Ẩn/hiện phím (người chơi bấm, cắm/rút tay cầm) thì tính lại khung game: ngang không còn tay cầm thì game phủ màn.
+        lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { ui.padVisible }.collect { applyLayout() } }
         // Biết vùng camera/cutout rồi mới đặt lại vị trí khung game.
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             applyLayout()
@@ -349,6 +352,22 @@ class RetroActivity : ComponentActivity() {
                     }
                 }
             }
+            // #783: lõi citra tự sập nếu không tạo được thư mục dữ liệu trong thư mục save → kiểm trước, không nạp lõi.
+            if (coreId == CitraSaveDir.CORE) {
+                val problem = withContext(Dispatchers.IO) { CitraSaveDir.check(sramFile.parentFile!!) }
+                if (problem != null) {
+                    startup.finish()
+                    halted = true
+                    startupText = problem.message
+                    fallbackText = "Quay lại"
+                    fallbackAction = { finish() }
+                    Diagnostics.stage(this@RetroActivity, "citra-save-blocked")
+                    val report = Diagnostics.recordHandled(this@RetroActivity, "app:save", "3DS không ghi được thư mục save: ${problem.code}", problem.cause)
+                    val cr = AppGraph.config.current.crash
+                    Diagnostics.autoSend(this@RetroActivity, AppGraph.http, report, cr.endpoint, cr.autoSend, AppGraph.prefs.autoSendCrash)
+                    return@launch
+                }
+            }
             // V112: tải/chuẩn bị lõi là bước mở game → lỗi thật để lại op-fail; mất mạng chỉ ghi vệt.
             // #714: bước riêng cho đoạn chuẩn bị/tải lõi — lỗi Java ở đây (mạng, giải nén, ghi đĩa) trước
             // đây vẫn báo "start", giờ báo đúng bước; lỗi riêng của core vẫn do `core-download-failed` ghi sau.
@@ -366,10 +385,7 @@ class RetroActivity : ComponentActivity() {
             Diagnostics.stage(this@RetroActivity, "core-ready")
             // citra không khai `systemFiles` nên app không tải hộ `shared_font.bin`; lõi vẫn nạp game
             // (tự tạo thư mục `sysdata` rỗng) → KHÔNG chặn, chỉ để lại một vệt đọc được khi lập báo cáo.
-            // Chỉ báo khi lõi thật sự đặt user dir vào thư mục save; "Citra Default" thì app không biết chỗ → bỏ qua.
-            val citraSavePath = CoreOptions.saved(this@RetroActivity, coreId)["citra_use_libretro_save_path"]
-                ?: AppGraph.config.current.cores[coreId]?.options?.get("citra_use_libretro_save_path")
-            CoreSystemFiles.crumb(coreId, filesDir, AppGraph.cores.systemDir(), sramFile.parentFile, citraSavePath)
+            CoreSystemFiles.crumb(coreId, filesDir, AppGraph.cores.systemDir(), sramFile.parentFile, CoreOptions.locked(coreId)[CitraSaveDir.SAVE_PATH_OPTION])
                 ?.let { Diagnostics.crumb(this@RetroActivity, "core-sysdata", it) }
             updateStartup("game-prepare", "Đang chuẩn bị ROM: ${megabytes(File(gamePath).length())}")
             val data = GLRetroViewData(this@RetroActivity).apply {
@@ -421,7 +437,7 @@ class RetroActivity : ComponentActivity() {
             val view = GLRetroView(this@RetroActivity, data)
             // Cầu nối chẩn đoán (t1–t3) đã gán sink trong onStart (pauseOriginGate); t0 cũng ở đó.
             lifecycle.addObserver(view)
-            root.addView(view, 0, gameLayoutParams()) // Dưới màn chờ; màn chờ bỏ đi khi có khung hình đầu.
+            root.addView(view, 0, gameLayoutParams().also(::reportGameBottom)) // Dưới màn chờ; màn chờ bỏ đi khi có khung hình đầu.
             retroView = view
             applyScreenLayout(resources.configuration.orientation)
             // Lưới LCD nằm ngay trên khung game, dưới màn chờ và lớp giao diện.
@@ -540,10 +556,17 @@ class RetroActivity : ComponentActivity() {
         val nat = display?.native?.takeIf { it.size == 2 && it[0] > 0 && it[1] > 0 }
         val wantInt = style?.integer == true && nat != null
         if (!portrait) {
-            intScale = if (wantInt) DisplayStyles.integerScale(dm.widthPixels, dm.heightPixels, nat!![0], nat[1]) else 0
+            // Tay cầm hai bên (bộ nút máy cầm tay): thu khung game vào giữa khi đủ chỗ và phím đang hiện.
+            val width = dm.widthPixels
+            val grip = if (ui.padVisible && GripFrame.allows(padLayout))
+                GripFrame.gripPx(width, dm.heightPixels, dm.density, sideCutout(), aspect) else 0
+            ui.gripWidth = grip
+            val avail = width - 2 * grip
+            intScale = if (wantInt) DisplayStyles.integerScale(avail, dm.heightPixels, nat!![0], nat[1]) else 0
             return if (intScale > 0) FrameLayout.LayoutParams(intScale * nat!![0], intScale * nat[1], Gravity.CENTER)
-            else FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+            else FrameLayout.LayoutParams(if (grip > 0) avail else MATCH_PARENT, MATCH_PARENT, Gravity.CENTER)
         }
+        ui.gripWidth = 0
         // Khung game nằm dưới header; header đã bị đẩy xuống nếu máy có camera/cutout ở trên.
         val cutoutTop = androidx.core.view.ViewCompat.getRootWindowInsets(root)
             ?.getInsets(WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.statusBars())?.top ?: 0
@@ -562,11 +585,22 @@ class RetroActivity : ComponentActivity() {
     /** Đặt lại vị trí khung game + lưới LCD (cùng LayoutParams để khít nhau từng điểm ảnh). */
     private fun applyLayout() {
         val lp = gameLayoutParams()
+        reportGameBottom(lp)
         retroView?.layoutParams = lp
         gridView?.let { g ->
             g.layoutParams = FrameLayout.LayoutParams(lp)
             g.set(intScale, style?.grid ?: 0f)
         }
+    }
+
+    /** Phần camera/tai thỏ lớn nhất ở hai cạnh bên (px). */
+    private fun sideCutout(): Int = androidx.core.view.ViewCompat.getRootWindowInsets(root)
+        ?.getInsets(WindowInsetsCompat.Type.displayCutout())?.let { maxOf(it.left, it.right) } ?: 0
+
+    /** Báo lớp phủ mép dưới khung game để vẽ mặt máy ngay bên dưới (chỉ màn dọc, khung có cỡ cố định). */
+    private fun reportGameBottom(lp: FrameLayout.LayoutParams) {
+        ui.gameBottom = if (lp.height > 0 && resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT)
+            lp.topMargin + lp.height else 0
     }
 
     private fun shaderFor(name: String?): com.swordfish.libretrodroid.ShaderConfig = when (name?.lowercase()) {
@@ -623,6 +657,7 @@ class RetroActivity : ComponentActivity() {
         val view = retroView ?: run { showToast("Game chưa chạy xong"); return }
         val list = runCatching { view.getVariables().mapNotNull { CoreOptions.parse(it.key ?: return@mapNotNull null, it.description, it.value, AppGraph.config.current.coreOptionText) } }
             .getOrDefault(emptyList())
+            .filterNot { it.key in CoreOptions.locked(coreId) }
             .sortedBy { it.label.lowercase() }
         ui.coreId = coreId // V188: bảng tùy chọn chia 3 nhóm cho lõi NDS
         ui.options = list

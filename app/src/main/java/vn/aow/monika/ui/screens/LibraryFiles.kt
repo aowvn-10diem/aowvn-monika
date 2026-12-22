@@ -19,6 +19,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import vn.aow.monika.ui.theme.focusRing
+import vn.aow.monika.ui.theme.WindowKind
+import vn.aow.monika.ui.theme.LocalWindowKind
+import vn.aow.monika.ui.theme.DarkButton
+import vn.aow.monika.library.GameStorage
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -193,7 +205,9 @@ internal fun deleteDocumentFile(document: LibraryDocument, library: GameLibrary 
 
 /**
  * Mục Tệp: danh sách tệp kèm loại, dung lượng, ngày thêm; bấm một dòng để mở đúng hành động.
+ * Dọc: thẻ dung lượng nằm đầu danh sách. Xoay ngang (V211): dung lượng cố định bên trái, danh sách bên phải.
  * Chưa có gì thì trạng thái rỗng + "+ Thêm" mở đúng luồng nhập sẵn có.
+ * [onRequestAccess] khác null khi còn thiếu quyền đọc mọi tệp (chỉ bản web).
  */
 @Composable
 internal fun LibraryFilesPage(
@@ -201,31 +215,81 @@ internal fun LibraryFilesPage(
     onOpen: (LibraryFileEntry) -> Unit,
     onDelete: (LibraryFileEntry) -> Unit,
     onAdd: () -> Unit,
+    onRequestAccess: (() -> Unit)? = null,
+    hasTasks: Boolean = false,
 ) {
     if (entries.isEmpty()) {
-        EmptyState(
-            R.drawable.fluent3d_file_folder, "Chưa có tệp nào",
-            "Game và tài liệu bạn thêm vào Thư viện sẽ hiện ở đây, kèm dung lượng và ngày thêm.",
-        ) {
-            GradientButton("+ Thêm", onAdd, icon = R.drawable.ic_fluent_folder_add_24_regular)
+        // Điện thoại xoay ngang không đủ cao cho cả hình, nút và thẻ quyền → phải cuộn được.
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = dockContentClearance())) {
+            EmptyState(
+                R.drawable.fluent3d_file_folder, "Chưa có tệp nào",
+                "Game và tài liệu bạn thêm vào Thư viện sẽ hiện ở đây, kèm dung lượng và ngày thêm.",
+            ) {
+                GradientButton("+ Thêm", onAdd, icon = R.drawable.ic_fluent_folder_add_24_regular)
+                if (onRequestAccess != null) FilesAccessNotice(onRequestAccess)
+            }
         }
         return
     }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = dockContentClearance()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Text(
-                "${entries.size} tệp · ${formatFileSize(entries.sumOf { it.sizeBytes })}",
-                style = Monika.type.sectionTitle, color = Monika.colors.text,
-                modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
-            )
+    val context = LocalContext.current
+    val free = remember(entries) { GameStorage.games(context).usableSpace }
+    val kind = LocalWindowKind.current
+    val side = kind != WindowKind.PORTRAIT
+    // Giữ ở ngoài nhánh bố cục để xoay máy không mất chỗ đang cuộn.
+    val list = rememberLazyListState()
+    val bottom = dockContentClearance() + taskBarClearance(hasTasks)
+    Row(Modifier.fillMaxSize()) {
+        if (side) Column(
+            Modifier.width(if (kind == WindowKind.WIDE) 300.dp else 232.dp).fillMaxHeight()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, top = 8.dp, bottom = bottom),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            FilesSummary(entries, free)
+            if (onRequestAccess != null) FilesAccessNotice(onRequestAccess)
         }
-        items(entries, key = { it.key }) { entry ->
-            LibraryFileRow(entry, onOpen = { onOpen(entry) }, onDelete = { onDelete(entry) })
+        LazyColumn(
+            Modifier.weight(1f).fillMaxHeight(), list,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottom),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (!side) item(key = "summary") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FilesSummary(entries, free)
+                    if (onRequestAccess != null) FilesAccessNotice(onRequestAccess)
+                }
+            }
+            items(entries, key = { it.key }) { entry ->
+                LibraryFileRow(entry, onOpen = { onOpen(entry) }, onDelete = { onDelete(entry) })
+            }
         }
+    }
+}
+
+/** Tổng số tệp và dung lượng, tách theo loại; kèm chỗ còn trống của máy. */
+@Composable
+private fun FilesSummary(entries: List<LibraryFileEntry>, freeBytes: Long) {
+    val c = Monika.colors
+    MonikaCard(Modifier.fillMaxWidth(), shape = Radius.large, padding = PaddingValues(16.dp)) {
+        Text(
+            "${entries.size} tệp · ${formatFileSize(entries.sumOf { it.sizeBytes })}",
+            style = Monika.type.sectionTitle, color = c.text,
+        )
+        for (type in LibraryFileKind.values()) {
+            val bytes = entries.filter { it.kind == type }.sumOf { it.sizeBytes }
+            if (bytes > 0) Text("${type.label}: ${formatFileSize(bytes)}", style = Monika.type.caption, color = c.textSecondary)
+        }
+        if (freeBytes > 0) Text("Máy còn trống ${formatFileSize(freeBytes)}", style = Monika.type.caption, color = c.textSecondary)
+    }
+}
+
+@Composable
+private fun FilesAccessNotice(onRequestAccess: () -> Unit) {
+    val c = Monika.colors
+    MonikaCard(Modifier.fillMaxWidth(), shape = Radius.large, padding = PaddingValues(16.dp)) {
+        Text("Chưa có quyền đọc mọi tệp", style = Monika.type.cardTitle, color = c.text)
+        Text("Cấp quyền để thấy game có sẵn trong máy.", style = Monika.type.caption, color = c.textSecondary)
+        DarkButton("Cấp quyền", onRequestAccess, Modifier.padding(top = 12.dp))
     }
 }
 
@@ -262,7 +326,7 @@ internal fun LibraryFileRow(entry: LibraryFileEntry, onOpen: () -> Unit, onDelet
             }
             // Nút xoá nhẹ (nền chip) để không tranh chỗ với hành động chính là bấm mở tệp.
             Box(
-                Modifier.size(40.dp).clip(Radius.pill).background(c.chip).clickable(onClick = onDelete),
+                Modifier.size(40.dp).clip(Radius.pill).background(c.chip).focusRing(Radius.pill).clickable(onClick = onDelete),
                 contentAlignment = Alignment.Center,
             ) {
                 MonikaIcon(

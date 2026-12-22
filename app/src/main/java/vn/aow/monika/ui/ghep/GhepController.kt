@@ -19,9 +19,11 @@ class GhepController(private val engine: GhepEngine, private val scope: Coroutin
 
     private val extraRoots = mutableListOf<Uri>()
     private var job: Job? = null
+    private var lastEntry: vn.aow.monika.config.PatchEntry? = null
 
     /** Mở gói patch → đọc → quét ROM. [label] là tên tệp hiện trong lúc đọc. */
     fun open(source: Uri, label: String = "") {
+        lastEntry = null
         extraRoots.clear()
         run {
             _state.value = GhepState.Reading(label)
@@ -32,11 +34,17 @@ class GhepController(private val engine: GhepEngine, private val scope: Coroutin
 
     /** G4a/G3: mở từ lời mời (gói Pack hoặc thông báo "có bản Việt hóa"). */
     fun openEntry(entry: vn.aow.monika.config.PatchEntry) {
+        lastEntry = entry
         extraRoots.clear()
         run {
             _state.value = GhepState.Reading(entry.title)
             scan(engine.openEntry(entry))
         }
+    }
+
+    /** Mở lại lời mời vừa lỗi (thường do mất mạng lúc tải bản vá). */
+    fun retry() {
+        if ((_state.value as? GhepState.Invalid)?.retry == true) lastEntry?.let(::openEntry)
     }
 
     /** Người chơi chọn thêm thư mục (SAF) rồi quét lại cùng gói patch. */
@@ -99,10 +107,10 @@ class GhepController(private val engine: GhepEngine, private val scope: Coroutin
             } catch (e: CancellationException) {
                 throw e
             } catch (e: GhepException) {
-                _state.value = failInfo?.let { GhepState.Failed(it, e.message ?: "Không ghép được.") } ?: GhepState.Invalid(e.message ?: "Không đọc được gói patch.")
+                _state.value = failInfo?.let { GhepState.Failed(it, e.message ?: "Không ghép được.") } ?: GhepState.Invalid(e.message ?: "Không đọc được gói patch.", retry = lastEntry != null)
             } catch (e: Exception) {
                 // Lỗi bất ngờ: không lộ chi tiết kỹ thuật cho người chơi; bộ nối thật đã ghi Diagnostics.
-                _state.value = failInfo?.let { GhepState.Failed(it, "Không ghép được. Thử lại hoặc báo lỗi trong Cài đặt.") } ?: GhepState.Invalid("Không đọc được gói patch này.")
+                _state.value = failInfo?.let { GhepState.Failed(it, "Không ghép được. Thử lại hoặc báo lỗi trong Cài đặt.") } ?: GhepState.Invalid("Không đọc được gói patch này.", retry = lastEntry != null)
             }
         }
     }

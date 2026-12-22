@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bộ nút kiểu máy cầm tay Monika (docs/dac-ta/BO-NUT-KIEU-B.md). Tự vẽ. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp" android:height="60dp"
+    android:viewportWidth="120" android:viewportHeight="60">
+    <path android:pathData="M28,11h76a12,12 0 0,1 12,12v24a12,12 0 0,1 -12,12h-76a24,24 0 0,1 -24,-24v0a24,24 0 0,1 24,-24z" android:fillColor="#FF281914" android:fillAlpha="0.14" />
+    <path android:pathData="M28,8h76a12,12 0 0,1 12,12v24a12,12 0 0,1 -12,12h-76a24,24 0 0,1 -24,-24v0a24,24 0 0,1 24,-24z" android:fillColor="#FF0E0D0F" />
+    <path android:pathData="M28,4h76a12,12 0 0,1 12,12v24a12,12 0 0,1 -12,12h-76a24,24 0 0,1 -24,-24v0a24,24 0 0,1 24,-24z" android:fillColor="#FF29272A" />
+</vector>

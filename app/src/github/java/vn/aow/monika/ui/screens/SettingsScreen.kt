@@ -1,7 +1,7 @@
 package vn.aow.monika.ui.screens
 
 import vn.aow.monika.ui.theme.MonikaIcon
-import vn.aow.monika.ui.theme.DockClearance
+import vn.aow.monika.ui.theme.dockContentClearance
 import android.content.Context
 import android.widget.Toast
 import androidx.annotation.DrawableRes
@@ -55,6 +55,7 @@ import vn.aow.monika.download.DownloadLink
 import vn.aow.monika.download.LinkResolver
 import vn.aow.monika.runner.ExternalApps
 import vn.aow.monika.ui.theme.ChipBar
+import vn.aow.monika.ui.theme.GamepadModeSetting
 import vn.aow.monika.ui.theme.CircleButton
 import vn.aow.monika.ui.theme.DarkButton
 import vn.aow.monika.ui.theme.GradientButton
@@ -86,7 +87,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
     var feedOn by remember { mutableStateOf(AppGraph.feedEnabled) }
 
     Screen {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = if (onBack == null) DockClearance else 24.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).then(if (onBack == null) Modifier.padding(bottom = dockContentClearance()) else Modifier.navigationBarsPadding().padding(bottom = 24.dp))) {
             if (header != null) header()
             else MonikaHeader("Cài đặt", subtitle = "Aow Monika", left = onBack?.let { back -> { CircleButton(R.drawable.ic_fluent_arrow_left_24_regular, "Quay lại", back) } })
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -130,6 +131,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                         "Tự động: máy mạnh dùng hiệu ứng đầy đủ, máy yếu (RAM < 3GB hoặc < 6 nhân) dùng bản tiết kiệm, và tắt hẳn khi bạn tắt hiệu ứng trong Cài đặt Android.",
                         style = Monika.type.caption, color = c.textSecondary,
                     )
+                    GamepadModeSetting()
                 }
 
                 SettingGroup("controller", open, { open = it }, R.drawable.ic_fluent_xbox_controller_24_regular, primaryGradient(), "Tay cầm ảo", "Rung, hiệu ứng bấm và cỡ nút") {

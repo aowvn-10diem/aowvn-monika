@@ -21,6 +21,16 @@ class Prefs(private val context: Context) {
         get() = sp.getLong("support_hidden_until", 0L)
         set(value) = sp.edit().putLong("support_hidden_until", value).apply()
 
+    /** V211: luôn bật chế độ tay cầm (khung chọn, gợi ý nút). Tắt = chỉ tự bật khi cắm tay cầm. */
+    var gamepadUi: Boolean
+        get() = sp.getBoolean("gamepad_ui", false)
+        set(value) = sp.edit().putBoolean("gamepad_ui", value).apply()
+
+    /** V211: cách xếp game ở mục Chơi (xem LibrarySort). */
+    var librarySort: String
+        get() = sp.getString("library_sort", null) ?: "added"
+        set(value) = sp.edit().putString("library_sort", value).apply()
+
     /** Mục đang chọn ở Thư viện: "play" (Chơi) | "read" (Đọc) | "files" (Tệp). Mở lại vẫn đúng mục cũ. */
     var librarySection: String
         get() = sp.getString("library_section", "play") ?: "play"
@@ -215,9 +225,9 @@ class Prefs(private val context: Context) {
     var padScale: Float
         get() = gsp.getFloat("pad_scale", sp.getFloat("pad_scale", 1f))
         set(value) = gsp.edit().putFloat("pad_scale", value).apply()
-    fun padOffset(group: String): Pair<Float, Float> =
-        gsp.getFloat("pad_${group}_x", sp.getFloat("pad_${group}_x", 0f)) to gsp.getFloat("pad_${group}_y", sp.getFloat("pad_${group}_y", 0f))
-    fun setPadOffset(group: String, x: Float, y: Float) = gsp.edit().putFloat("pad_${group}_x", x).putFloat("pad_${group}_y", y).apply()
+    // Khóa "pad2_": bộ nút máy cầm tay đổi bố cục, độ lệch lưu cho bố cục cũ không còn đúng → về mặc định một lần.
+    fun padOffset(group: String): Pair<Float, Float> = gsp.getFloat("pad2_${group}_x", 0f) to gsp.getFloat("pad2_${group}_y", 0f)
+    fun setPadOffset(group: String, x: Float, y: Float) = gsp.edit().putFloat("pad2_${group}_x", x).putFloat("pad2_${group}_y", y).apply()
 
     /** Kiểu hiển thị đã chọn cho từng lõi ("lcd" | "sharp" | "smooth"…); ghi từ tiến trình game nên dùng file riêng của game. */
     fun displayStyle(coreId: String): String? = gsp.getString("display_$coreId", null) ?: sp.getString("display_$coreId", null)

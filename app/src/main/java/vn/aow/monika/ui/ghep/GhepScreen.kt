@@ -2,6 +2,9 @@ package vn.aow.monika.ui.ghep
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -30,6 +33,7 @@ object GhepText {
     const val SCANNING = "Đang tìm ROM đúng bản trong máy…"
     const val NEED_TITLE = "Cần ROM gốc đúng bản"
     const val NEED_BODY = "Monika chưa thấy ROM khớp trong máy. Bản Việt hóa chỉ ghép được với đúng bản ROM có mã hash dưới đây. Bạn tự tìm ROM hợp pháp, rồi quay lại quét."
+    const val PICK_FILE = "Chọn tệp ROM"
     const val PICK_FOLDER = "Chọn thư mục để quét"
     const val RESCAN = "Quét lại"
     const val CHOOSE_TITLE = "Có nhiều ROM trùng khớp"
@@ -41,6 +45,7 @@ object GhepText {
     const val DONE_TITLE = "Xong rồi"
     const val FAILED_TITLE = "Chưa ghép được"
     const val INVALID_TITLE = "Không mở được gói patch"
+    const val RETRY = "Thử lại"
     const val CLOSE = "Đóng"
     const val WANTED = "ROM cần có"
 
@@ -63,12 +68,15 @@ fun GhepScreen(
     onChoose: (FoundRom) -> Unit,
     onApply: () -> Unit,
     onClose: () -> Unit,
+    onPickFile: () -> Unit = {},
+    onRetry: () -> Unit = {},
 ) {
     if (state is GhepState.Idle) return
     val c = Monika.colors
     Screen {
         Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+            // Phủ kín màn để chạm không lọt xuống trang bên dưới; chừa thanh trạng thái vì đây là màn đầu người mới thấy.
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(GhepText.TITLE, style = Monika.type.pageTitle, color = c.text)
@@ -81,7 +89,9 @@ fun GhepScreen(
                     Header(state.info)
                     Message(GhepText.NEED_TITLE, GhepText.NEED_BODY)
                     Wanted(state.info.wanted)
-                    GradientButton(GhepText.PICK_FOLDER, onPickFolder, Modifier.fillMaxWidth())
+                    // Android 11+ không cho chọn cả thư mục Tải về, nên người mới cần chọn thẳng được tệp.
+                    GradientButton(GhepText.PICK_FILE, onPickFile, Modifier.fillMaxWidth())
+                    DarkButton(GhepText.PICK_FOLDER, onPickFolder, Modifier.fillMaxWidth())
                     SoftPillButton(GhepText.RESCAN, onRescan)
                 }
                 is GhepState.Choose -> {
@@ -102,7 +112,10 @@ fun GhepScreen(
                 }
                 is GhepState.Done -> { Header(state.info); Message(GhepText.DONE_TITLE, state.message) }
                 is GhepState.Failed -> { Header(state.info); Message(GhepText.FAILED_TITLE, state.message, error = true) }
-                is GhepState.Invalid -> Message(GhepText.INVALID_TITLE, state.message, error = true)
+                is GhepState.Invalid -> {
+                    Message(GhepText.INVALID_TITLE, state.message, error = true)
+                    if (state.retry) GradientButton(GhepText.RETRY, onRetry, Modifier.fillMaxWidth())
+                }
             }
             val busy = state is GhepState.Reading || state is GhepState.Scanning || state is GhepState.Patching
             if (!busy) DarkButton(GhepText.CLOSE, onClose, Modifier.fillMaxWidth())

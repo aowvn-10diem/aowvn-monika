@@ -108,6 +108,121 @@ PSP_LICENSE_FILES = [
     "libretro/libretro-common/formats/h264/COPYING.MIT",
     "libretro/libretro-common/formats/h264/COPYING.OpenH264"
 ]
+CITRA_SUBMODULE_REPOS = {
+    "externals/boost": "https://github.com/PabloMK7/ext-boost.git",
+    "externals/catch2": "https://github.com/catchorg/Catch2",
+    "externals/cpp-jwt": "https://github.com/arun11299/cpp-jwt.git",
+    "externals/cryptopp": "https://github.com/weidai11/cryptopp.git",
+    "externals/cryptopp-cmake": "https://github.com/abdes/cryptopp-cmake.git",
+    "externals/cubeb": "https://github.com/mozilla/cubeb",
+    "externals/dds-ktx": "https://github.com/septag/dds-ktx",
+    "externals/discord-rpc": "https://github.com/PabloMK7/discord-rpc.git",
+    "externals/dynarmic": "https://github.com/azahar-emu/dynarmic.git",
+    "externals/enet": "https://github.com/lsalzman/enet.git",
+    "externals/faad2/faad2": "https://github.com/knik0/faad2",
+    "externals/fmt": "https://github.com/fmtlib/fmt.git",
+    "externals/glslang": "https://github.com/KhronosGroup/glslang",
+    "externals/inih/inih": "https://github.com/benhoyt/inih.git",
+    "externals/libadrenotools": "https://github.com/bylaws/libadrenotools",
+    "externals/libadrenotools/lib/linkernsbypass": "https://github.com/bylaws/liblinkernsbypass/",
+    "externals/library-headers": "https://github.com/PabloMK7/ext-library-headers.git",
+    "externals/libressl": "https://github.com/PabloMK7/ext-libressl-portable.git",
+    "externals/libusb/libusb": "https://github.com/libusb/libusb.git",
+    "externals/libyuv": "https://github.com/lemenkov/libyuv.git",
+    "externals/lodepng/lodepng": "https://github.com/lvandeve/lodepng.git",
+    "externals/nihstro": "https://github.com/neobrain/nihstro.git",
+    "externals/oaknut": "https://github.com/merryhime/oaknut.git",
+    "externals/openal-soft": "https://github.com/kcat/openal-soft",
+    "externals/sdl2/SDL": "https://github.com/libsdl-org/SDL",
+    "externals/sirit": "https://github.com/PabloMK7/sirit",
+    "externals/sirit/externals/SPIRV-Headers": "https://github.com/KhronosGroup/SPIRV-Headers",
+    "externals/soundtouch": "https://codeberg.org/soundtouch/soundtouch.git",
+    "externals/teakra": "https://github.com/wwylele/teakra.git",
+    "externals/vma": "https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator",
+    "externals/vulkan-headers": "https://github.com/KhronosGroup/Vulkan-Headers",
+    "externals/xbyak": "https://github.com/herumi/xbyak.git",
+    "externals/zstd": "https://github.com/facebook/zstd.git"
+}
+# Nhánh lồng mà bản dựng LIBRETRO cho Android không đọc tới (test, công cụ, driver Adreno).
+CITRA_UNUSED_SUBMODULES = [
+    "externals/cubeb/cmake/sanitizers-cmake",
+    "externals/cubeb/googletest",
+]
+CITRA_LICENSE_FILES = [
+    "externals/boost/LICENSE_1_0.txt",
+    "externals/catch2/LICENSE.txt",
+    "externals/cpp-jwt/LICENSE",
+    "externals/cryptopp-cmake/LICENSE",
+    "externals/cryptopp/License.txt",
+    "externals/cubeb/LICENSE",
+    "externals/dds-ktx/LICENSE",
+    "externals/discord-rpc/LICENSE",
+    "externals/dynarmic/LICENSE.txt",
+    "externals/dynarmic/externals/catch/LICENSE.txt",
+    "externals/dynarmic/externals/fmt/LICENSE.rst",
+    "externals/dynarmic/externals/mcl/LICENSE",
+    "externals/dynarmic/externals/oaknut/LICENSE",
+    "externals/dynarmic/externals/robin-map/LICENSE",
+    "externals/dynarmic/externals/xbyak/COPYRIGHT",
+    "externals/dynarmic/externals/zycore/LICENSE",
+    "externals/dynarmic/externals/zydis/LICENSE",
+    "externals/enet/LICENSE",
+    "externals/faad2/faad2/COPYING",
+    "externals/fmt/LICENSE",
+    "externals/glslang/LICENSE.txt",
+    "externals/glslang/LICENSES/AML-glslang.txt",
+    "externals/glslang/LICENSES/Apache-2.0.txt",
+    "externals/glslang/LICENSES/BSD-2-Clause.txt",
+    "externals/glslang/LICENSES/BSD-3-Clause.txt",
+    "externals/glslang/LICENSES/Bison-exception-2.2.txt",
+    "externals/glslang/LICENSES/GPL-3.0-or-later.txt",
+    "externals/glslang/LICENSES/MIT-Khronos-old.txt",
+    "externals/glslang/LICENSES/MIT.txt",
+    "externals/inih/inih/LICENSE.txt",
+    "externals/libadrenotools/LICENSE",
+    "externals/libadrenotools/lib/linkernsbypass/LICENSE",
+    "externals/library-headers/fdk-aac/NOTICE",
+    "externals/library-headers/ffmpeg/COPYING.GPLv2",
+    "externals/library-headers/ffmpeg/COPYING.GPLv3",
+    "externals/library-headers/ffmpeg/COPYING.LGPLv2.1",
+    "externals/library-headers/ffmpeg/COPYING.LGPLv3",
+    "externals/library-headers/ffmpeg/LICENSE.md",
+    "externals/libressl/COPYING",
+    "externals/libusb/libusb/COPYING",
+    "externals/libyuv/LICENSE",
+    "externals/lodepng/lodepng/LICENSE",
+    "externals/nihstro/license.txt",
+    "externals/oaknut/LICENSE",
+    "externals/openal-soft/COPYING",
+    "externals/sdl2/SDL/LICENSE.txt",
+    "externals/sdl2/SDL/Xcode-iOS/Demos/data/bitmapfont/license.txt",
+    "externals/sdl2/SDL/Xcode/SDL/pkg-support/resources/License.txt",
+    "externals/sdl2/SDL/src/hidapi/LICENSE-bsd.txt",
+    "externals/sdl2/SDL/src/hidapi/LICENSE-gpl3.txt",
+    "externals/sdl2/SDL/src/hidapi/LICENSE-orig.txt",
+    "externals/sdl2/SDL/src/hidapi/LICENSE.txt",
+    "externals/sdl2/SDL/src/video/yuv2rgb/LICENSE",
+    "externals/sdl2/SDL/test/COPYING",
+    "externals/sdl2/SDL/visualtest/COPYING.txt",
+    "externals/sirit/LICENSE.txt",
+    "externals/sirit/externals/SPIRV-Headers/LICENSE",
+    "externals/soundtouch/COPYING.TXT",
+    "externals/teakra/LICENSE",
+    "externals/vma/LICENSE.txt",
+    "externals/vulkan-headers/LICENSE.md",
+    "externals/vulkan-headers/LICENSES/Apache-2.0.txt",
+    "externals/vulkan-headers/LICENSES/MIT.txt",
+    "externals/xbyak/COPYRIGHT",
+    "externals/zstd/COPYING",
+    "externals/zstd/LICENSE",
+    "externals/zstd/build/LICENSE",
+    "license.txt"
+]
+CITRA_OUTPUT = "citra_libretro_android.so"
+# codeberg hay trả 429 cho máy CI; SHA đã ghim nên bản sao cho đúng cùng nội dung.
+FETCH_MIRRORS = {
+    "https://codeberg.org/soundtouch/soundtouch.git": "https://github.com/azahar-emu/soundtouch.git",
+}
 RECIPES = {
     "fceumm": {
         "recipe": "fceumm-ndk-v1",
@@ -134,10 +249,28 @@ RECIPES = {
         "repository": "https://github.com/hrydgard/ppsspp.git",
         "license": "GPL-2.0-or-later",
         "licenseFiles": PSP_LICENSE_FILES,
+        "submodules": PSP_SUBMODULE_REPOS,
+        "unused": PSP_UNUSED_SUBMODULES,
+    },
+    "citra": {
+        "recipe": "citra-cmake-v2",
+        "repository": "https://github.com/libretro/citra.git",
+        "license": "GPL-2.0-or-later",
+        "licenseFiles": CITRA_LICENSE_FILES,
+        "submodules": CITRA_SUBMODULE_REPOS,
+        "unused": CITRA_UNUSED_SUBMODULES,
+        # Cần C++20 nên NDK 22 chung không dựng được; NDK và API theo CI của upstream.
+        "toolchain": {"ndk": "29.0.14206865", "api": 21},
+        "abis": {"arm64-v8a"},
     },
 }
+CMAKE_CORES = {"mgba", "ppsspp", "citra"}
+SYMBOL_CORES = {"ppsspp", "citra"}  # bắt buộc giữ debug info để giải crash
+# Lõi dựng lâu (số phút CI tối đa; mặc định 25): PR chỉ dựng khi mục lock của lõi đó đổi.
+TIMEOUT_MINUTES = {"citra": 120}
 NEEDED = {"libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so"}
 PSP_NEEDED = NEEDED | {"libGLESv2.so", "libEGL.so", "libOpenSLES.so", "libz.so", "libvulkan.so"}
+NEEDED_BY_CORE = {"ppsspp": PSP_NEEDED, "citra": NEEDED | {"libOpenSLES.so"}}
 EXPORTS = {
     "retro_api_version", "retro_init", "retro_deinit", "retro_get_system_info",
     "retro_get_system_av_info", "retro_set_environment", "retro_set_video_refresh",
@@ -191,16 +324,20 @@ def load_lock(path, config_path):
             raise ValueError("Nguồn/giấy phép chưa khớp recipe")
         if not SHA.fullmatch(core["commit"]):
             raise ValueError("Nguồn phải ghim SHA đầy đủ")
-        if not core["abis"] or len(set(core["abis"])) != len(core["abis"]) or set(core["abis"]) - ABIS.keys():
+        if (not core["abis"] or len(set(core["abis"])) != len(core["abis"])
+                or set(core["abis"]) - recipe.get("abis", ABIS.keys())):
             raise ValueError("ABI chưa kiểm hoặc trùng")
-        if name == "ppsspp":
+        if core.get("toolchain") != recipe.get("toolchain"):
+            raise ValueError("Toolchain riêng chưa khớp recipe")
+        repos = recipe.get("submodules")
+        if repos is not None:
             modules = core["submodules"]
-            if (not isinstance(modules, list) or len(modules) != len(PSP_SUBMODULE_REPOS)
+            if (not isinstance(modules, list) or len(modules) != len(repos)
                     or any(not isinstance(m, dict) or set(m) != {"path", "repository", "commit"}
                            or any(not isinstance(v, str) for v in m.values()) for m in modules)
-                    or {m["path"]: m["repository"] for m in modules} != PSP_SUBMODULE_REPOS
+                    or {m["path"]: m["repository"] for m in modules} != repos
                     or any(not SHA.fullmatch(m["commit"]) for m in modules)):
-                raise ValueError("Submodule PSP phải ghim đủ đường/nguồn/SHA đã duyệt")
+                raise ValueError("Submodule phải ghim đủ đường/nguồn/SHA đã duyệt: " + name)
         elif core["submodules"] != []:
             raise ValueError("Recipe chưa hỗ trợ submodule")
         if core["patches"] != [] or core["dependencies"] != []:
@@ -208,9 +345,17 @@ def load_lock(path, config_path):
     return lock
 
 
-def plan(lock):
-    return {"include": [{"core": name, "abi": abi}
+def toolchain_of(lock, core_id):
+    """Toolchain chung, trừ các khóa recipe của lõi ghi đè."""
+    return {**lock["toolchain"], **RECIPES[core_id].get("toolchain", {})}
+
+
+def plan(lock, base=None):
+    """base là lock của nhánh đích khi chạy cho PR; None (chạy tay) thì dựng mọi lõi."""
+    return {"include": [{"core": name, "abi": abi, "ndk": toolchain_of(lock, name)["ndk"],
+                         "timeout": TIMEOUT_MINUTES.get(name, 25)}
                         for name, core in sorted(lock["cores"].items())
+                        if base is None or name not in TIMEOUT_MINUTES or base["cores"].get(name) != core
                         for abi in core["abis"]]}
 
 
@@ -223,7 +368,7 @@ def fetch_pinned(repository, commit, directory):
         raise ValueError("Commit checkout không khớp lock")
 
 
-def verify_psp_gitlinks(directory, prefix, modules):
+def verify_gitlinks(directory, prefix, modules, unused):
     """Đối chiếu gitlink và .gitmodules, không chạy git submodule update/--remote."""
     entries = {}
     for line in run(["git", "ls-tree", "-r", "HEAD"], directory).splitlines():
@@ -239,37 +384,41 @@ def verify_psp_gitlinks(directory, prefix, modules):
         for section in parser.sections():
             path = parser[section]["path"]
             if path in urls:
-                raise ValueError("Đường submodule PSP bị trùng")
+                raise ValueError("Đường submodule bị trùng")
             urls[path] = parser[section]["url"]
     found = set()
     for path, commit in entries.items():
         full = prefix + "/" + path if prefix else path
-        if not prefix and full in PSP_UNUSED_SUBMODULES:
-            continue  # frontend/test/Apple/VR không được dựng trong recipe LIBRETRO này
+        if full in unused:
+            continue  # phần recipe không dựng (giao diện, test, nền tảng khác)
         expected = modules.get(full)
         if expected is None or expected["commit"] != commit or expected["repository"] != urls.get(path):
-            raise ValueError("Gitlink/URL/SHA submodule PSP không khớp lock: " + full)
+            raise ValueError("Gitlink/URL/SHA submodule không khớp lock: " + full)
         found.add(full)
     return found
 
 
 def checkout(core, directory):
     fetch_pinned(core["repository"], core["commit"], directory)
-    psp = core["recipe"] == "ppsspp-cmake-v1"
-    if (directory / ".gitmodules").exists() and not psp:
-        raise ValueError("Có submodule chưa ghim; không tự tải")
-    if psp:
+    recipe = next((r for r in RECIPES.values() if r["recipe"] == core["recipe"]), {})
+    if "submodules" not in recipe:
+        if (directory / ".gitmodules").exists():
+            raise ValueError("Có submodule chưa ghim; không tự tải")
+    else:
         modules = {m["path"]: m for m in core["submodules"]}
-        found = verify_psp_gitlinks(directory, "", modules)
+        unused = recipe["unused"]
+        found = verify_gitlinks(directory, "", modules, unused)
         for path in sorted(modules, key=lambda p: (p.count("/"), p)):
             if path not in found:
-                raise ValueError("Submodule PSP thiếu gitlink trước khi tải: " + path)
+                raise ValueError("Submodule thiếu gitlink trước khi tải: " + path)
             module = modules[path]
-            target = directory / path  # đường cố định trong PSP_SUBMODULE_REPOS, không nhận path tự do
-            fetch_pinned(module["repository"], module["commit"], target)
-            found |= verify_psp_gitlinks(target, path, modules)
+            target = directory / path  # đường cố định trong recipe, không nhận path tự do
+            # SHA đã ghim nên lấy từ bản sao nào cũng ra đúng nội dung.
+            fetch_pinned(FETCH_MIRRORS.get(module["repository"], module["repository"]),
+                         module["commit"], target)
+            found |= verify_gitlinks(target, path, modules, unused)
         if found != set(modules):
-            raise ValueError("Thiếu gitlink submodule PSP trong nguồn")
+            raise ValueError("Thiếu gitlink submodule trong nguồn")
     for name in core["licenseFiles"]:
         file = directory / name
         if not file.is_file() or file.is_symlink() or not file.resolve().is_relative_to(directory.resolve()):
@@ -301,7 +450,7 @@ def elf_metadata(path, abi, readelf, nm, allowed_needed=NEEDED):
 def require_debug_symbols(path, readelf):
     sections = run([readelf, "-S", path])
     if ".debug_info" not in sections or ".symtab" not in sections:
-        raise ValueError("PSP thiếu debug info/symbol table; không nhận symbols dynamic-only")
+        raise ValueError("Thiếu debug info/symbol table; không nhận symbols dynamic-only")
 
 
 def write_zip(directory, target):
@@ -333,12 +482,32 @@ def cmake_tools(lock, cmake):
 
 def build(core_id, source, abi, ndk, cmake=None, ninja=None):
     """Trả ELF cài và ELF giữ ký hiệu; đường/lệnh cố định trong recipe."""
-    if core_id not in ("mgba", "ppsspp"):
+    if core_id not in CMAKE_CORES:
         run([ndk / "ndk-build", "-j2", "NDK_PROJECT_PATH=" + str(source),
              "APP_BUILD_SCRIPT=" + str(source / RECIPES[core_id]["androidMk"]), "APP_ABI=" + abi,
              "APP_PLATFORM=android-26", "APP_STL=c++_static", "NDK_DEBUG=0"], source)
         return source / "libs" / abi / "libretro.so", source / "obj/local" / abi / "libretro.so"
     directory = source.parent / "cmake-build"
+    if core_id == "citra":
+        # Toolchain kiểu cũ của NDK không chuyển ABI vào phép thử IPO nên upstream tự tắt LTO;
+        # kiểu mới bật được LTO như bản buildbot, nhưng phải tự thêm -g cho ký hiệu debug.
+        configured = run([cmake, "-S", source, "-B", directory, "-G", "Ninja",
+             "-DCMAKE_MAKE_PROGRAM=" + str(ninja),
+             "-DCMAKE_TOOLCHAIN_FILE=" + str(ndk / "build/cmake/android.toolchain.cmake"),
+             "-DANDROID_USE_LEGACY_TOOLCHAIN_FILE=OFF",
+             "-DCMAKE_C_FLAGS_RELEASE=-O3 -DNDEBUG -g", "-DCMAKE_CXX_FLAGS_RELEASE=-O3 -DNDEBUG -g",
+             "-DANDROID_ABI=" + abi, "-DANDROID_PLATFORM=android-21", "-DANDROID_STL=c++_static",
+             "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--build-id=sha1",
+             "-DENABLE_LIBRETRO=ON", "-DENABLE_TESTS=OFF", "-DENABLE_DEDICATED_ROOM=OFF",
+             "-DENABLE_SDL2=OFF", "-DENABLE_QT=OFF", "-DENABLE_WEB_SERVICE=OFF",
+             "-DENABLE_SCRIPTING=OFF", "-DENABLE_OPENAL=OFF", "-DENABLE_LIBUSB=OFF",
+             "-DCITRA_ENABLE_BUNDLE_TARGET=OFF", "-DCITRA_WARNINGS_AS_ERRORS=OFF",
+             "-DENABLE_OPT=0", "-DUSE_SANITIZERS=OFF", "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"], source)
+        if "-- LTO enabled" not in configured.splitlines():
+            raise ValueError("Citra không bật được LTO; không dựng bản khác với upstream")
+        run([cmake, "--build", directory, "--target", "citra_libretro", "--parallel", "4"], source)
+        library = directory / CITRA_OUTPUT
+        return library, library
     if core_id == "ppsspp":
         run([cmake, "-S", source, "-B", directory, "-G", "Ninja",
              "-DCMAKE_MAKE_PROGRAM=" + str(ninja),
@@ -373,12 +542,13 @@ def prepare(lock, core_id, abi, ndk, output, lock_path, cmake=None):
     if core is None or abi not in core["abis"]:
         raise ValueError("Core/ABI chưa có recipe đã kiểm; không tải binary thay thế")
     ndk = ndk.resolve()
+    toolchain = toolchain_of(lock, core_id)
     properties = (ndk / "source.properties").read_text()
     revision = re.search(r"^Pkg.Revision\s*=\s*(\S+)", properties, re.M)
-    if not revision or revision.group(1) != lock["toolchain"]["ndk"]:
+    if not revision or revision.group(1) != toolchain["ndk"]:
         raise ValueError("NDK không khớp lock")
     ninja = None
-    if core_id in ("mgba", "ppsspp"):
+    if core_id in CMAKE_CORES:
         cmake, ninja = cmake_tools(lock, cmake)
     if output.exists():
         raise ValueError("Thư mục kết quả đã có; không ghi đè")
@@ -391,8 +561,8 @@ def prepare(lock, core_id, abi, ndk, output, lock_path, cmake=None):
         library, symbol_library = build(core_id, source, abi, ndk, cmake, ninja)
         tools = ndk / "toolchains/llvm/prebuilt/linux-x86_64/bin"
         metadata = elf_metadata(library, abi, tools / "llvm-readelf", tools / "llvm-nm",
-                                PSP_NEEDED if core_id == "ppsspp" else NEEDED)
-        if core_id == "ppsspp":
+                                NEEDED_BY_CORE.get(core_id, NEEDED))
+        if core_id in SYMBOL_CORES:
             require_debug_symbols(symbol_library, tools / "llvm-readelf")
         if run(["git", "status", "--porcelain", "--untracked-files=no"], source):
             raise ValueError("Build đã đổi nguồn tracked; chưa ghi nhận bản vá")
@@ -402,7 +572,7 @@ def prepare(lock, core_id, abi, ndk, output, lock_path, cmake=None):
         pack.mkdir()
         target = pack / (core_id + "_libretro_android.so")
         shutil.copyfile(library, target)
-        if core_id in ("mgba", "ppsspp"):
+        if core_id in CMAKE_CORES:
             run([tools / "llvm-strip", "--strip-unneeded", target])
         for name in core["licenseFiles"]:
             dest = pack / "LICENSES" / name
@@ -415,12 +585,12 @@ def prepare(lock, core_id, abi, ndk, output, lock_path, cmake=None):
                       "commit": core["commit"], "recipe": core["recipe"],
                       "builderCommit": recipe_sha, "lockSha256": digest(lock_path),
                       "recipeSha256": digest(Path(__file__)),
-                      "toolchain": lock["toolchain"], "license": core["license"],
+                      "toolchain": toolchain, "license": core["license"],
                       "submodules": core["submodules"], "patches": [], "dependencies": [], **metadata}
         (pack / "SOURCE.txt").write_text(
             f"{core['repository']}\nCommit: {core['commit']}\nLicense: {core['license']}\n"
             f"Builder: https://github.com/aowvn-10diem/aowvn-monika/commit/{recipe_sha}\n"
-            f"Dựng từ nguồn bằng {'CMake/Ninja' if core_id in ('mgba', 'ppsspp') else 'ndk-build'}; "
+            f"Dựng từ nguồn bằng {'CMake/Ninja' if core_id in CMAKE_CORES else 'ndk-build'}; "
             "không lấy .so từ buildbot/AAR.\n")
         (pack / "needed.txt").write_text("\n".join(metadata["needed"]) + "\n")
         manifest = {**provenance, "loadOrder": [target.name],
@@ -460,6 +630,7 @@ def main():
     parser.add_argument("--lock", type=Path, default=ROOT / "engines/sources.lock.json")
     parser.add_argument("--config", type=Path, default=ROOT / "config/monika-config.json")
     parser.add_argument("--plan", action="store_true")
+    parser.add_argument("--base-lock", type=Path, help="Lock của nhánh đích (chỉ dùng với --plan)")
     parser.add_argument("--core")
     parser.add_argument("--abi")
     parser.add_argument("--ndk", type=Path)
@@ -468,7 +639,8 @@ def main():
     args = parser.parse_args()
     lock = load_lock(args.lock, args.config)
     if args.plan:
-        print(json.dumps(plan(lock), separators=(",", ":")))
+        base = json.loads(args.base_lock.read_text()) if args.base_lock else None
+        print(json.dumps(plan(lock, base), separators=(",", ":")))
         return
     if not all((args.core, args.abi, args.ndk, args.out)):
         parser.error("Cần --plan hoặc đủ --core/--abi/--ndk/--out")

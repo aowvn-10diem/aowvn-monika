@@ -302,15 +302,36 @@ BUILD_ID_TOKEN = re.compile(r"(?:build_id|BuildId)\s*:?\s*([0-9a-fA-F]{8,64})")
 # Đường dẫn tuyệt đối (POSIX có/không ổ đĩa Windows): khung chỉ giữ tên hàm + tên tệp `.so`.
 PATH_TOKEN = re.compile(r"(?:[A-Za-z]:)?[\\/][^\s()\[\]|<>`]*")
 PC_TOKEN = re.compile(r"\bpc\s+[0-9a-fA-F]+\b")
-DETAIL_COLUMNS = ["nhóm", "chữ ký", "build_id", ".so", "tín hiệu", "khung"]
+DETAIL_COLUMNS = ["nhóm", "chữ ký", "build_id", ".so", "tín hiệu", "khung", "lõi báo tại", "GL", "đĩa trống"]
 NO_FRAMES = "không có khung trong báo cáo"
 DETAIL_ERROR = "lỗi đọc chi tiết"
+
+
+# Dòng log của lõi Citra và họ hàng: `... <Critical> thư/mục/tệp.cpp:hàm:dòng: thông báo`.
+CORE_SITE = re.compile(r"<(Critical|Error)>\s+([A-Za-z0-9_./-]+\.(?:cpp|cc|c|hpp|h)):([A-Za-z0-9_$~()<>]+):(\d{1,6}):")
+SITE_KINDS = (("Assertion Failed", "assert"), ("Unreachable code", "unreachable"))
+SITES_MAX = 5
+# `Diagnostics.scrub` trên máy thay đường dẫn riêng bằng nhãn này **đến hết dòng**, nên lỗi ở thư mục của app không còn
+# câu strerror. Còn nguyên câu lỗi nghĩa là đường dẫn nằm ngoài các thư mục đó.
+SCRUBBED = "<đường-dẫn>"
+HOME_FALLBACK = re.compile(r" on (?:/data)?/\.local/")   # user dir mặc định của lõi: $HOME/.local/share
+# Lý do hệ điều hành (strerror): chỉ nhận đúng các câu cố định này, không chép phần còn lại.
+OS_ERRORS = (
+    "No space left on device", "Permission denied", "No such file or directory", "Not a directory",
+    "Read-only file system", "File name too long", "File exists", "Disk quota exceeded",
+    "Operation not permitted", "I/O error",
+)
+DISK_ENV = re.compile(r"đĩa trống (\d{1,9}) MB")
+GL_ENV = re.compile(r"\bGL=cache\([a-z0-9_-]+\): ([^·\n]+)")
+GL_UNSAFE = re.compile(r"[^A-Za-z0-9 ()._/@:+,-]")
+GL_CHARS = 100
 
 
 def parse_frame(line):
     """Một dòng khung native → {index, lib, build_id, text}; không phải khung → None.
 
-    Chỉ giữ tên tệp `.so` (bỏ mọi đường dẫn), tên hàm và `build_id`; địa chỉ thô/`pc` bị bỏ.
+    Chỉ giữ tên tệp `.so` (bỏ mọi đường dẫn), độ lệch `+0x…` trong tệp đó (để giải ký hiệu), tên hàm
+    và `build_id`; địa chỉ thô `pc` bị bỏ.
     """
     head = FRAME_LINE.match(line)
     if not head:
@@ -325,7 +346,6 @@ def parse_frame(line):
     tail = PC_TOKEN.sub(" ", tail)
     tail = BUILD_ID_TOKEN.sub(" ", tail)
     tail = PATH_TOKEN.sub(" … ", tail)
-    tail = re.sub(r"^\+0x[0-9a-fA-F]+", "", tail.strip())
     # Dấu `|`/backtick phá bảng Markdown; ngoặc của khối build_id đã tách riêng nên bỏ.
     tail = " ".join(re.sub(r"[()\[\]`|]", " ", tail).split())
     pieces = ["#%02d" % index, name.group(0)]
@@ -393,11 +413,52 @@ def frames_of(body):
     return frames
 
 
+def core_sites(log):
+    """Chỗ lõi tự báo lỗi trong log: `tệp:hàm:dòng (loại)`, mới nhất trước, tối đa `SITES_MAX`.
+
+    Chỉ lấy tên tệp mã nguồn, tên hàm và số dòng; **không** chép nội dung thông báo (có thể chứa tên game).
+    """
+    sites = []
+    for line in reversed(log if isinstance(log, list) else []):
+        found = CORE_SITE.search(line) if isinstance(line, str) else None
+        if not found:
+            continue
+        level, path, function, number = found.groups()
+        kind = next((label for marker, label in SITE_KINDS if marker in line), level.lower())
+        notes = []
+        if line.rstrip().endswith(SCRUBBED):
+            notes.append("đường dẫn riêng đã che")
+        elif HOME_FALLBACK.search(line):
+            notes.append("ngoài thư mục app: $HOME/.local")
+        notes += [text for text in OS_ERRORS if line.rstrip().endswith(": " + text)]
+        if notes:
+            kind = "%s: %s" % (kind, ", ".join(notes))
+        site = "%s:%s:%s (%s)" % (path.rsplit("/", 1)[-1], function, number, kind)
+        if site not in sites:
+            sites.append(site)
+        if len(sites) >= SITES_MAX:
+            break
+    return sites
+
+
+def gl_of(env):
+    """`GL=cache(libretro): renderer / version` trong tình trạng máy → `renderer / version`; thiếu → `—`."""
+    found = GL_ENV.search(env) if isinstance(env, str) else None
+    text = GL_UNSAFE.sub(" ", found.group(1)) if found else ""
+    return " ".join(text.split())[:GL_CHARS] or MISSING
+
+
+def disk_of(env):
+    """`đĩa trống N MB` trong tình trạng máy → `N MB`; thiếu → `—`."""
+    found = DISK_ENV.search(env) if isinstance(env, str) else None
+    return "%s MB" % found.group(1) if found else MISSING
+
+
 def parse_detail(payload):
     """`/reports/<id>` → thông tin khung để đưa vào bảng (không giữ nội dung báo cáo).
 
-    Chỉ đọc trường `detail` (chuỗi tombstone/backtrace). Thiếu khung thì trả danh sách rỗng —
-    nơi gọi ghi `không có khung trong báo cáo`, không bịa.
+    Khung đọc từ `detail` (chuỗi tombstone/backtrace); `log` chỉ cho vị trí lõi báo lỗi, `env` chỉ cho GL và đĩa trống.
+    Thiếu khung thì trả danh sách rỗng — nơi gọi ghi `không có khung trong báo cáo`, không bịa.
     """
     if not isinstance(payload, dict):
         raise ValueError("detail is not an object")
@@ -419,6 +480,9 @@ def parse_detail(payload):
         "lib": lib or MISSING,
         "signal": signal.group(0) if signal else MISSING,
         "frames": frames,
+        "sites": core_sites(payload.get("log")),
+        "gl": gl_of(payload.get("env")),
+        "disk": disk_of(payload.get("env")),
         "error": False,
     }
 
@@ -439,7 +503,8 @@ def collect_details(groups, limit, base, token, opener=None, sleep=None):
         entry = {
             "label": "%s/%s" % (group["core"] or "?", group["kind"] or "?"),
             "signature": group["signature"] or MISSING,
-            "build_id": MISSING, "lib": MISSING, "signal": MISSING, "frames": [], "error": False,
+            "build_id": MISSING, "lib": MISSING, "signal": MISSING, "frames": [], "sites": [], "gl": MISSING,
+            "disk": MISSING, "error": False,
         }
         try:
             if not group["detail_id"]:
@@ -452,7 +517,8 @@ def collect_details(groups, limit, base, token, opener=None, sleep=None):
         except Exception:
             # Lỗi/timeout/403/dữ liệu lạ của **một** nhóm → ghi nhãn và đi tiếp; mục khung không được
             # làm hỏng bảng chính. Không in token, không in nội dung báo cáo.
-            entry.update({"build_id": MISSING, "lib": MISSING, "signal": MISSING, "frames": [], "error": True})
+            entry.update({"build_id": MISSING, "lib": MISSING, "signal": MISSING, "frames": [], "sites": [],
+                          "gl": MISSING, "disk": MISSING, "error": True})
         entries.append(entry)
     return entries
 
@@ -465,9 +531,10 @@ def render_details(entries):
         "",
         "## Khung đầu của top nhóm (%d)" % len(entries),
         "",
-        "Tối đa **%d khung** đầu của luồng gây lỗi trong báo cáo **mới nhất** của mỗi nhóm; chỉ giữ tên hàm và "
-        "tên tệp `.so`, mọi đường dẫn tuyệt đối đã cắt thành `…`. Đây là khung **nguyên văn trong báo cáo**, "
-        "chưa giải ký hiệu — cần `build_id` + gói ký hiệu để có tên hàm/dòng." % DETAIL_FRAMES,
+        "Tối đa **%d khung** đầu của luồng gây lỗi trong báo cáo **mới nhất** của mỗi nhóm; chỉ giữ tên hàm, "
+        "tên tệp `.so` và độ lệch trong tệp đó, mọi đường dẫn tuyệt đối đã cắt thành `…`. Đây là khung "
+        "**nguyên văn trong báo cáo**, chưa giải ký hiệu — cần `build_id` + gói ký hiệu để có tên hàm/dòng. "
+        "`lõi báo tại` lấy từ log của chính báo cáo đó (chỉ tệp:hàm:dòng, loại đường dẫn và câu lỗi hệ điều hành, không chép nội dung)." % DETAIL_FRAMES,
         "",
         "| " + " | ".join(DETAIL_COLUMNS) + " |",
         "|" + "|".join(["---"] * len(DETAIL_COLUMNS)) + "|",
@@ -477,7 +544,9 @@ def render_details(entries):
             cell = "<br>".join("`%s`" % frame["text"] for frame in entry["frames"])
         else:
             cell = DETAIL_ERROR if entry["error"] else NO_FRAMES
-        row = [entry["label"], entry["signature"], entry["build_id"], entry["lib"], entry["signal"], cell[:DETAIL_CELL]]
+        sites = "<br>".join("`%s`" % site for site in entry["sites"]) or MISSING
+        row = [entry["label"], entry["signature"], entry["build_id"], entry["lib"], entry["signal"], cell[:DETAIL_CELL],
+               sites, entry["gl"], entry["disk"]]
         lines.append("| " + " | ".join(item.replace("|", "\\|") for item in row) + " |")
     lines += [
         "",

@@ -408,6 +408,58 @@ class Details(unittest.TestCase):
         self.assertIn("libmelondsds.so", entry["frames"][1]["text"])
         self.assertNotIn("/data/app", entry["frames"][1]["text"])
 
+    def test_offset_core_site_and_gl_are_kept_without_message_text(self):
+        body = json.dumps({
+            "kind": "native",
+            "detail": "#00 pc 0\n#00 libcitra.so+0x1a35210 [build_id %s]" % BUILD_ID,
+            "env": "RAM trống 900/3000 MB · GL=cache(libretro): Mali-G52 / OpenGL ES 3.1 v1.r26 · musicVolume=3/15",
+            "log": [
+                "12-22 09:00:00.000  10  11 E Libretro Core: [   1.000000] Loader <Error> core/loader/ncch.cpp:Load:42: %s" % GAME_NAME,
+                "12-22 09:00:00.100  10  11 E Libretro Core: [   2.000000] Debug <Critical> video_core/x/gl_shader_util.cpp:operator():110: Assertion Failed!",
+                "12-22 09:00:00.100  10  11 E Libretro Core: %s" % GAME_NAME,
+                "12-22 09:00:00.200  10  11 I Libretro Core: [   3.000000] Core <Info> core/core.cpp:Load:7: %s" % GAME_NAME,
+            ],
+        }).encode("utf-8")
+        entries, _ = self.collect({"r:1:aaa1": body}, limit=1)
+        entry = entries[0]
+        self.assertEqual(["gl_shader_util.cpp:operator():110 (assert)", "ncch.cpp:Load:42 (error)"], entry["sites"])
+        self.assertEqual("Mali-G52 / OpenGL ES 3.1 v1.r26", entry["gl"])
+        self.assertIn("+0x1a35210", entry["frames"][0]["text"])
+        markdown = insight.render_markdown(insight.group_rows(self.listing()["reports"]), 3, details=entries)
+        self.assertIn("gl_shader_util.cpp:operator():110", markdown)
+        self.assertIn("Mali-G52", markdown)
+        self.assertNotIn(GAME_NAME, markdown)
+
+    def test_os_error_reason_and_free_disk_are_kept_without_path(self):
+        body = json.dumps({
+            "kind": "native", "detail": "",
+            "env": "RAM trống 900/3000 MB · heap 10/256 MB · đĩa trống 12 MB · mạng Wi-Fi",
+            "log": [
+                "E Libretro Core: [ 1.0] Common.Filesystem <Error> common/file_util.cpp:CreateDir:275: "
+                "mkdir failed on /data/.local/%s/: Permission denied" % GAME_NAME,
+                "E Libretro Core: [ 1.05] Common.Filesystem <Error> common/file_util.cpp:CreateDir:270: "
+                "mkdir failed on <đường-dẫn>",
+                "E Libretro Core: [ 1.1] Common <Error> common/file_util.cpp:CreateFullPath:301: %s: la lung" % GAME_NAME,
+            ],
+        }).encode("utf-8")
+        entries, _ = self.collect({"r:1:aaa1": body}, limit=1)
+        entry = entries[0]
+        self.assertEqual(["file_util.cpp:CreateFullPath:301 (error)",
+                          "file_util.cpp:CreateDir:270 (error: đường dẫn riêng đã che)",
+                          "file_util.cpp:CreateDir:275 (error: ngoài thư mục app: $HOME/.local, Permission denied)"],
+                         entry["sites"])
+        self.assertEqual("12 MB", entry["disk"])
+        markdown = insight.render_markdown(insight.group_rows(self.listing()["reports"]), 3, details=entries)
+        self.assertIn("Permission denied", markdown)
+        self.assertIn("12 MB", markdown)
+        self.assertNotIn(GAME_NAME, markdown)
+        self.assertNotIn("/data/.local/", markdown)
+
+    def test_missing_log_and_env_give_dashes(self):
+        parsed = insight.parse_detail({"detail": "", "log": None, "env": "GL=[CHƯA KIỂM]"})
+        self.assertEqual([], parsed["sites"])
+        self.assertEqual(insight.MISSING, parsed["gl"])
+
     def test_report_without_frames_says_so_instead_of_inventing(self):
         entries, _ = self.collect({"r:1:aaa1": detail_body("ANR in vn.aow.monika (chưa có ngăn xếp)", kind="anr")}, limit=1)
         self.assertEqual([], entries[0]["frames"])

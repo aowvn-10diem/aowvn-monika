@@ -49,7 +49,7 @@ mkdir -p "$OUTPUT_DIR"
 trap mirror_results EXIT
 for pass in $(seq 1 "$PASSES"); do
   ./gradlew ":app:${TEST_TASK}" --console=plain --rerun \
-    --tests 'vn.aow.monika.ui.LibraryStorageAccessTest.revisitDoesNotExplainAgainButExplicitButtonRequestsAndGrantRemovesCard' \
+    --tests 'vn.aow.monika.ui.LibraryStorageAccessTest.revisitShowsNeitherDialogNorCard' \
     --tests 'vn.aow.monika.ui.V69UxTest.chipFadeDisappearsAtTheEnd'
   python3 - "$pass" "$TEST_TASK" "$RESULTS_ROOT" "$OUTPUT_DIR" <<'PY'
 import pathlib, sys, xml.etree.ElementTree as ET
@@ -59,7 +59,7 @@ task = sys.argv[2]
 results_root = pathlib.Path(sys.argv[3])
 output = pathlib.Path(sys.argv[4])
 expected = {
-    ('vn.aow.monika.ui.LibraryStorageAccessTest', 'revisitDoesNotExplainAgainButExplicitButtonRequestsAndGrantRemovesCard'),
+    ('vn.aow.monika.ui.LibraryStorageAccessTest', 'revisitShowsNeitherDialogNorCard'),
     ('vn.aow.monika.ui.V69UxTest', 'chipFadeDisappearsAtTheEnd'),
 }
 
