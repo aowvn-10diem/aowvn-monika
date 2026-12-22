@@ -1,6 +1,13 @@
 package vn.aow.monika.ui
 
+import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.performTextInput
+import org.robolectric.Shadows.shadowOf
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
@@ -29,6 +36,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import vn.aow.monika.R
+import vn.aow.monika.library.GameStorage
 import vn.aow.monika.ui.screens.LibraryScreen
 import vn.aow.monika.ui.theme.AdaptiveNavShell
 import vn.aow.monika.ui.theme.DockItem
@@ -135,6 +143,35 @@ class AdaptiveNavTest {
         rule.awaitComposeLayout { rule.onAllNodesWithText("Trang chủ").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Trang chủ").assertExists()
         rule.onNodeWithText("đã bấm 1").assertExists()
+    }
+
+    /** Activity vẫn có thể bị tạo lại (đổi sáng/tối, hệ thống thu hồi): chữ đang tìm phải còn. */
+    @Test fun librarySearchSurvivesRecreation() {
+        val dir = File(GameStorage.games(rule.activity), "V211 thử").apply { mkdirs() }
+        File(dir, "thu.gba").writeBytes(ByteArray(1024))
+        val restore = StateRestorationTester(rule)
+        try {
+            restore.setContent { MonikaTheme { LibraryScreen(onSettings = {}) } }
+            rule.awaitLibrary { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(hasSetTextAction()).performTextInput("khongco")
+            rule.mainClock.advanceTimeBy(500)
+            restore.emulateSavedInstanceStateRestore()
+            rule.awaitLibrary { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(hasSetTextAction()).assertTextContains("khongco")
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    /** Danh sách game quét ở luồng nền: chờ thật, vừa bơm đồng hồ Compose. */
+    private fun AndroidComposeTestRule<*, ComponentActivity>.awaitLibrary(ready: () -> Boolean) {
+        repeat(100) {
+            mainClock.advanceTimeBy(200)
+            shadowOf(Looper.getMainLooper()).idle()
+            if (ready()) return
+            Thread.sleep(50)
+        }
+        error("Thư viện không hiện ô tìm kiếm")
     }
 
     /** Xoay máy / cắm tay cầm không được dựng lại MainActivity (mất sheet, bộ lọc, vị trí cuộn). */
