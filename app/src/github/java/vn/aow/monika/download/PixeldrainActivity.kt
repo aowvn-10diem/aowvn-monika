@@ -66,7 +66,7 @@ class PixeldrainActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize()) {
                     val job = current
                     PixeldrainPanel(
-                        state, visible = job == null, taken = { id -> mine[PixeldrainHost.fileUrl(id)]?.let { it.state != DlState.FAILED } == true },
+                        state, visible = job == null, status = ::fileStatus,
                         onPick = { startFile(PixeldrainHost.fileUrl(it.id), it.name) },
                         onRetry = ::load,
                         onBrowser = { openUrl(this@PixeldrainActivity, PixeldrainHost.pageUrl(url)); finish() },
@@ -118,20 +118,33 @@ class PixeldrainActivity : ComponentActivity() {
         }
     }
 
+    /** Chữ trạng thái của một tệp trong danh sách; null = chưa tải, hủy hoặc lỗi → chạm để tải (lại). */
+    internal fun fileStatus(id: String): String? = when (mine[PixeldrainHost.fileUrl(id)]?.state) {
+        DlState.RUNNING, DlState.READY, DlState.SAVING -> "Đang tải"
+        DlState.SAVED -> "Đã lưu"
+        DlState.FAILED, DlState.CANCELED, null -> null
+    }
+
+    /** Lượt tải do bảng này lo: đóng bảng thì lưu hộ, trình duyệt đóng không đụng tới. */
+    internal fun track(directUrl: String, job: DlJob) {
+        job.ownSheet = true
+        mine[directUrl] = job
+    }
+
     private fun startFile(directUrl: String, name: String) {
         val mgr = AppGraph.browserDownloads
         // Lượt lỗi cũ của cùng tệp (chạm thử lại) thì bỏ khỏi danh sách.
         mine[directUrl]?.let(mgr::dismiss)
         val job = mgr.start(directUrl, null, null, null, null, meta = meta, pixeldrainConfirmed = true)
-        job.ownSheet = true
+        track(directUrl, job)
         BrowserDownloads.sanitize(name).takeIf { it.isNotBlank() }?.let { job.name = it }
-        mine[directUrl] = job
         current = job
     }
 
     override fun onDestroy() {
-        // Đóng khi chưa chọn nơi lưu → lưu theo lựa chọn lần trước, như đóng trình duyệt.
-        if (isFinishing) {
+        // Màn mất khi chưa chọn nơi lưu (đóng, bị dựng lại, bị hệ thống dọn) → lưu theo lựa chọn lần trước,
+        // không để tệp nằm lại ở thư mục tạm.
+        if (mine.isNotEmpty()) {
             val mgr = AppGraph.browserDownloads
             mine.values.forEach {
                 if (it.state == DlState.FAILED) mgr.dismiss(it)
@@ -158,7 +171,7 @@ class PixeldrainActivity : ComponentActivity() {
 internal fun BoxScope.PixeldrainPanel(
     state: PixeldrainState,
     visible: Boolean,
-    taken: (id: String) -> Boolean,
+    status: (id: String) -> String?,
     onPick: (PixeldrainApi.FileInfo) -> Unit,
     onRetry: () -> Unit,
     onBrowser: () -> Unit,
@@ -178,14 +191,14 @@ internal fun BoxScope.PixeldrainPanel(
                 when (state) {
                     PixeldrainState.Loading -> Spinner()
                     is PixeldrainState.Picking -> state.files.forEach { f ->
-                        val started = taken(f.id)
+                        val label = status(f.id)
                         SheetRow(
                             f.name.ifBlank { f.id }, icon = R.drawable.ic_fluent_arrow_download_24_regular,
                             subtitle = listOfNotNull(
                                 f.size.takeIf { it >= 0 }?.let { Formatter.formatShortFileSize(context, it) },
-                                "Đang tải".takeIf { started },
+                                label,
                             ).joinToString(" · ").ifBlank { null },
-                            onClick = if (started) null else ({ onPick(f) }),
+                            onClick = if (label != null) null else ({ onPick(f) }),
                         )
                     }
                     is PixeldrainState.Failed -> {

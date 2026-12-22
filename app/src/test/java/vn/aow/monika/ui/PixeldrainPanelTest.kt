@@ -29,11 +29,12 @@ class PixeldrainPanelTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val events = mutableListOf<String>()
+    private val status = mutableMapOf<String, String>()
 
     private fun show(state: PixeldrainState) = rule.setContent {
         MonikaTheme {
             Box(Modifier.fillMaxSize()) {
-                PixeldrainPanel(state, true, { false }, { events += "chọn ${it.id}" }, { events += "lại" }, { events += "ngoài" }, { events += "đóng" })
+                PixeldrainPanel(state, true, { status[it] }, { events += "chọn ${it.id}" }, { events += "lại" }, { events += "ngoài" }, { events += "đóng" })
             }
         }
     }
@@ -44,6 +45,15 @@ class PixeldrainPanelTest {
         rule.onNodeWithText("Tệp này đã bị xóa hoặc link sai.").assertIsDisplayed()
         rule.onNodeWithText("Mở trình duyệt ngoài").performClick()
         assertEquals(listOf("ngoài"), events)
+    }
+
+    @Test fun tepDangTaiHoacDaLuuThiKhongBamLai() {
+        status["a1"] = "Đã lưu"
+        show(PixeldrainState.Picking("Bộ 2 phần", listOf(PixeldrainApi.FileInfo("a1", "phan-1.rar", 10), PixeldrainApi.FileInfo("b2", "phan-2.rar", 20))))
+        rule.onNodeWithText("Đã lưu", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("phan-1.rar").performClick()
+        rule.onNodeWithText("phan-2.rar").performClick()
+        assertEquals(listOf("chọn b2"), events)
     }
 
     @Test fun danhSachChonDuocTep() {
