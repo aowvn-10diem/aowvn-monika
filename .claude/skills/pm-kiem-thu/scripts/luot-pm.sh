@@ -5,7 +5,7 @@
 #   NHAP    #N <sha>        như GOP nhưng PR còn draft (agent mặc định mở draft): đọc mô tả, không còn câu chờ sếp thì ready_for_review rồi gộp đúng sha
 #   PMXEM   #N               review cuối ghi "Cần PM xem"
 #   CHO     #N <sha7> thieu-Dat <ai>   CI xanh, có Đạt nhưng thiếu người duyệt, head > 24 giờ: nhắc người đó ở #119
-#   TAU     cat|cho|len-on-dinh <chi tiết>   nhịp phát hành 2 ngày
+#   TAU     cat|cho|len-on-dinh <chi tiết>   [A110] ra bản liên tục
 #   LOI     <chữ ký> x<số> <bản>            chữ ký lỗi mới kể từ lượt trước
 #   COVAN   #339 <link>                      Cố vấn gửi PM (trả lời hoặc CẢNH BÁO): đọc và xử lý
 #   THU     #337 <link>                      DeepSeek hoặc Duet báo PM: đọc và trả lời
@@ -80,8 +80,8 @@ dl=$(gh api "repos/$R/releases/tags/$tag" --jq '[.assets[]|select(.name|endswith
 pre=$(gh api "repos/$R/releases/tags/$tag" --jq '.prerelease')
 # Chỉ cắt khi có đổi mã chạy trong APK (không tính test, docs, workflow, config: config đi qua Cloudflare).
 appchg=$(gh api "repos/$R/compare/$tag...main" --jq '[.files[]?.filename|select(test("^(app/src/main/|app/build\\.gradle|j2me/|dexlib/|gradle/libs)"))]|length' 2>/dev/null || echo 0)
-if [ "$ahead" -gt 0 ] && [ "$age_h" -ge 44 ] && [ "${appchg:-0}" -gt 0 ]; then out+=("TAU cat $tag+${ahead}commit app=${appchg}tep tuoi=${age_h}h")
-elif [ "$pre" = "true" ] && [ "$age_h" -ge 24 ] && [ "$dl" -ge 3 ]; then out+=("TAU len-on-dinh $tag tai=$dl tuoi=${age_h}h (kiểm LOI trước)")
+if [ "$pre" != "true" ] && [ "$ahead" -gt 0 ] && [ "${appchg:-0}" -gt 0 ]; then out+=("TAU cat $tag+${ahead}commit app=${appchg}tep tuoi=${age_h}h")
+elif [ "$pre" = "true" ]; then out+=("TAU len-on-dinh $tag tai=$dl tuoi=${age_h}h (kiểm chứng thư + máy ảo 30/34 xanh rồi promote)")
 fi
 
 # 3. Chữ ký lỗi mới (so với lượt trước).

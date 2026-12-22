@@ -14,12 +14,18 @@ Sếp theo dõi qua [bảng tiến độ](https://claude.ai/artifact/7UC9kqrWqv3
 | `TAU len-on-dinh …` | Lên ổn định nếu không có `LOI` mới của bản đó (mục 2) |
 | `LOI xN lõi \| loại \| giai đoạn` | Chữ ký lỗi mới: chuyển cho người phụ trách lõi (mục 3) |
 
-## 2. Nhịp phát hành: tối thiểu 2 ngày 1 bản
+## 2. Nhịp phát hành: ra bản liên tục [A110] (sếp chốt 22/12/2026)
 
-- **Cắt bản thử:** ≥ 44 giờ từ bản trước và main có commit mới. Sol mở PR nâng `versionCode/versionName` + CHANGELOG (V102), PM gộp khi đủ luật, rồi chạy `release.yml` (`sha=` main, `prerelease=true`), kiểm theo skill `kiem-phat-hanh`, ghi 1 dòng #119 và nhật ký bảng.
-- **Lên ổn định:** bản thử ≥ 24 giờ, có lượt cài thật (≥ 3 lượt tải APK, hoặc nhịp phiên của V114 > 0), không có chữ ký lỗi mới mức Chặn của bản đó, sếp không báo chặn. Chạy `release.yml tag=vX.Y.Z prerelease=false`.
-- **Bản vá gấp:** lỗi Chặn mới ảnh hưởng nhiều máy → cắt ngay, không chờ 44 giờ.
-- Không bao giờ xóa tag/release, không ghi đè bản đã phát hành.
+Không chờ 24 giờ, không chờ lượt tải. CI xanh thì ra bản, CI đỏ thì sửa tới khi xanh. **Không nới cổng, không tắt test để cho qua.**
+
+1. PR nâng `versionCode/versionName` + CHANGELOG gộp vào main; đợi Build, Coverage, CodeQL xanh đúng SHA.
+2. Chạy `release.yml` (`sha=` main, `prerelease=true`), kiểm theo skill `kiem-phat-hanh` (SHA-256, chứng thư).
+3. Chạy máy ảo API 30 và 34 trên cùng SHA (`emulator-test.yml`), xanh hết.
+4. Chạy `promote-release.yml` đưa lên chính thức ngay.
+5. Gộp PR khối `app` của config (tăng `configVersion`), xác minh chữ ký config trên `trang-web`. Khối `app` chỉ được trỏ tới bản đã là chính thức.
+6. Có thay đổi người dùng thấy được thì bắt đầu bản kế.
+
+Khi cổng tự động trong `release.yml` đã gộp, bước 2 đến 4 do CI làm. Bản đỏ nằm lại ở prerelease, sửa bằng phiên bản kế; không bao giờ xóa tag/release, không ghi đè bản đã phát hành. Lỗi Chặn mới sau khi ra bản: cắt bản vá ngay.
 
 ## 3. Crashlog: mọi thao tác lỗi đều để lại log chi tiết
 
