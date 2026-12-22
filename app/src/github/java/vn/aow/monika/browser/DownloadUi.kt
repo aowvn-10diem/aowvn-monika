@@ -32,7 +32,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import androidx.compose.ui.platform.LocalContext
+import vn.aow.monika.AppGraph
 import vn.aow.monika.download.BrowserDownloads
+import vn.aow.monika.download.PixeldrainHost
+import vn.aow.monika.ui.screens.openUrl
 import vn.aow.monika.download.DlJob
 import vn.aow.monika.download.DlState
 import vn.aow.monika.download.SaveDest
@@ -58,7 +62,7 @@ private fun statusText(j: DlJob): String = when (j.state) {
  * Cùng thiết kế menu popup dưới đáy của Monika.
  */
 @Composable
-fun BoxScope.DownloadSheet(mgr: BrowserDownloads, pickFolder: () -> Unit) {
+fun BoxScope.DownloadSheet(mgr: BrowserDownloads, officialBuild: () -> Boolean = { AppGraph.officialBuild }, pickFolder: () -> Unit) {
     val job = mgr.sheetFor
     // Nhớ nội dung đang hiện để hiệu ứng đóng không bị trống.
     var shown by remember { mutableStateOf<DlJob?>(null) }
@@ -75,6 +79,7 @@ fun BoxScope.DownloadSheet(mgr: BrowserDownloads, pickFolder: () -> Unit) {
             val picked = mgr.pickedFolder
             LaunchedEffect(picked) { if (picked != null) { choice = picked; mgr.pickedFolder = null } }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (j.viaPixeldrain) Text(PixeldrainHost.WARNING, style = Monika.type.caption, color = SheetColors.textSecondary)
                 if (j.state == DlState.RUNNING || j.state == DlState.READY) {
                     val p = j.progress
                     if (p >= 0) LinearProgressIndicator({ p }, Modifier.fillMaxWidth().clip(Radius.pill), color = Monika.colors.accentCoral, trackColor = Color(0x22FFFFFF))
@@ -103,7 +108,13 @@ fun BoxScope.DownloadSheet(mgr: BrowserDownloads, pickFolder: () -> Unit) {
                     style = Monika.type.caption, color = SheetColors.textSecondary,
                 )
                 if (j.state == DlState.FAILED) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { SheetChip("Đóng", false) { mgr.dismiss(j); mgr.sheetFor = null } }
+                    val context = LocalContext.current
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        j.pixeldrainPage?.takeIf { officialBuild() }?.let { page ->
+                            SheetChip("Mở trình duyệt ngoài", true) { openUrl(context, page); mgr.dismiss(j); mgr.sheetFor = null }
+                        }
+                        SheetChip("Đóng", false) { mgr.dismiss(j); mgr.sheetFor = null }
+                    }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SheetChip("Lưu", true) { mgr.confirm(j, edited ?: j.name, choice) }

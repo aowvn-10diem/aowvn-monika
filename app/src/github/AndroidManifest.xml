@@ -204,6 +204,15 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- [A109] Bản chính chủ tải Pixeldrain trong app: bảng tải nổi trên màn đang mở. -->
+        <activity
+            android:name=".download.PixeldrainActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- Trình cài game Android (APK/APKS/XAPK + OBB): menu popup nổi trên màn đang mở. -->
         <activity
             android:name=".apkinstall.ApkInstallActivity"

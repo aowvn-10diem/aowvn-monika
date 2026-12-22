@@ -78,7 +78,7 @@ fun HomeScreen(onOpenPost: (Post) -> Unit, onGo: (String) -> Unit) {
     val c = Monika.colors
     val context = LocalContext.current
     var refresh by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    // V193 G1: bài viết mặc định tắt; bật/tắt ngay trên màn, không cần vào Cài đặt.
+    // [A109] bản chính chủ bật sẵn bài viết, bản khác mặc định tắt (V193 G1); bật/tắt ngay trên màn, không cần vào Cài đặt.
     var feedOn by remember { mutableStateOf(AppGraph.feedEnabled) }
     val bottomClearance = vn.aow.monika.ui.theme.dockContentClearance()
     // [A78] V154: bản bị đóng gói lại bằng khóa khác → cảnh báo đỏ (chỉ cảnh báo, vẫn chạy được).
@@ -153,7 +153,6 @@ fun HomeScreen(onOpenPost: (Post) -> Unit, onGo: (String) -> Unit) {
                     }
                 }
             }
-            item { ForumSection() }
             item { CommunitySection() }
             // Một thẻ SupportStrip ở đầu trang; không lặp thẻ Donate ở cuối.
         }

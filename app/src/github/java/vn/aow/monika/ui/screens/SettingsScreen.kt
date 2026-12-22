@@ -233,7 +233,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                         AppGraph.setFeedEnabled(on)
                     }, accent = true, contentPadding = PaddingValues(0.dp))
                     Text(
-                        "Khi bật, app tải bài viết từ aow.vn và có thể gửi thông báo bài mới. Mặc định tắt để bản tự build không gọi dịch vụ AowVN.",
+                        "Khi bật, app tải bài viết từ aow.vn và có thể gửi thông báo bài mới. Bản chính chủ bật sẵn; bản tự build mặc định tắt để không gọi dịch vụ AowVN.",
                         style = Monika.type.caption, color = c.textSecondary,
                     )
                 }
