@@ -258,6 +258,258 @@
       ],
       "patches": [],
       "dependencies": []
+    },
+    "citra": {
+      "recipe": "citra-cmake-v1",
+      "repository": "https://github.com/libretro/citra.git",
+      "commit": "ffd1281b76c0bc1ef3f71c711eed8f2a2b8d1ad3",
+      "license": "GPL-2.0-or-later",
+      "licenseFiles": [
+        "externals/boost/LICENSE_1_0.txt",
+        "externals/catch2/LICENSE.txt",
+        "externals/cpp-jwt/LICENSE",
+        "externals/cryptopp-cmake/LICENSE",
+        "externals/cryptopp/License.txt",
+        "externals/cubeb/LICENSE",
+        "externals/dds-ktx/LICENSE",
+        "externals/discord-rpc/LICENSE",
+        "externals/dynarmic/LICENSE.txt",
+        "externals/dynarmic/externals/catch/LICENSE.txt",
+        "externals/dynarmic/externals/fmt/LICENSE.rst",
+        "externals/dynarmic/externals/mcl/LICENSE",
+        "externals/dynarmic/externals/oaknut/LICENSE",
+        "externals/dynarmic/externals/robin-map/LICENSE",
+        "externals/dynarmic/externals/xbyak/COPYRIGHT",
+        "externals/dynarmic/externals/zycore/LICENSE",
+        "externals/dynarmic/externals/zydis/LICENSE",
+        "externals/enet/LICENSE",
+        "externals/faad2/faad2/COPYING",
+        "externals/fmt/LICENSE",
+        "externals/glslang/LICENSE.txt",
+        "externals/glslang/LICENSES/AML-glslang.txt",
+        "externals/glslang/LICENSES/Apache-2.0.txt",
+        "externals/glslang/LICENSES/BSD-2-Clause.txt",
+        "externals/glslang/LICENSES/BSD-3-Clause.txt",
+        "externals/glslang/LICENSES/Bison-exception-2.2.txt",
+        "externals/glslang/LICENSES/GPL-3.0-or-later.txt",
+        "externals/glslang/LICENSES/MIT-Khronos-old.txt",
+        "externals/glslang/LICENSES/MIT.txt",
+        "externals/inih/inih/LICENSE.txt",
+        "externals/libadrenotools/LICENSE",
+        "externals/libadrenotools/lib/linkernsbypass/LICENSE",
+        "externals/library-headers/fdk-aac/NOTICE",
+        "externals/library-headers/ffmpeg/COPYING.GPLv2",
+        "externals/library-headers/ffmpeg/COPYING.GPLv3",
+        "externals/library-headers/ffmpeg/COPYING.LGPLv2.1",
+        "externals/library-headers/ffmpeg/COPYING.LGPLv3",
+        "externals/library-headers/ffmpeg/LICENSE.md",
+        "externals/libressl/COPYING",
+        "externals/libusb/libusb/COPYING",
+        "externals/libyuv/LICENSE",
+        "externals/lodepng/lodepng/LICENSE",
+        "externals/nihstro/license.txt",
+        "externals/oaknut/LICENSE",
+        "externals/openal-soft/COPYING",
+        "externals/sdl2/SDL/LICENSE.txt",
+        "externals/sdl2/SDL/Xcode-iOS/Demos/data/bitmapfont/license.txt",
+        "externals/sdl2/SDL/Xcode/SDL/pkg-support/resources/License.txt",
+        "externals/sdl2/SDL/src/hidapi/LICENSE-bsd.txt",
+        "externals/sdl2/SDL/src/hidapi/LICENSE-gpl3.txt",
+        "externals/sdl2/SDL/src/hidapi/LICENSE-orig.txt",
+        "externals/sdl2/SDL/src/hidapi/LICENSE.txt",
+        "externals/sdl2/SDL/src/video/yuv2rgb/LICENSE",
+        "externals/sdl2/SDL/test/COPYING",
+        "externals/sdl2/SDL/visualtest/COPYING.txt",
+        "externals/sirit/LICENSE.txt",
+        "externals/sirit/externals/SPIRV-Headers/LICENSE",
+        "externals/soundtouch/COPYING.TXT",
+        "externals/teakra/LICENSE",
+        "externals/vma/LICENSE.txt",
+        "externals/vulkan-headers/LICENSE.md",
+        "externals/vulkan-headers/LICENSES/Apache-2.0.txt",
+        "externals/vulkan-headers/LICENSES/MIT.txt",
+        "externals/xbyak/COPYRIGHT",
+        "externals/zstd/COPYING",
+        "externals/zstd/LICENSE",
+        "externals/zstd/build/LICENSE",
+        "license.txt"
+      ],
+      "toolchain": {
+        "ndk": "29.0.14206865",
+        "api": 21
+      },
+      "abis": [
+        "arm64-v8a"
+      ],
+      "submodules": [
+        {
+          "path": "externals/boost",
+          "repository": "https://github.com/PabloMK7/ext-boost.git",
+          "commit": "3c27c785ad0f8a742af02e620dc225673f3a12d8"
+        },
+        {
+          "path": "externals/catch2",
+          "repository": "https://github.com/catchorg/Catch2",
+          "commit": "3f0283de7a9c43200033da996ff9093be3ac84dc"
+        },
+        {
+          "path": "externals/cpp-jwt",
+          "repository": "https://github.com/arun11299/cpp-jwt.git",
+          "commit": "e12ef06218596b52d9b5d6e1639484866a8e7067"
+        },
+        {
+          "path": "externals/cryptopp",
+          "repository": "https://github.com/weidai11/cryptopp.git",
+          "commit": "af7d1050bf2287072edd629be133da458a3cf978"
+        },
+        {
+          "path": "externals/cryptopp-cmake",
+          "repository": "https://github.com/abdes/cryptopp-cmake.git",
+          "commit": "9327192b0095dc1f420b2082d37bd427b5750d48"
+        },
+        {
+          "path": "externals/cubeb",
+          "repository": "https://github.com/mozilla/cubeb",
+          "commit": "48689ae7a73caeb747953f9ed664dc71d2f918d8"
+        },
+        {
+          "path": "externals/dds-ktx",
+          "repository": "https://github.com/septag/dds-ktx",
+          "commit": "42dd8aa6ded90b1ec06091522774feff51e83fc5"
+        },
+        {
+          "path": "externals/discord-rpc",
+          "repository": "https://github.com/PabloMK7/discord-rpc.git",
+          "commit": "20cc99aeffa08a4834f156b6ab49ed68618cf94a"
+        },
+        {
+          "path": "externals/dynarmic",
+          "repository": "https://github.com/azahar-emu/dynarmic.git",
+          "commit": "d333a09b3b9152af3cb442902ae8ea18d8416470"
+        },
+        {
+          "path": "externals/enet",
+          "repository": "https://github.com/lsalzman/enet.git",
+          "commit": "4f8e9bdc4ce6d1f61a6274b0e557065a38190952"
+        },
+        {
+          "path": "externals/faad2/faad2",
+          "repository": "https://github.com/knik0/faad2",
+          "commit": "09b3c850c606e7fedd06597223e54344e8d23c8c"
+        },
+        {
+          "path": "externals/fmt",
+          "repository": "https://github.com/fmtlib/fmt.git",
+          "commit": "2dd4fa8742fdac36468f8d8ea3e06e78215551f8"
+        },
+        {
+          "path": "externals/glslang",
+          "repository": "https://github.com/KhronosGroup/glslang",
+          "commit": "5494791363451eb51b959544728c8d204b567fd2"
+        },
+        {
+          "path": "externals/inih/inih",
+          "repository": "https://github.com/benhoyt/inih.git",
+          "commit": "5e1d9e2625842dddb3f9c086a50f22e4f45dfc2b"
+        },
+        {
+          "path": "externals/libadrenotools",
+          "repository": "https://github.com/bylaws/libadrenotools",
+          "commit": "deec5f75ee1a8ccbe32c8780b1d17284fc87b0f1"
+        },
+        {
+          "path": "externals/libadrenotools/lib/linkernsbypass",
+          "repository": "https://github.com/bylaws/liblinkernsbypass/",
+          "commit": "2f8df932534999196751dde3e0302f83ef1f4513"
+        },
+        {
+          "path": "externals/library-headers",
+          "repository": "https://github.com/PabloMK7/ext-library-headers.git",
+          "commit": "3b3e28dbe6d033395ce2967fa8030825e7b89de7"
+        },
+        {
+          "path": "externals/libressl",
+          "repository": "https://github.com/PabloMK7/ext-libressl-portable.git",
+          "commit": "d4fc7348a3fbe9c659a373e28a3b50f052f7c50a"
+        },
+        {
+          "path": "externals/libusb/libusb",
+          "repository": "https://github.com/libusb/libusb.git",
+          "commit": "54350bd83fbcc9555abc57988d6fd73f3b9e9ff8"
+        },
+        {
+          "path": "externals/libyuv",
+          "repository": "https://github.com/lemenkov/libyuv.git",
+          "commit": "6900494d90ae095d44405cd4cc3f346971fa69c9"
+        },
+        {
+          "path": "externals/lodepng/lodepng",
+          "repository": "https://github.com/lvandeve/lodepng.git",
+          "commit": "18964554bc769255401942e0e6dfd09f2fab2093"
+        },
+        {
+          "path": "externals/nihstro",
+          "repository": "https://github.com/neobrain/nihstro.git",
+          "commit": "fd69de1a1b960ec296cc67d32257b0f9e2d89ac6"
+        },
+        {
+          "path": "externals/oaknut",
+          "repository": "https://github.com/merryhime/oaknut.git",
+          "commit": "e6eecc3f9460728be0a8d3f63e66d31c0362f472"
+        },
+        {
+          "path": "externals/openal-soft",
+          "repository": "https://github.com/kcat/openal-soft",
+          "commit": "d9fed51aa6391debc31dbbca550f055c980afe70"
+        },
+        {
+          "path": "externals/sdl2/SDL",
+          "repository": "https://github.com/libsdl-org/SDL",
+          "commit": "ac13ca9ab691e13e8eebe9684740ddcb0d716203"
+        },
+        {
+          "path": "externals/sirit",
+          "repository": "https://github.com/PabloMK7/sirit",
+          "commit": "4ab79a8c023aa63caaa93848b09b9fe8b183b1a9"
+        },
+        {
+          "path": "externals/sirit/externals/SPIRV-Headers",
+          "repository": "https://github.com/KhronosGroup/SPIRV-Headers",
+          "commit": "c214f6f2d1a7253bb0e9f195c2dc5b0659dc99ef"
+        },
+        {
+          "path": "externals/soundtouch",
+          "repository": "https://codeberg.org/soundtouch/soundtouch.git",
+          "commit": "dd2252e9af3f2d6b749378173a4ae89551e06faf"
+        },
+        {
+          "path": "externals/teakra",
+          "repository": "https://github.com/wwylele/teakra.git",
+          "commit": "01db7cdd00aabcce559a8dddce8798dabb71949b"
+        },
+        {
+          "path": "externals/vma",
+          "repository": "https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator",
+          "commit": "0e89587db3ebee4d463f191bd296374c5fafc8ea"
+        },
+        {
+          "path": "externals/vulkan-headers",
+          "repository": "https://github.com/KhronosGroup/Vulkan-Headers",
+          "commit": "85c2334e92e215cce34e8e0ed8b2dce4700f4a50"
+        },
+        {
+          "path": "externals/xbyak",
+          "repository": "https://github.com/herumi/xbyak.git",
+          "commit": "a1ac3750f9a639b5a6c6d6c7da4259b8d6790989"
+        },
+        {
+          "path": "externals/zstd",
+          "repository": "https://github.com/facebook/zstd.git",
+          "commit": "63779c798237346c2b245c546c40b72a5a5913fe"
+        }
+      ],
+      "patches": [],
+      "dependencies": []
     }
   }
 }
