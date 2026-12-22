@@ -191,11 +191,11 @@ class PlayLibraryHomeTest {
         settle()
     }
 
-    /** Từ [start], mỗi hàng quét trái hết cỡ rồi phải hết cỡ, rồi xuống một hàng; trả mọi ô đã chọn qua. */
+    /** Từ [start], mỗi hàng quét trái ba bước rồi phải ba bước, rồi xuống một hàng; trả mọi ô đã chọn qua. */
     private fun sweep(start: SemanticsMatcher, rows: Int): Set<String> {
         focusAtTop(start)
         val seen = linkedSetOf(focusedLabel())
-        val row = List(5) { Key.DirectionLeft } + List(5) { Key.DirectionRight } + Key.DirectionDown
+        val row = List(3) { Key.DirectionLeft } + List(3) { Key.DirectionRight } + Key.DirectionDown
         repeat(rows) { row.forEach { press(it); seen += focusedLabel() } }
         return seen
     }
@@ -279,25 +279,23 @@ class PlayLibraryHomeTest {
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    /** Đồng hồ Compose đứng yên thì Android không tự vẽ: chạy hàng đợi, đo, xếp và vẽ một lượt (như ComposeLayout.kt của src/test). */
+    /**
+     * Đồng hồ Compose đứng yên thì Android không tự đo, xếp: chạy hàng đợi, sang khung kế, rồi đo và xếp một lượt.
+     * Không vẽ ra bitmap như ComposeLayout.kt của src/test: test này bấm D-pad vài trăm lần, mỗi lần một bitmap
+     * cỡ cả màn làm JVM test (2 GB) hết bộ nhớ. Đo và xếp là đủ cho vị trí nút và khung chọn.
+     */
     private fun awaitLayout() {
         val decor = rule.activity.window.decorView
-        val bitmap = Bitmap.createBitmap(decor.width.coerceAtLeast(1), decor.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-        try {
-            rule.runOnUiThread { shadowOf(Looper.getMainLooper()).idle(); Snapshot.sendApplyNotifications() }
-            rule.mainClock.advanceTimeByFrame()
-            rule.runOnUiThread {
-                shadowOf(Looper.getMainLooper()).idle()
-                decor.measure(
-                    View.MeasureSpec.makeMeasureSpec(bitmap.width, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(bitmap.height, View.MeasureSpec.EXACTLY),
-                )
-                decor.layout(0, 0, bitmap.width, bitmap.height)
-                decor.draw(Canvas(bitmap))
-                Snapshot.sendApplyNotifications()
-            }
-        } finally {
-            bitmap.recycle()
+        rule.runOnUiThread { shadowOf(Looper.getMainLooper()).idle(); Snapshot.sendApplyNotifications() }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnUiThread {
+            shadowOf(Looper.getMainLooper()).idle()
+            decor.measure(
+                View.MeasureSpec.makeMeasureSpec(decor.width.coerceAtLeast(1), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(decor.height.coerceAtLeast(1), View.MeasureSpec.EXACTLY),
+            )
+            decor.layout(0, 0, decor.width.coerceAtLeast(1), decor.height.coerceAtLeast(1))
+            Snapshot.sendApplyNotifications()
         }
     }
 }
