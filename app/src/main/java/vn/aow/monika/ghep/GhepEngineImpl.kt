@@ -77,7 +77,7 @@ class GhepEngineImpl(
             val manifest = PatchPack.readManifest(tmp, config.current.systems.map { it.id }.toSet(), allowedHosts())
             if (manifest.sources.map { it.disc }.toSet().size > 1) throw GhepException("Game nhiều đĩa: bản này chưa hỗ trợ ghép trong ứng dụng.")
             loaded = Loaded(manifest, tmp, isZip = true)
-            info(manifest)
+            info(manifest).copy(signed = manifest.signed)
         } catch (e: PatchPackException) {
             tmp.delete()
             throw GhepException(e.message ?: "Gói patch không hợp lệ.")

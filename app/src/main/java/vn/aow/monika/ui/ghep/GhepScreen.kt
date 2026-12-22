@@ -56,6 +56,8 @@ object GhepText {
     const val RETRY = "Thử lại"
     const val CLOSE = "Đóng"
     const val WANTED = "ROM cần có"
+    const val SIGNED = "Gói do AowVN ký"
+    const val UNSIGNED = "Gói không do AowVN ký. Chỉ dùng nếu bạn tin nơi gửi."
 
     fun hashLine(w: WantedRom): String = buildList {
         w.crc32?.takeIf { it.isNotBlank() }?.let { add("CRC32 ${it.uppercase()}") }
@@ -165,6 +167,12 @@ private fun Header(info: PatchInfo) {
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (info.system.isNotBlank()) Tag(info.system.uppercase())
             if (info.version.isNotBlank()) Tag("v${info.version}")
+        }
+        info.signed?.let { signed ->
+            Text(
+                if (signed) GhepText.SIGNED else GhepText.UNSIGNED,
+                Modifier.padding(top = 6.dp), style = Monika.type.caption, color = if (signed) c.textSecondary else c.danger,
+            )
         }
     }
 }

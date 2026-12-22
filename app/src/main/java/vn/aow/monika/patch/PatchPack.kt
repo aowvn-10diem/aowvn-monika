@@ -18,6 +18,7 @@ import java.nio.charset.CodingErrorAction
 import java.security.MessageDigest
 import java.util.zip.ZipException
 import java.util.zip.ZipFile
+import vn.aow.monika.config.ConfigSignature
 import vn.aow.monika.config.isAllowedDownloadHost
 import vn.aow.monika.config.isAllowedDownloadPath
 import vn.aow.monika.config.isRedirectOnlyDownloadHost
@@ -60,6 +61,7 @@ object PatchPack {
         zip: File,
         knownSystems: Set<String>? = null,
         allowedHosts: Collection<String> = emptyList(),
+        publicKeyHex: String = ConfigSignature.OFFICIAL_CONFIG_ED25519_PUBKEY_HEX,
     ): PatchManifest = openZip(zip) { z ->
         val entry = z.getEntry(MANIFEST)?.takeIf { it.name == MANIFEST && !it.isDirectory }
             ?: throw PatchPackException("Gói patch thiếu manifest.json.")
@@ -67,7 +69,9 @@ object PatchPack {
         val bytes = z.getInputStream(entry).use { readBounded(it, MAX_MANIFEST_BYTES.toLong(), "manifest.json") }
         val manifest = parseManifest(bytes, knownSystems, allowedHosts)
         checkEntries(z, manifest)
-        manifest
+        val trust = PackSignature.check(bytes, z.comment, publicKeyHex)
+        if (trust == PackSignature.Trust.TAMPERED) throw PatchPackException("Gói này mang chữ ký không khớp: nội dung đã bị sửa hoặc bị giả. Hãy tải lại từ nguồn của AowVN.")
+        manifest.copy(signed = trust == PackSignature.Trust.OFFICIAL)
     }
 
     /** Giải nén đúng tệp patchFile vào thư mục [dest]. Kiểm zip slip, giới hạn kích thước và patchSha256. */

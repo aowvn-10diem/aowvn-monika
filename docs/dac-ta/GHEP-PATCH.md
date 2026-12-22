@@ -194,3 +194,12 @@ Trường mới: `downloadHosts` (danh sách host được phép cho `patchUrl`)
 - Lượt gọi Worker: không thêm.
 - Chưa kiểm: giới hạn 256 MB có đủ cho ISO PS1 đã vá hay không. [CHƯA KIỂM]. Cần OpenCode/PM xác nhận khi làm G1b.
 - Chưa kiểm: số đĩa tối đa cho game nhiều CD. [CHƯA KIỂM].
+
+### 12. Chữ ký gói `.monikapatch` (nhãn "do AowVN ký")
+- Mục đích: người chơi phân biệt gói AowVN phát hành với gói giả hoặc bị sửa. **Không** chống chép: ROM đã ghép nằm trần trên máy người chơi, mã app công khai (GPLv3).
+- Chữ ký Ed25519 trên `"monika-pack-sig-v1\n" + bytes của manifest.json`, ghi ở chú thích zip: `monika-sig:v1:<128 hex>`. Bản app cũ bỏ qua chú thích nên vẫn mở được.
+- Khóa: dùng khóa ký config sẵn có (khóa công khai ở `ConfigSignature`; khóa bí mật ở Environment `ky-config`). Tiền tố tách miền để chữ ký config và chữ ký gói không dùng lẫn.
+- App: đúng chữ ký → "Gói do AowVN ký". Không có → vẫn ghép được, kèm cảnh báo. Có nhưng sai → từ chối.
+- Ký: Actions "Ký gói Việt hóa" (`sign-pack.yml`), chạy trên `main`, chờ chủ repo duyệt ở Environment `ky-config`.
+- Gói Pack (APK) và mục `patches` trong config không cần chữ ký này: APK đã ký, config đã ký.
+
