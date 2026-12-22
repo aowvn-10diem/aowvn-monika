@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -95,9 +96,9 @@ fun LibraryScreen(onSettings: () -> Unit) {
     val games = scanned.orEmpty()
     var reloadKey by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
-    var filter by remember { mutableStateOf(FILTER_ALL) }
-    var systemFilter by remember { mutableStateOf<String?>(null) }
-    var query by remember { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf(FILTER_ALL) }
+    var systemFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
     var systemSheet by remember { mutableStateOf(false) }
     var libMenu by remember { mutableStateOf(false) }
     var gameMenu by remember { mutableStateOf<Game?>(null) }

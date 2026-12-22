@@ -16,14 +16,14 @@ Ba kiểu màn, xét theo đúng thứ tự:
 Nội dung Save (V140), Bản vá (V143), đọc PDF (V142), logic `GameLibrary`/`Importer`/`GameLauncher`; kho bản vá theo game; chạm tay cầm trong màn chơi (đã có `GamepadInput`).
 
 ### 3. Tiêu chí đạt
-Test Robolectric theo kích cỡ (`w360dp-h780dp`, `w800dp-h360dp`, `w960dp-h540dp`, `w700dp-h900dp`, `w900dp-h400dp`) + ảnh chụp 3 cỡ.
+Test Robolectric theo kích cỡ (`w360dp-h780dp`, `w800dp-h360dp`, `w960dp-h540dp`, `w700dp-h900dp`, `w900dp-h400dp`) + ảnh chụp 5 cỡ.
 - [ ] **Dọc:** tab Chơi/Đọc/Tệp trên, dock nổi dưới, bìa "Tiếp tục chơi" (chỉ khi đã có game từng chơi), kệ ngang Gần đây / Việt hóa.
 - [ ] **Ngang rộng:** thanh trái thay dock; bìa cột trái; lưới ≥ 4 cột; trang game 2 cột (Save cạnh Bản sao lưu).
 - [ ] **Ngang thấp:** thanh trái 56dp, "Tiếp tục chơi" thu thành 1 dải, 1 kệ ngang; không có phần nào bị cắt.
 - [ ] **Xoay máy:** mục đang mở, bộ lọc, vị trí cuộn, game chọn, sheet đang mở và khung focus giữ nguyên; không tải lại danh sách.
 - [ ] Mọi vùng bấm ≥ 48dp (dọc), ≥ 44dp (ngang thấp); tên game tiếng Việt dài cắt 2 dòng, không tràn.
 - [ ] Không đè tai thỏ, camera, thanh cử chỉ khi xoay (`WindowInsets`).
-- [ ] **Tay cầm** (có gamepad hoặc bật tay ở Cài đặt): khung focus, thanh gợi ý nút, D-pad đi tới mọi vùng bấm và không kẹt; B quay lại, LB/RB đổi mục. Test duyệt focus hết các vùng ở 3 cỡ.
+- [ ] **Tay cầm** (có gamepad hoặc bật tay ở Cài đặt): khung focus, thanh gợi ý nút, D-pad đi tới mọi vùng bấm và không kẹt; B quay lại, LB/RB đổi mục. Test duyệt focus hết các vùng ở 5 cỡ.
 - [ ] Sheet "+ Thêm": đáy ở dọc, bảng trượt bên phải ở ngang; thẻ cấp quyền đầu trang bỏ (trạng thái quyền chỉ ở sheet này và mục Tệp).
 - [ ] Thanh Tác vụ gom tải/giải nén/nhập; ô `TaskTile` trong lưới bỏ.
 - [ ] Chơi, nhập, xóa, ẩn game chạy như cũ; test cũ vẫn xanh.
@@ -32,13 +32,13 @@ Test Robolectric theo kích cỡ (`w360dp-h780dp`, `w800dp-h360dp`, `w960dp-h540
 `có` — dùng chung mã. Hiện `LibraryScreen.kt` có hai bản (`app/src/github/…` 614 dòng, `app/src/play/…` 574 dòng): phần mới đặt trong `src/main` (composable + token), mỗi flavor chỉ gọi lại. Không thêm tải game, tự cập nhật, link tải ngoài, VietQR hay link ủng hộ (A68, A95).
 
 ### 5. Config
-Không đổi `config/monika-config.json`, không tăng `configVersion`. Ngưỡng dp (600 / 840 / 480) là hằng trong token giao diện `ui/theme`, tránh thêm thư viện `window-size-class`; dựng bằng `BoxWithConstraints`. Bật tay cầm tay trong Cài đặt dùng `Prefs` sẵn có. Nếu PM muốn ngưỡng nằm trong config thì tách một PR riêng.
+Không đổi `config/monika-config.json`, không tăng `configVersion`. Ngưỡng dp (rộng 840, cao 480) là hằng trong token giao diện `ui/theme`, tránh thêm thư viện `window-size-class`; dựng bằng `BoxWithConstraints`. Bật tay cầm tay trong Cài đặt dùng `Prefs` sẵn có. Nếu PM muốn ngưỡng nằm trong config thì tách một PR riêng.
 
 ### 6. Chia PR
 | # | Phạm vi | Phụ thuộc | PR |
 |---|---|---|---|
 | 1 | Đặc tả này (chỉ docs + mockup) | — | PR này |
-| 2 | Khung co giãn: kiểu bố cục theo cỡ màn, thanh trái thay dock ở ngang, giữ trạng thái khi xoay, test 3 cỡ | 1 | — |
+| 2 | Khung co giãn: kiểu bố cục theo cỡ màn, thanh trái thay dock ở ngang, giữ trạng thái khi xoay, test 5 cỡ | 1 | — |
 | 3 | Màn Chơi: bìa "Tiếp tục chơi", kệ, lưới thích ứng, thanh Tác vụ, sheet "+ Thêm" | 2 | — |
 | 4 | Đọc và Tệp theo bố cục ngang/dọc mới | 2 | — |
 | 5 | Trang game 2 cột ở ngang (`GameDetailScreen`) | 2 | — |
