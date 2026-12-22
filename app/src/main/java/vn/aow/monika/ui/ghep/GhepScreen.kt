@@ -1,5 +1,6 @@
 package vn.aow.monika.ui.ghep
 
+import android.view.WindowManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
@@ -140,25 +141,19 @@ fun GhepScreen(
 }
 
 /**
- * Cửa sổ Dialog dùng như một trang: không làm tối phía sau, và biểu tượng thanh hệ thống theo nền trang
- * (mặc định là màu trắng, Android 11 sẽ mất chữ trên nền sáng).
+ * Cửa sổ Dialog dùng như một trang: bỏ cờ làm tối phía sau (còn cờ thì Android 11 đổi biểu tượng thanh trạng thái
+ * sang trắng, mất chữ trên nền sáng) và đặt biểu tượng thanh hệ thống theo nền trang.
  */
 @Composable
 private fun PageWindow(lightBars: Boolean) {
     val view = LocalView.current
-    DisposableEffect(view, lightBars) {
-        val window = (view.parent as? DialogWindowProvider)?.window
-        val apply = Runnable {
-            if (window == null) return@Runnable
-            window.setDimAmount(0f)
-            WindowCompat.getInsetsController(window, window.decorView).apply {
-                isAppearanceLightStatusBars = lightBars
-                isAppearanceLightNavigationBars = lightBars
-            }
+    SideEffect {
+        val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = lightBars
+            isAppearanceLightNavigationBars = lightBars
         }
-        apply.run()
-        view.post(apply) // Android 11 bỏ qua lần đặt trước khi cửa sổ được gắn lên màn hình.
-        onDispose { view.removeCallbacks(apply) }
     }
 }
 
