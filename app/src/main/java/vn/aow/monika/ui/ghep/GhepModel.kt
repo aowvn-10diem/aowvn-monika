@@ -60,8 +60,8 @@ interface GhepEngine {
 sealed interface GhepState {
     data object Idle : GhepState
     data class Reading(val fileName: String = "") : GhepState
-    /** Gói hỏng/không hỗ trợ: chỉ có nút Đóng. */
-    data class Invalid(val message: String) : GhepState
+    /** Gói hỏng/không hỗ trợ. [retry]: mở từ lời mời (gói Pack) thì cho thử lại, vì thường chỉ do mất mạng. */
+    data class Invalid(val message: String, val retry: Boolean = false) : GhepState
     data class Scanning(val info: PatchInfo, val percent: Int = 0) : GhepState
     /** Không thấy ROM đúng hash: hiện tên + hash, nút "Chọn thư mục để quét lại". */
     data class NeedRom(val info: PatchInfo) : GhepState

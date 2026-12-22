@@ -237,6 +237,7 @@ class RetroActivity : ComponentActivity() {
         val overlay = ComposeView(this).apply {
             setContent {
                 MonikaTheme {
+                    androidx.compose.runtime.CompositionLocalProvider(vn.aow.monika.ui.theme.LocalGamepadMode provides vn.aow.monika.ui.theme.rememberGamepadMode()) {
                     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
                     InGameOverlay(
                         state = ui, system = systemName, title = title, layout = layout, showPad = ready,
@@ -287,6 +288,7 @@ class RetroActivity : ComponentActivity() {
                     InGameAchievementsSheet(raSheet, raSheetOpen) { raSheetOpen = false }
                     CheatSheet(cheats) { cheatPicker.launch(arrayOf("text/plain", "application/octet-stream", "*/*")) }
                     }
+                    }
                 }
             }
         }
@@ -308,6 +310,9 @@ class RetroActivity : ComponentActivity() {
             androidx.core.view.ViewCompat.onApplyWindowInsets(v, insets)
         }
         root.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        uiView = overlay
+        // Menu mở bằng cách nào cũng nhả nút đang giữ trong game.
+        lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { menuActive }.collect { if (it) releasePad() } }
 
         lifecycleScope.launch {
             if (startup.awaitSoftTimeout() && !loadingGone) {
@@ -460,6 +465,7 @@ class RetroActivity : ComponentActivity() {
                     if (e is GLRetroView.GLRetroEvents.FrameRendered && !firstFrame) {
                         firstFrame = true
                         ready = true
+                        hintPadMenu()
                         view.queueEvent { vn.aow.monika.diag.GameEnvironment.cacheGl(this@RetroActivity) }
                         Diagnostics.stage(this@RetroActivity, "first-frame")
                         if (!raWanted) cheats.applyAll() // lõi đã nạp game → áp các mã đang bật (hardcore: không áp cheat)
@@ -761,22 +767,52 @@ class RetroActivity : ComponentActivity() {
         // V162: cắm tay cầm → tự ẩn phím ảo; rút → tự hiện (trừ khi người chơi đã tự ẩn).
         override fun onInputDeviceAdded(deviceId: Int) = syncPadDevices()
         override fun onInputDeviceChanged(deviceId: Int) = Unit
-        override fun onInputDeviceRemoved(deviceId: Int) { releasePad(); syncPadDevices() }
+        override fun onInputDeviceRemoved(deviceId: Int) { padMenu.reset(); releasePad(); syncPadDevices() }
     }
 
     /** Đồng bộ trạng thái tay cầm theo danh sách thiết bị đang cắm (mở game, cắm, rút, quay lại). */
     private fun syncPadDevices() {
-        ui.setPadConnected(GamepadInput.hasPadSource(inputDevices.inputDeviceIds.map { inputDevices.getInputDevice(it)?.sources ?: 0 }))
+        val connected = GamepadInput.hasPadSource(inputDevices.inputDeviceIds.map { inputDevices.getInputDevice(it)?.sources ?: 0 })
+        ui.setPadConnected(connected)
+        padPresent = connected
+        hintPadMenu()
+    }
+
+    private var padPresent = false
+
+    /** Có tay cầm và game đã lên hình thì nhắc cách mở menu (một lần). */
+    private fun hintPadMenu() {
+        if (padPresent && firstFrame) lifecycleScope.launch { vn.aow.monika.runner.showPadMenuHint(ui, AppGraph.prefs) }
+    }
+
+    /** Lớp giao diện phủ trên game (nhận phím khi menu mở). */
+    private var uiView: android.view.View? = null
+    private val menuActive get() = ui.capturesPad || cheats.open || raSheetOpen || translateBusy || translateResult != null
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val padMenu = PadMenu({ menuActive }, ::openPadMenu, { task, ms -> handler.postDelayed(task, ms) }, handler::removeCallbacks)
+
+    private fun openPadMenu() {
+        releasePad()
+        uiView?.requestFocusFromTouch() // thoát chế độ chạm thì khung chọn mới vào được menu
+        ui.menuOpen = true
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val view = retroView
         if (view != null && GamepadInput.isPadKey(event.source, event.keyCode)) {
-            when (event.action) {
-                KeyEvent.ACTION_DOWN -> heldPadKeys += event.keyCode
-                KeyEvent.ACTION_UP -> heldPadKeys -= event.keyCode
+            when (padMenu.onKey(event.keyCode, event.action, event.repeatCount)) {
+                PadMenu.Route.GAME -> {
+                    when (event.action) {
+                        KeyEvent.ACTION_DOWN -> heldPadKeys += event.keyCode
+                        KeyEvent.ACTION_UP -> heldPadKeys -= event.keyCode
+                    }
+                    view.sendPadKey(event.action, event.keyCode)
+                }
+                PadMenu.Route.UI -> super.dispatchKeyEvent(event)
+                PadMenu.Route.CLICK -> super.dispatchKeyEvent(PadMenu.clickOf(event))
+                PadMenu.Route.BACK -> if (onBackPressedDispatcher.hasEnabledCallbacks()) onBackPressedDispatcher.onBackPressed()
+                PadMenu.Route.SWALLOW -> Unit
             }
-            view.sendPadKey(event.action, event.keyCode)
             return true
         }
         return super.dispatchKeyEvent(event)
@@ -785,7 +821,13 @@ class RetroActivity : ComponentActivity() {
     /** Chặn ở mức Activity để cần/hat tới game dù tiêu điểm đang ở lớp giao diện phủ. */
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
         if (retroView != null && ev.action == MotionEvent.ACTION_MOVE && GamepadInput.isPadMotion(ev.source)) {
-            sendPad(padAxes.update(GamepadInput.axesOf(ev)))
+            val axes = GamepadInput.axesOf(ev)
+            val key = padMenu.hatKey(axes.hatX, axes.hatY)
+            if (!menuActive) sendPad(padAxes.update(axes))
+            else if (key != null) {
+                if (window.decorView.isInTouchMode) uiView?.requestFocusFromTouch()
+                PadMenu.tap(key) { super.dispatchKeyEvent(it) }
+            }
             return true
         }
         return super.dispatchGenericMotionEvent(ev)
@@ -886,6 +928,7 @@ class RetroActivity : ComponentActivity() {
         // t4 mở chu kỳ mới khi không có t0 (API < 29); nếu t0 vừa phát thì nối tiếp cùng chu kỳ.
         pauseProbe.begin("t4", SystemClock.elapsedRealtime())
         inputDevices.unregisterInputDeviceListener(deviceListener)
+        padMenu.reset()
         releasePad()
         clock?.pause()
         pauseProbe.mark("t4s", SystemClock.elapsedRealtime()) // hết releasePad/clock.pause, sắp vào saveSram

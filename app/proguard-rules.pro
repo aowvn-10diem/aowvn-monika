@@ -65,3 +65,6 @@
 # Thư viện có luật đi kèm; giữ thêm hai gói này cho chắc. Bản GitHub không có các lớp này nên luật không ảnh hưởng.
 -keep class com.google.android.play.core.splitcompat.** { *; }
 -keep class com.google.android.play.core.splitinstall.** { *; }
+
+# Cầu nối WebView (xuất/nhập save game web): JS gọi các hàm này theo tên.
+-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }

@@ -33,6 +33,7 @@ class GhepControllerTest {
         val rootsSeen = mutableListOf<List<Uri>>()
         var applyCalls = 0
         override suspend fun open(source: Uri) = open()
+        override suspend fun openEntry(entry: vn.aow.monika.config.PatchEntry) = open()
         override suspend fun findRoms(info: PatchInfo, extraRoots: List<Uri>, onProgress: (Int) -> Unit): List<FoundRom> {
             rootsSeen += extraRoots
             onProgress(50)
@@ -43,6 +44,21 @@ class GhepControllerTest {
 
     private fun TestScope.ctl(f: Fake) = GhepController(f, this)
     private val src = Uri.parse("content://patch/x.monikapatch")
+
+    @Test fun `ghep xong thi bao de Thu vien quet lai, ghep loi thi khong`() = kotlinx.coroutines.test.runTest(StandardTestDispatcher()) {
+        val before = vn.aow.monika.ghep.GhepRequests.completed.value
+        val f = Fake({ info }, { listOf(romA) }, apply = { error("hong") })
+        val c = ctl(f)
+        c.open(src); advanceUntilIdle()
+        c.apply(); advanceUntilIdle()
+        assertTrue(c.state.value is GhepState.Failed)
+        assertEquals(before, vn.aow.monika.ghep.GhepRequests.completed.value)
+        f.apply = { "ok" }
+        c.open(src); advanceUntilIdle()
+        c.apply(); advanceUntilIdle()
+        assertTrue(c.state.value is GhepState.Done)
+        assertEquals(before + 1, vn.aow.monika.ghep.GhepRequests.completed.value)
+    }
 
     @Test fun `mot ROM khop thi vao Ready va chua tu ghi`() = kotlinx.coroutines.test.runTest(StandardTestDispatcher()) {
         val f = Fake({ info }, { listOf(romA) })
@@ -110,6 +126,20 @@ class GhepControllerTest {
         val c = ctl(Fake({ throw GhepException("Gói patch bị hỏng.") }, { emptyList() }))
         c.open(src); advanceUntilIdle()
         assertEquals(GhepState.Invalid("Gói patch bị hỏng."), c.state.value)
+    }
+
+    @Test fun `goi Pack loi mang thi Thu lai mo duoc, goi tu tep thi khong co Thu lai`() = kotlinx.coroutines.test.runTest(StandardTestDispatcher()) {
+        var offline = true
+        val c = ctl(Fake({ if (offline) throw GhepException("Không tải được bản vá.") else info }, { emptyList() }))
+        c.openEntry(vn.aow.monika.config.PatchEntry(id = "a", title = "Game A", system = "gba", romCrc32 = "0000abcd", version = "1.0"))
+        advanceUntilIdle()
+        assertEquals(GhepState.Invalid("Không tải được bản vá.", retry = true), c.state.value)
+        offline = false
+        c.retry(); advanceUntilIdle()
+        assertTrue(c.state.value is GhepState.NeedRom)
+        offline = true
+        c.open(src); advanceUntilIdle()
+        assertEquals(GhepState.Invalid("Không tải được bản vá."), c.state.value)
     }
 
     @Test fun `loi ghep thi Failed giu thong tin, loi la khong lo chi tiet ky thuat`() = kotlinx.coroutines.test.runTest(StandardTestDispatcher()) {

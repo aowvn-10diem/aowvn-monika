@@ -2,9 +2,11 @@ package vn.aow.monika.ui.ghep
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
@@ -30,8 +32,8 @@ class GhepScreenTest {
         wanted = listOf(WantedRom("Game A (USA).sfc", crc32 = "a1b2c3d4", sha1 = "ab".repeat(20), size = 1048576)),
     )
 
-    private fun show(state: GhepState, onPick: () -> Unit = {}, onApply: () -> Unit = {}, onClose: () -> Unit = {}) {
-        rule.setContent { MonikaTheme { GhepScreen(state, onPick, {}, {}, onApply, onClose) } }
+    private fun show(state: GhepState, onPick: () -> Unit = {}, onApply: () -> Unit = {}, onClose: () -> Unit = {}, onRetry: () -> Unit = {}) {
+        rule.setContent { MonikaTheme { GhepScreen(state, onPick, {}, {}, onApply, onClose, onRetry = onRetry) } }
         rule.mainClock.advanceTimeBy(1_000)
     }
 
@@ -44,10 +46,18 @@ class GhepScreenTest {
         assertFalse(GhepText.hashLine(info.wanted.single()).contains("http", ignoreCase = true))
     }
 
+    @Test fun `NeedRom co nut chon thang tep ROM`() {
+        var picked = 0
+        rule.setContent { MonikaTheme { GhepScreen(GhepState.NeedRom(info), {}, {}, {}, {}, {}, onPickFile = { picked++ }) } }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNodeWithText(GhepText.PICK_FILE).performScrollTo().performClick()
+        assertEquals(1, picked)
+    }
+
     @Test fun `NeedRom bam chon thu muc goi callback`() {
         var picked = 0
         show(GhepState.NeedRom(info), onPick = { picked++ })
-        rule.onNodeWithText(GhepText.PICK_FOLDER).performClick()
+        rule.onNodeWithText(GhepText.PICK_FOLDER).performScrollTo().performClick()
         assertEquals(1, picked)
     }
 
@@ -73,8 +83,35 @@ class GhepScreenTest {
         assertEquals(1, closed)
     }
 
+    @Test fun `Invalid cua goi Pack co nut Thu lai`() {
+        var retried = 0
+        show(GhepState.Invalid("Không tải được bản vá.", retry = true), onRetry = { retried++ })
+        rule.onNodeWithText(GhepText.RETRY).performClick()
+        assertEquals(1, retried)
+    }
+
     @Test fun `Idle khong ve gi`() {
         show(GhepState.Idle)
         rule.onNodeWithText(GhepText.TITLE).assertDoesNotExist()
+    }
+
+    private fun back() = rule.runOnUiThread { (org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+
+    @Test fun `man Ghep nam tren cua so rieng, nut quay lai dong duoc`() {
+        var closed = 0
+        show(GhepState.NeedRom(info), onClose = { closed++ })
+        rule.onNode(isDialog()).assertExists()
+        back()
+        rule.waitForIdle()
+        assertEquals(1, closed)
+    }
+
+    @Test fun `dang quet thi nut quay lai khong dong`() {
+        var closed = 0
+        show(GhepState.Scanning(info, 40), onClose = { closed++ })
+        back()
+        rule.waitForIdle()
+        assertEquals(0, closed)
+        rule.onNodeWithText(GhepText.SCANNING).assertIsDisplayed()
     }
 }

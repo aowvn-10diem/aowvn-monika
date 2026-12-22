@@ -65,6 +65,11 @@ class GhepEngineImplTest {
         val expected = rom.copyOf().also { it[4] = 0xAA.toByte(); it[5] = 0xBB.toByte() }
         assertArrayEquals(expected, out.readBytes())
         assertArrayEquals("ROM gốc phải giữ nguyên", rom, src.readBytes())
+        // Ghép xong thì APK Monika Pack cùng mục không tự mở màn ghép nữa.
+        GhepRequests.pending.value = null
+        val packed = vn.aow.monika.config.PatchEntry(id = "test-vi", title = "Game thu", romCrc32 = crc(rom), version = "1.0")
+        PackLaunch.onLauncherStart(app, android.content.Intent(android.content.Intent.ACTION_MAIN)) { listOf(packed) }
+        org.junit.Assert.assertNull(GhepRequests.pending.value)
     }
 
     @Test fun `khong co ROM dung hash thi findRoms rong`() = runBlocking {

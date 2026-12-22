@@ -78,8 +78,10 @@ fun HomeScreen(onOpenPost: (Post) -> Unit, onGo: (String) -> Unit) {
     val c = Monika.colors
     val context = LocalContext.current
     var refresh by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    // V193 G1: bài viết mặc định tắt; bật/tắt ngay trên màn, không cần vào Cài đặt.
+    // [A109] bản chính chủ bật sẵn bài viết, bản khác mặc định tắt (V193 G1); bật/tắt ngay trên màn, không cần vào Cài đặt.
     var feedOn by remember { mutableStateOf(AppGraph.feedEnabled) }
+    // V212: quyền thông báo xin lúc người chơi bật bài viết, không xin lúc mở app.
+    val askNotifications = rememberNotificationAsk()
     val bottomClearance = vn.aow.monika.ui.theme.dockContentClearance()
     // [A78] V154: bản bị đóng gói lại bằng khóa khác → cảnh báo đỏ (chỉ cảnh báo, vẫn chạy được).
     val cfg by AppGraph.config.config.collectAsState()
@@ -127,7 +129,7 @@ fun HomeScreen(onOpenPost: (Post) -> Unit, onGo: (String) -> Unit) {
             item { OfficialBuildWarning(vn.aow.monika.security.OfficialCertPin.OFFICIAL_APK_CERT_SHA256, OFFICIAL_BUILD_WARNING) }
             val list = posts?.getOrNull()
             when {
-                !feedOn -> item { FeedOff { AppGraph.setFeedEnabled(true); feedOn = true } }
+                !feedOn -> item { FeedOff { AppGraph.setFeedEnabled(true); feedOn = true; askNotifications() } }
                 posts == null -> item { FeedStatus(true) { refresh++ } }
                 list.isNullOrEmpty() -> item { FeedStatus(false) { refresh++ } }
                 else -> item { HeroCarousel(list.take(3), onOpenPost) }
@@ -153,7 +155,6 @@ fun HomeScreen(onOpenPost: (Post) -> Unit, onGo: (String) -> Unit) {
                     }
                 }
             }
-            item { ForumSection() }
             item { CommunitySection() }
             // Một thẻ SupportStrip ở đầu trang; không lặp thẻ Donate ở cuối.
         }

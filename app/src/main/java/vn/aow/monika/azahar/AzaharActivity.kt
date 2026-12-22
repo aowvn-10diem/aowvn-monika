@@ -142,6 +142,7 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
         val overlay = ComposeView(this).apply {
             setContent {
                 MonikaTheme {
+                    androidx.compose.runtime.CompositionLocalProvider(vn.aow.monika.ui.theme.LocalGamepadMode provides vn.aow.monika.ui.theme.rememberGamepadMode()) {
                     Box(Modifier.fillMaxSize()) {
                         InGameOverlay(
                             state = ui, system = systemName, title = title, layout = PadLayout.N3DS, showPad = ready,
@@ -187,6 +188,7 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
                         AzaharCheatsSheet(cheats) { cheatPicker.launch(arrayOf("text/plain", "application/octet-stream")) }
                         AzaharDialogs(AzaharBridge.dialog)
                     }
+                    }
                 }
             }
         }
@@ -196,6 +198,9 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
             androidx.core.view.ViewCompat.onApplyWindowInsets(v, insets)
         }
         root.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        uiView = overlay
+        // Menu mở bằng cách nào cũng nhả nút đang giữ trong game.
+        lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { menuActive }.collect { if (it) releasePad() } }
 
         AzaharBridge.onExit = { runOnUiThread { finish() } }
         AzaharBridge.onError = { Diagnostics.stage(this, "core-error: ${it.take(120)}") }
@@ -375,6 +380,7 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
     private fun markFirstFrame(loading: android.view.View?) {
         if (firstFrame) return
         firstFrame = true
+        hintPadMenu()
         Diagnostics.stage(this, "first-frame")
         // Đã có hình → bộ đệm shader đang dùng bình thường, lần mở sau không phải dọn (xem AzaharSession).
         sessionDir?.let { AzaharSession.firstFrame(this, it) }
@@ -394,6 +400,7 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
 
     override fun onPause() {
         inputDevices.unregisterInputDeviceListener(deviceListener)
+        padMenu.reset()
         releasePad()
         clock?.pause()
         if (started) { paused = true; runCatching { NativeLibrary.pauseEmulation() } }
@@ -490,12 +497,22 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
         // V162: cắm tay cầm → tự ẩn phím ảo; rút → tự hiện (trừ khi người chơi đã tự ẩn).
         override fun onInputDeviceAdded(deviceId: Int) = syncPadDevices()
         override fun onInputDeviceChanged(deviceId: Int) = Unit
-        override fun onInputDeviceRemoved(deviceId: Int) { releasePad(); syncPadDevices() }
+        override fun onInputDeviceRemoved(deviceId: Int) { padMenu.reset(); releasePad(); syncPadDevices() }
     }
 
     /** Đồng bộ trạng thái tay cầm theo danh sách thiết bị đang cắm (mở game, cắm, rút, quay lại). */
     private fun syncPadDevices() {
-        ui.setPadConnected(GamepadInput.hasPadSource(inputDevices.inputDeviceIds.map { inputDevices.getInputDevice(it)?.sources ?: 0 }))
+        val connected = GamepadInput.hasPadSource(inputDevices.inputDeviceIds.map { inputDevices.getInputDevice(it)?.sources ?: 0 })
+        ui.setPadConnected(connected)
+        padPresent = connected
+        hintPadMenu()
+    }
+
+    private var padPresent = false
+
+    /** Có tay cầm và game đã lên hình thì nhắc cách mở menu (một lần). */
+    private fun hintPadMenu() {
+        if (padPresent && firstFrame) lifecycleScope.launch { vn.aow.monika.runner.showPadMenuHint(ui, AppGraph.prefs) }
     }
 
     /** Đưa trục về giữa và nhả mọi nút đang giữ (rút tay cầm, tạm dừng). */
@@ -505,14 +522,39 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
         heldButtons.clear()
     }
 
+    /** Lớp giao diện phủ trên game (nhận phím khi menu mở). */
+    private var uiView: android.view.View? = null
+    private val menuActive get() = ui.capturesPad || cheats.open || AzaharBridge.dialog != null
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val padMenu = vn.aow.monika.runner.PadMenu({ menuActive }, ::openPadMenu, { task, ms -> handler.postDelayed(task, ms) }, handler::removeCallbacks)
+
+    private fun openPadMenu() {
+        releasePad()
+        uiView?.requestFocusFromTouch() // thoát chế độ chạm thì khung chọn mới vào được menu
+        ui.menuOpen = true
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (GamepadInput.isPadKey(event.source, event.keyCode) && key(event.action, event.keyCode)) return true
-        return super.dispatchKeyEvent(event)
+        if (!GamepadInput.isPadKey(event.source, event.keyCode)) return super.dispatchKeyEvent(event)
+        when (padMenu.onKey(event.keyCode, event.action, event.repeatCount)) {
+            vn.aow.monika.runner.PadMenu.Route.GAME -> if (!key(event.action, event.keyCode)) return super.dispatchKeyEvent(event)
+            vn.aow.monika.runner.PadMenu.Route.UI -> super.dispatchKeyEvent(event)
+            vn.aow.monika.runner.PadMenu.Route.CLICK -> super.dispatchKeyEvent(vn.aow.monika.runner.PadMenu.clickOf(event))
+            vn.aow.monika.runner.PadMenu.Route.BACK -> if (onBackPressedDispatcher.hasEnabledCallbacks()) onBackPressedDispatcher.onBackPressed()
+            vn.aow.monika.runner.PadMenu.Route.SWALLOW -> Unit
+        }
+        return true
     }
 
     override fun dispatchGenericMotionEvent(e: MotionEvent): Boolean {
         if (e.action == MotionEvent.ACTION_MOVE && GamepadInput.isPadMotion(e.source)) {
-            sendPad(padAxes.update(GamepadInput.axesOf(e)))
+            val axes = GamepadInput.axesOf(e)
+            val key = padMenu.hatKey(axes.hatX, axes.hatY)
+            if (!menuActive) sendPad(padAxes.update(axes))
+            else if (key != null) {
+                if (window.decorView.isInTouchMode) uiView?.requestFocusFromTouch()
+                vn.aow.monika.runner.PadMenu.tap(key) { super.dispatchKeyEvent(it) }
+            }
             return true
         }
         return super.dispatchGenericMotionEvent(e)

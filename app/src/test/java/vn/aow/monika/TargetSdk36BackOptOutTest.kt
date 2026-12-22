@@ -70,6 +70,7 @@ class TargetSdk36BackOptOutTest {
     private val githubOnlyActivities = setOf(
         ".browser.InAppBrowserActivity",
         ".apkinstall.ApkInstallActivity",
+        ".download.PixeldrainActivity",
     )
 
     /** V212 PR 2b: hộp thoại đồng ý tải lõi của Google Play chỉ có ở bản Play (bản GitHub không dùng Play Core). */

@@ -73,6 +73,10 @@ jobs:
           python3 scripts/test-workflow-security.py
       - name: Kiểm cửa chặn release (V30, chỉ dữ liệu giả)
         run: python3 scripts/test-release-guards.py
+      - name: Khối app trong config chỉ trỏ bản đã là chính thức [A110]
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/check-app-block.py
       - name: Kiểm hợp đồng crash-worker (V29)
         run: node --test cloudflare/crash-worker/worker.test.js
       - name: Kiểm worker cấu hình (V206)
