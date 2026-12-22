@@ -85,6 +85,8 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
     var subscribed by remember { mutableStateOf(AppGraph.prefs.subscribedLabels) }
     // V193 G1: mặc định tắt; công tắc này là nơi duy nhất bật lại.
     var feedOn by remember { mutableStateOf(AppGraph.feedEnabled) }
+    // V212: quyền thông báo xin lúc người chơi bật bài viết, không xin lúc mở app.
+    val askNotifications = rememberNotificationAsk()
 
     Screen {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).then(if (onBack == null) Modifier.padding(bottom = dockContentClearance()) else Modifier.navigationBarsPadding().padding(bottom = 24.dp))) {
@@ -231,6 +233,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                     ChipBar(listOf(true, false), feedOn, { if (it) "Bật" else "Tắt" }, { on ->
                         feedOn = on
                         AppGraph.setFeedEnabled(on)
+                        if (on) askNotifications()
                     }, accent = true, contentPadding = PaddingValues(0.dp))
                     Text(
                         "Khi bật, app tải bài viết từ aow.vn và có thể gửi thông báo bài mới. Mặc định tắt để bản tự build không gọi dịch vụ AowVN.",

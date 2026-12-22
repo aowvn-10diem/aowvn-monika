@@ -19,6 +19,8 @@ import vn.aow.monika.ui.screens.LibraryScreen
 import vn.aow.monika.ui.screens.OFFICIAL_BUILD_WARNING
 import vn.aow.monika.ui.screens.OfficialBuildWarning
 import vn.aow.monika.ui.screens.SettingsScreen
+import vn.aow.monika.ui.screens.onboarding.OnboardingGate
+import vn.aow.monika.ui.screens.onboarding.OnboardingRoute
 import vn.aow.monika.ui.theme.*
 
 /** Bản Play mở vào Thư viện; tệp được người dùng đưa vào qua SAF. */
@@ -33,33 +35,39 @@ class MainActivity : ComponentActivity() {
         takeGameIntent(intent)
         setContent {
             MonikaTheme {
-                var page by rememberSaveable { mutableStateOf("library") }
-                var gameKey by rememberSaveable { mutableStateOf(pendingGame) }
-                LaunchedEffect(pendingGame) {
-                    pendingGame?.let { gameKey = it; page = "game"; pendingGame = null }
-                }
-                // [A78] V154: chứng thư Play App Signing khác bản GitHub; catalog Play để trống = bỏ kiểm.
-                val config by AppGraph.config.config.collectAsState()
-                BackHandler(page != "library") {
-                    if (page == "game") gameKey = null
-                    page = "library"
-                }
-                vn.aow.monika.ui.theme.WindowKindProvider {
-                    Column(Modifier.fillMaxSize()) {
-                        // Trang game có thanh tiêu đề riêng (nút Quay lại) nên không lặp tiêu đề app.
-                        // [A65] Bản Play không có mục đọc bài viết của web AowVN.
-                        if (page != "game") MonikaHeader("Aow Monika")
-                        // Bản Play mở vào Thư viện (trang chủ của flavor này): cảnh báo đỏ, không tắt được.
-                        if (page == "library") OfficialBuildWarning(vn.aow.monika.security.OfficialCertPin.OFFICIAL_APK_CERT_SHA256, OFFICIAL_BUILD_WARNING)
-                        Box(Modifier.weight(1f)) {
-                            when (page) {
-                                "settings" -> SettingsScreen(onBack = { page = "library" })
-                                "game" -> {
-                                    val key = gameKey
-                                    if (key != null) GameDetailRoute(key) { page = "library"; gameKey = null }
-                                    else LibraryScreen(onSettings = { page = "settings" })
+                // V212: lần đầu mở (chưa có game) hiện màn chào "Thêm game"; mở từ tệp / trang game thì vào thẳng.
+                OnboardingGate(
+                    skip = pendingGame != null || AppGraph.pendingImports.value.isNotEmpty(),
+                    onboarding = { done -> OnboardingRoute(done) },
+                ) {
+                    var page by rememberSaveable { mutableStateOf("library") }
+                    var gameKey by rememberSaveable { mutableStateOf(pendingGame) }
+                    LaunchedEffect(pendingGame) {
+                        pendingGame?.let { gameKey = it; page = "game"; pendingGame = null }
+                    }
+                    // [A78] V154: chứng thư Play App Signing khác bản GitHub; catalog Play để trống = bỏ kiểm.
+                    val config by AppGraph.config.config.collectAsState()
+                    BackHandler(page != "library") {
+                        if (page == "game") gameKey = null
+                        page = "library"
+                    }
+                    vn.aow.monika.ui.theme.WindowKindProvider {
+                        Column(Modifier.fillMaxSize()) {
+                            // Trang game có thanh tiêu đề riêng (nút Quay lại) nên không lặp tiêu đề app.
+                            // [A65] Bản Play không có mục đọc bài viết của web AowVN.
+                            if (page != "game") MonikaHeader("Aow Monika")
+                            // Bản Play mở vào Thư viện (trang chủ của flavor này): cảnh báo đỏ, không tắt được.
+                            if (page == "library") OfficialBuildWarning(vn.aow.monika.security.OfficialCertPin.OFFICIAL_APK_CERT_SHA256, OFFICIAL_BUILD_WARNING)
+                            Box(Modifier.weight(1f)) {
+                                when (page) {
+                                    "settings" -> SettingsScreen(onBack = { page = "library" })
+                                    "game" -> {
+                                        val key = gameKey
+                                        if (key != null) GameDetailRoute(key) { page = "library"; gameKey = null }
+                                        else LibraryScreen(onSettings = { page = "settings" })
+                                    }
+                                    else -> LibraryScreen(onSettings = { page = "settings" })
                                 }
-                                else -> LibraryScreen(onSettings = { page = "settings" })
                             }
                         }
                     }

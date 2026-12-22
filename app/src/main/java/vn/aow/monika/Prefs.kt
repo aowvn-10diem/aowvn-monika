@@ -17,6 +17,11 @@ class Prefs(private val context: Context) {
         get() = sp.getBoolean("library_storage_explained", false)
         set(value) = sp.edit().putBoolean("library_storage_explained", value).apply()
 
+    /** V212: đã qua màn chào lần đầu (bấm Chơi, Để sau, hoặc máy đã có game) → không hiện lại. */
+    var onboardingDone: Boolean
+        get() = sp.getBoolean("onboarding_done", false)
+        set(value) = sp.edit().putBoolean("onboarding_done", value).apply()
+
     var supportHiddenUntil: Long
         get() = sp.getLong("support_hidden_until", 0L)
         set(value) = sp.edit().putLong("support_hidden_until", value).apply()
