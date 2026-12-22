@@ -1,5 +1,13 @@
 package vn.aow.monika.ui
 
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,12 +71,13 @@ import java.io.File
  * trong cùng một màn để ít test vẽ thật (JVM test chỉ có 2 GB).
  * Kiểm: nút chính, thẻ hệ máy, lối Ghép, từng ô game và ô mời đều hiện và chọn được bằng D-pad/tay cầm.
  */
-@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class, ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = TestApp::class, sdk = [34], qualifiers = "w393dp-h851dp-xhdpi")
+@Config(application = Application::class, sdk = [34], qualifiers = "w393dp-h851dp-xhdpi")
 class PlayLibraryHomeTest {
-    @get:Rule val rule = mainThreadComposeRule()
+    // Bộ test Play tách riêng (không thấy TestApp, mainThreadComposeRule của src/test): tự dựng như PlayShellTest.
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>(StandardTestDispatcher())
 
     private val systems get() = AppGraph.config.current.systems
     private fun game(name: String, system: String) =
@@ -83,7 +92,11 @@ class PlayLibraryHomeTest {
     private var adds = 0
     private var gheps = 0
 
-    @Before fun setup() { rule.mainClock.autoAdvance = false }
+    @Before fun setup() {
+        rule.mainClock.autoAdvance = false
+        AppGraph.init(ApplicationProvider.getApplicationContext())
+        AppGraph.prefs.onboardingDone = true
+    }
 
     private fun open() {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
@@ -187,7 +200,7 @@ class PlayLibraryHomeTest {
 
     private fun checkEmpty(shot: String) {
         show(emptyList(), null)
-        rule.shot(shot)
+        shot(shot)
         rule.onAllNodes(hasText(EMPTY_TITLE)).fetchSemanticsNodes().let { assertTrue("thiếu tiêu đề màn trống", it.isNotEmpty()) }
         val names = systems.map { it.name }
         assertTrue("catalog Play phải có hệ máy", names.isNotEmpty())
@@ -208,7 +221,7 @@ class PlayLibraryHomeTest {
 
     private fun checkFew(shot: String) {
         show(few, few[0])
-        rule.shot(shot)
+        shot(shot)
         few.forEach { assertReady(tile(it.name), "ô game ${it.name}") }
         assertReady(hasText(INVITE_SUBTITLE), "ô mời thêm game")
         rule.onAllNodes(hasText(UNPLAYED_TITLE)).fetchSemanticsNodes().let { assertTrue("ít game thì không có kệ", it.isEmpty()) }
@@ -219,7 +232,7 @@ class PlayLibraryHomeTest {
 
     private fun checkMany(shot: String) {
         show(many, many[0])
-        rule.shot(shot)
+        shot(shot)
         assertShelf(UNPLAYED_TITLE)
         many.forEach { assertReady(tile(it.name), "ô game ${it.name}") }
         // Đi từ "Chơi tiếp" xuống tận đáy lưới: không chỗ nào giữ chân khung chọn.
@@ -251,4 +264,14 @@ class PlayLibraryHomeTest {
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
     fun tabletOrTv() = allStates("play-thu-vien-may-tinh-bang")
+
+    /** Chụp màn vào app/build/screenshots/<tên>.png (vẽ thẳng decorView, như Shots.kt của src/test). */
+    private fun shot(name: String) {
+        rule.waitForIdle()
+        val view = rule.activity.window.decorView
+        val bmp = Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread { view.draw(Canvas(bmp)) }
+        val dir = File("build/screenshots").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
 }
