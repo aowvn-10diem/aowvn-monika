@@ -62,6 +62,8 @@ class DockClearanceUsageTest {
             "main/java/vn/aow/monika/ui/screens/GameDetailScreen.kt",
             "main/java/vn/aow/monika/ui/screens/LibrarySections.kt",
             "main/java/vn/aow/monika/ui/screens/LibraryFiles.kt",
+            "main/java/vn/aow/monika/ui/screens/LibraryPlayPage.kt",
+            "github/java/vn/aow/monika/ui/screens/SettingsScreen.kt",
             "github/java/vn/aow/monika/ui/screens/DownloadsScreen.kt",
             "github/java/vn/aow/monika/ui/screens/GamesScreen.kt",
             "github/java/vn/aow/monika/ui/screens/SearchScreen.kt",

@@ -1,5 +1,8 @@
 package vn.aow.monika.ui.theme
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
@@ -96,6 +99,8 @@ fun BoxScope.MonikaMenuSheet(
     header: (@Composable ColumnScope.() -> Unit)? = null,
     /** Nội dung dưới lưới nút (vd. danh sách thông báo). */
     footer: (@Composable ColumnScope.() -> Unit)? = null,
+    /** true = bảng trượt từ mép phải (màn ngang), false = thẻ trượt từ dưới lên. */
+    side: Boolean = false,
 ) {
     val motion = Monika.motion
     if (visible) BackHandler(onBack = onDismiss)
@@ -114,12 +119,18 @@ fun BoxScope.MonikaMenuSheet(
                 .clickable(remember { MutableInteractionSource() }, null, onClick = onDismiss),
         )
     }
-    AnimatedVisibility(
+    if (side) AnimatedVisibility(
+        visible, Modifier.align(Alignment.CenterEnd),
+        enter = if (motion.enabled) slideInHorizontally(tween(motion.slow, easing = motion.easing)) { it / 2 } + fadeIn(tween(motion.normal)) else fadeIn(tween(0)),
+        exit = if (motion.enabled) slideOutHorizontally(tween(motion.normal, easing = motion.easing)) { it / 2 } + fadeOut(tween(motion.fast)) else fadeOut(tween(0)),
+    ) {
+        SheetCard(onDismiss, actions, title, subtitle, columns, header, footer, Modifier.width(360.dp).fillMaxHeight().padding(top = 12.dp))
+    } else AnimatedVisibility(
         visible, Modifier.align(Alignment.BottomCenter),
         enter = if (motion.enabled) slideInVertically(tween(motion.slow, easing = motion.easing)) { it / 2 } + fadeIn(tween(motion.normal)) else fadeIn(tween(0)),
         exit = if (motion.enabled) slideOutVertically(tween(motion.normal, easing = motion.easing)) { it / 2 } + fadeOut(tween(motion.fast)) else fadeOut(tween(0)),
     ) {
-        SheetCard(onDismiss, actions, title, subtitle, columns, header, footer)
+        SheetCard(onDismiss, actions, title, subtitle, columns, header, footer, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = 620.dp))
     }
 }
 
@@ -132,12 +143,13 @@ private fun SheetCard(
     columns: Int,
     header: (@Composable ColumnScope.() -> Unit)?,
     footer: (@Composable ColumnScope.() -> Unit)?,
+    size: Modifier,
 ) {
     val shape = Radius.hero
     Column(
         Modifier.windowInsetsPadding(WindowInsets.navigationBars).windowInsetsPadding(WindowInsets.systemBars.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal))
             .padding(horizontal = 12.dp).padding(bottom = 12.dp)
-            .widthIn(max = 560.dp).fillMaxWidth().heightIn(max = 620.dp)
+            .then(size)
             .shadow(24.dp, shape, ambientColor = Color(0x66FF7A32), spotColor = Color(0x66000000))
             .clip(shape).background(SheetColors.background).border(1.dp, SheetColors.border, shape)
             // Chạm vào thẻ không làm đóng menu.

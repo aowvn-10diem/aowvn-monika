@@ -73,15 +73,14 @@ class LibraryPartsTest {
 
     @Test fun taskCardKeepsDeterminateAndUnknownProgressWithoutPlayAction() {
         var task by mutableStateOf(GameTask("v137", "Đang nhập fixture", null, "Đang giải nén", 42))
-        rule.setContent { MonikaTheme { Column(Modifier.width(180.dp).padding(8.dp)) { TaskTile(task) } } }
-        settle("42%")
+        rule.setContent { MonikaTheme { Column(Modifier.width(180.dp).padding(8.dp)) { LibraryTaskBar(listOf(task), {}) } } }
+        settle("Đang giải nén · 42%")
         rule.onNodeWithText("Đang giải nén · 42%").assertExists()
         rule.onNodeWithText("Chơi").assertDoesNotExist()
-        rule.shot("v137-task-card")
+        rule.shot("v211-task-bar")
         rule.runOnUiThread { task=task.copy(phase="Chờ mạng",percent=null) }
         settle("Chờ mạng")
-        rule.onNodeWithText("…").assertExists()
-        rule.onNodeWithText("42%").assertDoesNotExist()
+        rule.onNodeWithText("Đang giải nén · 42%").assertDoesNotExist()
     }
 
     @Test fun gameMenuKeepsOwnedGamePlayAndDeleteCallbacks() {

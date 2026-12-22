@@ -15,6 +15,8 @@ import vn.aow.monika.R
 import vn.aow.monika.library.LibraryDocument
 import vn.aow.monika.ui.theme.dockContentClearance
 import vn.aow.monika.ui.theme.EmptyState
+import vn.aow.monika.ui.theme.LocalWindowKind
+import vn.aow.monika.ui.theme.WindowKind
 import vn.aow.monika.ui.theme.Monika
 import vn.aow.monika.ui.theme.MonikaMenuSheet
 import vn.aow.monika.ui.theme.SheetAction
@@ -89,6 +91,8 @@ internal fun BoxScope.LibraryAddSheet(
 ) {
     MonikaMenuSheet(
         visible, onDismiss,
+        side = LocalWindowKind.current != WindowKind.PORTRAIT,
+        columns = if (LocalWindowKind.current == WindowKind.PORTRAIT) 4 else 3,
         title = "Thêm vào Thư viện",
         subtitle = "Game, file nén, tài liệu — app tự phân loại",
         actions = buildList {
