@@ -2,7 +2,7 @@
 
 - Người làm: Duet (Opus), nhánh `duet/*`, báo PM ở #337 tiền tố `[Duet → PM]`
 - Thiết kế gốc: kế hoạch Play [A65]–[A68], [A95]; đặc tả V203 (#552), V198 (`engines/sources.lock.json`)
-- Trạng thái: Nháp
+- Trạng thái: Sếp chốt chỉ số 22/12/2026 18:26 VN
 
 ### 1. Mục tiêu
 Người chơi cài app từ Google Play là chơi được game tự có trong vài chạm. Người mới tự làm được ba việc chính (thêm game, chơi, ghép Việt hóa) mà không phải hỏi. Sếp có AAB và hướng dẫn từng bước để đăng.
@@ -11,11 +11,24 @@ Người chơi cài app từ Google Play là chơi được game tự có trong 
 | # | Chỉ số | Trước | Mục tiêu | Cách đo lại |
 |---|---|---|---|---|
 | 1 | Số chạm từ mở app lần đầu tới chơi game GBA đầu tiên | GitHub 7; Play không chơi được | ≤ 4 cả hai bản | Test Robolectric đi hết luồng + bảng bước trong PR |
-| 2 | Số hệ máy chơi được ở bản Play | 3 (Java, RPG Maker MV, Tyrano) | ≥ 10 | `scripts/do-chi-so.py --play-systems` đếm hệ có lõi trong AAB |
+| 2 | Số hệ máy chơi được ở bản Play; **bắt buộc trước: PSP, NDS, GBA, Java, HTML5, Flash, PS1** (sếp chốt) | 3 (Java, RPG Maker MV, Tyrano) | ≥ 10 | `scripts/do-chi-so.py --play-systems` đếm hệ có lõi trong AAB |
 | 3 | Điểm có thể khiến Play từ chối | 3 chặn + 6 nặng/vừa | 0 | `scripts/check-play-apk.py` trên APK tách từ AAB, bảng mục 4 |
 | 4a | Chữ ký crash mới trong 30 ngày (bỏ `op-fail`) | 36 | ≤ 18 | `scripts/do-chi-so.py --crash` (đọc issue `crash-moi`) |
 | 4b | Crash lúc mở app còn mở | 3 (#739 #753 #756) | ≤ 1 | như trên |
 | 4c | Chỗ báo lỗi không có hướng xử lý | 10 | 0 | Test quét chuỗi lỗi qua `UserErrorText` |
+
+### 2b. Lõi cho bộ bắt buộc (bản Play)
+| Hệ | Lõi | Giấy phép | Cách phân phối hợp lệ |
+|---|---|---|---|
+| GBA | mgba (ghim V198) | MPL-2.0 | `.so` đóng sẵn trong AAB |
+| PSP | ppsspp (ghim V198) | GPL-2.0+ | `.so` + tài nguyên `assets/` đóng sẵn |
+| PS1 | pcsx_rearmed (thêm công thức V198) | GPL-2.0 | `.so` đóng sẵn, BIOS HLE có sẵn trong lõi, không kèm BIOS Sony |
+| NDS | melondsds arm64 (thêm công thức), desmume cho armv7 [CHƯA KIỂM cỡ] | GPL-3.0 / GPL-2.0 | `.so` đóng sẵn, firmware dựng sẵn trong lõi, không kèm BIOS Nintendo |
+| Flash | Ruffle (bản ghim, có SHA-256) | MIT / Apache-2.0 | JS + wasm đóng trong `assets/` bản Play, không lấy từ CDN. Chính sách Play cho phép mã chạy trong WebView, nhưng đóng sẵn để không phụ thuộc mạng và không bị coi là tải mã |
+| Java | J2ME Loader có sẵn | Apache-2.0 | chạy `.jar` người dùng tự có |
+| HTML5 | WebView có sẵn | — | chạy tệp người dùng tự có |
+
+Không đóng kèm BIOS, firmware, game hay link tải nào. Bổ sung sau bộ bắt buộc: GB/GBC (gambatte), NES (fceumm), 3DS arm64 (citra), PCE (mednafen_pce_fast).
 
 ### 3. Ngoài phạm vi
 Ký, PEPK, bấm đăng trên Play Console (việc của sếp). Thư viện, `GameDetailScreen`, `ui/theme` (Luồng B), engine/runner sửa lỗi crash đang chơi (Luồng C), ghép/`patch/**` (Luồng A): chỉ báo lỗi tìm thấy cho luồng đó. Không đổi `configVersion`, `versionCode`, `docs/CHANGELOG.md`.
