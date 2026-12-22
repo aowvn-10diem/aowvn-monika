@@ -172,8 +172,13 @@ internal fun LinkDownloadDialog(
     val context = LocalContext.current
     val c = Monika.colors
     var linkText by remember { mutableStateOf("") }
-    val onConfirm = {
+    val onConfirm = onConfirm@{
         val url = linkText.trim()
+        // [A109] Bản chính chủ: dán link Pixeldrain (kể cả danh sách /l/) đi cùng đường với link trong bài.
+        if (vn.aow.monika.download.PixeldrainRoute.take(context, url)) {
+            onDismiss()
+            return@onConfirm
+        }
         val direct = vn.aow.monika.download.PixeldrainHost.manualDirect(url, AppGraph.config.current.downloadHosts)
             ?: url.takeIf { it.isNotBlank() && !vn.aow.monika.download.PixeldrainHost.matches(it) }
         if (direct == null) {

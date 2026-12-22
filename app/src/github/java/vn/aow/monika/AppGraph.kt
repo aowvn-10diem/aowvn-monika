@@ -86,8 +86,22 @@ object AppGraph {
 
     val config by lazy { ConfigRepository(app, downloadHttp) }
 
-    /** V193 G1: lựa chọn người dùng thắng config; mặc định tắt (config.feed.enabled = false). */
-    val feedEnabled: Boolean get() = prefs.feedEnabled ?: config.current.feed.enabled
+    /**
+     * [A109] APK chính chủ = chứng thư đang ký khớp chứng thư phát hành. Không đọc được thì coi là không
+     * chính chủ; bản debug cũng vậy (bản tự build giữ luật V193).
+     */
+    val officialBuild: Boolean get() = officialBuildOverride ?: officialByCert
+
+    /** Chỉ cho test: ép bản chính chủ / không chính chủ. */
+    @Volatile internal var officialBuildOverride: Boolean? = null
+
+    private val officialByCert by lazy {
+        vn.aow.monika.security.OfficialCert.verifyOfficialApk(app, debugBuild = false) ==
+            vn.aow.monika.security.OfficialCert.BuildTrust.OFFICIAL
+    }
+
+    /** Lựa chọn người dùng thắng; chưa chọn thì bản chính chủ bật [A109], bản khác theo config (V193 G1: tắt). */
+    val feedEnabled: Boolean get() = prefs.feedEnabled ?: (officialBuild || config.current.feed.enabled)
 
     fun setFeedEnabled(on: Boolean) {
         prefs.feedEnabled = on
@@ -101,7 +115,9 @@ object AppGraph {
     val packs by lazy { vn.aow.monika.pack.SimpleModule(app, downloadHttp, config) }
     val azahar by lazy { vn.aow.monika.azahar.AzaharModule(app, downloadHttp, config) }
     val downloader by lazy { Downloader(app, http, prefs) }
-    val browserDownloads by lazy { vn.aow.monika.download.BrowserDownloads(app, browserHttp, prefs) }
+    val browserDownloads by lazy {
+        vn.aow.monika.download.BrowserDownloads(app, browserHttp, prefs, { officialBuild }, { config.current.downloadHosts })
+    }
     val gameInfo by lazy {
         vn.aow.monika.library.GameInfoResolver(app, feed, boxArts = vn.aow.monika.library.BoxArts(http, java.io.File(app.filesDir, "boxarts")))
     }
