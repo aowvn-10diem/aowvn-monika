@@ -86,7 +86,10 @@ internal class LibraryPlayActions(
 internal fun isTranslated(g: Game): Boolean =
     g.dir.name.contains("(Việt hóa") || g.meta?.title?.contains("(Việt hóa") == true
 
-private val HeroColumnWidth = 300.dp
+private val HeroColumnMaxWidth = 300.dp
+private val HeroColumnMinWidth = 232.dp
+/** Phần lưới cần để 4 cột còn đủ rộng cho nút "Chơi" (mỗi ô khoảng 112dp). */
+private val WideGridMinWidth = 520.dp
 private val ShelfTileWidth = 128.dp
 
 /**
@@ -109,81 +112,85 @@ internal fun LibraryPlayPage(
     val browsing = state.query.isBlank()
     val hero = state.lastPlayed?.takeIf { browsing }
     val sideHero = hero != null && kind == WindowKind.WIDE
-    val bottom = dockContentClearance() + if (state.hasTasks) 72.dp else 0.dp
+    val bottom = dockContentClearance() + taskBarClearance(state.hasTasks)
 
-    Row(modifier.fillMaxSize()) {
-        if (sideHero) LibraryHero(
-            hero!!, { actions.onPlay(hero) },
-            Modifier.width(HeroColumnWidth).fillMaxHeight().padding(start = 16.dp, bottom = bottom),
-        )
-        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-            val columns = if (kind == WindowKind.PORTRAIT) (maxWidth / 170.dp).toInt().coerceAtLeast(2)
-                else (maxWidth / 150.dp).toInt().coerceAtLeast(4)
-            // Kệ ngang chỉ hiện khi đang xem tất cả và thư viện đủ lớn để kệ không lặp y hệt lưới.
-            val shelves = browsing && state.filter == FILTER_ALL && state.games.size > columns
-            val recent = if (!shelves) emptyList() else state.games
-                .filter { AppGraph.prefs.lastPlayed(it.key) > 0 && it.key != hero?.key }
-                .sortedByDescending { AppGraph.prefs.lastPlayed(it.key) }.take(10)
-            val translated = if (!shelves) emptyList() else state.games.filter(::isTranslated)
+    BoxWithConstraints(modifier.fillMaxSize()) {
+    // Màn ngang hẹp (840–960dp) thì thu cột bìa, nhường chỗ cho lưới.
+    val heroWidth = (maxWidth - WideGridMinWidth).coerceIn(HeroColumnMinWidth, HeroColumnMaxWidth)
+        Row(Modifier.fillMaxSize()) {
+            if (sideHero) LibraryHero(
+                hero!!, { actions.onPlay(hero) },
+                Modifier.width(heroWidth).fillMaxHeight().padding(start = 16.dp, bottom = bottom),
+            )
+            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                val columns = if (kind == WindowKind.PORTRAIT) (maxWidth / 170.dp).toInt().coerceAtLeast(2)
+                    else (maxWidth / 150.dp).toInt().coerceAtLeast(4)
+                // Kệ ngang chỉ hiện khi đang xem tất cả và thư viện đủ lớn để kệ không lặp y hệt lưới.
+                val shelves = browsing && state.filter == FILTER_ALL && state.games.size > columns
+                val recent = if (!shelves) emptyList() else state.games
+                    .filter { AppGraph.prefs.lastPlayed(it.key) > 0 && it.key != hero?.key }
+                    .sortedByDescending { AppGraph.prefs.lastPlayed(it.key) }.take(10)
+                val translated = if (!shelves) emptyList() else state.games.filter(::isTranslated)
 
-            LazyVerticalGrid(
-                GridCells.Fixed(columns), Modifier.fillMaxSize(), grid,
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottom),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                val full: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
-                if (state.lockedCount > 0) item(key = "locked", span = full) {
-                    LockedStrip("${state.lockedCount} game từ lần cài trước chưa mở được", lockedHint, lockedAction, actions.onRequestAccess)
-                }
-                if (hero != null && !sideHero) item(key = "hero", span = full) {
-                    if (kind == WindowKind.SHORT_LANDSCAPE) LibraryHeroStrip(hero) { actions.onPlay(hero) }
-                    else LibraryHero(hero, { actions.onPlay(hero) }, Modifier.fillMaxWidth().height(208.dp))
-                }
-                if (state.games.isNotEmpty()) item(key = "chips", span = full) {
-                    ChipBar(
-                        listOf(FILTER_ALL, FILTER_RECENT, FILTER_FREQUENT, FILTER_SYSTEM), state.filter,
-                        {
-                            if (it == FILTER_SYSTEM) (if (state.filter == FILTER_SYSTEM) state.systemFilter else null)?.let { s -> "$s ▾" } ?: "Theo hệ máy ▾"
-                            else it
-                        },
-                        { if (it == FILTER_SYSTEM) actions.onPickSystem() else actions.onFilter(it) },
-                        accent = true, contentPadding = PaddingValues(0.dp),
-                    )
-                }
-                if (state.games.isNotEmpty()) item(key = "search", span = full) {
-                    OutlinedTextField(
-                        state.query, actions.onQuery, Modifier.fillMaxWidth(), singleLine = true, shape = Radius.pill,
-                        placeholder = { Text("Tìm game trong máy", style = Monika.type.body, color = c.textSecondary) },
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_fluent_search_24_regular), null, Modifier.size(20.dp), tint = c.textSecondary) },
-                        trailingIcon = if (state.query.isNotEmpty()) ({
-                            Icon(painterResource(R.drawable.ic_fluent_dismiss_24_regular), "Xóa", Modifier.size(20.dp).clickable { actions.onQuery("") }, tint = c.textSecondary)
-                        }) else null,
-                    )
-                }
-                if (recent.size >= 2) item(key = "shelf-recent", span = full) { Shelf("Chơi gần đây", recent, actions) }
-                if (translated.isNotEmpty()) item(key = "shelf-vh", span = full) { Shelf("Việt hóa", translated, actions) }
-                if (!state.loaded) item(key = "loading", span = full) {
-                    Box(Modifier.fillMaxWidth().height(240.dp), Alignment.Center) { Spinner() }
-                } else if (state.games.isEmpty()) item(key = "empty", span = full) {
-                    EmptyState(R.drawable.fluent3d_video_game, "Chưa có game", emptyMessage) {
-                        LibraryFolderLabel(GameStorage.games(context).absolutePath)
-                        GradientButton("Thêm game từ máy", actions.onAddGame, icon = R.drawable.ic_fluent_folder_add_24_regular)
+                LazyVerticalGrid(
+                    GridCells.Fixed(columns), Modifier.fillMaxSize(), grid,
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottom),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    val full: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+                    if (state.lockedCount > 0) item(key = "locked", span = full) {
+                        LockedStrip("${state.lockedCount} game từ lần cài trước chưa mở được", lockedHint, lockedAction, actions.onRequestAccess)
                     }
-                } else item(key = "all", span = full) {
-                    Text("Thư viện", style = Monika.type.sectionTitle, color = c.text, modifier = Modifier.padding(top = 4.dp))
+                    if (hero != null && !sideHero) item(key = "hero", span = full) {
+                        if (kind == WindowKind.SHORT_LANDSCAPE) LibraryHeroStrip(hero) { actions.onPlay(hero) }
+                        else LibraryHero(hero, { actions.onPlay(hero) }, Modifier.fillMaxWidth().height(208.dp))
+                    }
+                    if (state.games.isNotEmpty()) item(key = "chips", span = full) {
+                        ChipBar(
+                            listOf(FILTER_ALL, FILTER_RECENT, FILTER_FREQUENT, FILTER_SYSTEM), state.filter,
+                            {
+                                if (it == FILTER_SYSTEM) (if (state.filter == FILTER_SYSTEM) state.systemFilter else null)?.let { s -> "$s ▾" } ?: "Theo hệ máy ▾"
+                                else it
+                            },
+                            { if (it == FILTER_SYSTEM) actions.onPickSystem() else actions.onFilter(it) },
+                            accent = true, contentPadding = PaddingValues(0.dp),
+                        )
+                    }
+                    if (state.games.isNotEmpty()) item(key = "search", span = full) {
+                        OutlinedTextField(
+                            state.query, actions.onQuery, Modifier.fillMaxWidth(), singleLine = true, shape = Radius.pill,
+                            placeholder = { Text("Tìm game trong máy", style = Monika.type.body, color = c.textSecondary) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_fluent_search_24_regular), null, Modifier.size(20.dp), tint = c.textSecondary) },
+                            trailingIcon = if (state.query.isNotEmpty()) ({
+                                Icon(painterResource(R.drawable.ic_fluent_dismiss_24_regular), "Xóa", Modifier.size(20.dp).clickable { actions.onQuery("") }, tint = c.textSecondary)
+                            }) else null,
+                        )
+                    }
+                    if (recent.size >= 2) item(key = "shelf-recent", span = full) { Shelf("Chơi gần đây", recent, actions) }
+                    if (translated.isNotEmpty()) item(key = "shelf-vh", span = full) { Shelf("Việt hóa", translated, actions) }
+                    if (!state.loaded) item(key = "loading", span = full) {
+                        Box(Modifier.fillMaxWidth().height(240.dp), Alignment.Center) { Spinner() }
+                    } else if (state.games.isEmpty()) item(key = "empty", span = full) {
+                        EmptyState(R.drawable.fluent3d_video_game, "Chưa có game", emptyMessage) {
+                            LibraryFolderLabel(GameStorage.games(context).absolutePath)
+                            GradientButton("Thêm game từ máy", actions.onAddGame, icon = R.drawable.ic_fluent_folder_add_24_regular)
+                        }
+                    } else item(key = "all", span = full) {
+                        Text("Thư viện", style = Monika.type.sectionTitle, color = c.text, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    if (state.shown.isEmpty() && state.games.isNotEmpty()) item(key = "none", span = full) {
+                        Text(
+                            when {
+                                state.query.isNotBlank() -> "Không có game nào khớp \"${state.query}\"."
+                                state.filter == FILTER_RECENT -> "Chưa chơi game nào."
+                                state.filter == FILTER_FREQUENT -> "Chơi một game vài lần là nó hiện ở đây."
+                                else -> "Không có game."
+                            },
+                            style = Monika.type.body, color = c.textSecondary, modifier = Modifier.padding(vertical = 24.dp),
+                        )
+                    }
+                    items(state.shown, key = { it.key }) { g -> Tile(g, actions) }
                 }
-                if (state.shown.isEmpty() && state.games.isNotEmpty()) item(key = "none", span = full) {
-                    Text(
-                        when {
-                            state.query.isNotBlank() -> "Không có game nào khớp \"${state.query}\"."
-                            state.filter == FILTER_RECENT -> "Chưa chơi game nào."
-                            state.filter == FILTER_FREQUENT -> "Chơi một game vài lần là nó hiện ở đây."
-                            else -> "Không có game."
-                        },
-                        style = Monika.type.body, color = c.textSecondary, modifier = Modifier.padding(vertical = 24.dp),
-                    )
-                }
-                items(state.shown, key = { it.key }) { g -> Tile(g, actions) }
             }
         }
     }

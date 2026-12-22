@@ -36,6 +36,10 @@ import vn.aow.monika.ui.theme.MonikaTheme
 import vn.aow.monika.ui.theme.NavRailInset
 import vn.aow.monika.ui.theme.WindowKind
 import vn.aow.monika.ui.theme.dockContentClearance
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import org.junit.Assert.assertFalse
+import androidx.compose.ui.test.hasText
 import java.io.File
 
 /** V211 PR 3: mục "Chơi" ở ba kiểu màn. */
@@ -121,5 +125,19 @@ class LibraryPlayPageTest {
         val half = 480 * rule.activity.resources.displayMetrics.density
         assertTrue(left("Thêm vào Thư viện") > half)
         rule.onNodeWithText("Cho phép đọc mọi tệp").assertExists()
+    }
+
+    /** Màn ngang hẹp nhất của kiểu "rộng" (ví dụ 1280×720 ở 240dpi): chữ trên nút ô game không bị cắt. */
+    @Test
+    @Config(qualifiers = "w853dp-h480dp-land-xhdpi")
+    fun narrowWideScreenKeepsPlayLabelWhole() {
+        page("v211-choi-ngang-hep")
+        val labels = rule.onAllNodes(hasText("Chơi"), useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue("phải thấy nút của ô game", labels.isNotEmpty())
+        labels.forEach { node ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+            assertFalse("chữ \"Chơi\" bị cắt", layouts.single().isLineEllipsized(0))
+        }
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import vn.aow.monika.R
 import vn.aow.monika.library.GameTask
@@ -69,3 +70,6 @@ internal fun BoxScope.LibraryTaskSheet(visible: Boolean, tasks: List<GameTask>, 
         },
     )
 }
+
+/** Phần đáy danh sách phải chừa thêm khi thanh Tác vụ đang hiện, để dòng cuối không nằm dưới thanh. */
+internal fun taskBarClearance(hasTasks: Boolean): Dp = if (hasTasks) 72.dp else 0.dp
