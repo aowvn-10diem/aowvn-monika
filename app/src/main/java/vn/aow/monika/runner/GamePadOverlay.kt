@@ -299,7 +299,7 @@ fun InGameOverlay(
         // V162/V184: nút nhỏ ẩn/hiện phím ảo — luôn hiện, đục, góc trái trên. Ngang mà phím đè lên game thì hai góc
         // trên là nút vai (L, L2, ZL), nên đặt giữa cạnh trên.
         if (showPad) {
-            val center = landscape && grip == 0.dp
+            val center = landscape && padShown && grip == 0.dp
             PadToggle(
                 hidden = !state.padVisible,
                 onClick = { onPadHiddenChange(state.togglePad()) },

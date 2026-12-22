@@ -46,6 +46,23 @@ class PadToggleOverlapTest {
         assertTrue("$layout: nút ẩn phím đè lên $hit", hit.isEmpty())
     }
 
+    /** Cắm tay cầm: phím ảo tự ẩn, không còn nút vai để né → nút giữ ở góc trái, không che giữa hình. */
+    @Test fun gamepadKeepsTheToggleAtTheLeft() {
+        val state = InGameState().apply { setPadConnected(true) }
+        rule.setContent {
+            MonikaTheme {
+                InGameOverlay(
+                    state = state, system = "PSP", title = "Game", layout = PadLayout.PSP, showPad = true,
+                    send = { _, _ -> }, onBack = {}, onSave = {}, onLoad = {}, onTurbo = {}, onOpacity = {}, onEditDone = {},
+                )
+            }
+        }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.awaitComposeLayout { rule.onAllNodes(hasContentDescription("Hiện phím ảo")).fetchSemanticsNodes().isNotEmpty() }
+        val toggle = rule.onNodeWithTag(PAD_TOGGLE_TAG).fetchSemanticsNode().boundsInRoot
+        assertTrue("nút ẩn phím phải ở góc trái: $toggle", toggle.right < rule.activity.window.decorView.width / 4)
+    }
+
     @Test fun psp() = check(PadLayout.PSP)
     @Test fun nds() = check(PadLayout.NDS)
     @Test fun n3ds() = check(PadLayout.N3DS)

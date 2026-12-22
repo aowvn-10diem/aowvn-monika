@@ -54,6 +54,11 @@ class PadMenu(
             uiKeys += keyCode
             return route(keyCode, down)
         }
+        // Menu đóng khi phím nhấn lúc menu mở vẫn giữ: lần lặp không được vào game vì lần nhả cũng không vào.
+        if (down && keyCode in uiKeys) {
+            if (repeat > 0) return Route.SWALLOW
+            uiKeys -= keyCode // nhấn mới (lần nhả trước bị mất) thì vào game bình thường
+        }
         if (keyCode == KeyEvent.KEYCODE_BUTTON_MODE) {
             if (down && repeat == 0) open()
             return Route.SWALLOW

@@ -82,6 +82,25 @@ class PadMenuTest {
         assertEquals(Route.BACK, up(b))
     }
 
+    @Test fun keyStillHeldAfterTheMenuClosesNeverSticksInTheGame() {
+        val dpad = KeyEvent.KEYCODE_DPAD_RIGHT
+        open = true
+        down(dpad)
+        open = false // chạm nền đóng menu khi vẫn giữ phím
+        assertEquals(Route.SWALLOW, down(dpad, repeat = 1))
+        assertEquals(Route.UI, up(dpad)) // lần nhả cũng không vào game
+        assertEquals(Route.GAME, down(dpad))
+        assertEquals(Route.GAME, up(dpad))
+    }
+
+    @Test fun freshPressAfterALostReleaseGoesToTheGame() {
+        open = true
+        down(a)
+        open = false
+        assertEquals(Route.GAME, down(a))
+        assertEquals(Route.GAME, up(a))
+    }
+
     @Test fun hatGivesOneKeyPerDirectionChange() {
         assertEquals(KeyEvent.KEYCODE_DPAD_DOWN, menu.hatKey(0f, 1f))
         assertNull(menu.hatKey(0f, 1f))
