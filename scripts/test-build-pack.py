@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Test offline cho build-pack.py: không mạng, không khóa ký, dữ liệu giả."""
+import hashlib
+import importlib.util
+import json
+import re
+import shutil
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("build_pack", ROOT / "scripts/build-pack.py")
+bp = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bp)
+
+PATCH = b"PATCHEOF"
+URL = "https://github.com/aowvn-10diem/aowvn-monika-packs/releases/download/p/a.ips"
+CONFIG = {"systems": [{"id": "gba"}], "patches": []}
+
+
+def entry(**over):
+    value = {"id": "a-vi", "title": "Game A", "system": "gba", "romCrc32": "11223344", "romSize": 16,
+             "patchUrl": URL, "patchSha256": hashlib.sha256(PATCH).hexdigest(), "version": "1.0"}
+    value.update(over)
+    return value
+
+
+def text(*entries):
+    return json.dumps({"formatVersion": 1, "patches": list(entries)}, ensure_ascii=False)
+
+
+def fake(url, limit, sink):
+    sink(PATCH)
+
+
+class BuildPackTest(unittest.TestCase):
+    def fails(self, value, message, config=CONFIG, fetcher=fake):
+        with self.assertRaisesRegex(bp.PackError, message):
+            bp.prepare(value, config, fetcher)
+
+    def test_json_id_and_url_inputs(self):
+        for value, config, fetcher in (
+            (text(entry()), CONFIG, fake),
+            ("a-vi", {**CONFIG, "patches": [entry()]}, fake),
+            ("https://aow.vn/monika-pack.json", CONFIG,
+             lambda url, limit, sink: sink(text(entry()).encode() if url.endswith("json") else PATCH)),
+        ):
+            data = bp.prepare(value, config, fetcher)
+            self.assertEqual(json.loads(data)["patches"][0]["id"], "a-vi")
+
+    def test_rejects_bad_entries(self):
+        self.fails(text(entry(system="xyz")), "hệ máy")
+        self.fails(text(entry(romCrc32="12")), "romCrc32")
+        self.fails(text(entry(romSize=True)), "romSize")
+        self.fails(text(entry(patchSha256="")), "patchSha256")
+        self.fails(text(entry(id="../x")), "id")
+        self.fails(text(entry(romUrl="x")), "trường lạ")
+        self.fails(text(entry(), entry()), "trùng")
+        self.fails(text(), "từ 1 đến")
+        self.fails(text(entry(patchSha256="0" * 64)), "không khớp patchSha256")
+        self.fails("khong-co", "không có mục")
+        self.fails("{khong phai json", "JSON")
+
+    def test_url_rule(self):
+        for good in (URL, "https://aow.vn/tep/a.bps", "https://cdn.jsdelivr.net/npm/@ruffle-rs/ruffle@1/a.js"):
+            self.assertIsNone(bp.url_problem(good), good)
+        for bad in ("http://aow.vn/a", "https://aow.vn:443/a", "https://u@aow.vn/a", "https://pixeldrain.com/api/file/x",
+                    "https://github.com/ai-do/x/a", "https://github.com/aowvn-10diem/../ai-do/a",
+                    "https://github.com/aowvn-10diem/%2e%2e/ai-do/a", "https://aow.vn/Game [T-Vi].bps", "https://aow.vn/a%zz",
+                    "https://release-assets.githubusercontent.com/a"):
+            self.assertIsNotNone(bp.url_problem(bad), bad)
+
+    def test_redirect_outside_allowlist_is_refused(self):
+        handler = bp._SafeRedirect()
+        with self.assertRaises(bp.PackError):
+            handler.redirect_request(None, None, 302, "", {}, "https://evil.example/a")
+
+    def test_allowlist_matches_app(self):
+        kotlin = (ROOT / "app/src/main/java/vn/aow/monika/config/MonikaConfig.kt").read_text(encoding="utf-8")
+
+        def block(name, opener):
+            body = kotlin[kotlin.index(f"val {name}"):]
+            body = body[body.index(opener):]
+            return re.sub(r"//.*", "", body[:body.index("\n)")])
+
+        self.assertEqual(set(re.findall(r'"([^"]+)"', block("ALLOWED_DOWNLOAD_HOSTS", "setOf("))), bp.ALLOWED_HOSTS)
+        self.assertEqual(set(re.findall(r'"([^"]+)"', block("REDIRECT_ONLY_DOWNLOAD_HOSTS", "setOf("))), bp.REDIRECT_ONLY_HOSTS)
+        self.assertEqual(dict(re.findall(r'"([^"]+)" to "([^"]+)"', block("REQUIRED_DOWNLOAD_PATH_PREFIXES", "mapOf("))),
+                         bp.PATH_PREFIXES)
+
+    @unittest.skipUnless(shutil.which("zip"), "cần lệnh zip")
+    def test_inject_adds_only_the_pack(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            apk, pack, out = tmp / "goc.apk", tmp / "p.json", tmp / "moi.apk"
+            with zipfile.ZipFile(apk, "w") as z:
+                z.writestr("classes.dex", b"d" * 100, compress_type=zipfile.ZIP_DEFLATED)
+                z.writestr("lib/arm64-v8a/a.so", b"s" * 100, compress_type=zipfile.ZIP_STORED)
+            pack.write_bytes(text(entry()).encode())
+            bp.inject(apk, pack, out)
+            with zipfile.ZipFile(out) as z:
+                self.assertEqual(sorted(z.namelist()), ["assets/monika-pack.json", "classes.dex", "lib/arm64-v8a/a.so"])
+                self.assertEqual(z.getinfo("lib/arm64-v8a/a.so").compress_type, zipfile.ZIP_STORED)
+                self.assertEqual(z.read("assets/monika-pack.json"), pack.read_bytes())
+            with self.assertRaises(bp.PackError):
+                bp.inject(out, pack, tmp / "lan2.apk")
+
+
+if __name__ == "__main__":
+    unittest.main()
