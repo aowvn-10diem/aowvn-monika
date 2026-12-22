@@ -123,7 +123,7 @@ android {
         unitTests.all {
             it.maxHeapSize = "2g"
             // TẠM (dò lỗi hết bộ nhớ ở test bản Play, #833): in tên ca đang chạy; gỡ trước khi gộp.
-            if (it.name.contains("Play")) it.testLogging { events("started") }
+            if (it.name.contains("Play")) it.testLogging { events("started"); showStandardStreams = true }
         }
     }
     // V212: Android Lint chỉ chạy bộ kiểm chính sách Play; workflow `bundle-play.yml` gọi `lintPlayRelease`
