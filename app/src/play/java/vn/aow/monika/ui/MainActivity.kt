@@ -68,6 +68,9 @@ class MainActivity : ComponentActivity() {
                                     }
                                     else -> LibraryScreen(onSettings = { page = "settings" })
                                 }
+                                // V212: bản Play trước đây không gắn CrashUi → nút "Mở nhật ký lỗi" bấm không ra gì
+                                // và không hiện hộp "Game vừa dừng đột ngột"; Play tắt tự gửi nên đây là đường báo lỗi duy nhất.
+                                CrashUi()
                             }
                         }
                     }
