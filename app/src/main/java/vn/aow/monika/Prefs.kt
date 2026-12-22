@@ -250,6 +250,11 @@ class Prefs(private val context: Context) {
         get() = gsp.getBoolean("pad_hidden", sp.getBoolean("pad_hidden", false))
         set(value) = gsp.edit().putBoolean("pad_hidden", value).apply()
 
+    /** Đã nhắc cách mở menu bằng tay cầm (chỉ nhắc một lần). Ghi từ tiến trình game. */
+    var padMenuHintShown: Boolean
+        get() = gsp.getBoolean("pad_menu_hint_shown", false)
+        set(value) = gsp.edit().putBoolean("pad_menu_hint_shown", value).apply()
+
     // ---- Sự kiện từ tiến trình game gửi về (ghi vào file nối đuôi, tiến trình chính nhặt khi quay lại) ----
 
     private fun eventsFile() = java.io.File(context.filesDir, "game-events.log")

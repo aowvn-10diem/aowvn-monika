@@ -142,6 +142,8 @@ fun padFor(core: String, override: String?): PadLayout = override?.let { runCatc
 
 class InGameState {
     var menuOpen by mutableStateOf(false)
+    /** Menu, bảng tùy chọn hoặc chỉnh phím đang mở: tay cầm điều khiển giao diện, không vào game. */
+    val capturesPad get() = menuOpen || options != null || editing
     /** Hệ số tốc độ game: 1x → 2x → 3x → 4x (bấm "Tốc độ" trong menu để xoay vòng). */
     var speed by mutableStateOf(1)
     val turbo get() = speed > 1
