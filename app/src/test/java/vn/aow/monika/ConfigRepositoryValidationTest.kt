@@ -97,7 +97,7 @@ class ConfigRepositoryValidationTest {
         assertEquals(1, current.app.minVersionCode)
         assertEquals("https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.21/AowVN-Monika-v0.8.21.apk", current.app.apkUrl)
         assertTrue(current.app.changelog.contains("Bản 0.8.21"))
-        assertEquals("Bản 0.8.21: Sửa game ghép từ Monika Pack hoặc từ thông báo có bản Việt hóa không mở được, và sửa báo thiếu bộ nhớ oan khi ghép; hết treo khi bật mã cheat (hay gặp ở NDS); giải nén không còn làm mất tệp vừa tải; hỗ trợ Android 16.", current.app.changelog)
+        assertEquals("Bản 0.8.21: Tải Pixeldrain ngay trong app; Trang chủ hiện sẵn bài mới; bộ nút ảo kiểu máy cầm tay và Thư viện mới; sửa game 3DS văng khi mở.", current.app.changelog)
     }
 
     @Test fun downgradeFromRunningVersionIsRejectedAndOldBytesAreKept() = runBlocking {
