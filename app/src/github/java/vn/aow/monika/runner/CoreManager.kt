@@ -92,7 +92,10 @@ class CoreManager(
         val def = configRepo.current.cores[id] ?: throw IOException("Cấu hình chưa có lõi '$id'")
         if (!def.supportsAbi()) {
             val allowed = if (def.artifacts.isEmpty()) def.abis else def.artifacts.keys.filter { def.abis.isEmpty() || it in def.abis }
-            throw IOException("Lõi này chỉ chạy trên máy ${allowed.joinToString(" / ")} (máy bạn: $abi).")
+            // Máy không chạy được lõi (vd. 3DS chỉ có citra arm64): nói rõ máy này chưa chơi được hệ đó, không bảo "mở lại game".
+            val systems = configRepo.current.systems.filter { it.core == id || id in it.altCores }.map { it.name }
+            throw vn.aow.monika.ui.UserFacingIOException(vn.aow.monika.ui.UserErrorText.deviceNotSupported(systems, abi),
+                IOException("Lõi $id chỉ chạy trên ${allowed.joinToString(" / ")} (máy: $abi)"))
         }
         suspend fun emit(progress: CoreProgress) {
             onProgress(progress)
@@ -243,7 +246,8 @@ class CoreManager(
     }
 
     /** Câu người chơi đọc khi chuẩn bị lõi lỗi; bản GitHub tải lõi từ mạng nên khuyên kiểm tra mạng. */
-    fun failureText(error: Throwable): String = "Không tải được lõi giả lập.\n${error.message}\n\nKiểm tra mạng rồi mở lại game."
+    fun failureText(error: Throwable): String =
+        vn.aow.monika.ui.UserErrorText.of(error, vn.aow.monika.ui.UserErrorText.Action.LOAD_CORE)
 
     companion object {
         private val SUPPORTED_ABIS = setOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")

@@ -45,7 +45,7 @@ object ObbInstaller {
             return Result.Failed("Android không cho ghi vào thư mục OBB. Hãy bật 'Cài ứng dụng không rõ nguồn gốc' cho Aow Monika rồi thử lại.")
         } catch (e: IOException) {
             val denied = e.message.orEmpty().contains("EACCES") || e.message.orEmpty().contains("Permission denied") || e.message.orEmpty().contains("EPERM")
-            return Result.Failed(if (denied) "Android không cho ghi vào thư mục OBB. Hãy bật 'Cài ứng dụng không rõ nguồn gốc' cho Aow Monika rồi thử lại." else "Chép OBB lỗi: ${e.message}")
+            return Result.Failed(if (denied) "Android không cho ghi vào thư mục OBB. Hãy bật 'Cài ứng dụng không rõ nguồn gốc' cho Aow Monika rồi thử lại." else vn.aow.monika.ui.UserErrorText.of(e, vn.aow.monika.ui.UserErrorText.Action.COPY_GAME_DATA))
         }
         return Result.Ok(files.size, files.sumOf { it.payload.size })
     }

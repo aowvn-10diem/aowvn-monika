@@ -196,11 +196,11 @@ class CoreManager(
         }
     }
 
-    /** Bản Play chỉ báo lời thường; lỗi cài module đã có câu hướng dẫn riêng. */
+    /** Bản Play chỉ báo lời thường; lỗi cài module đã có câu hướng dẫn riêng, không khuyên kiểm tra mạng. */
     fun failureText(error: Throwable): String = when {
         error.message == UNSUPPORTED -> UNSUPPORTED
         error is CoreModuleException -> error.message.orEmpty()
-        else -> "Không chuẩn bị được lõi giả lập.\n${error.message.orEmpty()}\n\nHãy mở lại game."
+        else -> vn.aow.monika.ui.UserErrorText.of(error, vn.aow.monika.ui.UserErrorText.Action.OPEN_GAME)
     }
 
     companion object {

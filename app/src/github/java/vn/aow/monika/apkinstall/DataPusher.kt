@@ -44,7 +44,11 @@ object DataPusher {
                 val ev = withTimeoutOrNull(silenceMs) { events.receive() } ?: return@withContext Result.Failed("Game không phản hồi khi chép dữ liệu.")
                 when (ev) {
                     is CopyEvent.Progress -> if (ev.p.total > 0) onProgress((ev.p.done * 100 / ev.p.total).toInt().coerceIn(0, 100))
-                    is CopyEvent.Error -> return@withContext Result.Failed("Chép dữ liệu lỗi: ${ev.message}")
+                    is CopyEvent.Error -> {
+                        // Chữ lỗi của bộ nạp trong game là chữ kỹ thuật: chỉ ghi vệt, người chơi thấy câu có hướng xử lý.
+                        vn.aow.monika.diag.Diagnostics.crumb(context, "apk", "copy-error ${ev.message.take(200)}")
+                        return@withContext Result.Failed(vn.aow.monika.ui.UserErrorText.unknown(vn.aow.monika.ui.UserErrorText.Action.COPY_GAME_DATA))
+                    }
                     is CopyEvent.Done -> return@withContext if (ev.expected != files.size || ev.files != files.size)
                         Result.Failed("Chép thiếu dữ liệu: ${ev.files}/${files.size} file.") else Result.Ok(ev.files, ev.bytes)
                 }

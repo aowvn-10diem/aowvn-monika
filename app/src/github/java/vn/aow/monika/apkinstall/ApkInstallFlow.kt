@@ -165,7 +165,7 @@ object ApkInstallFlow {
                 fixed += ApkPart(repacker.repack(p, p.isBase, raise), p.splitName)
             }
         } catch (e: Exception) {
-            return failed("Không chỉnh được gói game: ${e.message ?: e.javaClass.simpleName}", "repack")
+            return failed(vn.aow.monika.ui.UserErrorText.of(e, vn.aow.monika.ui.UserErrorText.Action.INSTALL_APK), "repack")
         }
         // Đăng ký TRƯỚC khi cài: bộ nạp trong game có thể gọi về Monika ngay khi tiến trình game khởi động.
         register(pkg)
@@ -262,7 +262,7 @@ object ApkInstallFlow {
             }
         } catch (e: Exception) {
             checklist.set(pkg, result.versionCode, Method.ADB, State.FAILED, e.message)
-            end = st(result, UiState.Phase.FAILED, failure = InstallOutcome.Failure(InstallOutcome.Kind.OTHER, "Cách 3 bị ngắt giữa chừng: ${e.message ?: e.javaClass.simpleName}", e.toString()), checklist = list())
+            end = st(result, UiState.Phase.FAILED, failure = InstallOutcome.Failure(InstallOutcome.Kind.OTHER, "Cách 3 bị ngắt giữa chừng. " + vn.aow.monika.ui.UserErrorText.of(e, vn.aow.monika.ui.UserErrorText.Action.INSTALL_APK), e.toString()), checklist = list())
         } finally {
             vn.aow.monika.apkinstall.adb.AdbInstaller.cleanup(shell, initial)
         }

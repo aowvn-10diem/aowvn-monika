@@ -41,7 +41,11 @@ class SimpleModule(
     suspend fun ensure(id: String, mainFile: String, onStatus: (String) -> Unit = {}) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         PackTransaction.locked(dir(id)) {
             val d = def(id)?.takeIf { it.url.isNotBlank() && (it.abis.isEmpty() || abi in it.abis) }
-                ?: throw IOException("Gói $id chưa có cho máy này ($abi)")
+                ?: throw if (def(id)?.abis?.let { it.isNotEmpty() && abi !in it } == true) {
+                    // Sai loại chip (gói chỉ có bản arm64…): nói rõ máy chưa chơi được hệ đó, không bảo "mở lại game để tải lại".
+                    vn.aow.monika.ui.UserFacingIOException(vn.aow.monika.ui.UserErrorText.deviceNotSupported(
+                        configRepo.current.systems.filter { it.engine == id }.map { it.name }, abi), IOException("Gói $id chưa có cho máy này ($abi)"))
+                } else IOException("Gói $id chưa có cho máy này ($abi)")
             if (File(dir(id), mainFile).isFile && File(dir(id), "version").takeIf { it.isFile }?.readText() == d.version) return@locked
             PackTransaction.install(dir(id)) { archive, candidate ->
                 val want = (d.sha256ByAbi[abi] ?: d.sha256).trim()
