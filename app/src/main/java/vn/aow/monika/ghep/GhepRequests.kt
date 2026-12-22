@@ -18,6 +18,9 @@ sealed interface GhepRequest {
 object GhepRequests {
     val pending = MutableStateFlow<GhepRequest?>(null)
 
+    /** Tăng mỗi lần ghép xong. Màn Ghép là Dialog (không tạo RESUMED mới) nên Thư viện theo số này để quét lại. */
+    val completed = MutableStateFlow(0)
+
     /** Mimetype riêng cho gói patch; đuôi tệp là đường chính vì nhiều trình quản lý tệp không biết mimetype. */
     const val MIME = "application/x-monikapatch"
     const val EXTENSION = ".monikapatch"

@@ -7,6 +7,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import vn.aow.monika.ghep.GhepRequests
 import kotlinx.coroutines.launch
 
 /**
@@ -69,7 +71,10 @@ class GhepController(private val engine: GhepEngine, private val scope: Coroutin
     fun apply() {
         val s = _state.value as? GhepState.Ready ?: return
         _state.value = GhepState.Patching(s.info)
-        run(failInfo = s.info) { _state.value = GhepState.Done(s.info, engine.apply(s.info, s.rom)) }
+        run(failInfo = s.info) {
+            _state.value = GhepState.Done(s.info, engine.apply(s.info, s.rom))
+            GhepRequests.completed.update { it + 1 }
+        }
     }
 
     fun close() {
