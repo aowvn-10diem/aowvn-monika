@@ -44,6 +44,17 @@ def release_problem(release, tag):
     return None
 
 
+def downgrade_problem(tag, latest_tag):
+    """Chỉ thăng cấp bản mới hơn bản chính thức hiện tại: chạy lại job của bản cũ không được kéo latest lùi."""
+    versions = [re.fullmatch(r'v([0-9]+)\.([0-9]+)\.([0-9]+)', name or '') for name in (tag, latest_tag)]
+    if not all(versions):
+        return 'không so được phiên bản ' + str(tag) + ' với bản chính thức ' + str(latest_tag)
+    new, current = (tuple(int(part) for part in match.groups()) for match in versions)
+    if new <= current:
+        return 'bản chính thức đang là ' + latest_tag + ', không kéo latest lùi về ' + tag
+    return None
+
+
 def check_apk_hash(tag, repo_name, expected):
     """APK trên release phải vẫn đúng tệp vừa được kiểm trên máy ảo."""
     with tempfile.TemporaryDirectory() as folder:
@@ -89,6 +100,12 @@ def main():
         check_apk_hash(tag, os.environ['REPO'], os.environ['EXPECTED_SHA256'])
 
     print('Tiền kiểm PASS: ' + tag + ' là prerelease, tag thuộc main, đủ APK + SHA-256')
+    code, out, err = api(repo + '/releases/latest')
+    if code != 0:
+        fail('không đọc được release latest: ' + err.strip())
+    problem = downgrade_problem(tag, json.loads(out).get('tag_name'))
+    if problem:
+        fail(problem)
     payload = json.dumps({'prerelease': False, 'make_latest': 'true'})
     subprocess.run(['gh', 'api', '--method', 'PATCH', repo + '/releases/' + str(release['id']), '--input', '-'],
                    input=payload, text=True, check=True, stdout=subprocess.DEVNULL)

@@ -3,7 +3,5 @@ appId: com.aow.monika
 ---
 - launchApp:
     clearState: true
-- extendedWaitUntil:
-    visible: "Menu"
-    timeout: 60000
+- runFlow: qua-man-chao.yaml
 - takeScreenshot: 01-ban-cu

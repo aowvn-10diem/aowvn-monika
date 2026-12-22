@@ -3,9 +3,7 @@
 appId: com.aow.monika
 ---
 - launchApp
-- extendedWaitUntil:
-    visible: "Menu"
-    timeout: 60000
+- runFlow: qua-man-chao.yaml
 - takeScreenshot: 02-ban-moi-trang-chu
 - tapOn: "Game"
 - extendedWaitUntil:

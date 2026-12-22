@@ -2,13 +2,16 @@
 """Chạy đúng hai cửa chặn trong release.yml bằng dữ liệu giả; không ký/build/publish."""
 import hashlib
 import importlib.util
+import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 import re
 import subprocess
 import tempfile
 import textwrap
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github/workflows/release.yml'
@@ -338,6 +341,25 @@ class PromoteGate(unittest.TestCase):
         for bad in (release(), release(prerelease=True, draft=True), release('v0.8.19', prerelease=True),
                     release(prerelease=True, assets=good['assets'][:1]), release(prerelease=True, assets=good['assets'][1:])):
             self.assertIsNotNone(self.promote.release_problem(bad, 'v0.8.20'))
+
+    def test_never_moves_latest_backwards(self):
+        problem = self.promote.downgrade_problem
+        self.assertIsNone(problem('v0.8.22', 'v0.8.21'))
+        self.assertIsNone(problem('v0.8.10', 'v0.8.9'))
+        for tag, latest in (('v0.8.21', 'v0.8.22'), ('v0.8.9', 'v0.8.10'), ('v0.8.9', 'v0.8.9'), ('v0.8.9', None)):
+            self.assertIsNotNone(problem(tag, latest))
+
+    def test_rerun_of_an_older_release_does_not_patch_anything(self):
+        answers = {'/releases/tags/v0.8.21': release('v0.8.21', prerelease=True, id=1),
+                   '/compare/main...v0.8.21': dict(status='behind'),
+                   '/releases/latest': release('v0.8.22', id=2)}
+        writes = []
+        self.promote.api = lambda path: (0, json.dumps(answers[path[len('repos/o/r'):]]), '')
+        self.promote.subprocess = SimpleNamespace(run=lambda *args, **kwargs: writes.append(args))
+        env = dict(TAG='v0.8.21', ACTOR='o', REPO_OWNER='o', REPO='o/r', EXPECTED_SHA256='')
+        with mock.patch.dict(os.environ, env), self.assertRaises(SystemExit):
+            self.promote.main()
+        self.assertEqual([], writes)
 
     def test_manual_and_automatic_promotion_share_the_same_script_and_actor_rule(self):
         manual = (ROOT / '.github/workflows/promote-release.yml').read_text(encoding='utf-8')
