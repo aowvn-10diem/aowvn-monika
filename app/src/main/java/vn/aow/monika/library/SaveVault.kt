@@ -71,7 +71,6 @@ object SaveVault {
 
     /** Giải toàn bộ mục hợp lệ trước khi ghi gì: tệp zip hỏng giữa chừng thì save đang có còn nguyên. */
     fun stage(src: InputStream, dir: File): Staged {
-        val names = linkedSetOf<String>()
         val root = dir.toPath().normalize()
         ZipInputStream(src.buffered()).use { zip ->
             while (true) {
@@ -82,10 +81,11 @@ object SaveVault {
                 if (!file.toPath().normalize().startsWith(root)) continue
                 if (!file.parentFile!!.isDirectory && !file.parentFile!!.mkdirs()) throw IOException("chưa tạo được thư mục tạm")
                 file.outputStream().use { zip.copyTo(it) }
-                names += entry.name
             }
         }
-        return Staged(dir, names.toList())
+        // Danh sách lấy từ tệp đã nằm trên đĩa (không dùng tên mục zip); [dir] phải là thư mục mới.
+        val names = dir.walkTopDown().filter { it.isFile }.map { it.relativeTo(dir).invariantSeparatorsPath }.toList()
+        return Staged(dir, names)
     }
 
     /**
