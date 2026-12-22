@@ -148,7 +148,7 @@ class BrowserDownloads(private val context: Context, private val http: OkHttpCli
                         val next = r.request.url.resolve(location) ?: throw IOException("Chuyển hướng không hợp lệ")
                         // Chốt từng hop: không gửi request tới Pixeldrain nếu chưa có đồng ý cảnh báo Pixeldrain.
                         if (PixeldrainHost.matches(next.toString()) && !job.pixeldrainConfirmed) {
-                            throw IOException("${PixeldrainHost.WARNING} Link này chuyển tới Pixeldrain; hãy dán link Pixeldrain trong mục Tải xuống để xác nhận.")
+                            throw vn.aow.monika.ui.UserFacingIOException("${PixeldrainHost.WARNING} Link này chuyển tới Pixeldrain; hãy dán link Pixeldrain trong mục Tải xuống để xác nhận.")
                         }
                         if (++hops > MAX_REDIRECTS) throw IOException("Quá nhiều chuyển hướng")
                         nextUrl = next.toString()
