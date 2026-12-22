@@ -58,34 +58,6 @@ internal fun Emoji(name: String, size: androidx.compose.ui.unit.Dp, modifier: Mo
     Image(painterResource(id), null, modifier.size(size))
 }
 
-/** "Cộng đồng AowVN": mỗi kênh (Facebook, Discord, Forum, TikTok…) một thẻ có emoji 3D Fluent; danh sách kênh nằm trong config. */
-@Composable
-internal fun CommunitySection() {
-    val cfg by AppGraph.config.config.collectAsState()
-    val context = LocalContext.current
-    val channels = cfg.community.shown()
-    if (channels.isEmpty()) return
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Cộng đồng AowVN", style = Monika.type.sectionTitle, color = Monika.colors.text)
-        channels.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { ch ->
-                    MonikaCard(Modifier.weight(1f), dark = true, shape = Radius.large, padding = PaddingValues(12.dp), onClick = { Community.open(context, ch.url) }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(46.dp).clip(Radius.thumb).background(Color(0x14FFFFFF)), contentAlignment = Alignment.Center) { Emoji(ch.emoji, 36.dp) }
-                            Column(Modifier.padding(start = 10.dp)) {
-                                Text(ch.name, style = Monika.type.bodyStrong, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (ch.subtitle.isNotBlank()) Text(ch.subtitle, style = Monika.type.caption, color = Monika.colors.textOnDarkSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-}
-
 /** "Duyệt theo hệ máy": chạm 1 hệ → sang màn Game đã lọc sẵn. */
 @Composable
 internal fun SystemChips(onPick: (String) -> Unit) {
@@ -123,21 +95,11 @@ internal fun CheckinStrip() {
     if (profile == null || profile.checkedInToday()) return
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val c = Monika.colors
-    MonikaCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(), shape = Radius.large, padding = PaddingValues(12.dp), onClick = {
+    CheckinLine(profile.streak, profile.progress) {
         scope.launch {
             runCatching { AppGraph.aow.checkinFast() }
                 .onSuccess { r -> android.widget.Toast.makeText(context, if (r.pointAwarded) "Hoàn thành chuỗi 14 ngày! +1 điểm" else "Điểm danh thành công! Ngày ${r.profile.progress}/14", android.widget.Toast.LENGTH_SHORT).show() }
                 .onFailure { android.widget.Toast.makeText(context, vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.CHECKIN), android.widget.Toast.LENGTH_LONG).show() }
-        }
-    }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Emoji("fluent3d_fire", 32.dp)
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text("Điểm danh hôm nay", style = Monika.type.bodyStrong, color = c.text)
-                Text("Chuỗi ${profile.streak} ngày · ${profile.progress}/14 — chạm để nhận", style = Monika.type.caption, color = c.textSecondary)
-            }
-            Emoji("fluent3d_check_mark_button", 28.dp)
         }
     }
 }
