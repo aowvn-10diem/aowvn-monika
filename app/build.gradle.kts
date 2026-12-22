@@ -311,6 +311,7 @@ dependencies {
     // V142: màn đọc PDF (PdfRenderer có sẵn của Android, không thêm thư viện ngoài).
     implementation(project(":reader"))
     testImplementation(libs.junit)
+    testImplementation(libs.androidx.work.testing) // chạy thử worker: nhập game, có/không vào chế độ nền trước
     testImplementation(libs.kotlinx.coroutines.test)
     // V196: kiểm redirect 302 thật ở mỗi hop mà không cần mạng (máy chủ HTTPS cục bộ trong test)
     testImplementation(libs.okhttp.mockwebserver)

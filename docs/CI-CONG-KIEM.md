@@ -28,7 +28,7 @@ Tài liệu dành cho phiên làm việc mới: đọc mục 1 để biết cổ
 
 ## 1. Bảng cổng
 
-Bảng có **10 dòng**, tương ứng **11 check** (dòng `analyze` là 2 check: `analyze (java-kotlin)` và
+Bảng có **11 dòng**, tương ứng **12 check** (dòng `analyze` là 2 check: `analyze (java-kotlin)` và
 `analyze (javascript-typescript)`). Cột "bắt buộc để gộp?" trả lời đúng câu đó: cổng có làm `gate` đỏ
 (và do đó chặn gộp nếu sếp đã bật `gate`) hay không.
 
@@ -36,6 +36,7 @@ Bảng có **10 dòng**, tương ứng **11 check** (dòng `analyze` là 2 check
 |---|---|---|---|---|
 | `gate` | `gate.yml:34` | Đọc danh sách tệp PR qua API; chạy `scripts/test-gate-expected.py`; đợi Build/Coverage/CodeQL trên **đúng head SHA** (`gate.yml:44-103`) | **Có** theo thiết kế — nhưng **chưa bật** trong ruleset (§0) | Không bao giờ — chạy trên mọi PR (`gate.yml:17-22`). PR docs-only: xanh ngay (`gate.yml:70-73`) |
 | `build` | `build.yml:14` | V113 (`kiem-nuot-loi`), **5 test Ruby RGSS + 1 test Python** (`build.yml:41-48`), `testDebugUnitTest`, `assembleDebug`, `check-play-apk` (`build.yml:21-76`) | **Có**, khi PR có tệp không phải tài liệu | `paths-ignore: ["docs/**","**/*.md"]` (`build.yml:5-8`) |
+| `lintVital (hai bản)` | `build.yml`, job `lint-release` | `lintVitalGithubRelease` và `lintVitalPlayRelease` (lỗi chặn APK/AAB phát hành, `assembleDebug` không bắt được) | **Có**: `gate` đợi cả workflow Build | cùng điều kiện `build` |
 | `coverage` | `coverage.yml:17` | `koverXmlReportDebug` + in % độ phủ (`coverage.yml:29-35`) | **Có**, cùng điều kiện `build` | `paths-ignore` (`coverage.yml:8,11`) |
 | `analyze (java-kotlin)` và `analyze (javascript-typescript)` | `codeql.yml:19` | CodeQL init/analyze 2 ngôn ngữ; java-kotlin build tay bằng `assembleDebug` (`codeql.yml:39-47`) | **Có**, khi PR đụng tiền tố CodeQL | `paths` whitelist (`codeql.yml:5-7`): `app/**`, `cloudflare/**`, `scripts/**`, `.github/workflows/**`, `.github/codeql-config.yml`, `gradle/libs.versions.toml` |
 | `submit-gradle` | **Không có tệp workflow trong repo** — là workflow động `dynamic/dependency-graph/auto-submission`, tên hiển thị "Automatic Dependency Submission (Gradle)", GitHub sinh và đăng ký ở cấp repo | Nộp dependency graph Gradle | **Không** (`scripts/gate-expected.py` không liệt kê) | **Có** hiện trên PR: chạy mỗi lần push nhánh (event `dynamic`), không bị `paths` lọc — kể cả PR docs-only |
