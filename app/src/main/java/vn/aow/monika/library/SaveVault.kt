@@ -1,58 +1,116 @@
 package vn.aow.monika.library
 
 import android.content.Context
-import android.net.Uri
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
- * Kho lưu game do Monika quản lý: mọi save (SRAM), save state của lõi libretro và dữ liệu engine 3DS nằm trong thư mục app.
- * Xuất ra 1 file .zip (sao lưu / chuyển máy) và nhập lại; chỉ đọc/ghi các thư mục save, không đụng lõi hay cấu hình.
+ * Kho lưu game do Monika quản lý, gói thành một tệp .zip (sao lưu / chuyển máy): save pin và save state của lõi
+ * libretro, cheat, dữ liệu 3DS, save Ren'Py, RMS game Java và dữ liệu game web. Chỉ đọc/ghi save, không đụng lõi
+ * hay cấu hình. Phần cần Android (WebView, sao lưu trước khi nhập) ở [SaveVaultFlow].
+ *
+ * Tên mục trong zip: đường dẫn tương đối `filesDir` (như các bản cũ), thêm `j2me/<suite>/<tệp RMS>` và [WEB_ENTRY].
  */
 object SaveVault {
+    /** Dữ liệu localStorage + IndexedDB của game web, mỗi dòng một bản ghi (`assets/save/webstore.js`). */
+    const val WEB_ENTRY = "web/store.jsonl"
+    private const val JAVA_PREFIX = "j2me/"
+
     /** Thư mục (tương đối filesDir) thuộc về save của người chơi. */
     private val roots = listOf("saves", "states", "cheats", "azahar/sdmc", "azahar/states", "azahar/cheats", "azahar/nand/data")
 
-    private fun files(c: Context) = roots.flatMap { r ->
-        File(c.filesDir, r).walkTopDown().filter { it.isFile }.toList()
+    /** Ren'Py: chỉ lấy `renpy-games/<id>/saves`, không lấy phần engine sinh ra cạnh đó. */
+    private val renpySave = Regex("renpy-games/[^/]+/saves/.+")
+    private val javaSave = Regex("j2me/([^/]+)/([^/]+\\.(rsh|rsr))")
+
+    private fun files(c: Context, javaData: File?): List<Pair<String, File>> {
+        val own = roots + File(c.filesDir, "renpy-games").listFiles().orEmpty().map { "renpy-games/${it.name}/saves" }
+        val app = own.flatMap { root -> File(c.filesDir, root).walkTopDown().filter { it.isFile }.toList() }
+            .map { it.relativeTo(c.filesDir).invariantSeparatorsPath to it }
+        // RMS nằm ở <dữ liệu J2ME>/<suite>/*.rsh|rsr.
+        val java = javaData?.listFiles().orEmpty().filter { it.isDirectory }.flatMap { suite ->
+            suite.listFiles().orEmpty().filter { it.isFile && (it.extension == "rsh" || it.extension == "rsr") }
+                .map { "$JAVA_PREFIX${suite.name}/${it.name}" to it }
+        }
+        return app + java
     }
 
-    /** Số file & dung lượng đang có (hiện ở Cài đặt). */
-    fun summary(c: Context): Pair<Int, Long> = files(c).let { it.size to it.sumOf(File::length) }
+    /** Số file & dung lượng đang có (hiện ở Cài đặt); không tính dữ liệu game web vì nằm trong WebView. */
+    fun summary(c: Context, javaData: File?): Pair<Int, Long> =
+        files(c, javaData).let { list -> list.size to list.sumOf { it.second.length() } }
 
-    fun export(c: Context, out: Uri): Int {
-        var n = 0
-        c.contentResolver.openOutputStream(out)?.use { os ->
-            ZipOutputStream(os.buffered()).use { z ->
-                for (f in files(c)) {
-                    z.putNextEntry(ZipEntry(f.relativeTo(c.filesDir).invariantSeparatorsPath))
-                    f.inputStream().use { it.copyTo(z) }
-                    z.closeEntry(); n++
-                }
+    /** Ghi zip; [web] là tệp dữ liệu game web đã lấy sẵn (null hoặc rỗng thì không có). Trả số mục đã ghi. */
+    fun write(c: Context, out: OutputStream, javaData: File?, web: File?): Int {
+        val entries = files(c, javaData) + listOfNotNull(web?.takeIf { it.length() > 0 }?.let { WEB_ENTRY to it })
+        ZipOutputStream(out.buffered()).use { zip ->
+            for ((name, file) in entries) {
+                zip.putNextEntry(ZipEntry(name))
+                file.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
             }
         }
-        return n
+        return entries.size
     }
 
-    /** Nhập: chỉ nhận đường dẫn nằm trong [roots], chặn "../". Trả về số file đã ghi. */
-    fun import(c: Context, src: Uri): Int {
-        var n = 0
-        val base = c.filesDir.canonicalFile
-        c.contentResolver.openInputStream(src)?.use { ins ->
-            ZipInputStream(ins.buffered()).use { z ->
-                while (true) {
-                    val e = z.nextEntry ?: break
-                    if (e.isDirectory || roots.none { e.name.startsWith("$it/") }) continue
-                    val f = File(base, e.name).canonicalFile
-                    if (!f.path.startsWith(base.path + File.separator)) continue
-                    f.parentFile?.mkdirs()
-                    f.outputStream().use { z.copyTo(it) }
-                    n++
-                }
+    /** Nội dung zip đã giải ra [dir] (đã lọc tên), chưa đụng vào save thật. */
+    class Staged(val dir: File, val names: List<String>) {
+        val web: File? get() = File(dir, WEB_ENTRY).takeIf { WEB_ENTRY in names }
+        val files: List<String> get() = names.filter { it != WEB_ENTRY }
+        val hasJava: Boolean get() = names.any { it.startsWith(JAVA_PREFIX) }
+    }
+
+    private fun accepted(name: String): Boolean {
+        if (name.split('/').any { it == "" || it == "." || it == ".." } || '\\' in name) return false
+        return name == WEB_ENTRY || javaSave.matches(name) || renpySave.matches(name) || roots.any { name.startsWith("$it/") }
+    }
+
+    /** Giải toàn bộ mục hợp lệ trước khi ghi gì: tệp zip hỏng giữa chừng thì save đang có còn nguyên. */
+    fun stage(src: InputStream, dir: File): Staged {
+        val names = linkedSetOf<String>()
+        ZipInputStream(src.buffered()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.isDirectory || !accepted(entry.name)) continue
+                val file = File(dir, entry.name)
+                if (!file.parentFile!!.isDirectory && !file.parentFile!!.mkdirs()) throw IOException("chưa tạo được thư mục tạm")
+                file.outputStream().use { zip.copyTo(it) }
+                names += entry.name
             }
         }
-        return n
+        return Staged(dir, names.toList())
+    }
+
+    /**
+     * Ghi các file đã giải vào đúng chỗ (không gồm dữ liệu game web). [javaData] null thì bỏ qua mục Java.
+     * Kho RMS nào có trong tệp nhập thì bản ghi cũ thừa của đúng kho đó bị xóa, tránh trộn hai bản save.
+     */
+    fun restoreFiles(c: Context, staged: Staged, javaData: File?): Int {
+        var count = 0
+        val incoming = staged.files.toSet()
+        for (name in staged.files) {
+            val java = javaSave.matchEntire(name)
+            val target = if (java != null) {
+                File(javaData ?: continue, "${java.groupValues[1]}/${java.groupValues[2]}")
+            } else File(c.filesDir, name)
+            if (!target.parentFile!!.isDirectory && !target.parentFile!!.mkdirs()) throw IOException("chưa tạo được thư mục save")
+            File(staged.dir, name).copyTo(target, overwrite = true)
+            count++
+            if (java != null && java.groupValues[3] == "rsh") removeStaleRecords(target, "$JAVA_PREFIX${java.groupValues[1]}", incoming)
+        }
+        return count
+    }
+
+    private fun removeStaleRecords(header: File, prefix: String, incoming: Set<String>) {
+        val store = header.name.removeSuffix(".rsh")
+        header.parentFile!!.listFiles().orEmpty().filter { old ->
+            old.name.startsWith("$store.") && old.name.endsWith(".rsr") &&
+                old.name.removePrefix("$store.").removeSuffix(".rsr").toIntOrNull() != null &&
+                "$prefix/${old.name}" !in incoming
+        }.forEach { if (!it.delete()) throw IOException("chưa xóa được bản ghi Java cũ") }
     }
 }
