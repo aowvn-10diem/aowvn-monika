@@ -2,9 +2,9 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
-## [v0.8.20](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.20) (Bản thử)
+## [v0.8.20](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.20) (Bản ổn định)
 <!-- bien-tap: v0.8.20 -->
-> Phát hành ngày 22/12/2026 (UTC) dạng bản thử.
+> Phát hành ngày 22/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 23/12/2026 (UTC).
 
 - **Sửa lỗi:** Game ghép từ gói Monika Pack hoặc từ thông báo có bản Việt hóa nay mở chơi được từ Thư viện. ([#779](https://github.com/aowvn-10diem/aowvn-monika/pull/779))
 - **Sửa lỗi:** Bấm giải nén nhiều lần, hoặc game nhiều phần tải xong cùng lúc, không còn làm mất tệp nén vừa tải. ([#781](https://github.com/aowvn-10diem/aowvn-monika/pull/781))
