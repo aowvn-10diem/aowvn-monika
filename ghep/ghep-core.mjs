@@ -1,10 +1,11 @@
 // Lõi ghép bản Việt hóa chạy trong trình duyệt (và Node khi test).
 // Không mạng, không upload: mọi việc đọc, băm và ghép đều diễn ra trên máy người dùng.
-// Đặc tả: docs/dac-ta/GHEP-PATCH.md (nhánh haiku/ghep-patch-g0). Không dùng thư viện ngoài.
+// Đặc tả: docs/dac-ta/GHEP-PATCH.md (nhánh main). Luật khớp ROM phải giống app (vn.aow.monika.patch).
 
 export const MAX_MANIFEST_BYTES = 64 * 1024;
 export const MAX_PATCH_BYTES = 256 * 1024 * 1024;
-export const MAX_SHA1_BYTES = 256 * 1024 * 1024;
+// Trên web, ROM được nạp cả vào bộ nhớ để ghép nên giới hạn như IPS/BPS/UPS trong app.
+export const MAX_ROM_BYTES = 256 * 1024 * 1024;
 const MAX_SOURCES = 16;
 const FORMATS = new Set(['IPS', 'BPS', 'UPS', 'XDELTA', 'PPF', 'APS', 'RUP']);
 // Trên web hiện chỉ áp được 3 định dạng này. Các định dạng khác báo "chưa hỗ trợ", không đoán.
@@ -43,52 +44,61 @@ export async function sha256Hex(bytes) {
   return hex(await globalThis.crypto.subtle.digest('SHA-256', bytes));
 }
 
-// Số bỏ đầu ROM theo hệ máy: SNES có header 512 byte khi size % 1024 == 512; NES iNES có 16 byte bắt đầu bằng "NES\x1A".
-export function headerSkip(system, size, first) {
-  if (system === 'snes' && size % 1024 === 512) return 512;
-  if (system === 'nes' && first.length >= 4 && first[0] === 0x4E && first[1] === 0x45 && first[2] === 0x53 && first[3] === 0x1A) return 16;
+// Phần đầu (header) không thuộc game, giống RomHash của app: NES iNES 16 byte; SNES 512 byte khi size % 1024 == 512.
+const SNES_EXT = new Set(['smc', 'sfc', 'swc', 'fig']);
+export const extOf = (name) => { const i = name.lastIndexOf('.'); return i < 0 ? '' : name.slice(i + 1).toLowerCase(); };
+
+export function headerSkip(name, size, first) {
+  if (first.length >= 4 && first[0] === 0x4E && first[1] === 0x45 && first[2] === 0x53 && first[3] === 0x1A) return size >= 16 ? 16 : 0;
+  if (SNES_EXT.has(extOf(name)) && size > 512 && size % 1024 === 512) return 512;
   return 0;
 }
 
 /**
- * Băm một tệp ROM theo luồng (không nạp cả tệp vào RAM cho CRC32).
- * Trả về { name, size, crc32, sha1, headerless } với headerless = null nếu không có header cần bỏ.
+ * Mã kiểm tra của một tệp ROM: { name, size, crc32, sha1, headerless } với headerless = null nếu không có header.
+ * CRC32 đọc theo từng khối; SHA-1 cần cả tệp trong bộ nhớ nên tệp lớn hơn MAX_ROM_BYTES để sha1 = null.
  */
-export async function hashRomFile(file, system, onProgress = () => {}) {
+export async function hashRomFile(file, onProgress = () => {}) {
   const CHUNK = 8 * 1024 * 1024;
   const size = file.size;
   const first = new Uint8Array(await file.slice(0, 16).arrayBuffer());
-  const skip = headerSkip(system, size, first);
-
-  const crcFrom = async (start) => {
-    let crc = 0;
-    for (let off = start; off < size; off += CHUNK) {
-      crc = crc32Update(crc, new Uint8Array(await file.slice(off, Math.min(size, off + CHUNK)).arrayBuffer()));
-      onProgress(Math.round(((off + CHUNK) / Math.max(1, size)) * 100));
-    }
-    return crc;
-  };
-
-  const full = { crc32: (await crcFrom(0)).toString(16).padStart(8, '0'), sha1: null };
-  const headerless = skip ? { crc32: (await crcFrom(skip)).toString(16).padStart(8, '0'), sha1: null } : null;
-
-  if (size <= MAX_SHA1_BYTES) {
-    full.sha1 = await sha1Hex(new Uint8Array(await file.arrayBuffer()));
-    if (headerless) headerless.sha1 = await sha1Hex(new Uint8Array(await file.slice(skip).arrayBuffer()));
+  const skip = headerSkip(file.name, size, first);
+  let full = 0, bare = 0;
+  for (let off = 0; off < size; off += CHUNK) {
+    const block = new Uint8Array(await file.slice(off, Math.min(size, off + CHUNK)).arrayBuffer());
+    full = crc32Update(full, block);
+    if (skip) bare = crc32Update(bare, off === 0 ? block.subarray(skip) : block);
+    onProgress(Math.min(100, Math.round(((off + block.length) / size) * 100)));
   }
-  return { name: file.name, size, ...full, headerless };
+  const h8 = (v) => v.toString(16).padStart(8, '0');
+  const all = size <= MAX_ROM_BYTES ? new Uint8Array(await file.arrayBuffer()) : null;
+  return {
+    name: file.name,
+    size,
+    crc32: h8(full),
+    sha1: all ? await sha1Hex(all) : null,
+    headerless: skip ? { crc32: h8(bare), sha1: all ? await sha1Hex(all.subarray(skip)) : null } : null,
+  };
 }
 
 // ---------- Khớp ----------
-/** Một ROM khớp một nguồn khi hash (đúng biến thể headerless) và size khớp; cần ít nhất crc32 hoặc sha1. */
+const HEADER_SIZES = new Set([16, 512]);
+
+/** Giống PatchMatcher của app: hash đúng theo biến thể headerless, size khớp (size của mục headerless là size đã bỏ header). */
 export function matchRom(source, rom) {
   if (!source.crc32 && !source.sha1) return false;
-  if (source.size != null && rom.size !== source.size) return false;
   const v = source.headerless ? rom.headerless : rom;
   if (!v) return false;
   if (source.crc32 && v.crc32 !== source.crc32) return false;
   if (source.sha1 && v.sha1 !== source.sha1) return false;
-  return true;
+  if (source.size == null) return true;
+  return source.headerless ? HEADER_SIZES.has(rom.size - source.size) : rom.size === source.size;
+}
+
+/** Phần ROM đem ghép: bỏ header khi mục khớp khai headerless (giống GhepEngineImpl). */
+export function romForSource(bytes, source) {
+  if (!source || !source.headerless) return bytes;
+  return bytes.subarray(bytes.length % 1024 === 512 ? 512 : 16);
 }
 
 // ---------- Manifest ----------
@@ -98,7 +108,7 @@ const HEX64 = /^[0-9a-f]{64}$/;
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
 /** Kiểm và chuẩn hóa manifest. Ném GhepError bằng tiếng Việt khi sai. */
-export function parseManifest(raw, { downloadHosts = [] } = {}) {
+export function parseManifest(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('Manifest không đúng định dạng.');
   if (raw.formatVersion !== 1) fail('Gói này cần phiên bản Monika mới hơn để mở.');
   const str = (k, max = 256) => {
@@ -139,13 +149,8 @@ export function parseManifest(raw, { downloadHosts = [] } = {}) {
     };
   });
 
-  let patchUrl = null;
-  if (raw.patchUrl != null) {
-    let u;
-    try { u = new URL(String(raw.patchUrl)); } catch { fail('patchUrl không hợp lệ.'); }
-    if (u.protocol !== 'https:' || !downloadHosts.includes(u.hostname)) fail('patchUrl không thuộc danh sách máy chủ được phép.');
-    patchUrl = u.href;
-  }
+  // Giống app: đường dẫn ngoài danh sách thì bỏ qua, không từ chối cả gói. Trang ghép không bao giờ tải gì.
+  const patchUrl = typeof raw.patchUrl === 'string' && !patchUrlProblem(raw.patchUrl) ? raw.patchUrl : null;
   return { formatVersion: 1, id, game, system, patchFormat, patchFile, patchSha256, version, outputName, sources, patchUrl };
 }
 
@@ -224,11 +229,11 @@ export async function readPackage(bytes) {
  * Mở gói .monikapatch: đọc manifest, kiểm, giải nén bản vá và kiểm patchSha256.
  * Trả về { manifest, patch }.
  */
-export async function openPackage(bytes, opts = {}) {
+export async function openPackage(bytes) {
   const { entries, read, manifestBytes } = await readPackage(bytes);
   let raw;
   try { raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(manifestBytes)); } catch { fail('manifest.json không phải JSON hợp lệ.'); }
-  const manifest = parseManifest(raw, opts);
+  const manifest = parseManifest(raw);
   if (!entries.has(manifest.patchFile)) fail('Gói thiếu tệp bản vá khai trong manifest.');
   if (manifest.patchFile === 'manifest.json') fail('Tên tệp bản vá không hợp lệ.');
   const patch = await read(manifest.patchFile, MAX_PATCH_BYTES);
@@ -237,13 +242,13 @@ export async function openPackage(bytes, opts = {}) {
 }
 
 // ---------- Áp bản vá (IPS, BPS, UPS) ----------
-function detectFormat(patch) {
+export function detectFormat(patch) {
   const head = (n) => String.fromCharCode(...patch.subarray(0, n));
   if (head(5) === 'PATCH') return 'IPS';
   if (head(4) === 'BPS1') return 'BPS';
   if (head(4) === 'UPS1') return 'UPS';
-  if (head(3) === 'PPF') return 'PPF';
-  if (head(4) === 'APS1') return 'APS';
+  if (head(3) === 'PPF' && patch[3] >= 0x31 && patch[3] <= 0x33 && patch[4] === 0x30) return 'PPF';
+  if (head(4) === 'APS1' || (head(5) === 'APS10')) return 'APS';
   if (head(6) === 'NINJA2') return 'RUP';
   if (patch[0] === 0xD6 && patch[1] === 0xC3 && patch[2] === 0xC4) return 'XDELTA';
   return null;
@@ -295,11 +300,22 @@ function applyIps(rom, patch) {
       out.set(data, off);
     }
   }
-  if (truncateTo != null && truncateTo < out.length) out = out.slice(0, truncateTo);
+  if (truncateTo != null && truncateTo > 0 && truncateTo < out.length) out = out.slice(0, truncateTo);
   return out;
 }
 
+const WRONG_ROM = 'ROM này không đúng bản mà bản Việt hóa yêu cầu (sai kích thước hoặc mã CRC32).';
+
+/** BPS/UPS kết thúc bằng 3 mã CRC32: ROM gốc, kết quả, chính bản vá. */
+function footer(patch) {
+  if (patch.length < 18) fail('Bản vá bị cắt cụt.');
+  const at = (o) => new DataView(patch.buffer, patch.byteOffset, patch.byteLength).getUint32(patch.length - 12 + o, true);
+  if (crc32(patch.subarray(0, patch.length - 4)) !== at(8)) fail('Tệp bản vá bị hỏng. Hãy tải lại.');
+  return { src: at(0), dst: at(4) };
+}
+
 function applyBps(rom, patch) {
+  const crcs = footer(patch);
   const end = patch.length - 12;
   const r = reader(patch, end);
   r.pos = 4;
@@ -307,7 +323,8 @@ function applyBps(rom, patch) {
   const dstSize = r.varint();
   const metaSize = r.varint();
   r.pos += metaSize;
-  if (srcSize !== rom.length) fail('ROM không đúng kích thước mà bản vá yêu cầu.');
+  if (srcSize !== rom.length || crc32(rom) !== crcs.src) fail(WRONG_ROM);
+  if (dstSize > MAX_ROM_BYTES * 2) fail('Kết quả quá lớn để ghép trên trình duyệt.');
   const out = new Uint8Array(dstSize);
   let outOff = 0, srcRel = 0, dstRel = 0;
   while (r.pos < end) {
@@ -333,19 +350,19 @@ function applyBps(rom, patch) {
     outOff += len;
   }
   if (outOff !== dstSize) fail('Bản vá không ghi đủ dữ liệu.');
-  const tail = patch.subarray(end);
-  const le = (o) => (tail[o] | (tail[o + 1] << 8) | (tail[o + 2] << 16) | (tail[o + 3] << 24)) >>> 0;
-  if (crc32(out) !== le(4)) fail('Kết quả ghép không khớp CRC của bản vá. Hãy kiểm ROM.');
+  if (crc32(out) !== crcs.dst) fail('Ghép xong nhưng kết quả sai. Hãy kiểm lại ROM.');
   return out;
 }
 
 function applyUps(rom, patch) {
+  const crcs = footer(patch);
   const end = patch.length - 12;
   const r = reader(patch, end);
   r.pos = 4;
   const srcSize = r.varint();
   const dstSize = r.varint();
-  if (srcSize !== rom.length) fail('ROM không đúng kích thước mà bản vá yêu cầu.');
+  if (srcSize !== rom.length || crc32(rom) !== crcs.src) fail(WRONG_ROM);
+  if (dstSize > MAX_ROM_BYTES * 2) fail('Kết quả quá lớn để ghép trên trình duyệt.');
   const out = new Uint8Array(dstSize);
   out.set(rom.subarray(0, Math.min(rom.length, dstSize)));
   let off = 0;
@@ -353,16 +370,13 @@ function applyUps(rom, patch) {
     off += r.varint();
     for (;;) {
       const x = r.byte();
-      if (off >= dstSize) fail('Bản vá ghi vượt quá kích thước đích.');
-      out[off] = (off < rom.length ? rom[off] : 0) ^ x;
-      if (x === 0) break;
+      // Byte 0 kết thúc đoạn có thể nằm ngay sau cuối tệp: bỏ qua thay vì báo lỗi (giống app).
+      if (off < dstSize) out[off] ^= x;
       off++;
+      if (x === 0) break;
     }
-    off++;
   }
-  const tail = patch.subarray(end);
-  const le = (o) => (tail[o] | (tail[o + 1] << 8) | (tail[o + 2] << 16) | (tail[o + 3] << 24)) >>> 0;
-  if (crc32(out) !== le(4)) fail('Kết quả ghép không khớp CRC của bản vá. Hãy kiểm ROM.');
+  if (crc32(out) !== crcs.dst) fail('Ghép xong nhưng kết quả sai. Hãy kiểm lại ROM.');
   return out;
 }
 
@@ -374,5 +388,149 @@ export function applyPatch(rom, patch, format) {
   if (real === 'IPS') return applyIps(rom, patch);
   if (real === 'BPS') return applyBps(rom, patch);
   if (real === 'UPS') return applyUps(rom, patch);
-  fail(`Trình duyệt chưa hỗ trợ ghép ${real}. Hãy dùng Monika trên Android hoặc PC.`);
+  fail(`Trang web chưa ghép được loại ${real}. Hãy mở bằng app Monika trên Android.`);
+}
+
+
+// ---------- Tạo gói ----------
+// Cùng luật với app (ALLOWED_DOWNLOAD_HOSTS + PatchEntry.safePatchUrl): app chỉ tải bản vá từ các nơi này.
+const PATCH_HOSTS = {
+  'github.com': '/aowvn-10diem/',
+  'raw.githubusercontent.com': '/aowvn-10diem/',
+  'codeload.github.com': '/aowvn-10diem/',
+  'monika.aow.vn': '/',
+  'aow.vn': '/',
+  'www.aow.vn': '/',
+};
+
+/** Trả về null nếu app tải được đường dẫn này, ngược lại là lời giải thích. */
+export function patchUrlProblem(url) {
+  let u;
+  try { u = new URL(url); } catch { return 'Đường dẫn không hợp lệ.'; }
+  // URL() tự bỏ cổng mặc định nên kiểm thêm trên chuỗi gốc: app từ chối mọi cổng ghi rõ.
+  if (u.protocol !== 'https:' || u.username || u.password || u.port || /^https:\/\/[^/?#]*:\d/i.test(url)) return 'Đường dẫn phải bắt đầu bằng https:// và không kèm tài khoản hay cổng.';
+  const prefix = PATCH_HOSTS[u.hostname];
+  if (!prefix || !u.pathname.startsWith(prefix) || url.includes('..') || url.length > 2048) {
+    return 'App chỉ tải bản vá từ GitHub của aowvn-10diem, aow.vn hoặc monika.aow.vn.';
+  }
+  return null;
+}
+
+export function slug(text) {
+  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100) || 'game';
+}
+
+export const safeFileName = (name) => name.replace(/[\u0000-\u001f\u007f/\\:*?"<>|]/g, '_').replace(/^\.+/, '').trim().slice(0, 100);
+
+/** Zip kiểu lưu nguyên (không nén): đủ cho gói 2 mục, app và trang ghép đều đọc được. */
+export function makeZip(entries) {
+  const enc = new TextEncoder();
+  const locals = [];
+  const central = [];
+  let off = 0;
+  for (const { name, data } of entries) {
+    const n = enc.encode(name);
+    const sum = crc32(data);
+    const lh = new Uint8Array(30 + n.length);
+    const l = new DataView(lh.buffer);
+    l.setUint32(0, 0x04034b50, true);
+    l.setUint16(4, 20, true);
+    l.setUint16(6, 0x0800, true);
+    l.setUint16(12, 0x21, true); // 1980-01-01: ngày hợp lệ, không lộ giờ máy người tạo
+    l.setUint32(14, sum, true);
+    l.setUint32(18, data.length, true);
+    l.setUint32(22, data.length, true);
+    l.setUint16(26, n.length, true);
+    lh.set(n, 30);
+    locals.push(lh, data);
+    const cd = new Uint8Array(46 + n.length);
+    const c = new DataView(cd.buffer);
+    c.setUint32(0, 0x02014b50, true);
+    c.setUint16(4, 20, true);
+    c.setUint16(6, 20, true);
+    c.setUint16(8, 0x0800, true);
+    c.setUint16(14, 0x21, true);
+    c.setUint32(16, sum, true);
+    c.setUint32(20, data.length, true);
+    c.setUint32(24, data.length, true);
+    c.setUint16(28, n.length, true);
+    c.setUint32(42, off, true);
+    cd.set(n, 46);
+    central.push(cd);
+    off += lh.length + data.length;
+  }
+  const cdSize = central.reduce((s, a) => s + a.length, 0);
+  const end = new Uint8Array(22);
+  const e = new DataView(end.buffer);
+  e.setUint32(0, 0x06054b50, true);
+  e.setUint16(8, entries.length, true);
+  e.setUint16(10, entries.length, true);
+  e.setUint32(12, cdSize, true);
+  e.setUint32(16, off, true);
+  const parts = [...locals, ...central, end];
+  const out = new Uint8Array(off + cdSize + end.length);
+  let p = 0;
+  for (const part of parts) { out.set(part, p); p += part.length; }
+  return out;
+}
+
+/**
+ * Tạo gói từ bản vá + ROM gốc. `rom` là kết quả hashRomFile, `romBytes` null khi ROM quá lớn để thử ghép.
+ * Trả về { id, manifest, zip, packEntry, warnings }; packEntry = null khi không làm được Monika Pack (lý do trong warnings).
+ */
+export async function buildPackage({ patch, rom, romBytes, game, system, version, patchUrl = '' }) {
+  const title = game.trim();
+  if (!title || title.length > 200) fail('Hãy nhập tên game (tối đa 200 ký tự).');
+  if (!system) fail('Hãy chọn hệ máy.');
+  const ver = version.trim();
+  if (!ver || ver.length > 32) fail('Hãy nhập phiên bản Việt hóa, ví dụ 1.0.');
+  if (/[\u0000-\u001f]/.test(title + ver)) fail('Tên và phiên bản không được có ký tự lạ.');
+  if (patch.length > MAX_PATCH_BYTES) fail('Tệp bản vá quá lớn (tối đa 256 MB).');
+  const format = detectFormat(patch);
+  if (!format) fail('Không nhận ra loại tệp bản vá (cần IPS, BPS, UPS, xdelta, PPF, APS hoặc RUP).');
+
+  const warnings = [];
+  let headerless = false;
+  if (WEB_APPLY_FORMATS.has(format) && romBytes) {
+    try {
+      applyPatch(romBytes, patch, format);
+    } catch (first) {
+      if (!rom.headerless) throw first;
+      applyPatch(romForSource(romBytes, { headerless: true }), patch, format);
+      headerless = true;
+    }
+    // IPS không có mã kiểm tra: ghép "được" không có nghĩa là đúng ROM.
+    if (format === 'IPS') warnings.push('Bản vá IPS không tự kiểm được ROM. Hãy ghép thử và chơi thử trước khi chia sẻ.');
+  } else {
+    warnings.push('Trang chưa ghép thử được loại bản vá hoặc cỡ ROM này. Hãy thử bằng app Monika trước khi chia sẻ.');
+  }
+
+  const v = headerless ? rom.headerless : rom;
+  const size = headerless ? rom.size - (rom.size % 1024 === 512 ? 512 : 16) : rom.size;
+  const id = `${slug(title)}-vi`;
+  const patchFile = `patch.${format === 'XDELTA' ? 'xdelta' : format.toLowerCase()}`;
+  const ext = extOf(rom.name);
+  const outputName = `${safeFileName(title)} (Việt hóa)${ext ? '.' + ext : ''}`;
+  const url = patchUrl.trim();
+  if (url) { const bad = patchUrlProblem(url); if (bad) fail(bad); }
+
+  const patchSha256 = await sha256Hex(patch);
+  const source = { crc32: v.crc32, ...(v.sha1 ? { sha1: v.sha1 } : {}), size, ...(headerless ? { headerless: true } : {}), nameHint: rom.name.slice(0, 160) };
+  const manifest = {
+    formatVersion: 1, id, game: title, system, patchFormat: format, patchFile, patchSha256,
+    version: ver, outputName, sources: [source], ...(url ? { patchUrl: url } : {}),
+  };
+  const zip = makeZip([
+    { name: 'manifest.json', data: new TextEncoder().encode(JSON.stringify(manifest, null, 2)) },
+    { name: patchFile, data: patch },
+  ]);
+
+  let packEntry = null;
+  if (headerless) {
+    warnings.push('Bản vá này làm cho ROM đã bỏ phần đầu (header), Monika Pack chưa hỗ trợ. Muốn làm Pack, hãy dùng ROM không có header.');
+  } else if (url) {
+    packEntry = { id, title, system, romCrc32: v.crc32, romSha1: v.sha1 || '', romSize: size, patchUrl: url, patchSha256, version: ver };
+  }
+  return { id, manifest, zip, packEntry, warnings };
 }

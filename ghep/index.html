@@ -4,45 +4,35 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Ghép bản Việt hóa · Monika</title>
-<style>
-  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-  body { margin: 0 auto; max-width: 640px; padding: 16px; line-height: 1.5; }
-  h1 { font-size: 1.4rem; }
-  section { border: 1px solid #8884; border-radius: 10px; padding: 12px 14px; margin: 12px 0; }
-  label { display: block; font-weight: 600; margin-bottom: 6px; }
-  input[type=file] { width: 100%; }
-  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0 0; }
-  dt { color: #888; }
-  dd { margin: 0; word-break: break-all; font-family: ui-monospace, monospace; }
-  .msg { padding: 8px 10px; border-radius: 8px; background: #8881; margin-top: 8px; }
-  .msg.bad { background: #c0392b22; }
-  .msg.ok { background: #27ae6022; }
-  button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 0; background: #6c4cd8; color: #fff; cursor: pointer; }
-  button:disabled { opacity: .45; cursor: default; }
-  small { color: #888; }
-</style>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#161412">
+<title>Ghép bản Việt hóa · AowVN Monika</title>
+<link rel="icon" href="../assets/favicon.png">
+<link rel="stylesheet" href="./ghep.css">
 </head>
 <body>
+<a class="brand" href="../"><img src="../assets/icon-192.png" width="34" height="34" alt="">AowVN Monika</a>
 <h1>Ghép bản Việt hóa</h1>
-<p><small>Mọi thao tác diễn ra trên máy bạn. ROM không được gửi đi đâu, và trang này không tải ROM cho bạn.</small></p>
+<p class="intro">Chọn gói Việt hóa và tệp game bạn đang có. Mọi việc làm ngay trên máy bạn, không tệp nào được gửi đi. Trang này không cung cấp game.</p>
 
 <section>
-  <label for="pack">1. Chọn gói bản Việt hóa (.monikapatch, hoặc .ips / .bps / .ups)</label>
-  <input id="pack" type="file" accept=".monikapatch,.ips,.bps,.ups,.xdelta,.ppf,.aps,.rup">
-  <div id="packInfo"></div>
+  <label for="pack">1. Chọn gói Việt hóa (.monikapatch, .ips, .bps hoặc .ups)</label>
+  <input id="pack" type="file">
+  <div id="packInfo" role="status" aria-live="polite"></div>
 </section>
 
 <section>
-  <label for="rom">2. Chọn tệp ROM của game trên máy</label>
+  <label for="rom">2. Chọn tệp game (ROM) trên máy</label>
   <input id="rom" type="file" disabled>
-  <div id="romInfo"></div>
+  <div id="romInfo" role="status" aria-live="polite"></div>
 </section>
 
 <section>
-  <button id="apply" disabled>Ghép và tải về</button>
-  <div id="result"></div>
+  <button id="apply" type="button" disabled>Ghép bản Việt hóa</button>
+  <div id="result" role="status" aria-live="polite"></div>
 </section>
+
+<p class="muted">Bạn làm bản Việt hóa? <a href="./tao-goi.html">Tạo gói để chia sẻ</a>.</p>
 
 <script type="module" src="./app.mjs"></script>
 </body>

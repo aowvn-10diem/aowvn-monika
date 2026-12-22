@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   crc32, applyPatch, matchRom, parseManifest, openPackage, readPackage,
-  hashRomFile, sha256Hex, GhepError,
+  hashRomFile, sha256Hex, GhepError, buildPackage, patchUrlProblem, romForSource, slug,
 } from '../ghep-core.mjs';
 
 const enc = new TextEncoder();
@@ -28,6 +28,12 @@ function varint(n) {
 }
 
 const le32 = (v) => Uint8Array.from([v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]);
+/** Nối 3 mã CRC32 ở cuối bản vá BPS/UPS (mã thứ 3 tính trên chính bản vá). */
+const seal = (body, src, dst) => {
+  const head = cat([body, le32(src), le32(dst)]);
+  return cat([head, le32(crc32(head))]);
+};
+const bpsReplace = (src, dst) => seal(cat([enc.encode('BPS1'), varint(src.length), varint(dst.length), varint(0), varint((dst.length - 1) * 4 + 1), dst]), crc32(src), crc32(dst));
 
 // Zip tối giản, chỉ mục lưu trữ (method 0), để test từ chối và chấp nhận.
 function makeZip(entries) {
@@ -104,8 +110,7 @@ test('BPS: TargetRead ghi toàn bộ dữ liệu, footer CRC đúng', () => {
   const src = new Uint8Array(8);
   const command = varint((8 - 1) * 4 + 1); // TargetRead, độ dài 8
   const body = cat([enc.encode('BPS1'), varint(8), varint(8), varint(0), command, data]);
-  const footer = cat([le32(crc32(src)), le32(crc32(data)), le32(0)]);
-  const out = applyPatch(src, cat([body, footer]), 'BPS');
+  const out = applyPatch(src, seal(body, crc32(src), crc32(data)), 'BPS');
   assert.deepEqual([...out], [...data]);
 });
 
@@ -113,48 +118,111 @@ test('BPS: CRC đích sai thì từ chối', () => {
   const data = enc.encode('VIETHOA!');
   const src = new Uint8Array(8);
   const body = cat([enc.encode('BPS1'), varint(8), varint(8), varint(0), varint(29), data]);
-  const footer = cat([le32(0), le32(0x12345678), le32(0)]);
-  assert.throws(() => applyPatch(src, cat([body, footer])), GhepError);
+  assert.throws(() => applyPatch(src, seal(body, crc32(src), 0x12345678)), /kết quả sai/);
+  assert.throws(() => applyPatch(src, seal(body, 0x12345678, crc32(data))), /không đúng bản/);
+  const broken = seal(body, crc32(src), crc32(data));
+  broken[broken.length - 13] ^= 1;
+  assert.throws(() => applyPatch(src, broken), /bị hỏng/);
 });
 
 test('UPS: đảo bit theo hunk, footer CRC đúng', () => {
   const rom = Uint8Array.from([1, 2, 3, 4]);
   const dst = Uint8Array.from([1, 9, 3, 4]);
   const body = cat([enc.encode('UPS1'), varint(4), varint(4), varint(1), Uint8Array.from([11, 0])]);
-  const footer = cat([le32(crc32(rom)), le32(crc32(dst)), le32(0)]);
-  const out = applyPatch(rom, cat([body, footer]), 'UPS');
+  const out = applyPatch(rom, seal(body, crc32(rom), crc32(dst)), 'UPS');
   assert.deepEqual([...out], [...dst]);
 });
 
 test('Định dạng chưa hỗ trợ trên web báo rõ, không đoán', () => {
   const xdelta = Uint8Array.from([0xD6, 0xC3, 0xC4, 0x00, 0, 0, 0, 0]);
-  assert.throws(() => applyPatch(new Uint8Array(4), xdelta), /chưa hỗ trợ/);
+  assert.throws(() => applyPatch(new Uint8Array(4), xdelta), /chưa ghép được/);
 });
 
-test('matchRom: SNES có header 512 byte khớp theo biến thể headerless', () => {
+test('UPS: byte kết thúc nằm ngay sau cuối tệp vẫn ghép được', () => {
+  const rom = Uint8Array.from([1, 2, 3, 4]);
+  const dst = Uint8Array.from([1, 2, 3, 9]);
+  const body = cat([enc.encode('UPS1'), varint(4), varint(4), varint(3), Uint8Array.from([13, 0])]);
+  assert.deepEqual([...applyPatch(rom, seal(body, crc32(rom), crc32(dst)), 'UPS')], [...dst]);
+});
+
+test('matchRom: mục headerless tính size sau khi bỏ header (giống app)', () => {
   const rom = { size: 1536, crc32: 'aaaaaaaa', headerless: { crc32: 'bbbbbbbb' } };
-  assert.equal(matchRom({ crc32: 'bbbbbbbb', size: 1536, headerless: true }, rom), true);
-  assert.equal(matchRom({ crc32: 'aaaaaaaa', size: 1536, headerless: true }, rom), false);
+  assert.equal(matchRom({ crc32: 'bbbbbbbb', size: 1024, headerless: true }, rom), true);
+  assert.equal(matchRom({ crc32: 'aaaaaaaa', size: 1024, headerless: true }, rom), false);
+  assert.equal(matchRom({ crc32: 'bbbbbbbb', size: 1536, headerless: true }, rom), false);
   assert.equal(matchRom({ crc32: 'bbbbbbbb', size: 999 }, rom), false);
 });
 
 test('hashRomFile: có header SNES thì tính thêm biến thể bỏ 512 byte', async () => {
   const bytes = new Uint8Array(1536).fill(7);
   const file = new File([bytes], 'game.sfc');
-  const info = await hashRomFile(file, 'snes');
+  const info = await hashRomFile(file);
   assert.equal(info.size, 1536);
   assert.equal(info.crc32, crc32(bytes).toString(16).padStart(8, '0'));
   assert.equal(info.headerless.crc32, crc32(bytes.subarray(512)).toString(16).padStart(8, '0'));
+  assert.equal((await hashRomFile(new File([bytes], 'game.gba'))).headerless, null);
+  assert.equal(romForSource(bytes, { headerless: true }).length, 1024);
+  assert.equal(romForSource(bytes, { headerless: false }).length, 1536);
 });
 
-test('parseManifest: từ chối thiếu trường, hash sai, host ngoài danh sách', () => {
+test('patchUrlProblem: cùng danh sách nơi tải với app', () => {
+  assert.equal(patchUrlProblem('https://github.com/aowvn-10diem/aowvn-monika-packs/releases/download/p/a.bps'), null);
+  assert.equal(patchUrlProblem('https://aow.vn/tep/a.bps'), null);
+  for (const bad of ['http://aow.vn/a.bps', 'https://github.com/ai-do/x/a.bps', 'https://pixeldrain.com/api/file/x',
+    'https://aow.vn:443/a.bps', 'https://u@aow.vn/a.bps', 'https://github.com/aowvn-10diem/../x/a.bps', 'khong-phai-url']) {
+    assert.ok(patchUrlProblem(bad), bad);
+  }
+});
+
+const romFile = async (bytes, name) => ({ rom: await hashRomFile(new File([bytes], name)), romBytes: bytes });
+const make = async (patch, bytes, name, extra = {}) => buildPackage({
+  patch, ...(await romFile(bytes, name)), game: 'Đảo Thử', system: 'snes', version: '1.0', ...extra,
+});
+
+test('buildPackage: gói tạo ra mở lại được, khớp đúng ROM và ghép đúng', async () => {
+  const src = new Uint8Array(2048).fill(5);
+  const dst = new Uint8Array(2048).fill(6);
+  const url = 'https://aow.vn/tep/dao-thu.bps';
+  const made = await make(bpsReplace(src, dst), src, 'dao.sfc', { patchUrl: url });
+  assert.equal(made.id, 'dao-thu-vi');
+  const { manifest, patch } = await openPackage(made.zip);
+  assert.equal(manifest.outputName, 'Đảo Thử (Việt hóa).sfc');
+  assert.equal(manifest.patchUrl, url);
+  assert.equal(matchRom(manifest.sources[0], (await romFile(src, 'dao.sfc')).rom), true);
+  assert.deepEqual([...applyPatch(src, patch, manifest.patchFormat)], [...dst]);
+  assert.equal(made.packEntry.romSize, 2048);
+  assert.equal(made.packEntry.patchUrl, url);
+  assert.equal(made.packEntry.patchSha256, manifest.patchSha256);
+});
+
+test('buildPackage: sai ROM thì không tạo gói', async () => {
+  const src = new Uint8Array(1024).fill(5);
+  await assert.rejects(make(bpsReplace(src, src), new Uint8Array(1024), 'khac.sfc'), /không đúng bản/);
+});
+
+test('buildPackage: bản vá làm cho ROM không header thì ghi headerless, không làm Pack', async () => {
+  const bare = new Uint8Array(1024).fill(5);
+  const headered = cat([new Uint8Array(512), bare]);
+  const made = await make(bpsReplace(bare, new Uint8Array(1024).fill(6)), headered, 'dao.smc', { patchUrl: 'https://aow.vn/a.bps' });
+  assert.equal(made.manifest.sources[0].headerless, true);
+  assert.equal(made.manifest.sources[0].size, 1024);
+  assert.equal(matchRom(made.manifest.sources[0], (await romFile(headered, 'dao.smc')).rom), true);
+  assert.equal(made.packEntry, null);
+  assert.match(made.warnings.join(' '), /header/);
+});
+
+test('slug: bỏ dấu tiếng Việt', () => {
+  assert.equal(slug('  Đảo Kho Báu: 2!  '), 'dao-kho-bau-2');
+});
+
+test('parseManifest: từ chối thiếu trường, hash sai; bỏ đường dẫn lạ', () => {
   assert.throws(() => parseManifest({ formatVersion: 1 }), GhepError);
   const sha = '0'.repeat(64);
   assert.throws(() => parseManifest(validManifest(sha, { sources: [{ crc32: 'xyz' }] })), GhepError);
-  assert.throws(() => parseManifest(validManifest(sha, { patchUrl: 'https://evil.example/p.bps' }), { downloadHosts: ['ok.example'] }), GhepError);
-  assert.throws(() => parseManifest(validManifest(sha, { patchUrl: 'http://ok.example/p.bps' }), { downloadHosts: ['ok.example'] }), GhepError);
-  const m = parseManifest(validManifest(sha, { patchUrl: 'https://ok.example/p.bps' }), { downloadHosts: ['ok.example'] });
-  assert.equal(m.patchUrl, 'https://ok.example/p.bps');
+  // Đường dẫn app không tải được thì bỏ qua, gói vẫn mở.
+  assert.equal(parseManifest(validManifest(sha, { patchUrl: 'https://evil.example/p.bps' })).patchUrl, null);
+  assert.equal(parseManifest(validManifest(sha, { patchUrl: 'http://aow.vn/p.bps' })).patchUrl, null);
+  assert.equal(parseManifest(validManifest(sha, { patchUrl: 'https://aow.vn/p.bps' })).patchUrl, 'https://aow.vn/p.bps');
 });
 
 test('openPackage: gói đúng thì mở được và kiểm chữ ký bản vá', async () => {
