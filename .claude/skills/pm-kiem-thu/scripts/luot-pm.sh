@@ -8,7 +8,9 @@
 #   TAU     cat|cho|len-on-dinh <chi tiết>   nhịp phát hành 2 ngày
 #   LOI     <chữ ký> x<số> <bản>            chữ ký lỗi mới kể từ lượt trước
 #   COVAN   #339 <link>                      Cố vấn gửi PM (trả lời hoặc CẢNH BÁO): đọc và xử lý
-#   THU     #337 <link>                      DeepSeek báo PM: đọc và trả lời
+#   THU     #337 <link>                      DeepSeek hoặc Duet báo PM: đọc và trả lời
+#   DUYET   #N <sha7>                         PR duet/* CI xanh chưa có kết luận Luồng D: nhắn D
+#   GOP105  #N <sha40>                        PR duet/* D đã Đạt, CI xanh: PM đọc rồi gộp
 #   SEP     <câu>                            chỉ khi chặn cả dự án
 #   DUNG    <đội> tu=<giờ UTC> <số giờ>h        đội thi công im ≥ 2 giờ (7–23 giờ VN): báo sếp ngay qua [PM → sếp] + thread
 # Không in gì ngoài dòng "YEN" = lượt này không có việc (kể cả khi kết quả y hệt lượt trước, chưa quá 12 giờ).
@@ -58,6 +60,18 @@ for p in $(gh api "repos/$R/pulls?state=open&per_page=50" --jq '.[]|select(.user
   fi
 done
 
+# 1b. [A105] Đội tăng cường Duet (nhánh duet/*, 22/12): cần Đạt của Luồng D ("[Duyệt Opus → PR] head <sha7>") trên đúng head.
+#     DUYET = CI xanh, chưa có kết luận của D → PM nhắn D. GOP105 = D Đạt + CI xanh → PM đọc rồi gộp. PR nháp cũng báo.
+while read -r p sha; do
+  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || continue
+  ci=$(gh api "repos/$R/commits/$sha/check-runs?per_page=100" --jq '[.check_runs[]|.name+"="+(.conclusion//"chay")]|join("\n")')
+  # Lượt gate cũ bị thay thế để lại "cancelled": bỏ qua, miễn có một gate success.
+  grep -qE '=(failure|timed_out|action_required|chay)$' <<<"$ci" && continue
+  grep -qx 'gate=success' <<<"$ci" || continue
+  kl=$(gh api "repos/$R/issues/$p/comments?per_page=100" --jq ".[]|select(.body|startswith(\"[Duyệt Opus → PR] head ${sha:0:7}\"))|.body|gsub(\"\\n\";\" \")" | grep -oE 'Kết luận:?\**:? *(Đạt|Cần sửa)' | tail -1)
+  case "$kl" in *Đạt) out+=("GOP105 #$p $sha");; *"Cần sửa") ;; *) out+=("DUYET #$p ${sha:0:7}");; esac
+done < <(gh api "repos/$R/pulls?state=open&base=main&per_page=100" --jq '.[]|select(.head.ref|startswith("duet/"))|"\(.number) \(.head.sha)"')
+
 # 2. Nhịp phát hành: ≥ 44 giờ từ bản gần nhất và main có commit mới → cắt bản.
 read -r tag tagdate < <(gh api "repos/$R/releases?per_page=30" --jq '[.[]|select(.draft|not)|select(.tag_name|test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))][0]|"\(.tag_name) \(.published_at)"')
 age_h=$(( ( $(date -u +%s) - $(date -u -d "$tagdate" +%s) ) / 3600 ))
@@ -87,7 +101,7 @@ fi
 # 4. Hộp thư gửi PM, comment mới kể từ lượt trước (regex jq trên đầu comment):
 #    Cố vấn #339 (COVAN), DeepSeek #337 (THU), Nova #90, Haiku #94, đội ChatGPT #119 (HOP).
 #    #119: mọi tin [Sol… → PM] (Sol, Sol 2, Sol High); tin Luna chỉ khi có "Cần PM". Sếp duyệt 27/10.
-for box in "339 COVAN ^\\\\[Cố vấn" "337 THU ^\\\\[DeepSeek" "90 HOP ^\\\\[Nova" "94 HOP ^\\\\[Haiku" \
+for box in "339 COVAN ^\\\\[Cố vấn" "337 THU ^\\\\[(DeepSeek|Duet)" "90 HOP ^\\\\[Nova" "94 HOP ^\\\\[Haiku" \
            "119 HOP ^\\\\[Sol[^\\\\]]*→ *PM|^\\\\[Luna[^\\\\]]*→ *PM\\\\].*Cần PM"; do
   read -r n lab pat <<<"$box"
   # Hộp thư chưa có mốc thì bắt đầu từ 6 giờ trước (tránh dội lại tin cũ).
