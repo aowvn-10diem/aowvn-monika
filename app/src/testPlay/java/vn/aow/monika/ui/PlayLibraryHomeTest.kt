@@ -204,11 +204,11 @@ class PlayLibraryHomeTest {
         settle()
     }
 
-    /** Từ [start], mỗi hàng quét trái ba bước rồi phải ba bước, rồi xuống một hàng; trả mọi ô đã chọn qua. */
+    /** Từ [start], mỗi hàng quét trái sáu bước rồi phải sáu bước, rồi xuống một hàng; trả mọi ô đã chọn qua. */
     private fun sweep(start: SemanticsMatcher, rows: Int): Set<String> {
         focusAtTop(start)
         val seen = linkedSetOf(focusedLabel())
-        val row = List(3) { Key.DirectionLeft } + List(3) { Key.DirectionRight } + Key.DirectionDown
+        val row = List(6) { Key.DirectionLeft } + List(6) { Key.DirectionRight } + Key.DirectionDown
         repeat(rows) { row.forEach { press(it); seen += focusedLabel() } }
         return seen
     }
