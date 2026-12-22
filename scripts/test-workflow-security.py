@@ -500,7 +500,9 @@ class WorkflowSecurityTest(unittest.TestCase):
         on = document.get("on", document.get(True))
         self.assertEqual(workflow_triggers(document), {"workflow_dispatch"})
         inputs = on["workflow_dispatch"]["inputs"]
-        self.assertEqual(set(inputs), {"ref"})
+        self.assertEqual(set(inputs), {"ref", "module_loi"})
+        # V212 PR 2b: mặc định mỗi lõi một module Play tải khi cần; cờ là boolean, kiểm lại true/false trước khi dùng.
+        self.assertEqual((inputs["module_loi"]["type"], inputs["module_loi"]["default"]), ("boolean", True))
         self.assertEqual(document.get("permissions"), {"contents": "read"})
         for name, job in document["jobs"].items():
             self.assertNotIn("permissions", job, f"job `{name}` không được nâng quyền")
@@ -535,6 +537,18 @@ class WorkflowSecurityTest(unittest.TestCase):
         self.assertEqual(len(bundle_at), 1, "chỉ một bước dựng AAB, không ký")
         self.assertTrue(all(lint_at < i for i in bundle_at))
         self.assertIn("check-play-apk.py \"$APK\" --page-align block", text)
+        # V212 PR 2b: cờ module đi qua env đã kiểm true/false, cùng một giá trị cho stage, lint và cả hai lệnh dựng AAB.
+        self.assertEqual(document["jobs"]["aab"]["env"]["MODULE_LOI"], "${{ inputs.module_loi }}")
+        self.assertEqual(text.count("inputs.module_loi"), 1, "input module_loi chỉ được đọc qua env của job aab")
+        guard_at = next(i for i, r in enumerate(runs) if 'echo "PLAY_MODULES=$MODULE_LOI"' in r)
+        self.assertIn('case "$MODULE_LOI" in true|false)', runs[guard_at])
+        stage_at = next(i for i, r in enumerate(runs) if "play-bundle.py stage" in r)
+        self.assertTrue(guard_at < stage_at < lint_at)
+        self.assertIn('--modules "$GEN/play-cores/modules"', runs[stage_at])
+        for i in [lint_at, *bundle_at]:
+            self.assertIn('-Pmonika.playModules="$PLAY_MODULES"', runs[i])
+        self.assertIn('play-bundle.py aab --aab "$AAB" "$AAB_MODE"', text)
+        self.assertIn("python3 scripts/play-bundle.py modules", text)
         self.assertIn("--proto '=https'", text)
 
     def test_play_policy_lint_block_is_minimal_and_strict(self):
@@ -553,8 +567,12 @@ class WorkflowSecurityTest(unittest.TestCase):
         # Chỉ bật khi workflow AAB truyền cờ, build thường và lintVital bản GitHub giữ nguyên.
         self.assertIn('gradleProperty("monika.lintPlay")', APP_GRADLE.read_text(encoding="utf-8"))
         self.assertNotIn("checkReleaseBuilds", body)
-        self.assertNotIn("lint", (WORKFLOWS_DIR / "build.yml").read_text(encoding="utf-8").lower(),
-                         "PR này không thêm lint vào CI chung")
+        # CI chung chạy lintVital của cả hai bản (AAB Play từng không dựng được mà PR vẫn xanh);
+        # bộ lint chính sách thì vẫn chỉ ở bundle-play.yml.
+        build = (WORKFLOWS_DIR / "build.yml").read_text(encoding="utf-8")
+        self.assertIn("lintVitalGithubRelease lintVitalPlayRelease", build, "build.yml phải chạy lintVital cả hai bản")
+        self.assertNotIn("monika.lintPlay", build)
+        self.assertNotIn("lintPlayRelease", build)
 
     def test_workflow_floor_never_below_main_baseline(self):
         """Sàn quét không được hạ: main từng dùng 40, hạ nữa là tự bịt mắt trước workflow mới."""

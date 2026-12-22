@@ -29,6 +29,21 @@ configurations.configureEach {
     )
 }
 
+// V212 PR 2b: `-Pmonika.playModules=true` (chỉ workflow bundle-play.yml truyền) → mỗi lõi bản Play một module
+// Play Feature Delivery `:playcore_<lõi>` tải khi cần (xem settings.gradle.kts, build.gradle.kts gốc). Cờ tắt →
+// lõi nằm sẵn trong gói chính như #809 và mọi build khác (GitHub, debug, CI) giữ nguyên.
+val playModules = providers.gradleProperty("monika.playModules").orNull == "true"
+// Lõi → ABI có module, đọc từ engines/play-cores.lock.json; app dùng để biết lõi nào xin Play cài được trên chip này.
+val playCoreAbis: Map<String, List<String>> = if (!playModules) emptyMap() else {
+    @Suppress("UNCHECKED_CAST")
+    val lock = groovy.json.JsonSlurper().parse(rootProject.file("engines/play-cores.lock.json")) as Map<String, Any?>
+    @Suppress("UNCHECKED_CAST")
+    (lock["cores"] as Map<String, Map<String, Any?>>).mapValues { (core, def) ->
+        require(Regex("[a-z0-9_]+").matches(core)) { "Tên lõi lạ trong play-cores.lock.json: $core" }
+        (def["abis"] as List<String>).onEach { require(Regex("[a-z0-9-]+").matches(it)) { "ABI lạ: $it" } }
+    }.toSortedMap()
+}
+
 android {
     namespace = "vn.aow.monika"
     // V152: Android 16 (API 36). targetSdk 36 → bắt buộc edge-to-edge, màn lớn bỏ khoá xoay, predictive back mặc định.
@@ -66,8 +81,15 @@ android {
             applicationId = "com.aow.monika.play"
             buildConfigField("String", "REMOTE_CONFIG_URL", "\"\"")
             buildConfigField("boolean", "APK_DOWNLOAD_ALLOWED", "false")
+            // V212 PR 2b: "lõi:abi|abi;…" các lõi phát qua module tải khi cần; rỗng = lõi đóng sẵn trong gói chính.
+            buildConfigField(
+                "String", "PLAY_CORE_MODULES",
+                "\"" + playCoreAbis.entries.joinToString(";") { (core, abis) -> core + ":" + abis.joinToString("|") } + "\"",
+            )
         }
     }
+    // V212 PR 2b: module lõi bản Play (chỉ khi có cờ). Tên module = `playcore_<lõi>`, CoreManager bản Play dùng đúng tên này.
+    if (playModules) dynamicFeatures += playCoreAbis.keys.map { ":playcore_$it" }
 
     // Khóa ký bản phát hành lấy từ biến môi trường (GitHub Secrets), không bao giờ lưu trong repo.
     val keystore = System.getenv("MONIKA_KEYSTORE")
@@ -106,7 +128,9 @@ android {
     // Mỗi loại chip 1 APK (nhẹ ~1/2) + 1 bản chung cho mọi máy.
     splits {
         abi {
-            isEnable = true
+            // V212 PR 2b: dựng bản Play có module lõi chỉ ra AAB + APK chung tách từ AAB; tắt tách APK theo chip
+            // để AGP không phải ghép split ABI với module dynamic-feature. Build thường giữ nguyên.
+            isEnable = !playModules
             reset()
             include("arm64-v8a", "armeabi-v7a")
             isUniversalApk = true
@@ -304,6 +328,8 @@ dependencies {
     "githubImplementation"(files(arscStripped)) // Chỉ bản GitHub có trình cài/sửa APK game.
     "githubImplementation"(libs.libadb)
     "githubImplementation"(libs.apksig)
+    // V212 PR 2b: xin Google Play cài module lõi tải khi cần. Chỉ bản Play; bản GitHub không kéo thư viện Play.
+    "playImplementation"(libs.play.feature.delivery)
     sevenZipTestNatives(libs.sevenzip.jvm.natives)
     implementation(project(":j2me")) // Giả lập Java J2ME (J2ME Loader nhúng sẵn)
     // V212: FFmpeg của J2ME (đổi âm thanh ADPCM) chưa có bản căn trang 16 KB → chỉ bản GitHub; :j2me để compileOnly.
@@ -311,6 +337,7 @@ dependencies {
     // V142: màn đọc PDF (PdfRenderer có sẵn của Android, không thêm thư viện ngoài).
     implementation(project(":reader"))
     testImplementation(libs.junit)
+    testImplementation(libs.androidx.work.testing) // chạy thử worker: nhập game, có/không vào chế độ nền trước
     testImplementation(libs.kotlinx.coroutines.test)
     // V196: kiểm redirect 302 thật ở mỗi hop mà không cần mạng (máy chủ HTTPS cục bộ trong test)
     testImplementation(libs.okhttp.mockwebserver)

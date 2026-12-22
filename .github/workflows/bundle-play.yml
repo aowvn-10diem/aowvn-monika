@@ -11,6 +11,10 @@ on:
         description: "SHA đầy đủ 40 ký tự trên main để dựng (bỏ trống = commit main lúc bấm)"
         required: false
         default: ""
+      module_loi:
+        description: "Mỗi lõi một module Google Play tải khi cần (tắt = lõi nằm trong gói chính)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -60,6 +64,7 @@ jobs:
           git -c advice.detachedHead=false checkout -q "$SELECTED_SHA"
           python3 scripts/test-play-bundle.py
           python3 scripts/test-prepare-core-build.py
+          python3 scripts/play-bundle.py modules
           python3 scripts/play-bundle.py plan >> "$GITHUB_OUTPUT"
 
   loi:
@@ -120,6 +125,8 @@ jobs:
     env:
       SELECTED_SHA: ${{ needs.chuan-bi.outputs.sha }}
       GEN: app/build/generated
+      # V212 PR 2b: true = mỗi lõi một module Play Feature Delivery `:playcore_<lõi>` (Gradle -Pmonika.playModules).
+      MODULE_LOI: ${{ inputs.module_loi }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -148,15 +155,22 @@ jobs:
           curl --disable --fail --silent --show-error --location --proto '=https' --tlsv1.2 --max-time 300 \
             --output "$RUNNER_TEMP/ruffle-tai/ruffle.tgz" "$URL"
           python3 scripts/play-bundle.py ruffle --tarball "$RUNNER_TEMP/ruffle-tai/ruffle.tgz" --out "$GEN/play-ruffle/assets"
+      - name: Chốt cờ module lõi (chỉ nhận true/false)
+        run: |
+          set -euo pipefail
+          case "$MODULE_LOI" in true|false) ;; *) echo "::error::module_loi phải là true/false"; exit 1 ;; esac
+          echo "PLAY_MODULES=$MODULE_LOI" >> "$GITHUB_ENV"
       - name: Kiểm lõi (SHA, commit, ABI, căn trang 16 KB) và đổ vào thư mục sinh ra
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/ra"
+          MODULES=()
+          if [ "$PLAY_MODULES" = true ]; then MODULES=(--modules "$GEN/play-cores/modules"); fi
           python3 scripts/play-bundle.py stage --artifacts "$RUNNER_TEMP/loi" \
-            --jni "$GEN/play-cores/jni" --assets "$GEN/play-cores/assets" --report "$RUNNER_TEMP/ra/loi"
+            --jni "$GEN/play-cores/jni" --assets "$GEN/play-cores/assets" --report "$RUNNER_TEMP/ra/loi" "${MODULES[@]}"
           cat "$RUNNER_TEMP/ra/loi/LOI-VA-GIAY-PHEP.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Android Lint bộ chính sách (lintPlayRelease)
-        run: ./gradlew lintPlayRelease -Pmonika.lintPlay=true --console=plain
+        run: ./gradlew lintPlayRelease -Pmonika.lintPlay=true -Pmonika.playModules="$PLAY_MODULES" --console=plain
       - uses: actions/upload-artifact@v7
         if: always()
         continue-on-error: true
@@ -168,7 +182,7 @@ jobs:
       # packagePlayReleaseUniversalApk = `bundletool build-apks --mode=universal` có sẵn trong Android Gradle Plugin
       # (bundletool đi theo phiên bản AGP ghim ở libs.versions.toml), không tải jar bundletool riêng.
       - name: Dựng AAB (không ký)
-        run: ./gradlew bundlePlayRelease packagePlayReleaseUniversalApk --console=plain
+        run: ./gradlew bundlePlayRelease packagePlayReleaseUniversalApk -Pmonika.playModules="$PLAY_MODULES" --console=plain
       - name: Gỡ chữ ký debug khỏi AAB, kiểm mapping R8
         run: |
           set -euo pipefail
@@ -176,6 +190,9 @@ jobs:
           MAPPING=app/build/outputs/mapping/playRelease/mapping.txt
           test -s "$AAB" && test -s "$MAPPING"
           python3 scripts/check-r8-mapping.py "$MAPPING"
+          # V212 PR 2b: lõi nằm đúng module của nó (hoặc đúng gói chính khi tắt module), không lẫn hai nơi.
+          AAB_MODE=--base; if [ "$PLAY_MODULES" = true ]; then AAB_MODE=--modules; fi
+          python3 scripts/play-bundle.py aab --aab "$AAB" "$AAB_MODE" | tee -a "$GITHUB_STEP_SUMMARY"
           # Gradle ký bằng khóa debug khi không có khóa phát hành; gỡ để AAB để trống chữ ký (sếp tự ký).
           zip -q -d "$AAB" 'META-INF/*'
           VERIFY=$(jarsigner -verify "$AAB" 2>&1 || true)

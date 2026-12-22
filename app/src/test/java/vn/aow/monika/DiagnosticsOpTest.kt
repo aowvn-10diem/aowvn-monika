@@ -174,6 +174,20 @@ class DiagnosticsOpTest {
         assertEquals(1, opFails().size)
     }
 
+    /** Lỗi tự khai [vn.aow.monika.diag.KnownFailure]: chuyện thường chỉ ghi vệt; lỗi thật vẫn báo và mang mã gốc. */
+    @Test fun knownFailuresClassifyThemselvesAndCarryTheirCode() {
+        class Known(override val expected: Boolean, override val diagCode: String?) : IOException("câu cho người chơi"),
+            vn.aow.monika.diag.KnownFailure
+        Diagnostics.opFail(app, Op.OPEN_GAME, "tai-loi:x", Known(expected = true, diagCode = "play=CANCELED"))
+        Diagnostics.opFail(app, Op.OPEN_GAME, "tai-loi:x", IOException("bọc", Known(expected = true, diagCode = null)))
+        assertTrue(opFails().isEmpty())
+        assertTrue(sent.isEmpty())
+        assertTrue(vn.aow.monika.diag.Breadcrumbs.read(app, android.os.Process.myPid()).any { it.contains("play=CANCELED") && it.contains("không báo") })
+        Diagnostics.opFail(app, Op.OPEN_GAME, "tai-loi:x", Known(expected = false, diagCode = "play=OTHER mã=-100"))
+        val r = opFails().single()
+        assertTrue(r.detail, r.detail.contains("[play=OTHER mã=-100]"))
+    }
+
     @Test fun opFailSkipsDeclaredExpectedErrorsButStillReportsRealOnes() {
         // V202 (L1-opfail): lỗi do người chơi chọn nhầm bản vá là luồng bình thường → chỉ ghi vệt.
         Diagnostics.opFail(app, Op.PATCH_ROM, "nhan-dang-ban-va", PatchException("không nhận ra định dạng bản vá"), "game.nds",
