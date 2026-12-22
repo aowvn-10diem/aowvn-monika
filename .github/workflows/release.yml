@@ -121,7 +121,7 @@ jobs:
             17
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
       - name: Cài NDK cho J2ME Loader
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;22.1.7171670" "cmake;3.22.1" > /dev/null
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;22.1.7171670" "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
       - name: Giải mã khóa ký
         env:
           KEYSTORE_BASE64: ${{ secrets.MONIKA_KEYSTORE_BASE64 }}
@@ -220,7 +220,7 @@ jobs:
         with: {distribution: temurin, java-version: "21\n17"}
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
       - name: Cài NDK cho J2ME Loader
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;22.1.7171670" "cmake;3.22.1" > /dev/null
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;22.1.7171670" "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
       - name: Dựng và kiểm APK đã ký, chỉ giữ trong runner
         env:
           KEYSTORE_BASE64: ${{ secrets.MONIKA_KEYSTORE_BASE64 }}

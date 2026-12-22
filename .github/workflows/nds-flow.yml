@@ -25,7 +25,7 @@ jobs:
         run: python3 scripts/test-ci-nds-adb.py
       - name: Unit trên cấu hình sản phẩm
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;22.1.7171670" "cmake;3.22.1" > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;22.1.7171670" "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
           ./gradlew testDebugUnitTest --console=plain
       - name: ROM tự sinh và bridge x86_64 chỉ trong APK CI
         run: python3 scripts/ci-nds-fixture.py prepare --out "$RUNNER_TEMP/v106"

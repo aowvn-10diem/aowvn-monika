@@ -32,7 +32,7 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
       - name: Cài NDK cho J2ME Loader
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;22.1.7171670" "cmake;3.22.1" > /dev/null
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;22.1.7171670" "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
       - name: Build APK release (R8, ký khóa debug)
         run: |
           ./gradlew assembleGithubRelease --console=plain
@@ -167,7 +167,7 @@ jobs:
           python3 scripts/ci-user-path.py prepare --out "$RUNNER_TEMP/v33-fixture" --rgss-tag "$RGSS_TAG"
       - name: Cài NDK và build APK test với config/TLS fixture
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;22.1.7171670" "cmake;3.22.1" > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;22.1.7171670" "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
           # V33 fixture replaces production config/TLS; unfiltered unit tests run in Build on production config.
           ./gradlew assembleGithubDebug --console=plain
       - name: Bật KVM

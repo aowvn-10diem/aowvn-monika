@@ -34,7 +34,8 @@ android {
     // V152: Android 16 (API 36). targetSdk 36 → bắt buộc edge-to-edge, màn lớn bỏ khoá xoay, predictive back mặc định.
     compileSdk = 36
     // Cùng NDK với :j2me: để AGP có llvm-strip và cắt ký hiệu debug khỏi libc++_shared/oboe/javam3g/mmapi... (≈ −14 MB APK; trước đó log báo "Unable to strip").
-    ndkVersion = "22.1.7171670"
+    // V212: r27 (căn trang 16 KB mặc định). :libretrodroid vẫn tự dựng bằng NDK 22 kèm cờ căn 16 KB.
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.aow.monika"
@@ -121,7 +122,8 @@ android {
         compose = true
         buildConfig = true
     }
-    // Thư viện native trùng tên giữa các gói (LibretroDroid, ffmpeg của J2ME Loader...) → lấy 1 bản.
+    // Thư viện native trùng tên giữa các gói (libc++_shared của :j2me và của ffmpeg bản GitHub) → lấy 1 bản.
+    // Bản Play không có ffmpeg nên chỉ còn bản của :j2me (NDK r27, căn 16 KB); scripts/check-play-apk.py chặn bản lệch.
     packaging {
         jniLibs {
             pickFirsts += listOf("**/libc++_shared.so")
@@ -270,6 +272,8 @@ dependencies {
     "githubImplementation"(libs.apksig)
     sevenZipTestNatives(libs.sevenzip.jvm.natives)
     implementation(project(":j2me")) // Giả lập Java J2ME (J2ME Loader nhúng sẵn)
+    // V212: FFmpeg của J2ME (đổi âm thanh ADPCM) chưa có bản căn trang 16 KB → chỉ bản GitHub; :j2me để compileOnly.
+    "githubImplementation"(libs.mobile.ffmpeg)
     // V142: màn đọc PDF (PdfRenderer có sẵn của Android, không thêm thư viện ngoài).
     implementation(project(":reader"))
     testImplementation(libs.junit)
