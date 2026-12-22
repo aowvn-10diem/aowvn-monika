@@ -1,6 +1,9 @@
 package vn.aow.monika.runner
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntSize
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,4 +30,19 @@ class GripFrameTest {
     }
 
     @Test fun portraitNeverHasGrips() = assertEquals(0, grip(4f / 3f, w = 390, h = 844))
+
+    /** 3DS (Citra khai 0,8333) và NDS đổi được bố cục hai màn → luôn giữ kiểu đè. */
+    @Test fun dualScreenSystemsKeepKeysOnTop() {
+        assertFalse(GripFrame.allows(PadLayout.NDS))
+        assertFalse(GripFrame.allows(PadLayout.N3DS))
+        assertTrue(GripFrame.allows(PadLayout.PS))
+    }
+
+    @Test fun keysNeverLeaveTheGripArea() {
+        val area = IntSize(160, 220)
+        val pad = IntSize(150, 200)
+        assertEquals(Offset(5f, -10f), GripFrame.keepInside(Offset(80f, -90f), pad, 1f, area))
+        assertEquals(Offset(-3f, 4f), GripFrame.keepInside(Offset(-3f, 4f), pad, 1f, area))
+        assertEquals(Offset.Zero, GripFrame.keepInside(Offset(80f, 90f), pad, 1.2f, area))
+    }
 }

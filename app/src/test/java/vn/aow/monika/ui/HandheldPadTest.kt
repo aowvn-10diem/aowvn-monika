@@ -185,6 +185,39 @@ class HandheldPadTest {
     @Test @Config(qualifiers = "w800dp-h360dp-land-xxhdpi")
     fun gripsSnesShort() = grips(PadLayout.SNES, "L", "R", "X", "Y", "A", "B", "SELECT", "START", "Tua nhanh")
 
+    /** Phím đã dời ở màn dọc và cỡ "Lớn" không được làm phím bị tay cầm cắt khi xoay ngang. */
+    @Test @Config(qualifiers = "w844dp-h390dp-land-xxhdpi")
+    fun movedAndLargeKeysStayWholeInsideGrips() {
+        Prefs(rule.activity).controllerOptions = ControllerOptions(haptic = HapticLevel.OFF, size = 1.2f)
+        val state = InGameState()
+        rule.setContent {
+            val density = LocalDensity.current
+            state.gripWidth = with(density) { 162.dp.roundToPx() }
+            state.scale = 1.2f
+            state.dpadOffset = with(density) { Offset(80.dp.toPx(), 60.dp.toPx()) }
+            state.faceOffset = with(density) { Offset(-80.dp.toPx(), -200.dp.toPx()) }
+            MonikaTheme {
+                InGameOverlay(
+                    state = state, system = "PS", title = "Game thử", layout = PadLayout.PS, showPad = true,
+                    send = { _, _ -> }, onBack = {}, onSave = {}, onLoad = {}, onTurbo = {}, onOpacity = {}, onEditDone = {},
+                )
+            }
+        }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.shot("may-cam-tay-ps-ngang-doi-phim")
+        val left = rule.onNodeWithTag(GRIP_LEFT_TAG).fetchSemanticsNode().boundsInRoot
+        val right = rule.onNodeWithTag(GRIP_RIGHT_TAG).fetchSemanticsNode().boundsInRoot
+        // boundsInRoot là phần còn thấy: nút bị cắt thì khung méo (không còn vuông).
+        fun whole(description: String, grip: androidx.compose.ui.geometry.Rect) {
+            val b = rule.onNodeWithContentDescription(description).fetchSemanticsNode().boundsInRoot
+            assertTrue("$description $b bị cắt", kotlin.math.abs(b.width - b.height) <= 2f && b.width > 0f)
+            assertTrue("$description $b ra ngoài $grip", b.left >= grip.left - 1f && b.right <= grip.right + 1f &&
+                b.top >= grip.top - 1f && b.bottom <= grip.bottom + 1f)
+        }
+        whole("Phím hướng, hỗ trợ đi chéo", left)
+        listOf("△", "□", "○", "×").forEach { whole("Nút $it", right) }
+    }
+
     /** Ẩn phím (tự ẩn hoặc cắm tay cầm) thì không còn tay cầm trên màn. */
     @Test @Config(qualifiers = "w844dp-h390dp-land-xxhdpi")
     fun hiddenPadHasNoGrips() {

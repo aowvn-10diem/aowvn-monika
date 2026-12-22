@@ -437,16 +437,17 @@ private fun EditChip(text: String, on: Boolean, onClick: () -> Unit) {    Text(
 
 /** Cụm phím kéo được khi đang chỉnh; lúc chơi thì phím hoạt động bình thường. */
 @Composable
-internal fun Movable(state: InGameState, offset: Offset, onMove: (Offset) -> Unit, content: @Composable () -> Unit) {
+internal fun Movable(state: InGameState, offset: Offset, onMove: (Offset) -> Unit, scale: Float = state.scale, content: @Composable () -> Unit) {
+    val move by rememberUpdatedState(onMove)
     Box(
         Modifier.offset { IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) }
-            .graphicsLayer { scaleX = state.scale; scaleY = state.scale },
+            .graphicsLayer { scaleX = scale; scaleY = scale },
     ) {
         content()
         if (state.editing) {
             Box(
                 Modifier.matchParentSize().clip(Radius.large).border(2.dp, Color(0xFFFF7F78), Radius.large).background(Color(0x22FF7F78))
-                    .pointerInput(Unit) { detectDragGestures { ch, drag -> ch.consume(); onMove(drag) } },
+                    .pointerInput(Unit) { detectDragGestures { ch, drag -> ch.consume(); move(drag) } },
             )
         }
     }

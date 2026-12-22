@@ -8,8 +8,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import vn.aow.monika.R
 import vn.aow.monika.ui.controls.*
@@ -40,11 +43,10 @@ internal fun GripPad(layout: PadLayout, state: InGameState, send: (Int, Int) -> 
                 Grip(width, left = true, Modifier.align(Alignment.CenterStart).testTag(GRIP_LEFT_TAG)) {
                     val (outer, inner) = when (layout) {
                         PadLayout.PS -> "L2" to "L"; PadLayout.N64 -> "Z" to "L"; PadLayout.DC -> "LT" to null
-                        PadLayout.N3DS -> "ZL" to "L"; PadLayout.GB, PadLayout.RPG, PadLayout.GEN -> null to null; else -> null to "L"
+                        PadLayout.GB, PadLayout.RPG, PadLayout.GEN -> null to null; else -> null to "L"
                     }
                     Shoulders(outer, KeyEvent.KEYCODE_BUTTON_L2, inner, KeyEvent.KEYCODE_BUTTON_L1, left = true, send)
-                    Spacer(Modifier.weight(1f))
-                    Movable(state, state.dpadOffset, { state.dpadOffset += it }) {
+                    GripArea(state, state.dpadOffset, { state.dpadOffset = it }) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             if (useStick) MonikaStick({ x, y -> motion(STICK_LEFT, x, y) }) else MonikaDPad(send)
                             if (layout.hasStick) {
@@ -56,18 +58,16 @@ internal fun GripPad(layout: PadLayout, state: InGameState, send: (Int, Int) -> 
                             }
                         }
                     }
-                    Spacer(Modifier.weight(1f))
                     PillKey("SELECT", KeyEvent.KEYCODE_BUTTON_SELECT, send)
                 }
                 // Phải
                 Grip(width, left = false, Modifier.align(Alignment.CenterEnd).testTag(GRIP_RIGHT_TAG)) {
                     val (outer, inner) = when (layout) {
-                        PadLayout.PS -> "R2" to "R"; PadLayout.DC -> "RT" to null; PadLayout.N3DS -> "ZR" to "R"
+                        PadLayout.PS -> "R2" to "R"; PadLayout.DC -> "RT" to null
                         PadLayout.GB, PadLayout.RPG, PadLayout.GEN -> null to null; else -> null to "R"
                     }
                     Shoulders(outer, KeyEvent.KEYCODE_BUTTON_R2, inner, KeyEvent.KEYCODE_BUTTON_R1, left = false, send)
-                    Spacer(Modifier.weight(1f))
-                    Movable(state, state.faceOffset, { state.faceOffset += it }) {
+                    GripArea(state, state.faceOffset, { state.faceOffset = it }) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             // Tay 6 nút: hàng X Y Z nằm ngay trên A B C.
                             if (gen) Row {
@@ -77,7 +77,6 @@ internal fun GripPad(layout: PadLayout, state: InGameState, send: (Int, Int) -> 
                             FaceButtons(layout, send, motion, compact = true)
                         }
                     }
-                    Spacer(Modifier.weight(1f))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                         PillKey("START", KeyEvent.KEYCODE_BUTTON_START, send, modifier = Modifier.weight(1f, fill = false))
                         if (onFast != null) {
@@ -88,6 +87,24 @@ internal fun GripPad(layout: PadLayout, state: InGameState, send: (Int, Int) -> 
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Khoảng giữa tay cầm cho cụm phím. Độ dời và cỡ dùng chung với màn dọc nên khi vẽ bị giới hạn: phóng to tối đa vừa khoảng,
+ * dời không quá mép → cụm phím luôn nằm trọn, không bị tay cầm cắt. Giá trị đã lưu chỉ đổi khi người chơi kéo ở màn này.
+ */
+@Composable
+private fun ColumnScope.GripArea(state: InGameState, offset: Offset, onSet: (Offset) -> Unit, content: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val area = IntSize(constraints.maxWidth, constraints.maxHeight)
+        var size by remember { mutableStateOf(IntSize.Zero) }
+        val scale = if (size.width > 0 && size.height > 0)
+            minOf(state.scale, area.width / size.width.toFloat(), area.height / size.height.toFloat()) else minOf(state.scale, 1f)
+        val shown = GripFrame.keepInside(offset, size, scale, area)
+        Movable(state, shown, { drag -> onSet(GripFrame.keepInside(shown + drag, size, scale, area)) }, scale) {
+            Box(Modifier.wrapContentSize(unbounded = true).onSizeChanged { size = it }) { content() }
         }
     }
 }

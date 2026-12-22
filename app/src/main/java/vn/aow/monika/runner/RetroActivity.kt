@@ -544,7 +544,7 @@ class RetroActivity : ComponentActivity() {
         if (!portrait) {
             // Tay cầm hai bên (bộ nút máy cầm tay): thu khung game vào giữa khi đủ chỗ và phím đang hiện.
             val width = dm.widthPixels
-            val grip = if (ui.padVisible && padLayout != PadLayout.NDS)
+            val grip = if (ui.padVisible && GripFrame.allows(padLayout))
                 GripFrame.gripPx(width, dm.heightPixels, dm.density, sideCutout(), aspect) else 0
             ui.gripWidth = grip
             val avail = width - 2 * grip
