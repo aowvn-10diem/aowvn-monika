@@ -1,0 +1,18 @@
+# [A110] Màn chào lần đầu (V212) che menu nổi khi app chưa có game: thấy thì bấm "Để sau".
+# Bản chưa có màn chào thì vào thẳng "Menu" và bỏ qua khối runFlow.
+appId: com.aow.monika
+---
+- extendedWaitUntil:
+    visible: "Menu|Chào bạn đến với Aow Monika"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "Chào bạn đến với Aow Monika"
+    commands:
+      - scrollUntilVisible:
+          element: "Để sau"
+          direction: DOWN
+      - tapOn: "Để sau"
+- extendedWaitUntil:
+    visible: "Menu"
+    timeout: 20000
