@@ -153,13 +153,29 @@ val playConfig by tasks.registering(Exec::class) {
     val source = rootProject.file("config/monika-config.json")
     val script = rootProject.file("scripts/play-config.py")
     val output = layout.buildDirectory.file("generated/play-assets/monika-config.json")
-    inputs.files(source, script)
+    // V212: catalog Play chỉ giữ hệ có lõi đóng sẵn, đọc từ tệp khóa này.
+    val playCores = rootProject.file("engines/play-cores.lock.json")
+    inputs.files(source, script, playCores)
     outputs.file(output)
     commandLine("python3", script.absolutePath, source.absolutePath, output.get().asFile.absolutePath)
 }
 android.sourceSets["play"].assets.srcDir(playConfig.map {
     layout.buildDirectory.dir("generated/play-assets").get().asFile
 })
+// V212: lõi libretro + tệp hệ thống và Ruffle đóng sẵn cho bản Play (khai trong `engines/play-cores.lock.json`).
+// Workflow dựng AAB đổ tệp vào các thư mục sinh ra này trước khi build; Gradle không tải gì. Build thường (debug, CI)
+// để trống vẫn build được — khi đó bản Play báo "chưa hỗ trợ" cho hệ thiếu lõi.
+android.sourceSets["play"].jniLibs.srcDir(layout.buildDirectory.dir("generated/play-cores/jni"))
+android.sourceSets["play"].assets.srcDir(layout.buildDirectory.dir("generated/play-cores/assets"))
+android.sourceSets["play"].assets.srcDir(layout.buildDirectory.dir("generated/play-ruffle/assets"))
+// libretrodroid `dlopen` lõi theo đường dẫn tuyệt đối → bản Play cần `.so` được giải ra nativeLibraryDir,
+// cả khi cài từ APK lẫn từ AAB qua Google Play. Chỉ flavor play; bản GitHub giữ nguyên cách đóng gói.
+androidComponents {
+    onVariants(selector().withFlavor("distribution" to "play")) { variant ->
+        variant.packaging.jniLibs.useLegacyPackaging.set(true)
+        variant.packaging.jniLibs.useLegacyPackagingFromBundle.set(true)
+    }
+}
 // AGP chuyển srcDir thành File khi tạo một số task nên vẫn cần cạnh dependency tường minh.
 tasks.matching {
     it.name.startsWith("mergePlay") && it.name.endsWith("Assets") ||

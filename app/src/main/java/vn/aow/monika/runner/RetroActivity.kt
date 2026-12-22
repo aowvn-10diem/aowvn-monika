@@ -377,7 +377,7 @@ class RetroActivity : ComponentActivity() {
                 AppGraph.cores.ensureCore(coreId, onProgress = { updateStartup(it.stage, it.text) })
             }.getOrElse {
                 startup.finish()
-                startupText = "Không tải được lõi giả lập.\n${it.message}\n\nKiểm tra mạng rồi mở lại game."
+                startupText = AppGraph.cores.failureText(it) // V212: bản Play không khuyên kiểm tra mạng
                 Diagnostics.stage(this@RetroActivity, "core-download-failed")
                 return@launch
             }

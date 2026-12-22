@@ -219,6 +219,49 @@ CITRA_LICENSE_FILES = [
     "license.txt"
 ]
 CITRA_OUTPUT = "citra_libretro_android.so"
+# V212: PS1 cho bản Play. libpicofe chỉ dùng cho bản dựng máy tính/handheld, không cho Android.mk.
+PCSX_UNUSED_SUBMODULES = ["frontend/libpicofe"]
+PCSX_LICENSE_FILES = [
+    "COPYING",
+    "deps/libchdr/LICENSE.txt",
+    "deps/libchdr/deps/lzma-26.02/LICENSE",
+]
+# V212: NDS arm64 cho bản Play. melonDS DS kéo phụ thuộc bằng FetchContent lúc cấu hình; recipe ghim
+# từng nguồn theo SHA, lấy trước vào FETCHCONTENT_BASE_DIR và tắt mạng của FetchContent.
+MDS_DEPS_DIR = ".monika-deps"
+MDS_FETCH_REPOS = {
+    "melonDS": "https://github.com/JesseTG/melonDS.git",
+    "libretro-common": "https://github.com/libretro/libretro-common.git",
+    "embed-binaries": "https://github.com/andoalon/embed-binaries.git",
+    "glm": "https://github.com/g-truc/glm.git",
+    "libslirp": "https://github.com/JesseTG/libslirp-mirror.git",
+    "pntr": "https://github.com/robloach/pntr.git",
+    "fmt": "https://github.com/fmtlib/fmt.git",
+    "yamc": "https://github.com/yohhoy/yamc.git",
+    "span-lite": "https://github.com/martinmoene/span-lite.git",
+    "date": "https://github.com/HowardHinnant/date.git",
+    "zlib": "https://github.com/madler/zlib.git",
+}
+MDS_LICENSE_FILES = [
+    "LICENSE",
+    ".monika-deps/melonds-src/LICENSE",
+    ".monika-deps/melonds-src/freebios/drastic_bios_readme.txt",
+    ".monika-deps/melonds-src/src/blip-buf/license.txt",
+    ".monika-deps/melonds-src/src/dolphin/license_dolphin.txt",
+    ".monika-deps/melonds-src/src/fatfs/LICENSE.txt",
+    ".monika-deps/melonds-src/src/teakra/LICENSE",
+    ".monika-deps/melonds-src/src/tiny-AES-c/unlicense.txt",
+    ".monika-deps/embed-binaries-src/LICENSE",
+    ".monika-deps/glm-src/copying.txt",
+    ".monika-deps/libslirp-src/COPYRIGHT",
+    ".monika-deps/pntr-src/LICENSE.md",
+    ".monika-deps/fmt-src/LICENSE",
+    ".monika-deps/yamc-src/LICENSE",
+    ".monika-deps/span-lite-src/LICENSE.txt",
+    ".monika-deps/date-src/LICENSE.txt",
+    ".monika-deps/zlib-src/LICENSE",
+]
+MDS_OUTPUT = "melondsds_libretro_android.so"
 # codeberg hay trả 429 cho máy CI; SHA đã ghim nên bản sao cho đúng cùng nội dung.
 FETCH_MIRRORS = {
     "https://codeberg.org/soundtouch/soundtouch.git": "https://github.com/azahar-emu/soundtouch.git",
@@ -263,14 +306,35 @@ RECIPES = {
         "toolchain": {"ndk": "29.0.14206865", "api": 21},
         "abis": {"arm64-v8a"},
     },
+    "pcsx_rearmed": {
+        "recipe": "pcsx-rearmed-ndk-v1",
+        "repository": "https://github.com/libretro/pcsx_rearmed.git",
+        "androidMk": "jni/Android.mk",
+        "license": "GPL-2.0-only",
+        "licenseFiles": PCSX_LICENSE_FILES,
+        "submodules": {},
+        "unused": PCSX_UNUSED_SUBMODULES,
+    },
+    "melondsds": {
+        "recipe": "melondsds-cmake-v1",
+        "repository": "https://github.com/JesseTG/melonds-ds.git",
+        "license": "GPL-3.0-or-later",
+        "licenseFiles": MDS_LICENSE_FILES,
+        "fetchContent": MDS_FETCH_REPOS,
+        # C++17 + libc++ mới hơn NDK 22; dùng NDK đã có sẵn trong bộ đệm CI của citra.
+        "toolchain": {"ndk": "29.0.14206865", "api": 26},
+        "abis": {"arm64-v8a"},
+    },
 }
-CMAKE_CORES = {"mgba", "ppsspp", "citra"}
+CMAKE_CORES = {"mgba", "ppsspp", "citra", "melondsds"}
 SYMBOL_CORES = {"ppsspp", "citra"}  # bắt buộc giữ debug info để giải crash
 # Lõi dựng lâu (số phút CI tối đa; mặc định 25): PR chỉ dựng khi mục lock của lõi đó đổi.
-TIMEOUT_MINUTES = {"citra": 120}
+TIMEOUT_MINUTES = {"citra": 120, "melondsds": 60}
 NEEDED = {"libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so"}
 PSP_NEEDED = NEEDED | {"libGLESv2.so", "libEGL.so", "libOpenSLES.so", "libz.so", "libvulkan.so"}
-NEEDED_BY_CORE = {"ppsspp": PSP_NEEDED, "citra": NEEDED | {"libOpenSLES.so"}}
+NEEDED_BY_CORE = {"ppsspp": PSP_NEEDED, "citra": NEEDED | {"libOpenSLES.so"},
+                  "pcsx_rearmed": NEEDED | {"libz.so"},
+                  "melondsds": NEEDED | {"libz.so", "libGLESv2.so", "libEGL.so"}}
 EXPORTS = {
     "retro_api_version", "retro_init", "retro_deinit", "retro_get_system_info",
     "retro_get_system_av_info", "retro_set_environment", "retro_set_video_refresh",
@@ -340,6 +404,17 @@ def load_lock(path, config_path):
                 raise ValueError("Submodule phải ghim đủ đường/nguồn/SHA đã duyệt: " + name)
         elif core["submodules"] != []:
             raise ValueError("Recipe chưa hỗ trợ submodule")
+        fetches = recipe.get("fetchContent")
+        if fetches is not None:
+            pinned = core.get("fetchContent")
+            if (not isinstance(pinned, list) or len(pinned) != len(fetches)
+                    or any(not isinstance(m, dict) or set(m) != {"name", "repository", "commit"}
+                           or any(not isinstance(v, str) for v in m.values()) for m in pinned)
+                    or {m["name"]: m["repository"] for m in pinned} != fetches
+                    or any(not SHA.fullmatch(m["commit"]) for m in pinned)):
+                raise ValueError("FetchContent phải ghim đủ tên/nguồn/SHA đã duyệt: " + name)
+        elif core.get("fetchContent", []) != []:
+            raise ValueError("Recipe chưa hỗ trợ FetchContent")
         if core["patches"] != [] or core["dependencies"] != []:
             raise ValueError("Recipe đầu chưa hỗ trợ phụ thuộc/bản vá ngoài cây nguồn")
     return lock
@@ -398,6 +473,11 @@ def verify_gitlinks(directory, prefix, modules, unused):
     return found
 
 
+def fetch_content_dir(source, name):
+    """Thư mục FetchContent tự tìm khi FETCHCONTENT_FULLY_DISCONNECTED=ON."""
+    return source / MDS_DEPS_DIR / (name.lower() + "-src")
+
+
 def checkout(core, directory):
     fetch_pinned(core["repository"], core["commit"], directory)
     recipe = next((r for r in RECIPES.values() if r["recipe"] == core["recipe"]), {})
@@ -419,6 +499,9 @@ def checkout(core, directory):
             found |= verify_gitlinks(target, path, modules, unused)
         if found != set(modules):
             raise ValueError("Thiếu gitlink submodule trong nguồn")
+    for module in core.get("fetchContent", []):
+        # Đường cố định theo quy ước FetchContent (<tên thường>-src); tên đã đối chiếu recipe ở load_lock.
+        fetch_pinned(module["repository"], module["commit"], fetch_content_dir(directory, module["name"]))
     for name in core["licenseFiles"]:
         file = directory / name
         if not file.is_file() or file.is_symlink() or not file.resolve().is_relative_to(directory.resolve()):
@@ -508,6 +591,21 @@ def build(core_id, source, abi, ndk, cmake=None, ninja=None):
         run([cmake, "--build", directory, "--target", "citra_libretro", "--parallel", "4"], source)
         library = directory / CITRA_OUTPUT
         return library, library
+    if core_id == "melondsds":
+        # Mọi phụ thuộc đã lấy theo SHA vào FETCHCONTENT_BASE_DIR; FULLY_DISCONNECTED cấm FetchContent tải thêm.
+        run([cmake, "-S", source, "-B", directory, "-G", "Ninja",
+             "-DCMAKE_MAKE_PROGRAM=" + str(ninja),
+             "-DCMAKE_TOOLCHAIN_FILE=" + str(ndk / "build/cmake/android.toolchain.cmake"),
+             "-DANDROID_ABI=" + abi, "-DANDROID_PLATFORM=android-26", "-DANDROID_STL=c++_static",
+             "-DCMAKE_BUILD_TYPE=RelWithDebInfo", "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--build-id=sha1",
+             "-DFETCHCONTENT_BASE_DIR=" + str(source / MDS_DEPS_DIR),
+             "-DFETCHCONTENT_FULLY_DISCONNECTED=ON", "-DENABLE_OPENGL=OFF",
+             "-DTRACY_ENABLE=OFF", "-DENABLE_TESTING=OFF"], source)
+        run([cmake, "--build", directory, "--target", "melondsds_libretro", "--parallel", "4"], source)
+        found = sorted(directory.rglob(MDS_OUTPUT))
+        if len(found) != 1:
+            raise ValueError("Không thấy đúng một tệp " + MDS_OUTPUT + " sau khi dựng")
+        return found[0], found[0]
     if core_id == "ppsspp":
         run([cmake, "-S", source, "-B", directory, "-G", "Ninja",
              "-DCMAKE_MAKE_PROGRAM=" + str(ninja),
@@ -586,7 +684,8 @@ def prepare(lock, core_id, abi, ndk, output, lock_path, cmake=None):
                       "builderCommit": recipe_sha, "lockSha256": digest(lock_path),
                       "recipeSha256": digest(Path(__file__)),
                       "toolchain": toolchain, "license": core["license"],
-                      "submodules": core["submodules"], "patches": [], "dependencies": [], **metadata}
+                      "submodules": core["submodules"], "fetchContent": core.get("fetchContent", []),
+                      "patches": [], "dependencies": [], **metadata}
         (pack / "SOURCE.txt").write_text(
             f"{core['repository']}\nCommit: {core['commit']}\nLicense: {core['license']}\n"
             f"Builder: https://github.com/aowvn-10diem/aowvn-monika/commit/{recipe_sha}\n"
@@ -606,6 +705,11 @@ def prepare(lock, core_id, abi, ndk, output, lock_path, cmake=None):
             archive_path = stage / f"{core_id}-{name}-{module['commit']}-source.tar.gz"
             run(["git", "archive", "--format=tar.gz", "--prefix=" + core_id + "/" + module["path"] + "/",
                  "--output=" + str(archive_path), "HEAD"], source / module["path"])
+        for module in core.get("fetchContent", []):
+            dep = fetch_content_dir(source, module["name"])
+            archive_path = stage / f"{core_id}-dep-{module['name']}-{module['commit']}-source.tar.gz"
+            run(["git", "archive", "--format=tar.gz", "--prefix=" + core_id + "-deps/" + dep.name + "/",
+                 "--output=" + str(archive_path), "HEAD"], dep)
         shutil.copyfile(__file__, stage / "BUILD-RECIPE.py")
         shutil.copyfile(lock_path, stage / "sources.lock.json")
         symbols = stage / f"symbols-{core_id}-{abi}.zip"

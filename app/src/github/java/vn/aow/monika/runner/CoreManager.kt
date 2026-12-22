@@ -242,6 +242,9 @@ class CoreManager(
         }
     }
 
+    /** Câu người chơi đọc khi chuẩn bị lõi lỗi; bản GitHub tải lõi từ mạng nên khuyên kiểm tra mạng. */
+    fun failureText(error: Throwable): String = "Không tải được lõi giả lập.\n${error.message}\n\nKiểm tra mạng rồi mở lại game."
+
     companion object {
         private val SUPPORTED_ABIS = setOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
     }

@@ -141,4 +141,129 @@ class PlayDistributionTest(unittest.TestCase):
         with self.assertRaises(ValueError): scanner.check(self.apk)
 
 
+class PlayBundledCoresTest(unittest.TestCase):
+    """V212: catalog Play chỉ giữ hệ có lõi đóng sẵn; quét artifact chặn mã tải-nạp từ mạng."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.apk = Path(self.temp.name, 'play.apk')
+        self.source = json.loads((ROOT / 'config/monika-config.json').read_text(encoding='utf-8'))
+        self.lock = json.loads((ROOT / 'engines/play-cores.lock.json').read_text(encoding='utf-8'))
+        self.cfg = policy.for_play(copy.deepcopy(self.source))
+
+    def fixture(self, dex=b'dex fixture', cfg=None):
+        contents = {
+            'AndroidManifest.xml': b'<manifest package="com.aow.monika.play"/>',
+            'classes.dex': dex,
+            'assets/monika-config.json': json.dumps(self.cfg if cfg is None else cfg).encode(),
+            **{name: b'nonempty asset fixture' for name in scanner.REQUIRED_ASSETS},
+        }
+        with zipfile.ZipFile(self.apk, 'w') as archive:
+            for name, data in contents.items(): archive.writestr(name, data)
+
+    def test_required_systems_have_bundled_cores(self):
+        # Sếp chốt: PSP, NDS, GBA, PS1 (lõi đóng sẵn) + Flash, Java, HTML5 (WebView/Ruffle/J2ME) chơi được trước.
+        systems = {s['id']: s for s in self.cfg['systems']}
+        for sid, core in (('psp', 'ppsspp'), ('nds', 'melondsds'), ('gba', 'mgba'), ('ps1', 'pcsx_rearmed')):
+            with self.subTest(system=sid):
+                self.assertIn(core, self.lock['cores'])
+                self.assertEqual(core, systems[sid]['core'])
+                self.assertIn(core, self.cfg['cores'])
+        self.assertEqual('web', systems['flash']['runner'])
+        self.assertEqual('j2me', systems['java']['runner'])
+        self.assertTrue({'rpgmv', 'tyrano'} <= set(systems))
+
+    def test_only_bundled_libretro_cores_and_no_non_commercial_cores(self):
+        bundled = set(self.lock['cores'])
+        self.assertEqual(set(self.cfg['cores']), bundled & set(self.source['cores']))
+        for system in self.cfg['systems']:
+            if system['runner'] == 'libretro':
+                self.assertIn(system['core'], bundled)
+                self.assertTrue(set(system.get('altCores', [])) <= bundled)
+        self.assertTrue(set(self.cfg['prefetchCores']) <= bundled)
+        for core in ('snes9x', 'genesis_plus_gx'):
+            self.assertNotIn(core, self.cfg['cores'])
+        self.assertFalse({'snes', 'genesis', 'sms', 'gg'} & {s['id'] for s in self.cfg['systems']})
+
+    def test_non_commercial_core_is_dropped_even_if_added_to_lock(self):
+        lock = Path(self.temp.name, 'lock.json')
+        lock.write_text(json.dumps({'cores': {'snes9x': {}, 'genesis_plus_gx': {}, 'mgba': {}}}), encoding='utf-8')
+        self.assertEqual({'mgba'}, set(policy.bundled_cores(lock)))
+        cfg = policy.for_play(copy.deepcopy(self.source), policy.bundled_cores(lock))
+        self.assertEqual(['gba'], [s['id'] for s in cfg['systems'] if s['runner'] == 'libretro'])
+
+    def test_external_apk_and_download_pack_systems_are_removed(self):
+        ids = {s['id'] for s in self.cfg['systems']}
+        runners = {s['runner'] for s in self.cfg['systems']}
+        self.assertFalse({'apk', 'kirikiri', 'renpy', 'rgss', 'onscripter', 'symbian', '3ds'} & ids)
+        self.assertTrue(runners <= {'libretro', 'web', 'j2me'})
+
+    def test_nds_alternatives_keep_only_bundled_cores(self):
+        nds = next(s for s in self.cfg['systems'] if s['id'] == 'nds')
+        self.assertEqual('melondsds', nds['core'])
+        self.assertEqual([], nds['altCores'])  # desmume/melonds chưa đóng sẵn → không hiện lựa chọn lõi
+
+    def test_play_cores_lock_is_well_formed(self):
+        self.assertEqual(1, self.lock['schemaVersion'])
+        self.assertEqual('lib{core}_libretro_android.so', self.lock['jniName'])
+        sources = json.loads((ROOT / 'engines/sources.lock.json').read_text(encoding='utf-8'))
+        for core, entry in self.lock['cores'].items():
+            with self.subTest(core=core):
+                self.assertEqual('engines/sources.lock.json#cores.' + core, entry['source'])
+                self.assertIn(core, sources['cores'], 'Lõi Play phải có công thức dựng từ nguồn ghim (V198)')
+                self.assertTrue(set(entry['abis']) <= set(sources['cores'][core]['abis']))
+                self.assertEqual(sources['cores'][core]['license'], entry['license'])
+        ruffle = self.lock['ruffle']
+        self.assertEqual('@ruffle-rs/ruffle', ruffle['package'])
+        self.assertRegex(ruffle['version'], r'^[0-9]+\.[0-9]+\.[0-9]+$')
+        self.assertTrue(ruffle['integrity'].startswith('sha512-'))
+        self.assertIn('ruffle.js', ruffle['files'])
+        self.assertTrue(all(len(h) == 64 for h in ruffle['files'].values()))
+
+    def test_current_catalog_passes_network_code_scan(self):
+        self.fixture()
+        scanner.check(self.apk)
+
+    def test_github_only_network_classes_are_rejected(self):
+        for marker in scanner.NETWORK_CODE_CLASSES:
+            with self.subTest(marker=marker):
+                self.fixture(dex=b'dex fixture' + marker)
+                with self.assertRaises(ValueError): scanner.check(self.apk)
+
+    def test_network_download_messages_are_rejected_in_dex(self):
+        for text in scanner.NETWORK_CODE_TEXT:
+            for encoding in ('utf-8', 'utf-16le'):
+                with self.subTest(text=text, encoding=encoding):
+                    self.fixture(dex=b'dex fixture' + text.encode(encoding))
+                    with self.assertRaises(ValueError): scanner.check(self.apk)
+
+    def test_shared_class_names_are_not_rejected(self):
+        # Bản Play có lớp cùng tên (CoreManager, SimpleModule, AzaharModule, PackManager) nhưng không tải.
+        shared = (b'Lvn/aow/monika/runner/CoreManager;Lvn/aow/monika/pack/SimpleModule;'
+                  b'Lvn/aow/monika/azahar/AzaharModule;Lvn/aow/monika/pack/PackManager;')
+        self.fixture(dex=b'dex fixture' + shared)
+        scanner.check(self.apk)
+
+    def test_catalog_pointing_to_code_downloads_is_rejected(self):
+        for section, value in (
+                ('cores', {'mgba': {'version': '1', 'url': '', 'note': 'https://buildbot.libretro.com/nightly/'}}),
+                ('modules', {'x': {'url': '', 'note': 'https://github.com/a/b/releases/download/v1/x.zip'}}),
+                ('webPlayers', {'ruffle': {'script': 'https://cdn.jsdelivr.net/npm/@ruffle-rs/ruffle/ruffle.js'}}),
+                ('webPlayers', {'onsyuri': {'script': '', 'module': 'onsyuri'}}),
+                ('systems', [{'id': 'x', 'runner': 'web', 'player': 'https://unpkg.com/x.js'}])):
+            with self.subTest(section=section, value=value):
+                cfg = copy.deepcopy(self.cfg)
+                cfg[section] = value
+                self.fixture(cfg=cfg)
+                with self.assertRaises(ValueError): scanner.check(self.apk)
+
+    def test_non_code_catalog_data_is_not_rejected_by_network_scan(self):
+        # Danh sách chặn quảng cáo không phải mã thực thi; bộ lọc riêng của Play xử lý mục đó.
+        cfg = copy.deepcopy(self.cfg)
+        cfg['adblockFixture'] = {'lists': ['https://cdn.jsdelivr.net/gh/x/y@master/list.txt']}
+        self.fixture(cfg=cfg)
+        scanner.check(self.apk)
+
+
 if __name__ == '__main__': unittest.main()
