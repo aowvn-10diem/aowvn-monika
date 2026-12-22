@@ -493,15 +493,14 @@ class WorkflowSecurityTest(unittest.TestCase):
         self.assertNotIn("scripts/", signing["run"])
 
     def test_bundle_play_is_manual_read_only_and_never_publishes(self):
-        """V212: dựng AAB bản Play chỉ chạy tay trên main, chỉ đọc, không đăng; bí mật chỉ ở bước ký khi chọn ký."""
+        """V212: dựng AAB bản Play chỉ chạy tay trên main, chỉ đọc, không đăng, không đọc bí mật nào (AAB chưa ký, sếp tự ký)."""
         path = WORKFLOWS_DIR / "bundle-play.yml"
         text = path.read_text(encoding="utf-8")
         document = yaml.safe_load(text)
         on = document.get("on", document.get(True))
         self.assertEqual(workflow_triggers(document), {"workflow_dispatch"})
         inputs = on["workflow_dispatch"]["inputs"]
-        self.assertEqual(set(inputs), {"ref", "ky", "module_loi"})
-        self.assertEqual((inputs["ky"]["type"], inputs["ky"]["default"]), ("boolean", False), "mặc định không ký")
+        self.assertEqual(set(inputs), {"ref", "module_loi"})
         # V212 PR 2b: mặc định mỗi lõi một module Play tải khi cần; cờ là boolean, kiểm lại true/false trước khi dùng.
         self.assertEqual((inputs["module_loi"]["type"], inputs["module_loi"]["default"]), ("boolean", True))
         self.assertEqual(document.get("permissions"), {"contents": "read"})
@@ -518,23 +517,11 @@ class WorkflowSecurityTest(unittest.TestCase):
         self.assertEqual(guard["env"]["REQUESTED_REF"], "${{ inputs.ref }}")
         for check in ("^[0-9a-f]{40}$", "merge-base --is-ancestor", "refs/heads/main"):
             self.assertIn(check, guard["run"])
-        # Bí mật ký: đúng 1 bước, chỉ khi chọn ký, chỉ qua env, chỉ tên sẵn có của release.yml, khóa xóa khi xong.
-        with_secrets = [step for step in iter_steps(document) if "secrets." in yaml.safe_dump(step)]
-        self.assertEqual(len(with_secrets), 1, "bí mật ký chỉ được đưa vào đúng 1 bước")
-        signing = with_secrets[0]
-        self.assertEqual(signing.get("if"), "${{ inputs.ky }}")
-        self.assertNotIn("uses", signing)
-        self.assertEqual(text.count("secrets."), len(signing["env"]))
-        release = (WORKFLOWS_DIR / "release.yml").read_text(encoding="utf-8")
-        for name in re.findall(r"secrets\.(\w+)", text):
-            self.assertIn(f"secrets.{name}", release, "chỉ dùng bí mật ký sẵn có của release.yml")
-        run = signing["run"]
-        self.assertIn("trap 'rm -f \"$MONIKA_KEYSTORE\"' EXIT", run)
-        self.assertIn("umask 077", run)
-        for leak in ("echo \"$KEYSTORE", "echo $KEYSTORE", "echo \"$MONIKA_K", "echo $MONIKA_K", "cat \"$MONIKA_KEYSTORE",
-                     "GITHUB_ENV", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"):
-            self.assertNotIn(leak, run, f"bước ký không được in/lưu bí mật: {leak}")
-        self.assertEqual(text.count(".jks"), run.count(".jks"), "tệp khóa chỉ xuất hiện trong bước ký")
+        # Duyệt #815: việc ký là của sếp, workflow không được đọc bí mật nào.
+        self.assertNotIn("secrets.", text, "bundle-play.yml không được đọc bí mật")
+        for name in ("MONIKA_KEYSTORE", "MONIKA_KEY_", ".jks", "keystore"):
+            self.assertNotIn(name, text, f"bundle-play.yml không được đụng khóa ký: {name}")
+        self.assertIn("jar is unsigned", text, "AAB xuất ra phải chưa ký")
         # Artifact không chứa thư mục làm việc hay khóa; kết quả giữ 14 ngày.
         uploads = [s for s in iter_steps(document) if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
         for step in uploads:
@@ -547,7 +534,7 @@ class WorkflowSecurityTest(unittest.TestCase):
         lint_at = next(i for i, r in enumerate(runs) if "lintPlayRelease" in r)
         self.assertIn("-Pmonika.lintPlay=true", runs[lint_at])
         bundle_at = [i for i, r in enumerate(runs) if "bundlePlayRelease" in r]
-        self.assertEqual(len(bundle_at), 2)
+        self.assertEqual(len(bundle_at), 1, "chỉ một bước dựng AAB, không ký")
         self.assertTrue(all(lint_at < i for i in bundle_at))
         self.assertIn("check-play-apk.py \"$APK\" --page-align block", text)
         # V212 PR 2b: cờ module đi qua env đã kiểm true/false, cùng một giá trị cho stage, lint và cả hai lệnh dựng AAB.
