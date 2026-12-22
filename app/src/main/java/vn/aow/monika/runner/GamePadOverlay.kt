@@ -296,12 +296,15 @@ fun InGameOverlay(
         else if (padShown) VirtualPad(layout, state, send, onMotion, Modifier.align(Alignment.BottomCenter),
             chipVisible = headerVisible, bottomReserve = if (headerAtBottom) NDS_BOTTOM_BAR_DP.dp else 0.dp, onFast = onTurbo)
 
-        // V162/V184: nút nhỏ ẩn/hiện phím ảo — luôn hiện, đục, góc trái trên (né nút vai phải khi xoay ngang).
+        // V162/V184: nút nhỏ ẩn/hiện phím ảo — luôn hiện, đục, góc trái trên. Ngang mà phím đè lên game thì hai góc
+        // trên là nút vai (L, L2, ZL), nên đặt giữa cạnh trên.
         if (showPad) {
+            val center = landscape && grip == 0.dp
             PadToggle(
                 hidden = !state.padVisible,
                 onClick = { onPadHiddenChange(state.togglePad()) },
-                modifier = Modifier.align(Alignment.TopStart).windowInsetsPadding(SafeTop).padding(top = 76.dp, start = grip + 8.dp),
+                modifier = Modifier.align(if (center) Alignment.TopCenter else Alignment.TopStart).windowInsetsPadding(SafeTop)
+                    .padding(top = 76.dp, start = if (center) 0.dp else grip + 8.dp),
             )
         }
 
