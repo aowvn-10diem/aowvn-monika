@@ -1,5 +1,8 @@
 package vn.aow.monika.ui.theme
 
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import android.content.Context
 import android.hardware.input.InputManager
 import android.view.InputDevice
@@ -72,6 +75,11 @@ fun rememberGamepadMode(): Boolean {
     return connected || GamepadUiSetting.forced.value
 }
 
+/** Ô được chọn gần nhất trong một vùng, để trả khung chọn về đúng đó sau khi đóng menu. */
+class FocusMemory { var last: FocusRequester? = null }
+
+val LocalFocusMemory = compositionLocalOf<FocusMemory?> { null }
+
 /**
  * Khung chọn cho tay cầm. Đặt TRƯỚC `clickable` trong chuỗi modifier để thấy được trạng thái chọn của nó.
  * Hai viền (tối ngoài, sáng trong) để nhìn rõ trên cả nền sáng lẫn ảnh bìa tối.
@@ -81,7 +89,15 @@ fun Modifier.focusRing(shape: Shape): Modifier {
     if (!LocalGamepadMode.current) return this
     var focused by remember { mutableStateOf(false) }
     val outer = Monika.colors.accentCoral
-    return onFocusChanged { focused = it.isFocused }
+    val memory = LocalFocusMemory.current
+    val own = remember { FocusRequester() }
+    // Ô bị gỡ khỏi màn thì quên đi, không giữ yêu cầu chọn tới chỗ không còn.
+    DisposableEffect(memory) { onDispose { if (memory?.last === own) memory.last = null } }
+    return focusRequester(own)
+        .onFocusChanged {
+            focused = it.isFocused
+            if (it.isFocused) memory?.last = own
+        }
         .then(if (focused) Modifier.border(3.dp, outer, shape).border(5.dp, Color.White, shape) else Modifier)
 }
 

@@ -15,6 +15,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasNoClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -343,4 +347,21 @@ class GameDetailTest {
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
     fun wideLandscapeShowsTwoColumns() = landscapeDetail("v211-trang-game-ngang-rong")
+
+    /** Luồng D (#795): bấm "Save" không được cuộn che mất chính tiêu đề mục Save. */
+    @Test
+    @Config(qualifiers = "w800dp-h360dp-land-xhdpi")
+    fun tappingSaveInLandscapeKeepsTheSaveTitleOnScreen() {
+        val g = game()
+        rule.setContent { MonikaTheme { WindowKindProvider { GameDetailScreen(g, {}, {}) } } }
+        settle("Chia sẻ save")
+        // "Save" xuất hiện hai lần: nút trên thanh Tác vụ (bấm được) và tiêu đề mục ở cột phải.
+        fun title() = rule.onAllNodes(hasText("Save") and hasNoClickAction()).onFirst()
+        val before = title().fetchSemanticsNode().positionInRoot.y
+        rule.onNode(hasText("Save") and hasClickAction()).performClick()
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.awaitComposeLayout { true }
+        title().assertIsDisplayed()
+        assertEquals(before, title().fetchSemanticsNode().positionInRoot.y, 1f)
+    }
 }

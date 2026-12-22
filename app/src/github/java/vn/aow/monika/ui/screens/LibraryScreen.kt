@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.focus.onFocusChanged
 import vn.aow.monika.ui.theme.LocalGamepadMode
 import vn.aow.monika.ui.theme.LocalBottomBarExtra
+import vn.aow.monika.ui.theme.LocalFocusMemory
 import vn.aow.monika.ui.theme.GamepadHintHeight
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.CompositionLocalProvider
@@ -302,7 +303,10 @@ fun LibraryScreen(onSettings: () -> Unit) {
     val gamepad = LocalGamepadMode.current
     val focus = rememberLibraryFocus(section, loaded = scanned != null)
     Screen {
-      CompositionLocalProvider(LocalBottomBarExtra provides if (gamepad) GamepadHintHeight else 0.dp) {
+      CompositionLocalProvider(
+          LocalBottomBarExtra provides if (gamepad) GamepadHintHeight else 0.dp,
+          LocalFocusMemory provides focus.memory,
+      ) {
       Column(
           Modifier.fillMaxSize().onFocusChanged { focus.within = it.hasFocus }.libraryGamepadKeys(
               section, ::selectSection, onAdd = { addSheet = true },

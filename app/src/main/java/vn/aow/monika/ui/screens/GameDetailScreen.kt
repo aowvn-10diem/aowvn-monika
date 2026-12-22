@@ -119,6 +119,9 @@ internal fun GameDetailScreen(game: Game, onPlay: (Game) -> Unit, onBack: () -> 
     val kind = LocalWindowKind.current
     val scope = rememberCoroutineScope()
     var saveTop by remember(game.key) { mutableIntStateOf(0) }
+    // Đỉnh khung cuộn chứa Save: trừ đi để không tính cả thanh tiêu đề vào quãng cuộn.
+    var viewportTop by remember(game.key) { mutableIntStateOf(0) }
+    val viewport = Modifier.onGloballyPositioned { viewportTop = it.positionInRoot().y.toInt() }
     Screen {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
             MonikaHeader(
@@ -140,7 +143,7 @@ internal fun GameDetailScreen(game: Game, onPlay: (Game) -> Unit, onBack: () -> 
                 GameTaskBar(
                     onPlay = { onPlay(game) },
                     onDelete = { confirmDelete = true },
-                    onSave = { scope.launch { scroll.animateScrollTo(saveTop) } },
+                    onSave = { scope.launch { scroll.animateScrollTo(saveTop - viewportTop) } },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -168,7 +171,7 @@ internal fun GameDetailScreen(game: Game, onPlay: (Game) -> Unit, onBack: () -> 
             }
             // Xoay ngang (V211): hai cột. Trái là bìa và nút Chơi, phải là thông tin và save.
             if (kind == WindowKind.PORTRAIT) Column(
-                Modifier.fillMaxSize().verticalScroll(scroll)
+                Modifier.fillMaxSize().then(viewport).verticalScroll(scroll)
                     .padding(start = 16.dp, end = 16.dp, bottom = bottom),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -195,7 +198,7 @@ internal fun GameDetailScreen(game: Game, onPlay: (Game) -> Unit, onBack: () -> 
                     actions()
                 }
                 Column(
-                    Modifier.weight(0.55f).fillMaxHeight().verticalScroll(scroll).padding(bottom = bottom),
+                    Modifier.weight(0.55f).fillMaxHeight().then(viewport).verticalScroll(scroll).padding(bottom = bottom),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     saves()

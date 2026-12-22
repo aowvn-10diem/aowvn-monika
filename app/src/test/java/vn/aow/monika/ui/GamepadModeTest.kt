@@ -1,7 +1,6 @@
 package vn.aow.monika.ui
 
 import android.view.KeyEvent
-import androidx.activity.ComponentActivity
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -13,7 +12,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -44,7 +42,7 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = TestApp::class, sdk = [34], qualifiers = "w360dp-h780dp-xhdpi")
 class GamepadModeTest {
-    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val rule = mainThreadComposeRule()
 
     private val names = listOf("v211-pad-mot", "v211-pad-hai", "v211-pad-ba")
     private val items = listOf(
@@ -181,5 +179,48 @@ class GamepadModeTest {
             val label = focusedLabel()
             assertTrue("khung chọn lọt ra ngoài menu: '$label'", inSheet.any { it in label })
         }
+    }
+
+    private fun focusFirstGame(): String {
+        var steps = 0
+        while ("Mở trang game" !in focusedLabel() && steps < 12) { press(Key.DirectionDown); steps++ }
+        press(Key.DirectionRight)
+        return focusedLabel().also { assertTrue("không chọn được ô game: $it", "Mở trang game" in it) }
+    }
+
+    /** Luồng D (#795): đóng menu xong khung chọn phải về đúng ô đã mở nó, LB/RB vẫn nhận. */
+    @Test fun closingASheetReturnsFocusToTheTileAndShouldersStillWork() {
+        open("v211-tay-cam-truoc-dong-menu")
+        val tile = focusFirstGame()
+        press(Key(KeyEvent.KEYCODE_BUTTON_START))
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.awaitComposeLayout { rule.onAllNodes(hasText("Trang game")).fetchSemanticsNodes().isNotEmpty() }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.awaitComposeLayout { true }
+
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.awaitComposeLayout { rule.onAllNodes(hasText("Trang game")).fetchSemanticsNodes().isEmpty() }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.awaitComposeLayout { true }
+        assertEquals(tile, focusedLabel())
+
+        padButton(KeyEvent.KEYCODE_BUTTON_R1)
+        assertEquals("read", AppGraph.prefs.librarySection)
+    }
+
+    @Test fun closingTheAddSheetOpenedByYKeepsShouldersWorking() {
+        open("v211-tay-cam-truoc-dong-them")
+        val tile = focusFirstGame()
+        padButton(KeyEvent.KEYCODE_BUTTON_Y)
+        rule.awaitComposeLayout { rule.onAllNodes(hasText("Thêm vào Thư viện")).fetchSemanticsNodes().isNotEmpty() }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.awaitComposeLayout { true }
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.awaitComposeLayout { rule.onAllNodes(hasText("Thêm vào Thư viện")).fetchSemanticsNodes().isEmpty() }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.awaitComposeLayout { true }
+        assertEquals(tile, focusedLabel())
     }
 }

@@ -20,7 +20,9 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import vn.aow.monika.ui.theme.GamepadHintBar
+import vn.aow.monika.ui.theme.FocusMemory
 import vn.aow.monika.ui.theme.LocalGamepadMode
+import vn.aow.monika.ui.theme.SheetsOpen
 import vn.aow.monika.ui.theme.dockContentClearance
 
 /**
@@ -41,8 +43,8 @@ internal fun Modifier.libraryGamepadKeys(
         KeyEvent.KEYCODE_BUTTON_X -> onTasks
         else -> null
     }
-    // Nuốt cả lúc nhả nút để Android không quy tiếp Y/X thành phím khác.
-    if (action != null && event.type == KeyEventType.KeyDown) action()
+    // Nuốt cả lúc nhả nút để Android không quy tiếp Y/X thành phím khác. Giữ nút lâu chỉ tính một lần.
+    if (action != null && event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) action()
     action != null
 }
 
@@ -71,6 +73,7 @@ internal fun BoxScope.LibraryHintBar(hasTasks: Boolean) {
 internal class LibraryFocus {
     val top = FocusRequester()
     val page = FocusRequester()
+    val memory = FocusMemory()
     var within by mutableStateOf(false)
 }
 
@@ -80,6 +83,21 @@ internal fun rememberLibraryFocus(section: LibrarySection, loaded: Boolean): Lib
     // Chỉ chủ động chọn khi người dùng đang dùng nút: ở chế độ chạm, chọn sẵn sẽ rơi vào ô tìm và bật bàn phím.
     val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val focus = remember { LibraryFocus() }
+    // Đóng menu: ô đang chọn trong menu biến mất, phải trả khung chọn về ô đã mở nó.
+    val sheetOpen = SheetsOpen.count.intValue > 0
+    var sheetWasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(sheetOpen) {
+        if (sheetOpen) { sheetWasOpen = true; return@LaunchedEffect }
+        if (!sheetWasOpen) return@LaunchedEffect
+        sheetWasOpen = false
+        if (!gamepad || !keys) return@LaunchedEffect
+        repeat(5) {
+            withFrameNanos {}
+            (focus.memory.last ?: focus.page).requestFocus()
+            if (focus.within) return@LaunchedEffect
+        }
+        focus.top.requestFocus()
+    }
     LaunchedEffect(gamepad, keys, section, loaded) {
         if (!gamepad || !keys) return@LaunchedEffect
         // Danh sách lười dựng ô sau lượt bố cục đầu nên thử lại vài khung hình.
