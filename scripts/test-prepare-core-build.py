@@ -197,6 +197,18 @@ class CoreBuildTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Toolchain riêng"):
             self.load()
 
+    def test_citra_build_stops_when_lto_is_not_enabled(self):
+        def build(configure_output):
+            with patch.object(corebuild, "run", side_effect=[configure_output, ""]) as run:
+                corebuild.build("citra", Path("/s/source"), "arm64-v8a", Path("/ndk"), "cmake", "ninja")
+            return [str(a) for a in run.call_args_list[0].args[0]]
+        args = build("-- Configuring\n-- LTO enabled\n-- Done")
+        self.assertIn("-DANDROID_USE_LEGACY_TOOLCHAIN_FILE=OFF", args)
+        self.assertIn("-DCMAKE_CXX_FLAGS_RELEASE=-O3 -DNDEBUG -g", args)
+        for output in ("-- LTO enabled but is unavailable, disabling: gold", "-- LTO disabled", ""):
+            with self.assertRaises(ValueError):
+                build(output)
+
     def test_citra_build_needs_its_own_ndk(self):
         ndk = self.root / "ndk"; ndk.mkdir()
         (ndk / "source.properties").write_text("Pkg.Revision = 22.1.7171670\n")
