@@ -54,9 +54,18 @@ def nodes(out: Path) -> list[ET.Element]:
     return list(ET.fromstring(xml).iter("node"))
 
 
-def tap(node: ET.Element, up: int = 0) -> None:
+def center(node: ET.Element) -> tuple[str, str]:
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
-    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2 - up))
+    return str((x1 + x2) // 2), str((y1 + y2) // 2)
+
+
+def tap(node: ET.Element) -> None:
+    adb("shell", "input", "tap", *center(node))
+
+
+def press(node: ET.Element, millis: int) -> None:
+    x, y = center(node)
+    adb("shell", "input", "swipe", x, y, x, y, str(millis))
 
 
 def shot(out: Path, name: str) -> None:
@@ -89,7 +98,42 @@ def wait(out: Path, wanted: str, seconds: int = 90, helpers: tuple[str, ...] = (
                 adb("shell", "input", "swipe", "500", "1500", "500", "700", "300", check=False)
         time.sleep(2)
     shot(out, "loi")
+    (out / "logcat-pack.txt").write_text(adb("logcat", "-d", check=False), encoding="utf-8")
     raise SystemExit(f"Không thấy “{wanted}” sau {seconds} giây")
+
+
+def in_picker(out: Path) -> list[ET.Element]:
+    """Các phần tử của trình chọn tệp hệ thống đang hiện; rỗng khi nó đã đóng."""
+    return [n for n in nodes(out) if n.get("package", "").endswith("documentsui")]
+
+
+def pick_rom(out: Path) -> None:
+    """Chọn ROM trong trình chọn tệp. Cách xếp tệp khác nhau theo bản Android nên thử lần lượt nhiều kiểu bấm."""
+    time.sleep(3)  # ngăn chọn tệp còn đang trượt thì tọa độ vừa đọc bị cũ
+    as_list = [n for n in in_picker(out) if n.get("content-desc") == "List view"]
+    if as_list:
+        print("Đổi trình chọn tệp sang dạng danh sách")
+        tap(as_list[0])
+    for way in ("chạm", "nhấn", "giữ rồi bấm Mở", "bàn phím") * 2:
+        time.sleep(3)
+        hit = [n for n in in_picker(out) if n.get("text") == ROM_NAME]
+        if not hit:
+            return
+        print(f"Bấm tệp ({way}) tại {hit[-1].get('bounds')}")
+        if way == "chạm":
+            tap(hit[-1])
+        elif way == "nhấn":
+            press(hit[-1], 150)
+        elif way == "giữ rồi bấm Mở":
+            press(hit[-1], 1200)
+            time.sleep(2)
+            confirm = [n for n in in_picker(out)
+                       if (n.get("text") or n.get("content-desc") or "").lower() in ("open", "select")]
+            if confirm:
+                tap(confirm[0])
+        else:  # đưa tiêu điểm xuống danh sách tệp rồi Enter
+            adb("shell", "input", "keyevent", "KEYCODE_TAB", "KEYCODE_DPAD_DOWN", "KEYCODE_ENTER")
+        shot(out, "chon-tep")
 
 
 def launch() -> None:
@@ -113,15 +157,7 @@ def run(apk: str, out: Path) -> None:
 
     tap(wait(out, "Chọn tệp ROM"))
     wait(out, ROM_NAME, helpers=("Show roots", "Downloads"))
-    # Ngăn chọn tệp còn đang trượt thì tọa độ vừa đọc bị cũ: đợi yên rồi đọc lại, bấm tới khi trình chọn đóng.
-    # Lẻ lượt bấm vào tên, chẵn lượt bấm vào hình phía trên tên (Android 11 xếp dạng lưới).
-    for attempt in range(6):
-        time.sleep(3)
-        hit = [n for n in nodes(out) if n.get("text") == ROM_NAME]
-        if not hit:
-            break
-        print(f"Bấm tệp lần {attempt + 1} tại {hit[-1].get('bounds')}")
-        tap(hit[-1], up=0 if attempt % 2 == 0 else 100)
+    pick_rom(out)
     wait(out, "Đã thấy ROM đúng bản")
     shot(out, "2-thay-rom")
     tap(wait(out, "Ghép ngay"))
