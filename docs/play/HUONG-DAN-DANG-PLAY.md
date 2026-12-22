@@ -1,0 +1,223 @@
+# Hướng dẫn sếp đăng Aow Monika lên Google Play
+
+Tài liệu cho sếp, bấm theo từng bước. Việc **chỉ sếp làm**: ký, PEPK, mọi thao tác trong Play Console. Không ai khác cầm khóa ký hay mật khẩu. Tài liệu này **không chứa** khóa, mật khẩu hay token nào.
+
+- Tên gói: `com.aow.monika.play` (cài song song bản GitHub `com.aow.monika`).
+- targetSdk 36, minSdk 26 (Android 8.0).
+- Tài liệu đi kèm trong `docs/play/`: `mo-ta-cua-hang.md`, `data-safety.md`, `chinh-sach-rieng-tu.md`, `privacy-policy.md`.
+- Tên nút Play Console ghi theo giao diện tiếng Anh, kèm nghĩa tiếng Việt. Google hay đổi chữ trên nút; khác thì tìm mục gần nghĩa nhất.
+
+## Thứ tự làm
+
+| Bước | Việc | Ai | Ước lượng |
+|---|---|---|---|
+| 0 | Chuẩn bị: trang chính sách công khai, email liên hệ, ảnh | Sếp + đội | 1 buổi |
+| 1 | Lấy AAB từ GitHub Actions | Sếp | 15 phút |
+| 2 | Tạo app trong Play Console | Sếp | 10 phút |
+| 3 | Play App Signing bằng khóa hiện tại (PEPK) | Sếp | 30 phút |
+| 4 | Khai báo trong "Set up your app" (chính sách, Data safety, phân loại…) | Sếp | 1–2 giờ |
+| 5 | Hồ sơ cửa hàng (mô tả, ảnh) | Sếp | 1 giờ |
+| 6 | Thử kín (closed testing) đủ người, đủ ngày | Sếp + người thử | ≥ 14 ngày |
+| 7 | Xin lên bản chính thức (production) | Sếp | 30 phút + chờ duyệt |
+
+## Bước 0. Chuẩn bị trước
+
+1. **Trang chính sách quyền riêng tư công khai.** Play bắt buộc một link mở được không cần đăng nhập. Nội dung lấy từ `docs/play/chinh-sach-rieng-tu.md` và `docs/play/privacy-policy.md`, đăng lên trang web monika.aow.vn (nhánh `trang-web`), ví dụ `https://monika.aow.vn/chinh-sach-rieng-tu/`. [CHƯA KIỂM: trang này chưa có trên nhánh `trang-web` ngày 22/12/2026; cần PM/đội web đăng trước]
+2. **Email liên hệ** hiện công khai trên trang cửa hàng. [chờ sếp]
+3. **Điền các ô [chờ sếp] trong `chinh-sach-rieng-tu.md`**: ngày hiệu lực, thời hạn lưu báo lỗi, kênh xin xóa dữ liệu.
+4. **Ảnh** (xem Bước 5): biểu tượng, ảnh bìa, ít nhất 2 ảnh chụp màn hình.
+
+## Bước 1. Lấy tệp AAB
+
+AAB dựng bằng workflow `bundle-play.yml` (chạy tay). Workflow không ký bằng khóa thật và không đăng lên Play. [CHƯA KIỂM: workflow đang làm, chưa có trên `main` ngày 22/12/2026; tên artifact bên dưới cần đối chiếu khi workflow gộp]
+
+1. Mở repo trên GitHub → tab **Actions**.
+2. Cột trái chọn workflow **bundle-play** (tên hiển thị có thể khác).
+3. Bấm **Run workflow** → chọn nhánh `main` → **Run workflow**.
+4. Chờ chạy xong (dấu xanh). Bấm vào lượt chạy.
+5. Kéo xuống mục **Artifacts**, tải tệp nén chứa AAB. Giải nén ra:
+   - tệp `.aab` (bản để nộp),
+   - tệp SHA-256 đi kèm. Đối chiếu: `sha256sum <tệp>.aab` phải ra đúng số trong tệp đó.
+6. Đọc tóm tắt lượt chạy: phần quét chính sách phải **ĐẠT**. Không đạt thì dừng, báo PM.
+
+### Ký AAB bằng khóa tải lên (upload key)
+Play chỉ nhận AAB đã ký bằng khóa tải lên. Làm trên máy sếp, không làm trên máy người khác hay trên CI:
+
+```
+jarsigner -keystore <đường-dẫn-tệp-khóa> <tệp>.aab <bí-danh-khóa>
+```
+
+Lệnh tự hỏi mật khẩu; sếp gõ, không lưu vào tệp hay ghi chú nào. [CHƯA KIỂM: nếu workflow sau này ký sẵn bằng khóa tải lên lưu trong secret thì bỏ bước này]
+
+## Bước 2. Tạo app
+
+1. Vào [Play Console](https://play.google.com/console) bằng tài khoản nhà phát triển của sếp.
+2. **Home** → **Create app** (Tạo ứng dụng).
+3. Điền:
+   - **App name**: `Aow Monika`
+   - **Default language**: Tiếng Việt – vi-VN
+   - **App or game**: **App** (app không kèm game nào)
+   - **Free or paid**: **Free**
+4. Tích các ô cam kết (chính sách chương trình, luật xuất khẩu Mỹ). Đây là cam kết của sếp, đọc trước khi tích.
+5. Bấm **Create app**.
+
+Tên gói `com.aow.monika.play` gắn vào app ở lần tải AAB đầu tiên (Bước 6) và **không đổi được** sau đó.
+
+## Bước 3. Play App Signing bằng khóa hiện tại (PEPK)
+
+Chọn dùng khóa đang ký bản GitHub để Google giữ một bản và ký thay. Làm **trước** lần tải AAB đầu tiên.
+
+1. Trong app vừa tạo: **Test and release** (hoặc **Release**) → **Setup** → **App signing** (Ký ứng dụng). [CHƯA KIỂM: đường menu theo giao diện 12/2026]
+2. Chọn **Use a different key** / **Export and upload a key from Java keystore** (Xuất và tải khóa từ Java keystore).
+3. Tải về hai thứ Google đưa: công cụ **PEPK** (`pepk.jar`) và **khóa công khai mã hóa** (`encryption_public_key.pem`).
+4. Trên máy sếp chạy lệnh Google hiện trên trang (dạng dưới đây, các chỗ `<...>` sếp tự thay):
+
+   ```
+   java -jar pepk.jar --keystore=<tệp-khóa> --alias=<bí-danh> --output=khoa-ky-ma-hoa.zip --include-cert --rsa-aes-encryption --encryption-key-path=encryption_public_key.pem
+   ```
+
+   Lệnh hỏi mật khẩu kho khóa và mật khẩu bí danh: sếp gõ tay.
+5. Quay lại trang, tải `khoa-ky-ma-hoa.zip` lên.
+6. **Upload key** (khóa tải lên): Google khuyên tạo khóa tải lên riêng (tạo bằng `keytool`, giữ cùng chỗ với khóa chính) rồi tải chứng thư `.pem` của nó lên. Nếu dùng chung khóa hiện tại thì bỏ qua.
+7. Bấm **Save**. Xóa `khoa-ky-ma-hoa.zip` khỏi máy sau khi Google nhận.
+8. Trang **App signing** hiện vân tay **SHA-256** của khóa ký ứng dụng. Gửi số này (không phải bí mật) cho PM: catalog bản Play có ô `security.officialCertSha256` để app tự kiểm mình là bản chính thức.
+
+Lưu ý: CLAUDE.md cấm tạo khóa ký mới thay khóa cũ. Mất khóa thì dừng, không tự tạo.
+
+## Bước 4. Khai báo trong "Set up your app"
+
+Mở **Dashboard** → khối **Set up your app** (Thiết lập ứng dụng). Làm lần lượt từng mục:
+
+### 4.1 Privacy policy (Chính sách quyền riêng tư)
+Dán link trang công khai ở Bước 0. Bấm **Save**.
+
+### 4.2 App access (Quyền truy cập ứng dụng)
+Chọn **All functionality is available without special access** (mọi tính năng dùng được không cần đăng nhập). Bản Play không có đăng nhập.
+
+### 4.3 Ads (Quảng cáo)
+Chọn **No, my app does not contain ads**. App không có SDK quảng cáo.
+
+### 4.4 Content rating (Phân loại nội dung, IARC)
+1. **Start questionnaire**. Email: email liên hệ.
+2. **Category**: chọn nhóm ứng dụng không phải game, gần nhất là **Entertainment** hoặc **All other app types**. [chờ sếp chọn; app là trình chạy tệp người dùng tự có, không chứa nội dung game]
+3. Trả lời theo đúng nội dung **có trong app** (không tính game người dùng tự thêm):
+   - Bạo lực, tình dục, ngôn ngữ thô tục, chất cấm, cờ bạc: **Không**.
+   - Người dùng tương tác/chia sẻ nội dung với nhau, chia sẻ vị trí: **Không** (bản Play không có diễn đàn, bình luận hay đăng nhập).
+   - Mua hàng kỹ thuật số: **Không**.
+4. **Save** → **Submit**. Kết quả dự kiến mức thấp nhất (3+ / Everyone). [CHƯA KIỂM]
+
+### 4.5 Target audience and content (Đối tượng)
+1. Nhóm tuổi: chọn **13 trở lên** (13–15, 16–17, 18+). **Không chọn dưới 13**: chọn trẻ em kéo theo chính sách Gia đình rất chặt.
+2. "Có hấp dẫn trẻ em không?": **No**.
+
+### 4.6 News apps, Government apps, Financial features, Health apps
+Đều chọn **No / Không**. Bản Play không đọc tin tức, không có tính năng tài chính hay sức khỏe.
+
+### 4.7 Data safety (An toàn dữ liệu)
+Lấy câu trả lời từ `docs/play/data-safety.md`. Khi điền, lưu ý bản Play khác bản GitHub:
+- **Không có đăng nhập** ở bản Play: dòng "Email, tên, ảnh, mã người dùng" chọn **Không thu thập**. [CHƯA KIỂM: `data-safety.md` còn ghi "nếu đăng nhập", cần sửa cho khớp bản Play]
+- **Báo lỗi** (thông tin thiết bị, nhật ký): bản Play **không tự gửi**, chỉ gửi khi người dùng bấm. Khai: thu thập **Có**, **Tùy chọn**, mục đích **App functionality / Analytics (chẩn đoán lỗi)**, chia sẻ **Không**.
+- **Ảnh khung màn hình khi dịch**: chỉ khi người dùng tự bật và tự chọn nhà cung cấp. [CHƯA KIỂM: cách khai đúng theo biểu mẫu hiện hành]
+- **Mã hóa khi truyền**: **Có** nếu mọi địa chỉ gửi đều HTTPS. [CHƯA KIỂM]
+- **Người dùng xin xóa dữ liệu**: điền kênh sếp chốt ở Bước 0.
+
+### 4.8 Quyền và dịch vụ nền (App content → Permissions / Foreground service)
+Bản Play đã gỡ khỏi manifest: đọc toàn bộ bộ nhớ, cài gói ứng dụng, liệt kê mọi app, vị trí, micro, Bluetooth. Nên **không** phải khai các quyền nhạy cảm đó.
+
+Còn một khai báo: **dịch vụ nền loại `dataSync`** (giải nén tệp game người dùng vừa chọn, có thể lâu vài phút).
+1. **App content** → **Foreground service permissions** → **Start**.
+2. Chọn loại **Data sync**.
+3. Mô tả (dán):
+   > Khi người dùng tự chọn một tệp game nén (zip/rar/7z) từ máy, app giải nén tệp đó vào thư mục riêng của app. Việc này có thể mất vài phút với tệp lớn và phải tiếp tục khi người dùng chuyển sang app khác. Dịch vụ chỉ chạy trong lúc giải nén, hiện thông báo tiến trình, và dừng ngay khi xong.
+4. Link video ngắn quay màn hình cảnh chọn tệp → thông báo tiến trình hiện → giải nén xong. [chờ sếp quay; không dùng game thương mại, dùng tệp tự tạo]
+
+Quyền thông báo (`POST_NOTIFICATIONS`) là quyền thường, không phải khai.
+
+### 4.9 Store settings
+- **App category**: **Entertainment** (Giải trí). [chờ sếp]
+- **Contact details**: email ở Bước 0. Website: `https://monika.aow.vn`.
+
+## Bước 5. Hồ sơ cửa hàng (Main store listing)
+
+**Grow users** (hoặc **Store presence**) → **Main store listing**.
+
+1. **App name**: `Aow Monika`.
+2. **Short description** và **Full description**: chép từ `docs/play/mo-ta-cua-hang.md` (có bản Việt và Anh). Thay ô "[chờ sếp: danh sách hệ máy]" bằng các hệ **thực sự chơi được ở AAB đang nộp** (đo bằng `python3 scripts/do-chi-so.py --play-systems ...`). Không ghi hệ chưa có.
+3. Thêm bản tiếng Anh: **Manage translations** → **Add your own translation** → English (en-US).
+4. Ảnh (yêu cầu theo trang trợ giúp của Google):
+
+| Ảnh | Yêu cầu |
+|---|---|
+| Biểu tượng | PNG 32-bit có nền trong, 512 × 512 px, tối đa 1024 KB |
+| Ảnh bìa (feature graphic) | JPEG hoặc PNG 24-bit không nền trong, 1024 × 500 px |
+| Ảnh chụp điện thoại | 2–8 ảnh, JPEG hoặc PNG 24-bit, mỗi cạnh 320–3840 px, dọc 9:16 hoặc ngang 16:9, tối đa 8 MB/ảnh. Nên ≥ 4 ảnh từ 1080 px |
+
+**Ảnh chụp: không dùng game thương mại** (Nintendo, Sony, Sega… kể cả bản Việt hóa). Chỉ chụp:
+- Thư viện trống, màn **Thêm vào Thư viện**, màn **Cài đặt**, màn **Ghép bản Việt hóa**.
+- Game tự làm hoặc game có giấy phép tự do (homebrew/mã nguồn mở) được phép chụp. Ghi rõ nguồn trong ghi chú nội bộ.
+- Không có tên, logo, ảnh bìa game thương mại, không có chữ "tải game", "xin game", link tải.
+
+5. **Save**.
+
+## Bước 6. Thử kín (closed testing)
+
+Tài khoản nhà phát triển **cá nhân** tạo sau ngày 13/11/2023 phải thử kín trước khi xin lên bản chính thức:
+- **Ít nhất 12 người thử** đã tham gia thử kín,
+- **liên tục 14 ngày** liền trước khi xin. Ai rời rồi vào lại thì đếm lại từ đầu.
+
+Nguồn: [App testing requirements for new personal developer accounts](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en), tra ngày 22/12/2026 (bản Google lưu 21/12/2026). Google có thể đổi con số, sếp xem lại trang này trước khi bắt đầu.
+
+1. **Test and release** → **Testing** → **Closed testing** → **Create track** (hoặc dùng track **Alpha** có sẵn).
+2. **Testers**: tạo danh sách email (Google Groups hoặc danh sách email). Mời **từ 15 người** để dư khi có người rời.
+3. **Create new release** → tải AAB đã ký (Bước 1). Lần đầu tải, Play gắn tên gói `com.aow.monika.play`.
+4. **Release name**: số phiên bản (ví dụ `0.8.20`). **Release notes**: vài câu tiếng Việt cho người thường, lấy ý từ `docs/CHANGELOG.md`.
+5. **Next** → đọc cảnh báo (nếu có) → **Save** → **Send for review** (gửi duyệt).
+6. Duyệt xong, chép **link tham gia** (opt-in URL) gửi người thử. Mỗi người: mở link → **Become a tester** → cài từ Google Play.
+7. Trong 14 ngày: nhắc người thử mở app vài lần, thử thêm game tự có, ghép Việt hóa, xuất/nhập save. Ghi lại góp ý (dùng cho câu hỏi ở Bước 7).
+8. Theo dõi số người: **Closed testing** → track → **Testers** hiện số người đã tham gia.
+
+## Bước 7. Xin lên bản chính thức (production)
+
+Đủ 12 người × 14 ngày thì:
+1. **Dashboard** → **Apply for production** (Xin quyền phát hành chính thức).
+2. Trả lời ba nhóm câu hỏi (Google hỏi bằng tiếng Anh, trả lời thật):
+   - **Về thử kín**: tìm người thử dễ hay khó; người thử có dùng hết tính năng không; góp ý chính và cách thu thập.
+   - **Về app**: đối tượng (người chơi Việt Nam dùng tệp game tự có), giá trị app mang lại, số lượt cài dự kiến năm đầu.
+   - **Về độ sẵn sàng**: đã sửa gì sau thử kín; vì sao thấy app sẵn sàng.
+3. Gửi và chờ Google trả lời (thường vài ngày). [CHƯA KIỂM thời gian chờ]
+4. Được duyệt: **Production** → **Create new release** → dùng lại AAB đã thử → **Countries/regions**: Việt Nam (thêm nước khác nếu muốn) → **Send for review**.
+
+## Rủi ro bị từ chối và cách trả lời người duyệt
+
+Chính sách liên quan nhất: **Device and Network Abuse** (lạm dụng thiết bị và mạng) cấm app "tải mã thực thi (dex, JAR, .so) từ nguồn khác Google Play" và cấm "tự cập nhật bằng cách khác cơ chế cập nhật của Google Play". Ngoại lệ: mã chạy trong máy ảo hoặc trình thông dịch chỉ chạm gián tiếp vào API Android, ví dụ JavaScript trong WebView. Nguồn: [Device and Network Abuse](https://support.google.com/googleplay/android-developer/answer/16559646), tra 22/12/2026.
+
+| Rủi ro | Mức | Bản Play đã làm gì | Câu trả lời mẫu cho người duyệt (tiếng Anh) |
+|---|---|---|---|
+| Bị coi là app phân phối game lậu / vi phạm sở hữu trí tuệ | Cao | Không kèm game, BIOS hay firmware. Không có link tải, không có chữ "xin game". Chỉ mở tệp người dùng chọn bằng trình chọn tệp Android. Ảnh và mô tả không có game thương mại | "Aow Monika is a player for files the user already owns. It ships no games, BIOS or firmware, contains no download links, and only opens files the user picks with the Android file picker. All bundled emulator cores are open source (licenses listed in the app)." |
+| Tải mã thực thi từ mạng | Cao | Bản Play không tải lõi giả lập hay gói nào từ mạng; mọi phần chạy game đóng sẵn trong AAB. Có bộ quét tự động chặn khi ai thêm lại lớp tải mã | "The Play build downloads no executable code. All emulator cores are packaged in the app bundle and delivered by Google Play." |
+| Game Java (J2ME) chạy tệp `.jar` | Vừa | Tệp `.jar` là game điện thoại cũ người dùng tự chọn từ máy, chạy trong lớp giả lập J2ME có sẵn trong app, không lấy từ mạng | "J2ME support runs legacy phone games (.jar) that the user selects from local storage inside a bundled MIDP emulation layer. Nothing is downloaded; this is equivalent to an emulator loading a ROM." |
+| Game HTML5 / Flash chạy mã JavaScript | Thấp | Chạy trong WebView (đúng ngoại lệ của chính sách). Trình Flash đóng sẵn trong app, không lấy từ mạng | "HTML5 and Flash content runs in a WebView sandbox, using a bundled player; this falls under the interpreter/virtual-machine exception." |
+| Tự cập nhật ngoài Play | Cao nếu còn sót | Bản Play bỏ hẳn tự cập nhật và quyền cài gói | "The app updates only through Google Play. It does not request REQUEST_INSTALL_PACKAGES." |
+| Dẫn người dùng ra ngoài trả tiền / kêu gọi ủng hộ | Vừa | Bản Play bỏ mọi câu và link ủng hộ | "The app contains no payment, donation or external purchase links." |
+| Quyền truy cập toàn bộ bộ nhớ | Cao nếu còn sót | Bản Play không xin quyền này, chỉ dùng trình chọn tệp | "The Play build does not request MANAGE_EXTERNAL_STORAGE; it uses the Storage Access Framework only." |
+| Dịch vụ nền `dataSync` | Thấp | Chỉ chạy khi giải nén tệp người dùng chọn, có thông báo | Dán mô tả ở 4.8 kèm video |
+| Data safety không khớp hành vi app | Vừa | Khai theo 4.7; báo lỗi chỉ gửi khi người dùng bấm | "Crash reports are optional and sent only when the user taps Send." |
+| Bản Việt hóa (tệp vá) | Thấp–vừa | App chỉ áp tệp vá người dùng tự có vào ROM người dùng tự có, không kèm tệp vá hay ROM | "Patching is a local utility: the user supplies both the original file and the patch. The app distributes neither." |
+
+Các câu trả lời trên chỉ đúng với AAB đã qua quét chính sách **ĐẠT** ở Bước 1 (lõi đóng sẵn, không còn lớp tải mã). Bản Play trên `main` ngày 22/12/2026 chưa tới mức đó: chưa nộp. Câu "licenses listed in the app" cần kiểm có màn giấy phép trong app trước khi dùng. [CHƯA KIỂM]
+
+Nếu bị từ chối:
+1. Đọc kỹ email: chính sách nào, ảnh chụp/màn nào bị nêu.
+2. Không nộp lại ngay. Gửi email cho PM để sửa đúng chỗ nêu.
+3. Không lách bằng cách ẩn tính năng rồi bật lại từ xa. Play coi đó là vi phạm nặng hơn, có thể khóa tài khoản.
+4. Sửa xong: nộp bản mới, hoặc trả lời qua **Policy status** → **Appeal** (khiếu nại) kèm câu giải thích ở bảng trên nếu sếp thấy người duyệt hiểu nhầm.
+
+## Kiểm tra cuối trước khi bấm gửi
+- [ ] AAB lấy từ lượt chạy workflow quét **ĐẠT**, SHA-256 khớp.
+- [ ] Tên gói `com.aow.monika.play`, targetSdk 36.
+- [ ] Link chính sách quyền riêng tư mở được không cần đăng nhập.
+- [ ] Data safety khớp bản Play (không đăng nhập, báo lỗi tùy chọn).
+- [ ] Mô tả chỉ ghi hệ máy có thật trong AAB; không có tên/ảnh game thương mại, không có chữ tải game hay ủng hộ.
+- [ ] Ảnh chụp đúng cỡ, không game thương mại.
+- [ ] Khai báo dịch vụ nền `dataSync` có mô tả và video.
+- [ ] Đủ 12 người thử × 14 ngày liền (tài khoản cá nhân).

@@ -8,6 +8,7 @@
 | `privacy-policy.md` | Privacy policy (bản tiếng Anh) | English |
 | `data-safety.md` | Trả lời mục An toàn dữ liệu (Data safety) | Vi + En |
 | `mo-ta-cua-hang.md` | Mô tả ngắn và mô tả dài trên cửa hàng | Vi + En |
+| `HUONG-DAN-DANG-PLAY.md` | Hướng dẫn sếp đăng lên Play Console từng bước | Tiếng Việt |
 
 ## Quyết định cần sếp/PM trước khi nộp
 
