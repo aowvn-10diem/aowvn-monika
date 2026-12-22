@@ -115,3 +115,6 @@ jobs:
         run: bash scripts/ci-install-j2me-ndk.sh
       - name: lintVital bản GitHub và bản Play
         run: ./gradlew lintVitalGithubRelease lintVitalPlayRelease --continue --console=plain
+      # AAB gửi Play chia mỗi lõi một module (bundle-play.yml). Kiểm phần đó ngay trên PR, không cần dựng lõi thật.
+      - name: Bản Play chia module lõi (thư viện không trùng, module đủ tệp build)
+        run: ./gradlew :app:checkPlayReleaseLibraries lintVitalPlayRelease -Pmonika.playModules=true --continue --console=plain

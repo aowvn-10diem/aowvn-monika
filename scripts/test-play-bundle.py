@@ -270,11 +270,21 @@ class ModuleStageTest(StageTest):
                          ["mgba/jni/arm64-v8a/libmgba_libretro_android.so",
                           "mgba/jni/armeabi-v7a/libmgba_libretro_android.so",
                           "ppsspp/assets/play-cores/system/ppsspp.zip",
-                          "ppsspp/jni/arm64-v8a/libppsspp_libretro_android.so"])
+                          "ppsspp/jni/arm64-v8a/libppsspp_libretro_android.so",
+                          "ppsspp/jni/armeabi-v7a/libppsspp_abi_placeholder.so"])
         self.assertFalse((self.root / "jni").exists(), "gói chính không được có lõi khi dùng module")
         self.assertFalse((self.root / "assets/play-cores").exists())
         self.assertEqual({r["module"] for r in rows}, {"playcore_mgba", "playcore_ppsspp"})
         self.assertIn("| playcore_ppsspp |", (self.root / "bao-cao/LOI-VA-GIAY-PHEP.md").read_text(encoding="utf-8"))
+
+    def test_every_module_gets_the_same_abis_as_the_base(self):
+        self.run_stage()
+        for core in self.lock["cores"]:
+            abis = {p.name for p in (self.root / "modules" / core / "jni").iterdir()}
+            self.assertEqual(abis, set(pb.ABI_MACHINE), core)
+        for abi in pb.ABI_MACHINE:
+            data = pb.empty_library(abi)
+            self.assertEqual(pb.check_elf(data, abi), pb.PAGE_ALIGN)
 
     def test_existing_output_is_not_overwritten(self):
         (self.root / "modules/mgba").mkdir(parents=True)

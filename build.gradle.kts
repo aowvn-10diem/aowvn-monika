@@ -64,6 +64,21 @@ subprojects {
     if (!name.startsWith("playcore_")) return@subprojects
     val core = name.removePrefix("playcore_")
     apply(plugin = "com.android.dynamic-feature")
+    // Cùng ghim phiên bản như `:app` (app/build.gradle.kts). Thiếu thì module phân giải guava cũ, kéo thêm jsr305 và
+    // checker-qual mà gói chính không có → `checkPlayReleaseLibraries` đỏ. Module lõi chỉ được mang `.so` và tài nguyên.
+    val catalog = rootProject.the<VersionCatalogsExtension>().named("libs")
+    fun pinned(alias: String) = catalog.findVersion(alias).get().requiredVersion
+    configurations.configureEach {
+        resolutionStrategy.force(
+            "org.bouncycastle:bcprov-jdk15to18:${pinned("bouncycastle")}",
+            "org.bouncycastle:bcprov-jdk18on:${pinned("bouncycastle")}",
+            "org.bouncycastle:bcpkix-jdk18on:${pinned("bouncycastle")}",
+            "org.bouncycastle:bcutil-jdk18on:${pinned("bouncycastle")}",
+            "org.xerial:sqlite-jdbc:${pinned("sqliteJdbc")}",
+            "com.google.guava:guava:${pinned("guava")}",
+            "org.apache.commons:commons-lang3:${pinned("commonsLang3")}",
+        )
+    }
     extensions.configure<com.android.build.api.dsl.DynamicFeatureExtension> {
         namespace = "vn.aow.monika.playcore.$core"
         compileSdk = 36
