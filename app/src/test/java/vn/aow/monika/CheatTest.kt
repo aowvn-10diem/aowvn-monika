@@ -70,27 +70,30 @@ class CheatTest {
     }
 
     /** Gửi từng mã từ Main Thread thì mỗi mã chờ một lượt GLThread: vài trăm mã là treo (ANR) ở khung hình đầu. */
-    @Test fun apMaCheatGopThanhMotLenhVaChiGuiMaDangBat() {
+    @Test fun apMaCheatGopThanhMotLenhVaGiuDuIndex() {
         val posted = mutableListOf<Runnable>()
         val sent = mutableListOf<Triple<Int, Boolean, String>>()
         val cheats = LibretroCheats(post = { posted += it }, set = { i, on, code -> sent += Triple(i, on, code) })
-        val all = List(500) { CheatEntry("ma $it", "C$it", enabled = false) }
+        val all = List(500) { CheatEntry("ma $it", "C$it", enabled = it == 7) }
 
-        // Chưa bật mã nào → không làm phiền lõi.
         cheats.apply(emptyList(), all)
-        assertTrue(posted.isEmpty())
-
-        val on = all.toMutableList().also { it[7] = it[7].copy(enabled = true); it[300] = it[300].copy(enabled = true) }
-        cheats.apply(all, on)
         assertEquals(1, posted.size)
         assertTrue("chưa được gọi lõi trên luồng gọi", sent.isEmpty())
         posted.removeAt(0).run()
-        assertEquals(listOf(Triple(7, true, "C7"), Triple(300, true, "C300")), sent.toList())
+        // pcsx_rearmed cần đủ index liên tục từ 0, kể cả mã đang tắt.
+        assertEquals((0 until 500).map { Triple(it, it == 7, "C$it") }, sent.toList())
 
-        // Tắt một mã: tắt các mã đã áp rồi bật lại mã còn bật.
+        // Tắt mã 7: tắt mã đã áp trước, rồi gửi lại cả danh sách.
         sent.clear()
-        cheats.apply(on, on.toMutableList().also { it[7] = it[7].copy(enabled = false) })
+        cheats.apply(all, all.map { it.copy(enabled = false) })
         posted.single().run()
-        assertEquals(listOf(Triple(7, false, "C7"), Triple(300, false, "C300"), Triple(300, true, "C300")), sent.toList())
+        assertEquals(Triple(7, false, "C7"), sent.first())
+        assertEquals((0 until 500).map { Triple(it, false, "C$it") }, sent.drop(1))
+    }
+
+    @Test fun khongCoMaThiKhongLamPhienLoi() {
+        val posted = mutableListOf<Runnable>()
+        LibretroCheats(post = { posted += it }, set = { _, _, _ -> }).apply(emptyList(), emptyList())
+        assertTrue(posted.isEmpty())
     }
 }
