@@ -235,7 +235,8 @@ class PlayLibraryHomeTest {
         )
         // Bắt đầu ở nút Thêm game của màn trống (trong lưới), không phải nút cùng tên trên thanh đầu trang.
         val seen = sweep(hasText(ADD_GAME) and hasAnyAncestor(grid), rows = names.size / 2 + 4)
-        val lost = missing(seen, listOf(ADD_GAME, GHEP_ENTRY) + names)
+        // Ghép đã kiểm riêng ở trên (Phải từ Thêm game); lượt quét này đi xuống qua các thẻ hệ máy.
+        val lost = missing(seen, listOf(ADD_GAME) + names)
         assertTrue("D-pad không tới được $lost; đã tới: $seen", lost.isEmpty())
         // Bấm thẳng: Thêm game mở trình chọn tệp, Ghép mở lối ghép.
         val before = adds
