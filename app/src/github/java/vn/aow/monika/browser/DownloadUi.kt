@@ -53,7 +53,7 @@ private fun statusText(j: DlJob): String = when (j.state) {
     DlState.RUNNING -> if (j.total > 0) "${mb(j.done)} / ${mb(j.total)}" + (if (j.speed > 0) " · ${mb(j.speed)}/s" else "") else "Đã tải ${mb(j.done)}"
     DlState.READY -> "Đã tải xong ${mb(j.done)} · chọn nơi lưu"
     DlState.SAVING -> "Đang lưu…"
-    DlState.FAILED -> "Lỗi: ${j.error ?: "không tải được"}"
+    DlState.FAILED -> j.error ?: vn.aow.monika.ui.UserErrorText.unknown(vn.aow.monika.ui.UserErrorText.Action.DOWNLOAD)
     else -> ""
 }
 

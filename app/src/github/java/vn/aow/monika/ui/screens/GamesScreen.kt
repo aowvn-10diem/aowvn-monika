@@ -116,7 +116,7 @@ class FeedViewModel(
                     posts.addAll(it.filter { p -> posts.none { old -> old.id == p.id } })
                     endReached = it.isEmpty()
                 }
-                .onFailure { error = it.message ?: "Lỗi mạng" }
+                .onFailure { error = vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.LOAD_PAGE) }
             loading = false
         }
     }

@@ -188,7 +188,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
                             else -> messages += "\"${r.dir.name}\" chưa giải nén được: ${r.error}\nBấm \"Giải nén\" ở game đó để thử lại."
                         }
                     }
-                    .onFailure { messages += "Lỗi thêm game: ${it.message}" }
+                    .onFailure { messages += vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.ADD_GAME) }
             }
             busy = false
             reloadKey++

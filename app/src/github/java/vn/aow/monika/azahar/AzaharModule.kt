@@ -44,7 +44,11 @@ class AzaharModule(
     suspend fun ensure(onStatus: (String) -> Unit = {}) = withContext(Dispatchers.IO) {
         PackTransaction.locked(dir) {
             val d = def?.takeIf { (it.url.isNotBlank() || bundled()) && (it.abis.isEmpty() || abi in it.abis) }
-                ?: throw IOException("Engine 3DS chưa có cho máy này")
+                ?: throw if (def?.abis?.let { it.isNotEmpty() && abi !in it } == true) {
+                    // Sai loại chip (engine chỉ có bản arm64): nói rõ máy chưa chơi được 3DS, không bảo "mở lại game".
+                    vn.aow.monika.ui.UserFacingIOException(vn.aow.monika.ui.UserErrorText.deviceNotSupported(
+                        configRepo.current.systems.filter { it.engine == ID }.map { it.name }.ifEmpty { listOf("3DS") }, abi))
+                } else IOException("Engine 3DS chưa có cho máy này")
             if (File(dir, MAIN).isFile && versionFile.takeIf { it.isFile }?.readText() == d.version) return@locked
             withContext(Dispatchers.Main) { onStatus("Đang tải engine 3DS (chỉ lần đầu)…") }
             PackTransaction.install(dir) { archive, candidate ->
