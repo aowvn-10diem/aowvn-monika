@@ -356,6 +356,30 @@ class Details(unittest.TestCase):
         self.assertEqual(insight.DETAIL_FRAMES, markdown.count("[build_id %s]" % BUILD_ID))
         self.assertNotIn(self.TOKEN, markdown)
 
+    def test_anr_shows_main_thread_instead_of_the_dumping_thread(self):
+        entries, _ = self.collect({"r:1:aaa1": detail_body(
+            "#00 libart.so art::DumpNativeStack+980 [build_id %s]" % BUILD_ID,
+            "#01 libart.so art::Thread::DumpStack const+212 [build_id %s]" % BUILD_ID,
+            '"main" prio=5 tid=1 Native',
+            "  native: #00 pc 000000000009b1c4  /apex/com.android.runtime/lib64/bionic/libc.so (syscall+36) (BuildId: %s)" % BUILD_ID,
+            "  at android.opengl.GLSurfaceView$GLThread.requestExitAndWait(GLSurfaceView.java:1790)",
+            "  at com.swordfish.libretrodroid.GLRetroView.onPause(GLRetroView.kt:201)",
+            "  at /storage/emulated/0/%s/files (khong-phai-khung)" % GAME_NAME,
+            '"Signal Catcher" daemon prio=5 tid=4 Runnable',
+            "  at khong.lay.Luong.khac(Khac.java:1)",
+            kind="anr",
+        )}, limit=1)
+        texts = [frame["text"] for frame in entries[0]["frames"]]
+        self.assertEqual("luồng main Native", texts[0])
+        self.assertIn("libc.so", texts[1])
+        self.assertIn("GLThread.requestExitAndWait GLSurfaceView.java:1790", texts[2])
+        self.assertIn("GLRetroView.onPause", texts[3])
+        self.assertEqual(4, len(texts))
+        self.assertEqual("libc.so", entries[0]["lib"])
+        markdown = insight.render_markdown(insight.group_rows(self.listing()["reports"]), 3, details=entries)
+        self.assertNotIn(GAME_NAME, markdown)
+        self.assertNotIn("DumpNativeStack", markdown)
+
     def test_raw_tombstone_paths_are_cut_to_file_names(self):
         entries, _ = self.collect({"r:1:aaa1": detail_body(
             "#00 pc 00000000001a2b3c /data/app/~~xyz==/vn.aow.monika-1/lib/arm64/libmelondsds.so (BuildId: %s)" % BUILD_ID,

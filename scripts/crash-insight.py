@@ -337,8 +337,46 @@ def parse_frame(line):
     return {"index": index, "lib": name.group(0), "build_id": build.group(1).lower() if build else None, "text": text}
 
 
+MAIN_HEADER = re.compile(r'^\s*"main"(?:.*?\btid=\d+\s+([A-Za-z]+))?')
+# Khung Java trong trace ANR: chỉ nhận tên lớp/phương thức + tệp nguồn:dòng, không có chỗ cho đường dẫn hay tên game.
+JAVA_FRAME = re.compile(r"^\s*at ([A-Za-z0-9_.$<>-]+)\s*\((Native method|[A-Za-z0-9_$]+\.(?:java|kt)(?::\d+)?)?")
+
+
+def main_thread_frames(body):
+    """ANR: khung của luồng `main` (app nối khối này vào CUỐI chi tiết, xem AnrTrace.kt); không có → [].
+
+    Khối khung đầu tiên của trace ANR là của luồng đang ghi trace (`art::DumpNativeStack`), không cho biết
+    app treo ở đâu.
+    """
+    lines = body.splitlines()
+    starts = [i for i, line in enumerate(lines) if MAIN_HEADER.match(line)]
+    if not starts:
+        return []
+    frames = []
+    for line in lines[starts[-1] + 1:]:
+        if not line.strip() or line.lstrip().startswith('"'):
+            break
+        frame = parse_frame(line)
+        java = None if frame else JAVA_FRAME.match(line)
+        if java:
+            text = ("at %s %s" % (java.group(1), java.group(2) or "")).strip()[:DETAIL_CHARS]
+            frame = {"index": len(frames), "lib": None, "build_id": None, "text": text}
+        if frame:
+            frames.append(frame)
+        if len(frames) >= DETAIL_FRAMES - 1:
+            break
+    if not frames:
+        return []
+    state = MAIN_HEADER.match(lines[starts[-1]]).group(1)
+    header = {"index": -1, "lib": None, "build_id": None, "text": ("luồng main %s" % (state or "")).strip()}
+    return [header] + frames
+
+
 def frames_of(body):
-    """Tối đa `DETAIL_FRAMES` khung của **khối khung đầu tiên** (luồng gây lỗi) trong chi tiết."""
+    """Tối đa `DETAIL_FRAMES` khung: luồng `main` nếu là trace ANR, không thì **khối khung đầu tiên** (luồng gây lỗi)."""
+    main = main_thread_frames(body)
+    if main:
+        return main
     frames = []
     for line in body.splitlines():
         frame = parse_frame(line)
@@ -370,7 +408,7 @@ def parse_detail(payload):
     head = "\n".join(body.splitlines()[:60])
     signal = SIGNAL_NAME.search(head)
     build_id = next((frame["build_id"] for frame in frames if frame["build_id"]), None)
-    lib = frames[0]["lib"] if frames else None
+    lib = next((frame["lib"] for frame in frames if frame["lib"]), None)
     if not lib:
         # Báo cáo không khung nhưng có nhắc tên thư viện: chỉ nhận tên tệp, không nhận đường dẫn.
         found = SO_NAME.search(body)
