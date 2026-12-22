@@ -71,6 +71,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // V212: không xin quyền nào lúc mở app. Thông báo: xin khi bật bài viết; bộ nhớ: xin khi bấm tìm game.
         handleIntent(intent)
+        // APK Monika Pack: vào thẳng màn ghép.
+        vn.aow.monika.ghep.PackLaunch.onActivityCreated(this, intent, restored = savedInstanceState != null)
         setContent { MonikaTheme { androidx.compose.foundation.layout.Box {
             MonikaRoot(deepLink.value, onOpenLibrary = { deepLink.value = Routes.EMULATOR }) { deepLink.value = null }
             vn.aow.monika.ui.ghep.GhepHost(AppGraph.downloadHttp)
