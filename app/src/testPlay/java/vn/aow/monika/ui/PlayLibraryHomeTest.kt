@@ -34,7 +34,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.test.platform.app.InstrumentationRegistry
@@ -149,35 +149,35 @@ class PlayLibraryHomeTest {
     private fun tile(name: String) = hasContentDescription("Mở trang game $name") and !inShelf
 
     /**
-     * Cuộn lưới tới nút khớp [matcher]. Hành động cuộn của lưới Compose chạy hiệu ứng (`animateScrollBy`), mà đồng hồ
-     * test đang đứng yên thì hiệu ứng không bao giờ xong và test treo tới hết bộ nhớ: bật tự chạy đồng hồ trong lúc cuộn.
+     * Đưa ô có khóa [key] của lưới vào màn bằng hành động "cuộn tới ô", không chạy hiệu ứng. Không dùng
+     * `performScrollToNode`: với lưới này nó treo tới hết bộ nhớ khi nút cần tìm nằm trong một ô cao hơn màn
+     * (màn trống ở máy tính bảng ngang).
      */
-    private fun scrollGridTo(matcher: SemanticsMatcher) {
-        rule.mainClock.autoAdvance = true
-        try {
-            rule.onAllNodes(grid).onFirst().performScrollToNode(matcher)
-        } finally {
-            rule.mainClock.autoAdvance = false
-        }
+    private fun scrollGridToKey(key: Any) {
+        rule.onAllNodes(grid).onFirst().performScrollToKey(key)
+        settle()
     }
 
-    /** Cuộn lưới tới [matcher], rồi đòi có ít nhất một nút khớp nằm trong màn và chọn được bằng D-pad. */
-    private fun assertReady(matcher: SemanticsMatcher, what: String) {
-        scrollGridTo(matcher)
-        settle()
-        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+    /**
+     * Ô có khóa [key] (nếu có) vào màn, rồi đòi có ít nhất một nút khớp [matcher] chọn được bằng D-pad; chọn nút đó
+     * (khung chọn kéo nút vào màn như khi bấm tay cầm) và đòi nó nằm trong màn.
+     */
+    private fun assertReady(matcher: SemanticsMatcher, what: String, key: Any? = null) {
+        if (key != null) scrollGridToKey(key)
         val nodes = rule.onAllNodes(matcher and isFocusable()).fetchSemanticsNodes()
         assertTrue("$what không chọn được bằng D-pad", nodes.isNotEmpty())
-        assertTrue("$what không nằm trong màn", nodes.any { n ->
+        rule.onAllNodes(matcher and isFocusable()).onFirst().performSemanticsAction(SemanticsActions.RequestFocus)
+        settle()
+        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        assertTrue("$what không nằm trong màn", rule.onAllNodes(matcher and isFocusable()).fetchSemanticsNodes().any { n ->
             val b = n.boundsInRoot
             b.width > 0f && b.height > 0f && b.top < root.bottom && b.bottom > root.top && b.left < root.right && b.right > root.left
         })
     }
 
     /** Kệ [title] hiện trong màn và ngay dưới tiêu đề có ô game chọn được bằng D-pad. */
-    private fun assertShelf(title: String) {
-        scrollGridTo(hasText(title))
-        settle()
+    private fun assertShelf(title: String, key: String) {
+        scrollGridToKey("shelf-$key")
         val head = rule.onAllNodes(hasText(title)).fetchSemanticsNodes().first().boundsInRoot
         val near = 120 * rule.activity.resources.displayMetrics.density
         val tiles = rule.onAllNodes(hasContentDescription("Mở trang game", substring = true) and isFocusable()).fetchSemanticsNodes()
@@ -239,8 +239,8 @@ class PlayLibraryHomeTest {
     private fun checkFew(shot: String) {
         show(few, few[0])
         shot(shot)
-        few.forEach { assertReady(tile(it.name), "ô game ${it.name}") }
-        assertReady(hasText(INVITE_SUBTITLE), "ô mời thêm game")
+        few.forEach { assertReady(tile(it.name), "ô game ${it.name}", it.key) }
+        assertReady(hasText(INVITE_SUBTITLE), "ô mời thêm game", "invite")
         rule.onAllNodes(hasText(UNPLAYED_TITLE)).fetchSemanticsNodes().let { assertTrue("ít game thì không có kệ", it.isEmpty()) }
         val seen = sweep(hasText("Chơi tiếp"), rows = 7)
         val lost = missing(seen, few.map { "Mở trang game ${it.name}" } + INVITE_SUBTITLE)
@@ -250,8 +250,8 @@ class PlayLibraryHomeTest {
     private fun checkMany(shot: String) {
         show(many, many[0])
         shot(shot)
-        assertShelf(UNPLAYED_TITLE)
-        many.forEach { assertReady(tile(it.name), "ô game ${it.name}") }
+        assertShelf(UNPLAYED_TITLE, "chua-choi")
+        many.forEach { assertReady(tile(it.name), "ô game ${it.name}", it.key) }
         // Đi từ "Chơi tiếp" xuống tận đáy lưới: không chỗ nào giữ chân khung chọn.
         // Màn rộng: bìa là cột trái, sang phải một bước để vào lưới rồi mới đi xuống.
         focusAtTop(hasText("Chơi tiếp"))
