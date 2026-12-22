@@ -160,7 +160,8 @@ class RetroActivity : ComponentActivity() {
 
         val key = "${File(gamePath).nameWithoutExtension}-${gamePath.hashCode()}"
         // Cheat chung của Monika: nhận diện game theo tên → tự thêm mã từ kho libretro-database (mặc định tắt).
-        cheats = CheatController(this, key, intent.getStringExtra(EXTRA_SYSTEM_ID).orEmpty(), listOf(title, File(gamePath).nameWithoutExtension), LibretroCheats { retroView })
+        cheats = CheatController(this, key, intent.getStringExtra(EXTRA_SYSTEM_ID).orEmpty(), listOf(title, File(gamePath).nameWithoutExtension),
+            LibretroCheats(coreId, { retroView }, onTooLong = { showToast("$it mã cheat quá dài nên chưa bật được", 3000) }))
         // Lõi melondsds lưu riêng (không dùng lẫn file save/state của lõi cũ như desmume): định dạng không đảm bảo giống nhau,
         // ghi đè nhầm có thể làm mất tiến trình. Đổi lại lõi cũ thì save cũ vẫn còn nguyên.
         val profile = AppGraph.config.current.saveTransfer.systems[intent.getStringExtra(EXTRA_SYSTEM_ID)]

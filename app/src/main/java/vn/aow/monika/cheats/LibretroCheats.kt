@@ -1,6 +1,7 @@
 package vn.aow.monika.cheats
 
 import com.swordfish.libretrodroid.GLRetroView
+import com.swordfish.libretrodroid.LibretroDroid
 
 /**
  * Áp mã cheat vào lõi libretro qua retro_cheat_set (lõi nào hỗ trợ thì có tác dụng, không thì bỏ qua êm).
@@ -11,14 +12,24 @@ import com.swordfish.libretrodroid.GLRetroView
  * liên tục từ 0.
  *
  * [post] xếp việc sang GLThread; [set] gọi lõi ngay trên luồng đang chạy.
+ *
+ * DeSmuME khác ([desmume]): `retro_cheat_set` chép mã vào bộ đệm 1024 byte bằng `strcpy` (dài hơn là lõi văng),
+ * bỏ qua cả index lẫn cờ bật/tắt — mỗi lần gọi là thêm một mã **đang bật**. Vì vậy xóa hết ([reset]) rồi chỉ
+ * gửi mã đang bật, đã bỏ ký tự thừa; mã vẫn quá dài thì không gửi và báo qua [onTooLong].
  */
 class LibretroCheats(
     private val post: (Runnable) -> Unit,
     private val set: (index: Int, enabled: Boolean, code: String) -> Unit,
+    private val desmume: Boolean = false,
+    private val reset: () -> Unit = {},
+    private val onTooLong: (count: Int) -> Unit = {},
 ) : CheatBackend {
-    constructor(view: () -> GLRetroView?) : this(
+    constructor(coreId: String, view: () -> GLRetroView?, onTooLong: (Int) -> Unit) : this(
         post = { view()?.queueEvent(it) },
         set = { index, enabled, code -> view()?.setCheat(index, enabled, code, useEmulationThread = false) },
+        desmume = coreId == "desmume",
+        reset = { if (view() != null) LibretroDroid.resetCheat() },
+        onTooLong = onTooLong,
     )
 
     override fun apply(previous: List<CheatEntry>, list: List<CheatEntry>) {
@@ -26,9 +37,30 @@ class LibretroCheats(
         val off = previous.withIndex().filter { it.value.enabled }.toList()
         val all = list.toList()
         if (off.isEmpty() && all.isEmpty()) return
+        if (desmume) {
+            applyDesmume(all)
+            return
+        }
         post(Runnable {
             off.forEach { (i, e) -> runCatching { set(i, false, e.code) } }
             all.forEachIndexed { i, e -> runCatching { set(i, e.enabled, e.code) } }
         })
+    }
+
+    private fun applyDesmume(all: List<CheatEntry>) {
+        val codes = all.filter { it.enabled }.map { entry -> entry.code.filter { it in DESMUME_CHARS } }
+        val (fit, tooLong) = codes.filter { it.isNotEmpty() }.partition { it.length <= DESMUME_MAX_CHARS }
+        post(Runnable {
+            runCatching { reset() }
+            fit.forEachIndexed { i, code -> runCatching { set(i, true, code) } }
+        })
+        if (tooLong.isNotEmpty()) onTooLong(tooLong.size)
+    }
+
+    private companion object {
+        /** Đúng tập ký tự DeSmuME giữ lại (`CHEATS::XXCodeFromString`), phần khác nó tự bỏ. */
+        const val DESMUME_CHARS = "Oo0123456789ABCDEFabcdef"
+        /** `char ds_code[1024]` trong `retro_cheat_set`, trừ byte kết thúc chuỗi. */
+        const val DESMUME_MAX_CHARS = 1023
     }
 }
