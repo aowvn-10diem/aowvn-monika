@@ -76,7 +76,7 @@ class TargetSdk36BackOptOutTest {
         for (flavor in listOf("github", "play")) {
             val text = manifest(flavor)
             assertTrue("$flavor: application phải giữ opt-in predictive back", text.contains(optIn))
-            for (activity in listOf("RgssGameActivity", "KirikiriGameActivity")) {
+            for (activity in listOf("RgssGameActivity", "KirikiriGameActivity", "RenpyGameActivity")) {
                 val block = activityBlock(text, activity)
                 assertTrue(
                     "$flavor/$activity: phải opt-out predictive back để còn nhận KEYCODE_BACK",
