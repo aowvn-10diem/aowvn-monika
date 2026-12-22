@@ -37,6 +37,8 @@ import java.io.FileInputStream
 import java.io.IOException
 import java.security.MessageDigest
 
+private const val MAX_NAME_BYTES = 180
+
 /**
  * Bộ nối giao diện G2 với lõi G1/G1b (thư mục patch: PatchPack, RomIndex, PatchMatcher, PatchApplier).
  *
@@ -109,7 +111,7 @@ class GhepEngineImpl(
             val manifest = PatchManifest(
                 formatVersion = 1, id = entry.id, game = entry.title, system = entry.system,
                 patchFormat = format, patchFile = patch.name, patchSha256 = entry.patchSha256.lowercase(),
-                version = entry.version, outputName = defaultOutputName(entry), patchUrl = url,
+                version = entry.version, outputName = safeName(entry.title), patchUrl = url,
                 sources = listOf(RomSource(crc32 = entry.romCrc32.lowercase().padStart(8, '0'), sha1 = entry.romSha1.lowercase().ifEmpty { null },
                     size = entry.romSize.takeIf { it > 0 }, headerless = false)),
             )
@@ -146,13 +148,15 @@ class GhepEngineImpl(
         var n = 2
         while (dir.exists()) dir = File(games, "${safeName(m.game)} (Việt hóa $n)").also { n++ }
         if (!dir.mkdirs()) throw GhepException("Không tạo được thư mục cho bản đã ghép.")
+        // Mục config/Pack không khai tên tệp đầu ra: giữ đuôi của ROM gốc, không thì Thư viện không nhận ra hệ máy.
+        val outputName = if (l.isZip) m.outputName else outputNameFor(m.game, rom.name)
         var ok = false
         try {
             val patchFile = if (l.isZip) PatchPack.extractPatch(l.patch, m, workDir()) else l.patch
             openSource(Uri.parse(rom.uri)).use { raw ->
                 // Cỡ header theo quy tắc đặc tả mục 4 (SNES: size % 1024 == 512 → 512 byte; iNES → 16 byte), không dựa vào `source.size` vì có thể không khai.
                 val src = if (source.headerless) raw.slice(headerBytes(raw.size)) else raw
-                PatchApplier.apply(src, patchFile, File(dir, m.outputName), m.patchFormat)
+                PatchApplier.apply(src, patchFile, File(dir, outputName), m.patchFormat)
             }
             GameMeta.write(dir, GameMeta(title = "${m.game} (Việt hóa)", labels = listOfNotNull(m.system.takeIf { it.isNotBlank() })))
             ok = true
@@ -186,9 +190,24 @@ class GhepEngineImpl(
     /** Host `patchUrl` trong gói: bản Play không tải nên truyền rỗng (patchUrl luôn null). */
     private fun allowedHosts(): List<String> = if (allowDownload) ALLOWED_DOWNLOAD_HOSTS.toList() else emptyList()
 
-    private fun defaultOutputName(e: PatchEntry): String = safeName(e.title) + ".rom"
+    private fun outputNameFor(game: String, romName: String): String {
+        val ext = romName.substringAfterLast('.', "")
+        return if (ext.isEmpty()) safeName(game) else "${safeName(game)}.$ext"
+    }
 
-    private fun safeName(s: String): String = s.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().take(120).ifBlank { "game" }
+    /** Bỏ ký tự cấm và cắt theo byte UTF-8: tên tệp/thư mục tối đa 255 byte, còn phải chừa " (Việt hóa)", đuôi và ".part". */
+    private fun safeName(s: String): String {
+        val clean = s.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim()
+        var used = 0
+        var end = 0
+        while (end < clean.length) {
+            val next = end + Character.charCount(clean.codePointAt(end))
+            used += clean.substring(end, next).toByteArray(Charsets.UTF_8).size
+            if (used > MAX_NAME_BYTES) break
+            end = next
+        }
+        return clean.substring(0, end).trim().ifBlank { "game" }
+    }
 
     private fun openSource(uri: Uri): SeekableSource = when (uri.scheme) {
         "file" -> SeekableSource.of(File(uri.path ?: throw GhepException("Đường dẫn ROM không hợp lệ.")))
