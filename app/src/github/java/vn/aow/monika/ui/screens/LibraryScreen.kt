@@ -326,6 +326,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
         if (section == LibrarySection.READ) LibraryReadPage(documents,
             onOpen = ::openDocument,
             onDelete = { documentToDelete = it },
+            hasTasks = tasks.isNotEmpty(),
         )
         // Mục Tệp: game + tài liệu app quản lý, bấm để mở đúng hành động.
         if (section == LibrarySection.FILES) {
@@ -335,7 +336,9 @@ fun LibraryScreen(onSettings: () -> Unit) {
                 entries = entries,
                 onOpen = ::openFile,
                 onDelete = { fileToDelete = it },
+                hasTasks = tasks.isNotEmpty(),
                 onAdd = { addSheet = true },
+                onRequestAccess = if (scanAccess) null else ::requestScanAccess,
             )
         }
       }

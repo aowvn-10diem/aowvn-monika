@@ -284,6 +284,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
                 }
             },
             onDelete = { documentToDelete = it },
+            hasTasks = tasks.isNotEmpty(),
         )
         if (section == LibrarySection.FILES) {
             val entries = fileEntries
@@ -292,6 +293,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
                 entries = entries,
                 onOpen = ::openFile,
                 onDelete = { fileToDelete = it },
+                hasTasks = tasks.isNotEmpty(),
                 onAdd = { addSheet = true },
             )
         }
