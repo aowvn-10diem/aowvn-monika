@@ -45,33 +45,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 
-/** Thẻ "Tiếp tục chơi": charcoal + minh họa 3D + nút play gradient. */
-@Composable
-internal fun ContinueCard(g: Game, onPlay: () -> Unit) {
-    MonikaCard(Modifier.fillMaxWidth(), dark = true, shape = Radius.hero, padding = PaddingValues(0.dp), onClick = onPlay) {
-      Box {
-        val cover = g.meta?.cover?.takeUnless { vn.aow.monika.library.GameInfoResolver.isIcon(it) }
-        cover?.let {
-            AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-            Box(Modifier.matchParentSize().background(artworkScrim()))
-        }
-        Row(Modifier.padding(20.dp).padding(top = if (cover != null) 90.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(g.name, style = Monika.type.sectionTitle, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    g.system?.let { Tag(it.name, onDark = true); ExperimentalTag(gameIsExperimental(g), onDark = true) }
-                    val t = AppGraph.prefs.playTime(g.key)
-                    Tag(if (t > 0) "⏱ ${formatPlayTime(t)}" else "Việt hóa", onDark = true)
-                }
-            }
-            Box(Modifier.size(64.dp).clip(Radius.pill).background(primaryGradient()), contentAlignment = Alignment.Center) {
-                MonikaIcon(R.drawable.ic_fluent_play_24_filled, "Chơi", Modifier.size(30.dp), tint = Color.White)
-            }
-        }
-      }
-    }
-}
-
 private val tileGradients = listOf(
     Brush.linearGradient(listOf(Color(0xFFFFB052), Color(0xFFE95CC8))),
     Brush.linearGradient(listOf(Color(0xFF8076FF), Color(0xFF628DF4))),
@@ -117,10 +90,10 @@ internal fun GameTile(g: Game, onPlay: () -> Unit, onExtract: () -> Unit, onMenu
             }
             Box(Modifier.align(Alignment.BottomCenter).padding(10.dp).fillMaxWidth()) {
                 when {
-                    g.evicted -> DarkButton("Chọn lại tệp", onRedownload, Modifier.fillMaxWidth(), icon = R.drawable.ic_fluent_arrow_download_24_regular)
-                    g.locked -> DarkButton("Chọn lại tệp", onRequestAccess, Modifier.fillMaxWidth())
-                    waiting -> DarkButton("Giải nén", onExtract, Modifier.fillMaxWidth())
-                    else -> GradientButton("Chơi", onPlay, Modifier.fillMaxWidth(), icon = R.drawable.ic_fluent_play_24_filled, height = 44.dp)
+                    g.evicted -> DarkButton("Chọn lại tệp", onRedownload, Modifier.fillMaxWidth(), icon = R.drawable.ic_fluent_arrow_download_24_regular, horizontalPadding = 10.dp)
+                    g.locked -> DarkButton("Chọn lại tệp", onRequestAccess, Modifier.fillMaxWidth(), horizontalPadding = 10.dp)
+                    waiting -> DarkButton("Giải nén", onExtract, Modifier.fillMaxWidth(), horizontalPadding = 10.dp)
+                    else -> GradientButton("Chơi", onPlay, Modifier.fillMaxWidth(), icon = R.drawable.ic_fluent_play_24_filled, height = 44.dp, horizontalPadding = 10.dp)
                 }
             }
         }

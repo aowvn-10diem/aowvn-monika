@@ -117,10 +117,10 @@ internal fun GameTile(g: Game, onPlay: () -> Unit, onExtract: () -> Unit, onMenu
             }
             Box(Modifier.align(Alignment.BottomCenter).padding(10.dp).fillMaxWidth()) {
                 when {
-                    g.evicted -> DarkButton("Tải lại", onRedownload, Modifier.fillMaxWidth(), icon = R.drawable.ic_fluent_arrow_download_24_regular)
-                    g.locked -> DarkButton("Cấp quyền để mở", onRequestAccess, Modifier.fillMaxWidth())
-                    waiting -> DarkButton("Giải nén", onExtract, Modifier.fillMaxWidth())
-                    else -> GradientButton("Chơi", onPlay, Modifier.fillMaxWidth(), icon = R.drawable.ic_fluent_play_24_filled, height = 44.dp)
+                    g.evicted -> DarkButton("Tải lại", onRedownload, Modifier.fillMaxWidth(), icon = R.drawable.ic_fluent_arrow_download_24_regular, horizontalPadding = 10.dp)
+                    g.locked -> DarkButton("Cấp quyền để mở", onRequestAccess, Modifier.fillMaxWidth(), horizontalPadding = 10.dp)
+                    waiting -> DarkButton("Giải nén", onExtract, Modifier.fillMaxWidth(), horizontalPadding = 10.dp)
+                    else -> GradientButton("Chơi", onPlay, Modifier.fillMaxWidth(), icon = R.drawable.ic_fluent_play_24_filled, height = 44.dp, horizontalPadding = 10.dp)
                 }
             }
         }

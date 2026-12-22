@@ -97,21 +97,26 @@ fun LibraryScreen(onSettings: () -> Unit) {
     var filter by rememberSaveable { mutableStateOf(FILTER_ALL) }
     var systemFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
-    var systemSheet by remember { mutableStateOf(false) }
-    var libMenu by remember { mutableStateOf(false) }
-    var gameMenu by remember { mutableStateOf<Game?>(null) }
+    var systemSheet by rememberSaveable { mutableStateOf(false) }
+    var libMenu by rememberSaveable { mutableStateOf(false) }
+    // Game đang chọn lưu bằng khóa để khôi phục được sau khi tạo lại.
+    var gameMenuKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val gameMenu = games.firstOrNull { it.key == gameMenuKey }
+    var taskSheet by rememberSaveable { mutableStateOf(false) }
     // Game đang giải nén: mỗi game 1 ô riêng có tiến độ (bản Play không tải game).
     val extracting by GameTasks.running.collectAsState()
     val tasks = extracting.values.toList()
     var needApp by remember { mutableStateOf<ExternalApp?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
-    var toDelete by remember { mutableStateOf<Game?>(null) }
-    var toExtract by remember { mutableStateOf<Game?>(null) }
+    var toDeleteKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val toDelete = games.firstOrNull { it.key == toDeleteKey }
+    var toExtractKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val toExtract = games.firstOrNull { it.key == toExtractKey }
     var password by remember { mutableStateOf("") }
     var pinned by remember { mutableStateOf(AppGraph.prefs.pinnedGames) }
     // Thư viện chia 3 mục Chơi / Đọc / Tệp; mục đang chọn nhớ trong Prefs cho lần mở sau.
     var section by remember { mutableStateOf(LibrarySection.of(AppGraph.prefs.librarySection)) }
-    var addSheet by remember { mutableStateOf(false) }
+    var addSheet by rememberSaveable { mutableStateOf(false) }
     fun selectSection(target: LibrarySection) {
         section = target
         AppGraph.prefs.librarySection = target.key
@@ -243,94 +248,30 @@ fun LibraryScreen(onSettings: () -> Unit) {
     Screen {
       Column(Modifier.fillMaxSize()) {
         // Mọi nút của Thư viện gom vào 1 menu popup (cùng kiểu menu trung tâm).
-        MonikaHeader(
-            "Thư viện",
+        LibraryTopBar(
             subtitle = when {
                 scanned == null -> "Đang quét…"
                 else -> "${games.size} game trong máy" + if (documents.isNotEmpty()) " · ${documents.size} tài liệu" else ""
             },
-            right = { CircleButton(R.drawable.ic_fluent_grid_24_regular, "Menu thư viện", { libMenu = true }) },
+            section = section, onSection = ::selectSection,
+            onMenu = { libMenu = true }, onAdd = { addSheet = true },
         )
-        // Ba mục Chơi / Đọc / Tệp + một cửa "+ Thêm" để nhập tệp có sẵn trong máy.
-        Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SectionTabs(
-                LibrarySection.entries.map { it.label }, section.ordinal,
-                { index -> selectSection(LibrarySection.entries[index]) }, Modifier.weight(1f),
-            )
-            GradientButton("+ Thêm", { addSheet = true }, height = 46.dp)
-        }
-        if (section == LibrarySection.PLAY) LazyVerticalGrid(
-            GridCells.Fixed(2), Modifier.fillMaxSize(),
-            // V152 (targetSdk 36, edge-to-edge bắt buộc): giống bản github — cộng inset thanh điều hướng
-            // vào khoảng chừa của menu nổi để hàng cuối của tab "Chơi" không bị che.
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = dockContentClearance()),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // Game của lần cài trước chưa đọc được → mời chọn lại tệp (bản Play không xin quyền bộ nhớ).
-            val lockedCount = games.count { it.locked }
-            if (lockedCount > 0) item(span = { GridItemSpan(2) }) {
-                MonikaCard(Modifier.fillMaxWidth(), shape = Radius.large, padding = PaddingValues(16.dp)) {
-                    Text("$lockedCount game từ lần cài trước chưa mở được", style = Monika.type.cardTitle, color = c.text)
-                    Text("Do bạn gỡ app rồi cài lại, Android chặn đọc game cũ. Chọn lại tệp game để chơi tiếp.",
-                        style = Monika.type.caption, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
-                    GradientButton("Chọn lại tệp", { requestScanAccess() }, Modifier.fillMaxWidth().padding(top = 12.dp), height = 44.dp)
-                }
-            }
-            if (games.isNotEmpty()) item(span = { GridItemSpan(2) }) {
-                OutlinedTextField(
-                    query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = Radius.pill,
-                    placeholder = { Text("Tìm game trong máy", style = Monika.type.body, color = c.textSecondary) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_fluent_search_24_regular), null, Modifier.size(20.dp), tint = c.textSecondary) },
-                    trailingIcon = if (query.isNotEmpty()) ({
-                        Icon(painterResource(R.drawable.ic_fluent_dismiss_24_regular), "Xóa", Modifier.size(20.dp).clickable { query = "" }, tint = c.textSecondary)
-                    }) else null,
-                )
-            }
-            if (games.isNotEmpty()) item(span = { GridItemSpan(2) }) {
-                ChipBar(
-                    listOf(FILTER_ALL, FILTER_RECENT, FILTER_FREQUENT, FILTER_SYSTEM), filter,
-                    { if (it == FILTER_SYSTEM) (if (filter == FILTER_SYSTEM) systemFilter else null)?.let { s -> "$s ▾" } ?: "Theo hệ máy ▾" else it },
-                    { if (it == FILTER_SYSTEM) systemSheet = true else filter = it },
-                    accent = true, contentPadding = PaddingValues(0.dp),
-                )
-            }
-            // Game đang giải nén — tiến độ ngay trên ô của game đó.
-            if (tasks.isNotEmpty()) items(tasks, key = { it.id }) { t -> TaskTile(t) }
-            lastPlayed?.takeIf { query.isBlank() }?.let { g ->
-                item(span = { GridItemSpan(2) }) { Text("Tiếp tục chơi", style = Monika.type.sectionTitle, color = c.text) }
-                item(span = { GridItemSpan(2) }) { ContinueCard(g) { play(g) } }
-            }
-            if (scanned == null) item(span = { GridItemSpan(2) }) {
-                Box(Modifier.fillMaxWidth().height(240.dp), Alignment.Center) { Spinner() }
-            } else if (games.isEmpty()) item(span = { GridItemSpan(2) }) {
-                EmptyState(
-                    R.drawable.fluent3d_video_game, "Chưa có game",
-                    "Thêm file game (.zip .rar .7z .nds .gba .iso…) có sẵn trong máy để chơi.",
-                ) {
-                    LibraryFolderLabel(GameStorage.games(context).absolutePath)
-                    GradientButton("Thêm game từ máy", { picker.launch(arrayOf("*/*")) }, icon = R.drawable.ic_fluent_folder_add_24_regular)
-                }
-            } else if (games.isNotEmpty()) item(span = { GridItemSpan(2) }) {
-                Text("Thư viện", style = Monika.type.sectionTitle, color = c.text, modifier = Modifier.padding(top = 4.dp))
-            }
-            if (shown.isEmpty() && games.isNotEmpty()) item(span = { GridItemSpan(2) }) {
-                Text(
-                    when { query.isNotBlank() -> "Không có game nào khớp \"$query\"."; filter == FILTER_RECENT -> "Chưa chơi game nào."; filter == FILTER_FREQUENT -> "Chơi một game vài lần là nó hiện ở đây."; else -> "Không có game." },
-                    style = Monika.type.body, color = c.textSecondary, modifier = Modifier.padding(vertical = 24.dp),
-                )
-            }
-            items(shown, key = { it.key }) { g ->
-                GameTile(
-                    g, onPlay = { play(g) }, onExtract = { password = ""; toExtract = g }, onMenu = { vn.aow.monika.runner.GamePreload.warm(context, g); gameMenu = g },
-                    // "Chọn lại tệp" mở SAF trên máy; bản Play không tải lại từ mạng.
-                    onRedownload = { picker.launch(arrayOf("*/*")) }, onRequestAccess = ::requestScanAccess,
-                )
-            }
-        }
+        if (section == LibrarySection.PLAY) LibraryPlayPage(
+            LibraryPlayState(
+                loaded = scanned != null, games = games, shown = shown, lastPlayed = lastPlayed,
+                query = query, filter = filter, systemFilter = systemFilter,
+                lockedCount = games.count { it.locked }, hasTasks = tasks.isNotEmpty(),
+            ),
+            LibraryPlayActions(
+                onQuery = { query = it }, onFilter = { filter = it }, onPickSystem = { systemSheet = true },
+                onPlay = { play(it) }, onExtract = { password = ""; toExtractKey = it.key },
+                onMenu = { vn.aow.monika.runner.GamePreload.warm(context, it); gameMenuKey = it.key },
+                onRedownload = { picker.launch(arrayOf("*/*")) }, onRequestAccess = ::requestScanAccess,
+                onAddGame = { picker.launch(arrayOf("*/*")) },
+            ),
+            lockedHint = "Do gỡ app rồi cài lại nên Android chặn đọc game cũ. Chọn lại tệp game để chơi tiếp.", lockedAction = "Chọn lại tệp",
+            emptyMessage = "Thêm file game (.zip .rar .7z .nds .gba .iso…) có sẵn trong máy để chơi.",
+        )
         // Mục Đọc: danh sách tài liệu sẵn có (dùng chung với bản web).
         if (section == LibrarySection.READ) LibraryReadPage(documents,
             onOpen = { document ->
@@ -343,6 +284,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
                 }
             },
             onDelete = { documentToDelete = it },
+            hasTasks = tasks.isNotEmpty(),
         )
         if (section == LibrarySection.FILES) {
             val entries = fileEntries
@@ -351,10 +293,13 @@ fun LibraryScreen(onSettings: () -> Unit) {
                 entries = entries,
                 onOpen = ::openFile,
                 onDelete = { fileToDelete = it },
+                hasTasks = tasks.isNotEmpty(),
                 onAdd = { addSheet = true },
             )
         }
       }
+
+        LibraryTaskBar(tasks, { taskSheet = true }, Modifier.align(Alignment.BottomCenter).padding(bottom = dockContentClearance()))
 
         // ---- Menu popup (cùng thiết kế menu trung tâm) ----
         MonikaMenuSheet(
@@ -399,18 +344,19 @@ fun LibraryScreen(onSettings: () -> Unit) {
             onRequestAccess = ::requestScanAccess,
             allowDeviceScan = false,
         )
-        GameMenuSheet(gameMenu, { gameMenu = null }, pinned,
+        GameMenuSheet(gameMenu, { gameMenuKey = null }, pinned,
             onPatched = { reloadKey++ },
             onRequestAccess = ::requestScanAccess,
             onPlay = { play(it) },
-            onExtract = { password = ""; toExtract = it },
-            onDelete = { toDelete = it },
+            onExtract = { password = ""; toExtractKey = it.key },
+            onDelete = { toDeleteKey = it.key },
             onTogglePin = { g ->
                 pinned = if (g.key in pinned) pinned - g.key else pinned + g.key
                 AppGraph.prefs.pinnedGames = pinned
                 Toast.makeText(context, if (g.key in pinned) "Đã giữ lại: không tự dọn game này" else "Đã bỏ giữ lại", Toast.LENGTH_SHORT).show()
             },
         )
+        LibraryTaskSheet(taskSheet, tasks) { taskSheet = false }
     }
 
     needApp?.let { app ->
@@ -517,7 +463,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
     }
     toExtract?.let { game ->
         AlertDialog(
-            onDismissRequest = { toExtract = null },
+            onDismissRequest = { toExtractKey = null },
             title = { Text("Giải nén \"${game.name}\"", style = Monika.type.cardTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -528,7 +474,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
             confirmButton = {
                 GradientButton("Giải nén", {
                     val target = game
-                    toExtract = null
+                    toExtractKey = null
                     busy = true
                     val taskId = "extract:${target.key}"
                     GameTasks.put(GameTask(taskId, target.name, target.meta?.cover, "Đang giải nén", null))
@@ -543,13 +489,13 @@ fun LibraryScreen(onSettings: () -> Unit) {
                     }
                 }, height = 44.dp)
             },
-            dismissButton = { DarkButton("Hủy", { toExtract = null }) },
+            dismissButton = { DarkButton("Hủy", { toExtractKey = null }) },
             containerColor = c.surface, shape = Radius.large,
         )
     }
     toDelete?.let { game ->
         AlertDialog(
-            onDismissRequest = { toDelete = null },
+            onDismissRequest = { toDeleteKey = null },
             title = { Text(if (game.external) "Ẩn khỏi Thư viện?" else "Xóa game?", style = Monika.type.cardTitle) },
             text = {
                 Text(
@@ -560,7 +506,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
             },
             confirmButton = {
                 GradientButton(if (game.external) "Ẩn" else "Xóa", {
-                    toDelete = null
+                    toDeleteKey = null
                     scanned = scanned?.filterNot { it.key == game.key } // Ẩn ngay, không chờ quét lại.
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) { AppGraph.library.delete(game) }
@@ -570,7 +516,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
                     }
                 }, height = 44.dp)
             },
-            dismissButton = { DarkButton("Hủy", { toDelete = null }) },
+            dismissButton = { DarkButton("Hủy", { toDeleteKey = null }) },
             containerColor = c.surface, shape = Radius.large,
         )
     }

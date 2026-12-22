@@ -144,6 +144,7 @@ fun GradientButton(
     subtitle: String? = null,
     enabled: Boolean = true,
     height: Dp = 56.dp,
+    horizontalPadding: Dp = 22.dp,
 ) {
     val c = Monika.colors
     val interaction = remember { MutableInteractionSource() }
@@ -151,7 +152,7 @@ fun GradientButton(
         modifier.heightIn(min = height).then(if (enabled) Modifier.softShadow(Radius.pill) else Modifier).clip(Radius.pill)
             .background(if (enabled) primaryGradient() else Brush.linearGradient(listOf(c.track, c.track)))
             .then(if (enabled) Modifier.pressable(interaction, onClick) else Modifier)
-            .padding(horizontal = 22.dp),
+            .padding(horizontal = horizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -168,12 +169,12 @@ fun GradientButton(
 
 /** Nút phụ: charcoal, cao 52. */
 @Composable
-fun DarkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, subtitle: String? = null, enabled: Boolean = true) {
+fun DarkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, subtitle: String? = null, enabled: Boolean = true, horizontalPadding: Dp = 20.dp) {
     val c = Monika.colors
     val interaction = remember { MutableInteractionSource() }
     Row(
         modifier.heightIn(min = 52.dp).clip(Radius.pill).background(if (enabled) c.surfaceDark else c.track)
-            .then(if (enabled) Modifier.pressable(interaction, onClick) else Modifier).padding(horizontal = 20.dp),
+            .then(if (enabled) Modifier.pressable(interaction, onClick) else Modifier).padding(horizontal = horizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {

@@ -10,19 +10,12 @@ import vn.aow.monika.Prefs
 import vn.aow.monika.R
 import vn.aow.monika.ui.theme.*
 
-/** Giới thiệu một lần; đường thêm file thủ công luôn dùng được khi không cấp quyền. */
+/** Giới thiệu quyền đọc bộ nhớ một lần (V211 bỏ thẻ đầu trang; cấp quyền sau ở "+ Thêm"). */
 @Composable
 internal fun LibraryStorageAccess(granted: Boolean, prefs: Prefs, onRequest: () -> Unit, onManual: () -> Unit) {
     val c = Monika.colors
     var explain by remember { mutableStateOf(!granted && !prefs.libraryStorageExplained) }
     LaunchedEffect(Unit) { prefs.libraryStorageExplained = true }
-    if (!granted) MonikaCard(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
-        Text("Tìm game có sẵn trong máy", style = Monika.type.cardTitle, color = c.text)
-        Text("Cấp quyền bộ nhớ để Monika tự tìm game trong Download, Zalo và các thư mục khác. Không cấp quyền vẫn thêm file được.",
-            style = Monika.type.caption, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
-        GradientButton("Cấp quyền quét game", { explain = false; onRequest() },
-            Modifier.fillMaxWidth().padding(top = 12.dp), icon = R.drawable.ic_fluent_folder_add_24_regular, height = 44.dp)
-    }
     if (explain && !granted) AlertDialog(
         onDismissRequest = { explain = false },
         title = { Text("Tự tìm game trong máy", style = Monika.type.sectionTitle, color = c.text) },

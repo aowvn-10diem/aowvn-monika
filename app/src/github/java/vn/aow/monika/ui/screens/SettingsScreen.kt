@@ -1,7 +1,7 @@
 package vn.aow.monika.ui.screens
 
 import vn.aow.monika.ui.theme.MonikaIcon
-import vn.aow.monika.ui.theme.DockClearance
+import vn.aow.monika.ui.theme.dockContentClearance
 import android.content.Context
 import android.widget.Toast
 import androidx.annotation.DrawableRes
@@ -86,7 +86,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
     var feedOn by remember { mutableStateOf(AppGraph.feedEnabled) }
 
     Screen {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = if (onBack == null) DockClearance else 24.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).then(if (onBack == null) Modifier.padding(bottom = dockContentClearance()) else Modifier.navigationBarsPadding().padding(bottom = 24.dp))) {
             if (header != null) header()
             else MonikaHeader("Cài đặt", subtitle = "Aow Monika", left = onBack?.let { back -> { CircleButton(R.drawable.ic_fluent_arrow_left_24_regular, "Quay lại", back) } })
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

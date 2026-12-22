@@ -19,7 +19,7 @@ Nội dung Save (V140), Bản vá (V143), đọc PDF (V142), logic `GameLibrary`
 Test Robolectric theo kích cỡ (`w360dp-h780dp`, `w800dp-h360dp`, `w960dp-h540dp`, `w700dp-h900dp`, `w900dp-h400dp`) + ảnh chụp 5 cỡ.
 - [ ] **Dọc:** tab Chơi/Đọc/Tệp trên, dock nổi dưới, bìa "Tiếp tục chơi" (chỉ khi đã có game từng chơi), kệ ngang Gần đây / Việt hóa.
 - [ ] **Ngang rộng:** thanh trái thay dock; bìa cột trái; lưới ≥ 4 cột; trang game 2 cột (Save cạnh Bản sao lưu).
-- [ ] **Ngang thấp:** thanh trái 56dp, "Tiếp tục chơi" thu thành 1 dải, 1 kệ ngang; không có phần nào bị cắt.
+- [ ] **Ngang thấp:** thanh trái 64dp, "Tiếp tục chơi" thu thành 1 dải, 1 kệ ngang; không có phần nào bị cắt.
 - [ ] **Xoay máy:** mục đang mở, bộ lọc, vị trí cuộn, game chọn, sheet đang mở và khung focus giữ nguyên; không tải lại danh sách.
 - [ ] Mọi vùng bấm ≥ 48dp (dọc), ≥ 44dp (ngang thấp); tên game tiếng Việt dài cắt 2 dòng, không tràn.
 - [ ] Không đè tai thỏ, camera, thanh cử chỉ khi xoay (`WindowInsets`).

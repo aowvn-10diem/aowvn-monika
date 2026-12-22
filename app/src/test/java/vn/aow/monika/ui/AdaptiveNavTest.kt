@@ -110,7 +110,7 @@ class AdaptiveNavTest {
         rule.onNodeWithContentDescription("Game").performClick()
         assertEquals(1, picked)
         // Nội dung nằm bên phải thanh trái.
-        val title = rule.onNodeWithText("Chơi").fetchSemanticsNode().boundsInRoot
+        val title = rule.onNodeWithText("Đọc").fetchSemanticsNode().boundsInRoot
         assertTrue(title.left >= 64 * rule.activity.resources.displayMetrics.density)
     }
 
