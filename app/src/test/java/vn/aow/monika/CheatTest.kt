@@ -91,6 +91,25 @@ class CheatTest {
         assertEquals((0 until 500).map { Triple(it, false, "C$it") }, sent.drop(1))
     }
 
+    @Test fun desmumeGetsOnlyEnabledCodesAfterResetAndNeverTooLongOnes() {
+        val sent = mutableListOf<String>()
+        var tooLong = 0
+        val cheats = LibretroCheats(
+            post = { it.run() }, set = { i, on, code -> sent += "$i $on $code" },
+            desmume = true, reset = { sent += "reset" }, onTooLong = { tooLong += it },
+        )
+        val long = CheatEntry("dài", "0".repeat(1024), enabled = true)
+        val edge = CheatEntry("vừa", "A".repeat(1023), enabled = true)
+        cheats.apply(emptyList(), listOf(
+            CheatEntry("tắt", "11111111 22222222", enabled = false),
+            long,
+            CheatEntry("bật", "02000000+00000001", enabled = true),
+            edge,
+        ))
+        assertEquals(listOf("reset", "0 true 0200000000000001", "1 true " + edge.code), sent)
+        assertEquals(1, tooLong)
+    }
+
     @Test fun khongCoMaThiKhongLamPhienLoi() {
         val posted = mutableListOf<Runnable>()
         LibretroCheats(post = { posted += it }, set = { _, _, _ -> }).apply(emptyList(), emptyList())
