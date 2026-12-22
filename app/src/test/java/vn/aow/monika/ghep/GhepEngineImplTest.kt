@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -110,5 +111,49 @@ class GhepEngineImplTest {
         val out = File(games, "Snes thu (Việt hóa)/snes.sfc").readBytes()
         val expected = body.copyOf().also { it[4] = 0xAA.toByte(); it[5] = 0xBB.toByte() }
         assertArrayEquals("đầu ra phải là ROM đã bỏ header + vá", expected, out)
+    }
+
+    @Test fun `muc config hoac Pack ghep ra tep giu duoi cua ROM goc`() = runBlocking {
+        val games = GameStorage.games(app)
+        File(games, "Game goc").apply { mkdirs() }.let { File(it, "goc.gba") }.writeBytes(rom)
+        // Trả tệp vá ngay trong test, không ra mạng.
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                .body(ips.toResponseBody()).build()
+        }.build()
+        val e = GhepEngineImpl(app, ConfigRepository(app, OkHttpClient(), configPublicKeyHex = ""), http, allowDownload = true)
+        val entry = vn.aow.monika.config.PatchEntry(id = "a", title = "Game thu", system = "gba", romCrc32 = crc(rom), romSize = rom.size.toLong(),
+            patchUrl = "https://github.com/aowvn-10diem/x/a.ips", patchSha256 = sha256(ips))
+        val info = e.openEntry(entry)
+        e.apply(info, e.findRoms(info, emptyList()) {}.single())
+        val dir = File(games, "Game thu (Việt hóa)")
+        assertEquals(listOf("Game thu.gba"), dir.listFiles().orEmpty().map { it.name }.filter { !it.startsWith(".") && !it.endsWith(".json") })
+    }
+
+    /** Gói do trang web monika.aow.vn/ghep/tao-goi.html tạo ra (ROM giả 64 byte 0..63, bản vá BPS đổi byte 4 và 5). */
+    @Test fun `goi do trang web tao ra mo va ghep duoc trong app`() = runBlocking {
+        val zip = java.util.Base64.getDecoder().decode(
+            "UEsDBBQAAAgAAAAAIQCkklfBLgIAAC4CAAANAAAAbWFuaWZlc3QuanNvbnsKICAiZm9ybWF0VmVyc2lvbiI6IDEsCiAgImlkIjog" +
+            "ImRhby10aHUtdmkiLAogICJnYW1lIjogIsSQ4bqjbyBUaOG7rSIsCiAgInN5c3RlbSI6ICJnYmEiLAogICJwYXRjaEZvcm1hdCI6" +
+            "ICJCUFMiLAogICJwYXRjaEZpbGUiOiAicGF0Y2guYnBzIiwKICAicGF0Y2hTaGEyNTYiOiAiMTlkMjc5OWEyMDc0OTIxNTY5ODBi" +
+            "YWQ4MDUzNzcwNDU2MzFjOWIxYWQ0ZDMxNGU3YzBjY2EzMTQzYjI5YWI0MiIsCiAgInZlcnNpb24iOiAiMS4wIiwKICAib3V0cHV0" +
+            "TmFtZSI6ICLEkOG6o28gVGjhu60gKFZp4buHdCBow7NhKS5nYmEiLAogICJzb3VyY2VzIjogWwogICAgewogICAgICAiY3JjMzIi" +
+            "OiAiMTAwZWNlOGMiLAogICAgICAic2hhMSI6ICJjNjEzOGQ1MTRmZmEyMTM1YmZjZTBlZDBiOGZhYzY1NjY5OTE3ZWM3IiwKICAg" +
+            "ICAgInNpemUiOiA2NCwKICAgICAgIm5hbWVIaW50IjogImdvYy5nYmEiCiAgICB9CiAgXSwKICAicGF0Y2hVcmwiOiAiaHR0cHM6" +
+            "Ly9naXRodWIuY29tL2Fvd3ZuLTEwZGllbS9hb3d2bi1tb25pa2EtcGFja3MvcmVsZWFzZXMvZG93bmxvYWQvdGh1L3ZhLmJwcyIK" +
+            "fVBLAwQUAAAIAAAAACEAHN9EIVUAAABVAAAACQAAAHBhdGNoLmJwc0JQUzHAwIB9gAABAgOquwYHCAkKCwwNDg8QERITFBUWFxgZ" +
+            "GhscHR4fICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj+Mzg4QhVQbMnF5BQlQSwECFAAUAAAIAAAAACEApJJXwS4CAAAu" +
+            "AgAADQAAAAAAAAAAAAAAAAAAAAAAbWFuaWZlc3QuanNvblBLAQIUABQAAAgAAAAAIQAc30QhVQAAAFUAAAAJAAAAAAAAAAAAAAAA" +
+            "AFkCAABwYXRjaC5icHNQSwUGAAAAAAIAAgByAAAA1QIAAAAA",
+        )
+        val games = GameStorage.games(app)
+        File(games, "Game goc").apply { mkdirs() }.let { File(it, "goc.gba") }.writeBytes(rom)
+        val f = File(app.cacheDir, "web.monikapatch").also { it.writeBytes(zip) }
+        val e = engine()
+        val info = e.open(Uri.fromFile(f))
+        assertEquals("Đảo Thử", info.game)
+        e.apply(info, e.findRoms(info, emptyList()) {}.single())
+        val expected = rom.copyOf().also { it[4] = 0xAA.toByte(); it[5] = 0xBB.toByte() }
+        assertArrayEquals(expected, File(games, "Đảo Thử (Việt hóa)/Đảo Thử (Việt hóa).gba").readBytes())
     }
 }
