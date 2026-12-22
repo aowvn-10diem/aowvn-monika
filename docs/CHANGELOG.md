@@ -2,9 +2,9 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
-## [v0.8.21](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.21) (Bản thử)
+## [v0.8.21](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.21) (Bản ổn định)
 <!-- bien-tap: v0.8.21 -->
-> Phát hành ngày 22/12/2026 (UTC) dạng bản thử.
+> Phát hành ngày 22/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 22/12/2026 (UTC).
 
 - **Mới:** Bấm link Pixeldrain trong bài viết là tải thẳng trong app, không phải mở trang Pixeldrain. ([#822](https://github.com/aowvn-10diem/aowvn-monika/pull/822))
 - **Mới:** Trang chủ hiện sẵn bài viết mới và app báo khi có bài mới. Ai đã tự tắt thì vẫn tắt. ([#822](https://github.com/aowvn-10diem/aowvn-monika/pull/822))
