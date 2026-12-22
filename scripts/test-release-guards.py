@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Chạy đúng hai cửa chặn trong release.yml bằng dữ liệu giả; không ký/build/publish."""
 import hashlib
+import importlib.util
 import os
 from pathlib import Path
 import re
@@ -9,7 +10,8 @@ import tempfile
 import textwrap
 import unittest
 
-WORKFLOW = Path(__file__).resolve().parents[1] / '.github/workflows/release.yml'
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW = ROOT / '.github/workflows/release.yml'
 TEXT = WORKFLOW.read_text(encoding='utf-8')
 
 def job_block(name):
@@ -219,12 +221,175 @@ class ExactHeadGate(unittest.TestCase):
         for jobs in ([], self.analyze[:1], [dict(name=j['name'], conclusion='skipped') for j in self.analyze]):
             with self.assertRaises(ValueError): self.check(analyze=jobs)
 
-    def test_only_tag_creating_job_has_contents_write_and_preflight_has_no_secrets(self):
-        self.assertEqual(1, TEXT.count('contents: write'))
+    def test_only_tag_creating_and_promote_jobs_have_contents_write_and_preflight_has_no_secrets(self):
+        self.assertEqual(2, TEXT.count('contents: write'))
         before = TEXT.split('  create_tag:', 1)[0]
         self.assertNotIn('secrets.', before)
-        self.assertIn('permissions: {contents: write}', TEXT.split('  create_tag:', 1)[1])
-        self.assertIn('default: true', TEXT)
+        for name in ('create_tag', 'promote'):
+            self.assertIn('contents: write', job_block(name))
+        self.assertNotIn('secrets.', job_block('promote'))
+        self.assertNotIn('secrets.', job_block('verify'))
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name.replace('-', '_'), ROOT / 'scripts' / (name + '.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def release(tag='v0.8.20', **extra):
+    url = 'https://github.com/o/r/releases/download/' + tag + '/AowVN-Monika-' + tag + '.apk'
+    data = dict(tag_name=tag, draft=False, prerelease=False, assets=[
+        dict(name='AowVN-Monika-' + tag + '.apk', browser_download_url=url),
+        dict(name='SHA256SUMS-' + tag + '.txt'),
+    ])
+    data.update(extra)
+    return data
+
+
+GRADLE = 'versionCode = 65\n versionName = "0.8.20"\n'
+CHANGELOG = '# Nhật ký\n\n## [v0.8.21](x) (Bản thử)\n> Ghi chú\n\n- **Mới:** A.\n\n## [v0.8.20](x)\n- B.\n'
+
+
+class NewVersionGate(unittest.TestCase):
+    """[A110] Preflight: phiên bản, CHANGELOG, khối app."""
+
+    def setUp(self):
+        self.gate = load('release-preflight')
+        self.official = self.gate.official_release(release(), GRADLE)
+        self.app = dict(latestVersionCode=65, latestVersionName='0.8.20', apkUrl=self.official['apk_url'])
+
+    def check(self, **overrides):
+        args = dict(name='0.8.21', code=66, changelog=CHANGELOG, app=self.app, official=self.official)
+        args.update(overrides)
+        self.gate.validate_version(**args)
+
+    def blocked(self, message, **overrides):
+        with self.assertRaisesRegex(ValueError, message):
+            self.check(**overrides)
+
+    def test_new_version_with_changelog_and_current_app_block_passes(self):
+        self.check()
+
+    def test_version_code_must_increase(self):
+        self.blocked('versionCode', code=65)
+        self.blocked('versionCode', code=64)
+
+    def test_changelog_needs_a_non_empty_section_for_the_version(self):
+        self.blocked('no section', name='0.8.22')
+        self.blocked('empty', changelog='## [v0.8.21](x)\n> Chỉ có ghi chú\n\n## [v0.8.20](x)\n- B.\n')
+        self.blocked('empty', changelog='## [v0.8.21](x)\n- \n')
+
+    def test_app_block_must_match_latest_official(self):
+        for key, value in (('latestVersionCode', 64), ('latestVersionName', '0.8.19'), ('apkUrl', 'https://x/y.apk')):
+            self.blocked(key, app=dict(self.app, **{key: value}))
+
+    def test_latest_must_be_an_official_release_with_its_apk(self):
+        for bad in (release(prerelease=True), release(draft=True), release(assets=[])):
+            with self.assertRaises(ValueError):
+                self.gate.official_release(bad, GRADLE)
+        with self.assertRaises(ValueError):
+            self.gate.official_release(release('v0.8.19'), GRADLE)
+
+    def test_real_repo_files_parse(self):
+        name, code = self.gate.parse_gradle((ROOT / 'app/build.gradle.kts').read_text(encoding='utf-8'))
+        self.assertGreater(code, 0)
+        self.assertTrue(self.gate.changelog_items((ROOT / 'docs/CHANGELOG.md').read_text(encoding='utf-8'), '0.8.20'))
+
+
+class AppBlockOnPullRequest(unittest.TestCase):
+    """[A110] Config không được trỏ tới bản chưa là chính thức."""
+
+    def setUp(self):
+        self.check = load('check-app-block').check
+        self.app = dict(latestVersionCode=65, latestVersionName='0.8.20',
+                        apkUrl=release()['assets'][0]['browser_download_url'])
+
+    def run_check(self, found, app=None):
+        return self.check(app or self.app, lambda tag: found, lambda tag: GRADLE)
+
+    def test_official_release_passes(self):
+        self.assertEqual([], self.run_check(release()))
+
+    def test_prerelease_draft_or_missing_release_is_rejected(self):
+        for found in (release(prerelease=True), release(draft=True), None):
+            self.assertTrue(self.run_check(found))
+
+    def test_wrong_code_or_url_is_rejected(self):
+        self.assertTrue(self.run_check(release(), dict(self.app, latestVersionCode=66)))
+        self.assertTrue(self.run_check(release(), dict(self.app, apkUrl='https://x/y.apk')))
+        self.assertTrue(self.run_check(release(), dict(self.app, latestVersionName='0.8')))
+
+
+class PromoteGate(unittest.TestCase):
+    def setUp(self):
+        self.promote = load('promote-release')
+
+    def test_only_owner_or_listed_promoter(self):
+        self.assertTrue(self.promote.actor_allowed('chu', 'chu', ''))
+        self.assertTrue(self.promote.actor_allowed('Pm-Bot', 'org', 'a, @pm-bot\nb'))
+        self.assertFalse(self.promote.actor_allowed('la', 'org', 'pm-bot'))
+        self.assertFalse(self.promote.actor_allowed('la', 'org', None))
+
+    def test_only_published_prerelease_with_apk_and_checksum(self):
+        good = release(prerelease=True)
+        self.assertIsNone(self.promote.release_problem(good, 'v0.8.20'))
+        for bad in (release(), release(prerelease=True, draft=True), release('v0.8.19', prerelease=True),
+                    release(prerelease=True, assets=good['assets'][:1]), release(prerelease=True, assets=good['assets'][1:])):
+            self.assertIsNotNone(self.promote.release_problem(bad, 'v0.8.20'))
+
+    def test_manual_and_automatic_promotion_share_the_same_script_and_actor_rule(self):
+        manual = (ROOT / '.github/workflows/promote-release.yml').read_text(encoding='utf-8')
+        auto = job_block('promote')
+        for text in (manual, auto):
+            self.assertIn('python3 scripts/promote-release.py', text)
+            self.assertIn("github.ref == 'refs/heads/main'", text)
+            self.assertIn('vars.RELEASE_PROMOTERS', text)
+
+
+class VerifyBeforePromote(unittest.TestCase):
+    def setUp(self):
+        self.verify = (ROOT / '.github/workflows/verify-release.yml').read_text(encoding='utf-8')
+
+    def test_published_as_prerelease_and_promoted_only_after_verify(self):
+        self.assertIn('prerelease: true', job_block('create_tag'))
+        self.assertIn('make_latest: false', job_block('create_tag'))
+        self.assertIn('needs: [preflight, create_tag, verify]', job_block('promote'))
+        self.assertIn('inputs.tat_tu_len != true', job_if('promote'))
+        for name in ('verify', 'promote'):
+            self.assertNotIn('always()', job_block(name))
+            self.assertNotIn('continue-on-error', job_block(name))
+
+    def test_emulator_jobs_are_read_only_without_secrets(self):
+        self.assertNotIn('secrets', self.verify)
+        self.assertNotIn(': write', self.verify)
+        self.assertNotIn('continue-on-error', self.verify)
+        emulator = self.verify.split('  may-ao:', 1)[1]
+        self.assertNotIn('github.token', emulator)
+        for part in ('api: [30, 34]', 'sha256sum -c', 'verify-apk-cert.py', 'ci-kiem-ban-phat-hanh.sh'):
+            self.assertIn(part, emulator)
+
+    def test_only_crashes_of_the_app_fail_the_run(self):
+        crashes = load('ci-logcat-crash').crashes
+        mine = ['E AndroidRuntime: Process: com.aow.monika, PID: 1',
+                'E AndroidRuntime: Process: com.aow.monika:game, PID: 2',
+                'F DEBUG   : pid: 3, tid: 3, name: x  >>> com.aow.monika:midlet <<<',
+                'E ActivityManager: ANR in com.aow.monika (com.aow.monika/.ui.MainActivity)']
+        other = ['E AndroidRuntime: FATAL EXCEPTION: main',
+                 'E AndroidRuntime: Process: com.google.android.gms, PID: 4',
+                 'E AndroidRuntime: Process: com.aow.monika.play, PID: 5',
+                 'E ActivityManager: ANR in com.android.systemui']
+        self.assertEqual(mine, crashes(mine + other))
+
+    def test_previous_release_is_the_official_one_just_below(self):
+        pick = load('chon-ban-kiem').pick
+        releases = [release('v0.8.21', prerelease=True), release('v0.8.20'), release('v0.8.9'), release('v0.8.19')]
+        self.assertEqual(('v0.8.20', 'v0.8.19'), pick(releases))
+        self.assertEqual(('v0.8.21', 'v0.8.20'), pick(releases, 'v0.8.21'))
+        for tag, previous in (('v0.8.20', 'v0.8.21'), ('v0.8.9', ''), ('x', '')):
+            with self.assertRaises(ValueError):
+                pick(releases, tag, previous)
 
 
 if __name__ == '__main__':
