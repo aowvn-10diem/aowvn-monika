@@ -1,0 +1,66 @@
+# V212 — Đợt Duet: bản Google Play nộp được, cài và dùng dễ hơn
+
+- Người làm: Duet (Opus), nhánh `duet/*`, báo PM ở #337 tiền tố `[Duet → PM]`
+- Thiết kế gốc: kế hoạch Play [A65]–[A68], [A95]; đặc tả V203 (#552), V198 (`engines/sources.lock.json`)
+- Trạng thái: Nháp
+
+### 1. Mục tiêu
+Người chơi cài app từ Google Play là chơi được game tự có trong vài chạm. Người mới tự làm được ba việc chính (thêm game, chơi, ghép Việt hóa) mà không phải hỏi. Sếp có AAB và hướng dẫn từng bước để đăng.
+
+### 2. Chỉ số (đo 22/12/2026 trên main `93a2b2d`, đếm từ mã, chưa thử máy thật)
+| # | Chỉ số | Trước | Mục tiêu | Cách đo lại |
+|---|---|---|---|---|
+| 1 | Số chạm từ mở app lần đầu tới chơi game GBA đầu tiên | GitHub 7; Play không chơi được | ≤ 4 cả hai bản | Test Robolectric đi hết luồng + bảng bước trong PR |
+| 2 | Số hệ máy chơi được ở bản Play | 3 (Java, RPG Maker MV, Tyrano) | ≥ 10 | `scripts/do-chi-so.py --play-systems` đếm hệ có lõi trong AAB |
+| 3 | Điểm có thể khiến Play từ chối | 3 chặn + 6 nặng/vừa | 0 | `scripts/check-play-apk.py` trên APK tách từ AAB, bảng mục 4 |
+| 4a | Chữ ký crash mới trong 30 ngày (bỏ `op-fail`) | 36 | ≤ 18 | `scripts/do-chi-so.py --crash` (đọc issue `crash-moi`) |
+| 4b | Crash lúc mở app còn mở | 3 (#739 #753 #756) | ≤ 1 | như trên |
+| 4c | Chỗ báo lỗi không có hướng xử lý | 10 | 0 | Test quét chuỗi lỗi qua `UserErrorText` |
+
+### 3. Ngoài phạm vi
+Ký, PEPK, bấm đăng trên Play Console (việc của sếp). Thư viện, `GameDetailScreen`, `ui/theme` (Luồng B), engine/runner sửa lỗi crash đang chơi (Luồng C), ghép/`patch/**` (Luồng A): chỉ báo lỗi tìm thấy cho luồng đó. Không đổi `configVersion`, `versionCode`, `docs/CHANGELOG.md`.
+
+### 4. Tiêu chí đạt
+- [ ] Bản Play không còn lớp tải/nạp mã thực thi từ mạng (`CoreManager` bản tải, `SimpleModule`, `PackWorker`, phần tải của `AzaharModule`, `SevenZipNative` bản tải); `check-play-apk.py` có ca đỏ cho từng lớp.
+- [ ] Lõi bản Play đóng sẵn theo nguồn ghim V198, mỗi `.so` có SHA-256 khớp tệp khóa, kèm giấy phép và nơi lấy mã nguồn. Không có `snes9x`, `genesis_plus_gx` (nhãn Non-commercial).
+- [ ] Catalog Play chỉ còn hệ có lõi; bỏ `archivePasswords`, `adblock`, kênh forum, chữ "xin game".
+- [ ] Mọi `.so` trong AAB căn trang 16 KB (kể cả `:j2me`); script kiểm và chặn.
+- [ ] Workflow `bundle-play.yml` (chạy tay) dựng AAB, tách APK bằng bundletool, quét, xuất artifact kèm SHA-256. Không đăng, không đọc khóa.
+- [ ] Android Lint chạy trên `lintPlayRelease` với bộ kiểm chính sách (mục 8), CI đỏ khi có lỗi mới.
+- [ ] Màn chào lần đầu: 3 trang lời thường, nút "Tìm game trong máy" (GitHub) / "Thêm game" (Play), xong là thấy danh sách game có nút Chơi.
+- [ ] Không xin quyền nào lúc mở app; quyền thông báo xin khi người dùng bật thông báo bài mới; quyền tệp xin khi bấm tìm game, có câu giải thích trước.
+- [ ] `UserErrorText`: mỗi lỗi người chơi gặp có câu nói chuyện gì xảy ra và bấm gì để xử lý; test quét không còn chuỗi `${e.message}` hiện cho người chơi.
+- [ ] Ảnh chụp Robolectric màn chào ở dọc, ngang, ngang thấp; chạy được bằng tay cầm (focus đi hết nút).
+- [ ] `docs/HUONG-DAN-NGUOI-CHOI.md` và `docs/play/HUONG-DAN-DANG-PLAY.md`; sửa `data-safety.md`, hai bản chính sách quyền riêng tư cho khớp mã.
+
+### 5. Bản Play
+`điều chỉnh`: toàn bộ việc này nhằm bản Play. Loại bằng source set/flavor, không bằng config bật từ xa ([A95]).
+
+### 6. Config
+Không thêm trường. `scripts/play-config.py` lọc thêm khóa sẵn có. Lõi đóng sẵn khai trong tệp khóa mới `engines/play-cores.lock.json` (core, abi, sha256, nguồn), không nằm trong config.
+
+### 7. Chia PR
+| # | Phạm vi | Phụ thuộc | Vùng luồng khác |
+|---|---|---|---|
+| 0 | Đặc tả này + quy tắc/lint | — | — |
+| 1 | `CorePort`/`PackPort` ở main; bản tải sang `src/github`; bản Play nạp từ APK; ca đỏ trong `check-play-apk.py` | 0 | C (runner): hỏi trước |
+| 2 | Lõi đóng sẵn bản Play từ build V198 + thêm công thức `pcsx_rearmed`, `melondsds`, `mednafen_pce_fast`; `play-config.py` lọc hệ | 1 | — |
+| 3 | Căn 16 KB `:j2me`, kiểm căn trang; gỡ đăng nhập chết khỏi Play; xem lại FGS `dataSync` | 0 | C (giải nén): hỏi trước |
+| 4 | `bundle-play.yml` + bundletool + quét AAB; Android Lint bộ chính sách | 2, 3 | PM đọc từng dòng workflow |
+| 5 | Màn chào + xin quyền đúng lúc + danh sách "Chơi ngay" sau quét | 0 | B (Thư viện): chỉ thêm lối vào |
+| 6 | `UserErrorText` + sửa 10 chỗ báo lỗi | 5 | B, C: sửa đúng dòng gọi |
+| 7 | `scripts/do-chi-so.py` đo lại chỉ số | 0 | — |
+| 8 | Hai tài liệu + sửa Data safety/chính sách | 4 | — |
+
+### 8. Quy tắc làm việc và lint
+- Theo `CLAUDE.md` và cổng [A105]: CI xanh + Đạt Luồng D + Đạt PM; chỉ PM gộp. PR nháp, tiêu đề có dấu, 1 việc 1 PR.
+- Trước push: `./gradlew testDebugUnitTest`. Phiên Duet không tải được Android SDK (mạng chặn `dl.google.com`), nên ghi `[CHƯA KIỂM]` và dựa CI; script Python chạy được tại chỗ thì phải chạy.
+- Lint: repo chỉ dùng Android Lint của AGP, không có ktlint/detekt, không thêm công cụ mới. Bật `lint { checkOnly(...) }` cho các mã: `ExpiredTargetSdkVersion`, `ScopedStorage`, `QueryAllPackagesPermission`, `UnsafeDynamicallyLoadedCode`, `ExportedService`, `ExportedReceiver`, `MissingPermission`, `ForegroundServiceType`, `Aligned16KB` (nếu AGP 8.7 có), `abortOnError = true`, chạy ở `lintPlayRelease`.
+- Kiểm chính sách tự viết (`check-play-apk.py`) là lớp chặn chính; lint là lớp phụ.
+- Mỗi PR mã có test; giao diện có ảnh Robolectric 3 cỡ màn.
+
+### 9. Rủi ro
+- Save, phím, bố cục người chơi không đụng. Bản GitHub giữ nguyên hành vi tải lõi.
+- Không thêm lượt gọi Worker (bản Play không gọi config từ xa; đo crash đọc issue GitHub).
+- Lõi đóng sẵn làm AAB nặng thêm; Play tách theo chip nên máy chỉ tải phần của mình. Engine lớn (Azahar, Kirikiri, RGSS) để đợt sau bằng Play Feature Delivery theo [A67].
+- Play có thể vẫn hỏi về J2ME chạy `.jar` qua `DexClassLoader` và giả lập nói chung; ghi chú cho người duyệt trong hướng dẫn đăng.
