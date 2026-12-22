@@ -7,6 +7,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import zipfile
 from pathlib import Path
@@ -425,13 +426,39 @@ def toolchain_of(lock, core_id):
     return {**lock["toolchain"], **RECIPES[core_id].get("toolchain", {})}
 
 
-def plan(lock, base=None):
-    """base là lock của nhánh đích khi chạy cho PR; None (chạy tay) thì dựng mọi lõi."""
+# Đổi một trong các tệp này thì mọi lõi có thể ra khác → PR dựng lại tất cả.
+BUILD_FILES = ("scripts/prepare-core-build.py", "scripts/package-native-symbols.py",
+               ".github/workflows/build-cores.yml")
+
+
+def plan(lock, only=None):
+    """Ma trận lõi × ABI. only=None thì mọi lõi; ngược lại chỉ các lõi có tên trong only (rỗng = không dựng gì)."""
     return {"include": [{"core": name, "abi": abi, "ndk": toolchain_of(lock, name)["ndk"],
                          "timeout": TIMEOUT_MINUTES.get(name, 25)}
                         for name, core in sorted(lock["cores"].items())
-                        if base is None or name not in TIMEOUT_MINUTES or base["cores"].get(name) != core
+                        if only is None or name in only
                         for abi in core["abis"]]}
+
+
+def changed_cores(root, base_rev, lock, config):
+    """Lõi mà PR (so từ điểm tách khỏi base_rev) có thể làm đổi bản dựng. None = không đọc được base, dựng tất cả."""
+    def git(*args):
+        return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True,
+                              text=True, encoding="utf-8").stdout
+
+    try:
+        fork = git("merge-base", base_rev, "HEAD").strip()
+        files = git("diff", "--name-only", "--no-renames", fork, "HEAD").splitlines()
+        base_lock = json.loads(git("show", fork + ":engines/sources.lock.json"))
+        base_cores = json.loads(git("show", fork + ":config/monika-config.json"))["cores"]
+        if set(files) & set(BUILD_FILES) or any(
+                base_lock[key] != lock[key] for key in ("schemaVersion", "toolchain")):
+            return set(lock["cores"])
+        return {name for name, core in lock["cores"].items()
+                if base_lock["cores"].get(name) != core or base_cores.get(name) != config["cores"].get(name)}
+    except (subprocess.CalledProcessError, OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        print(f"Không đọc được nhánh đích ({type(error).__name__}): dựng đủ mọi lõi.", file=sys.stderr)
+        return None
 
 
 def fetch_pinned(repository, commit, directory):
@@ -739,7 +766,7 @@ def main():
     parser.add_argument("--lock", type=Path, default=ROOT / "engines/sources.lock.json")
     parser.add_argument("--config", type=Path, default=ROOT / "config/monika-config.json")
     parser.add_argument("--plan", action="store_true")
-    parser.add_argument("--base-lock", type=Path, help="Lock của nhánh đích (chỉ dùng với --plan)")
+    parser.add_argument("--base-rev", help="Commit nhánh đích của PR: chỉ lập kế hoạch cho lõi có thay đổi (dùng với --plan)")
     parser.add_argument("--core")
     parser.add_argument("--abi")
     parser.add_argument("--ndk", type=Path)
@@ -748,8 +775,10 @@ def main():
     args = parser.parse_args()
     lock = load_lock(args.lock, args.config)
     if args.plan:
-        base = json.loads(args.base_lock.read_text()) if args.base_lock else None
-        print(json.dumps(plan(lock, base), separators=(",", ":")))
+        only = None
+        if args.base_rev:
+            only = changed_cores(ROOT, args.base_rev, lock, json.loads(args.config.read_text(encoding="utf-8")))
+        print(json.dumps(plan(lock, only), separators=(",", ":")))
         return
     if not all((args.core, args.abi, args.ndk, args.out)):
         parser.error("Cần --plan hoặc đủ --core/--abi/--ndk/--out")

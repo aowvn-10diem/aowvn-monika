@@ -26,29 +26,33 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       cmake: ${{ steps.plan.outputs.cmake }}
+      count: ${{ steps.plan.outputs.count }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0   # cần điểm tách khỏi nhánh đích để biết PR đổi gì
           persist-credentials: false
       - run: python3 scripts/test-prepare-core-build.py
       - id: plan
-        # PR: lõi dựng lâu (citra) chỉ vào ma trận khi mục lock của nó đổi. Chạy tay: dựng tất cả.
+        # PR: chỉ dựng lõi có thay đổi (mục lock, mục `cores` trong config, script dựng, workflow); không có thì bỏ qua.
+        # Chạy tay: dựng tất cả. Không đọc được nhánh đích: dựng tất cả.
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           args=(--plan)
-          if [[ -n "$BASE_SHA" ]]; then
-            git fetch -q --depth=1 origin "$BASE_SHA"
-            git show "$BASE_SHA:engines/sources.lock.json" > "$RUNNER_TEMP/base.lock.json"
-            args+=(--base-lock "$RUNNER_TEMP/base.lock.json")
+          # Nhánh PR tách trước khi có bộ lọc thì script chưa có --base-rev: dựng đủ.
+          if [[ -n "$BASE_SHA" ]] && grep -q -- '--base-rev' scripts/prepare-core-build.py; then
+            args+=(--base-rev "$BASE_SHA")
           fi
           matrix="$(python3 scripts/prepare-core-build.py "${args[@]}")"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          python3 -c 'import json, sys; print("count=%d" % len(json.loads(sys.argv[1])["include"]))' "$matrix" >> "$GITHUB_OUTPUT"
           python3 -c 'import json; print("cmake=" + json.load(open("engines/sources.lock.json"))["toolchain"]["cmake"])' >> "$GITHUB_OUTPUT"
   build:
     needs: plan
+    if: needs.plan.outputs.count != '0'   # ma trận rỗng: bỏ qua, không đỏ
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
