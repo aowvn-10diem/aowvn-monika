@@ -26,6 +26,11 @@ class Prefs(private val context: Context) {
         get() = sp.getBoolean("gamepad_ui", false)
         set(value) = sp.edit().putBoolean("gamepad_ui", value).apply()
 
+    /** V211: cách xếp game ở mục Chơi (xem LibrarySort). */
+    var librarySort: String
+        get() = sp.getString("library_sort", null) ?: "added"
+        set(value) = sp.edit().putString("library_sort", value).apply()
+
     /** Mục đang chọn ở Thư viện: "play" (Chơi) | "read" (Đọc) | "files" (Tệp). Mở lại vẫn đúng mục cũ. */
     var librarySection: String
         get() = sp.getString("library_section", "play") ?: "play"

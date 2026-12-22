@@ -11,6 +11,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
@@ -116,7 +120,7 @@ class GamepadModeTest {
             assertTrue("hàng mục phải nằm dưới tiêu đề", tabs >= title)
         }
         val seen = walk()
-        val wanted = listOf("Tất cả", "Tìm game trong máy", "Đọc", "+ Thêm", "Thư viện") + names.map { "Mở trang game $it" }
+        val wanted = listOf("Tất cả", "Tìm game trong máy", "Lọc và sắp xếp", "Đọc", "+ Thêm", "Thư viện") + names.map { "Mở trang game $it" }
         val missing = wanted.filter { want -> seen.none { want in it } }
         assertTrue("D-pad không tới được $missing; đã tới: $seen", missing.isEmpty())
     }
@@ -222,5 +226,28 @@ class GamepadModeTest {
         rule.mainClock.advanceTimeBy(1_000)
         rule.awaitComposeLayout { true }
         assertEquals(tile, focusedLabel())
+    }
+
+    /** Luồng D (#795): xóa game đang chọn thì vẫn phải còn một ô được chọn, LB/RB vẫn nhận. */
+    @Test fun deletingTheFocusedGameKeepsSomethingSelected() {
+        open("v211-tay-cam-truoc-xoa")
+        val tile = focusFirstGame()
+        press(Key(KeyEvent.KEYCODE_BUTTON_START))
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.awaitComposeLayout { rule.onAllNodes(hasText("Xóa game")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Xóa game").performSemanticsAction(SemanticsActions.OnClick)
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.awaitComposeLayout { rule.onAllNodes(hasText("Xóa game?")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Xóa").performSemanticsAction(SemanticsActions.OnClick)
+        val removed = tile.removePrefix("Mở trang game ")
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.awaitComposeLayout { rule.onAllNodes(hasContentDescription(tile)).fetchSemanticsNodes().isEmpty() }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.awaitComposeLayout { true }
+        rule.shot("v211-tay-cam-sau-xoa")
+        assertTrue("mất khung chọn sau khi xóa $removed", focusedLabel().isNotEmpty())
+
+        padButton(KeyEvent.KEYCODE_BUTTON_R1)
+        assertEquals("read", AppGraph.prefs.librarySection)
     }
 }
