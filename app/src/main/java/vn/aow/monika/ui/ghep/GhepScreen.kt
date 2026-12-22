@@ -2,6 +2,9 @@ package vn.aow.monika.ui.ghep
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -70,7 +73,8 @@ fun GhepScreen(
     val c = Monika.colors
     Screen {
         Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+            // Phủ kín màn để chạm không lọt xuống trang bên dưới; chừa thanh trạng thái vì đây là màn đầu người mới thấy.
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(GhepText.TITLE, style = Monika.type.pageTitle, color = c.text)

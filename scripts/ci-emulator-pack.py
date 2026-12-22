@@ -75,7 +75,7 @@ def wait(out: Path, wanted: str, seconds: int = 90, helpers: tuple[str, ...] = (
                 return n
         for n in found:
             rid = n.get("resource-id", "")
-            if rid.endswith("permission_deny_button"):
+            if "permission_deny" in rid:  # lần hỏi sau là "deny_and_dont_ask_again"
                 print("Từ chối quyền thông báo")
                 tap(n)
                 break
@@ -112,7 +112,14 @@ def run(apk: str, out: Path) -> None:
     print("ĐẠT: cài mới, mở app là vào thẳng màn ghép")
 
     tap(wait(out, "Chọn tệp ROM"))
-    tap(wait(out, ROM_NAME, helpers=("Show roots", "Downloads")))
+    wait(out, ROM_NAME, helpers=("Show roots", "Downloads"))
+    # Ngăn chọn tệp còn đang trượt thì tọa độ vừa đọc bị cũ: đợi yên rồi đọc lại, bấm tới khi trình chọn đóng.
+    for _ in range(4):
+        time.sleep(3)
+        hit = [n for n in nodes(out) if n.get("text") == ROM_NAME]
+        if not hit:
+            break
+        tap(hit[-1])
     wait(out, "Đã thấy ROM đúng bản")
     shot(out, "2-thay-rom")
     tap(wait(out, "Ghép ngay"))
