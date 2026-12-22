@@ -492,6 +492,70 @@ class WorkflowSecurityTest(unittest.TestCase):
         # Bước ký không chạy mã trong repo khi đang cầm khóa.
         self.assertNotIn("scripts/", signing["run"])
 
+    def test_bundle_play_is_manual_read_only_and_never_publishes(self):
+        """V212: dựng AAB bản Play chỉ chạy tay trên main, chỉ đọc, không đăng, không đọc bí mật nào (AAB chưa ký, sếp tự ký)."""
+        path = WORKFLOWS_DIR / "bundle-play.yml"
+        text = path.read_text(encoding="utf-8")
+        document = yaml.safe_load(text)
+        on = document.get("on", document.get(True))
+        self.assertEqual(workflow_triggers(document), {"workflow_dispatch"})
+        inputs = on["workflow_dispatch"]["inputs"]
+        self.assertEqual(set(inputs), {"ref"})
+        self.assertEqual(document.get("permissions"), {"contents": "read"})
+        for name, job in document["jobs"].items():
+            self.assertNotIn("permissions", job, f"job `{name}` không được nâng quyền")
+            self.assertIn("github.repository == 'aowvn-10diem/aowvn-monika'", job["if"])
+            self.assertIn("github.ref == 'refs/heads/main'", job["if"])
+        self.assertEqual(document["jobs"]["aab"].get("environment"), "google-play-aab")
+        for command in ("gh release", "gh api", "git push", "git tag", "action-gh-release", "softprops/",
+                        "pixeldrain", "upload-google-play", "fastlane", "androidpublisher", "set -x", "workflow_run"):
+            self.assertNotIn(command, text, f"bundle-play.yml không được đăng/phát hành: {command}")
+        # Ref người chạy nhập chỉ qua env, và chỉ nhận SHA 40 ký tự nằm trên main.
+        guard = next(s for s in iter_steps(document) if s.get("id") == "guard")
+        self.assertEqual(guard["env"]["REQUESTED_REF"], "${{ inputs.ref }}")
+        for check in ("^[0-9a-f]{40}$", "merge-base --is-ancestor", "refs/heads/main"):
+            self.assertIn(check, guard["run"])
+        # Duyệt #815: việc ký là của sếp, workflow không được đọc bí mật nào.
+        self.assertNotIn("secrets.", text, "bundle-play.yml không được đọc bí mật")
+        for name in ("MONIKA_KEYSTORE", "MONIKA_KEY_", ".jks", "keystore"):
+            self.assertNotIn(name, text, f"bundle-play.yml không được đụng khóa ký: {name}")
+        self.assertIn("jar is unsigned", text, "AAB xuất ra phải chưa ký")
+        # Artifact không chứa thư mục làm việc hay khóa; kết quả giữ 14 ngày.
+        uploads = [s for s in iter_steps(document) if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
+        for step in uploads:
+            self.assertNotIn(".jks", str(step["with"]["path"]))
+            self.assertNotIn("secrets.", yaml.safe_dump(step))
+        final = next(s for s in uploads if str(s["with"]["name"]).startswith("aab-play-"))
+        self.assertEqual(final["with"]["retention-days"], 14)
+        # Thứ tự: lint chính sách trước khi đóng AAB; quét APK tách từ AAB bằng check-play-apk.
+        runs = [str(s.get("run", "")) for s in document["jobs"]["aab"]["steps"]]
+        lint_at = next(i for i, r in enumerate(runs) if "lintPlayRelease" in r)
+        self.assertIn("-Pmonika.lintPlay=true", runs[lint_at])
+        bundle_at = [i for i, r in enumerate(runs) if "bundlePlayRelease" in r]
+        self.assertEqual(len(bundle_at), 1, "chỉ một bước dựng AAB, không ký")
+        self.assertTrue(all(lint_at < i for i in bundle_at))
+        self.assertIn("check-play-apk.py \"$APK\" --page-align block", text)
+        self.assertIn("--proto '=https'", text)
+
+    def test_play_policy_lint_block_is_minimal_and_strict(self):
+        """V212: khối lint chỉ chạy mã chính sách đã biết ở AGP 8.7, dừng khi lỗi, không chen vào dựng release."""
+        keep, code = kotlin_scan(APP_GRADLE.read_text(encoding="utf-8"))
+        bounds = kotlin_block_bounds(code, "lint")
+        self.assertIsNotNone(bounds, "app/build.gradle.kts thiếu khối lint")
+        body = keep[bounds[0]:bounds[1]]
+        ids = set(re.findall(r'"([A-Za-z0-9]+)"', body))
+        self.assertEqual(ids, {
+            "ExpiredTargetSdkVersion", "ScopedStorage", "QueryAllPackagesPermission", "UnsafeDynamicallyLoadedCode",
+            "ExportedService", "ExportedReceiver", "MissingPermission", "ForegroundServiceType",
+        })
+        self.assertIn("checkOnly += setOf(", body)
+        self.assertIn("abortOnError = true", body)
+        # Chỉ bật khi workflow AAB truyền cờ, build thường và lintVital bản GitHub giữ nguyên.
+        self.assertIn('gradleProperty("monika.lintPlay")', APP_GRADLE.read_text(encoding="utf-8"))
+        self.assertNotIn("checkReleaseBuilds", body)
+        self.assertNotIn("lint", (WORKFLOWS_DIR / "build.yml").read_text(encoding="utf-8").lower(),
+                         "PR này không thêm lint vào CI chung")
+
     def test_workflow_floor_never_below_main_baseline(self):
         """Sàn quét không được hạ: main từng dùng 40, hạ nữa là tự bịt mắt trước workflow mới."""
         self.assertGreaterEqual(

@@ -121,6 +121,20 @@ android {
         // Mặc định JVM test chỉ có 512 MB; hơn 1.600 ca Robolectric chạy chung đã tràn bộ nhớ trên CI.
         unitTests.all { it.maxHeapSize = "2g" }
     }
+    // V212: Android Lint chỉ chạy bộ kiểm chính sách Play; workflow `bundle-play.yml` gọi `lintPlayRelease`
+    // trước khi đóng AAB, có lỗi là dừng. Chỉ dùng mã có sẵn ở AGP 8.7 (mã lạ làm lint báo lỗi cấu hình).
+    // V212: bộ lint chính sách Play chỉ bật khi workflow dựng AAB truyền `-Pmonika.lintPlay=true`,
+    // để build thường và lintVital của bản phát hành GitHub giữ nguyên hành vi cũ.
+    if (providers.gradleProperty("monika.lintPlay").orNull == "true") {
+        lint {
+            checkOnly += setOf(
+                "ExpiredTargetSdkVersion", "ScopedStorage", "QueryAllPackagesPermission",
+                "UnsafeDynamicallyLoadedCode", "ExportedService", "ExportedReceiver",
+                "MissingPermission", "ForegroundServiceType",
+            )
+            abortOnError = true
+        }
+    }
     buildFeatures {
         compose = true
         buildConfig = true
