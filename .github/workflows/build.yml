@@ -35,7 +35,10 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 17
+          # JDK đứng cuối (17) là mặc định để build; JDK 21 cho test Robolectric API 36.
+          java-version: |
+            21
+            17
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with: {cache-provider: basic}
       - name: Cài NDK cho J2ME Loader
