@@ -3,8 +3,10 @@ package vn.aow.monika.ui.ghep
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.view.View
 import android.view.Window
 import android.view.WindowManager
+import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -88,6 +90,8 @@ fun GhepScreen(
     val busy = state is GhepState.Reading || state is GhepState.Scanning || state is GhepState.Patching
     // Cửa sổ riêng phủ kín: chạm, focus và phím tay cầm không lọt xuống màn dưới. Đang chạy thì nút quay lại không đóng.
     val host = LocalContext.current.findActivity()?.window
+    // Nền đặc ở cửa sổ chính: máy nào cửa sổ Dialog không phủ hết thì phần hở cũng không lộ màn dưới.
+    Screen {}
     Dialog(
         onDismissRequest = { if (!busy) onClose() },
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false),
@@ -157,9 +161,15 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 private fun MatchHostWindow(host: Window?) {
     val view = LocalView.current
     SideEffect {
-        val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+        val parent = view.parent as? View ?: return@SideEffect
+        val window = (parent as? DialogWindowProvider)?.window ?: return@SideEffect
         host ?: return@SideEffect
         window.attributes = WindowManager.LayoutParams().apply { copyFrom(host.attributes); type = window.attributes.type }
+        // Compose giới hạn khung theo chiều cao đã trừ thanh trạng thái: đặt lại bằng đúng cửa sổ Activity.
+        val decor = host.decorView
+        if (decor.width > 0 && (parent.layoutParams?.width != decor.width || parent.layoutParams?.height != decor.height)) {
+            parent.layoutParams = FrameLayout.LayoutParams(decor.width, decor.height)
+        }
         val from = WindowCompat.getInsetsController(host, host.decorView)
         WindowCompat.getInsetsController(window, view).apply {
             isAppearanceLightStatusBars = from.isAppearanceLightStatusBars
