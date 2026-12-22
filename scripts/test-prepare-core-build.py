@@ -32,20 +32,20 @@ class CoreBuildTest(unittest.TestCase):
 
     def test_plan_builds_only_implemented_abis(self):
         lock = self.load()
-        self.assertEqual(corebuild.plan(lock), {"include": [
-            {"core": "fceumm", "abi": "arm64-v8a"},
-            {"core": "fceumm", "abi": "armeabi-v7a"},
-            {"core": "gambatte", "abi": "arm64-v8a"},
-            {"core": "gambatte", "abi": "armeabi-v7a"},
-            {"core": "mgba", "abi": "arm64-v8a"},
-            {"core": "mgba", "abi": "armeabi-v7a"},
-            {"core": "ppsspp", "abi": "arm64-v8a"},
-            {"core": "ppsspp", "abi": "armeabi-v7a"}]})
+        items = corebuild.plan(lock)["include"]
+        self.assertEqual([(i["core"], i["abi"]) for i in items], [
+            ("citra", "arm64-v8a"),
+            ("fceumm", "arm64-v8a"), ("fceumm", "armeabi-v7a"),
+            ("gambatte", "arm64-v8a"), ("gambatte", "armeabi-v7a"),
+            ("mgba", "arm64-v8a"), ("mgba", "armeabi-v7a"),
+            ("ppsspp", "arm64-v8a"), ("ppsspp", "armeabi-v7a")])
+        self.assertEqual((items[0]["ndk"], items[0]["timeout"]), ("29.0.14206865", 120))
+        self.assertEqual((items[1]["ndk"], items[1]["timeout"]), ("22.1.7171670", 25))
         self.assertEqual(len(lock["inventory"]["cores"]), 22)
-        self.assertEqual(len(set(lock["inventory"]["cores"]) - set(lock["cores"])), 18)
+        self.assertEqual(len(set(lock["inventory"]["cores"]) - set(lock["cores"])), 17)
 
     def test_repository_recipe_and_license_are_bound_to_each_core(self):
-        for name, wrong in [('fceumm', 'gambatte'), ('gambatte', 'fceumm'), ('mgba', 'fceumm'), ('ppsspp', 'mgba')]:
+        for name, wrong in [('fceumm', 'gambatte'), ('gambatte', 'fceumm'), ('mgba', 'fceumm'), ('ppsspp', 'mgba'), ('citra', 'mgba')]:
             for key in ['repository', 'recipe', 'license', 'licenseFiles']:
                 data = copy.deepcopy(self.raw)
                 data['cores'][name][key] = data['cores'][wrong][key]
@@ -144,11 +144,11 @@ class CoreBuildTest(unittest.TestCase):
             data = copy.deepcopy(self.raw)
             data["cores"]["ppsspp"]["submodules"][0][key] = value
             self.write(data)
-            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "Submodule PSP"):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "Submodule phải ghim"):
                 self.load()
         data = copy.deepcopy(self.raw); data["cores"]["ppsspp"]["submodules"].pop()
         self.write(data)
-        with self.assertRaisesRegex(ValueError, "Submodule PSP"):
+        with self.assertRaisesRegex(ValueError, "Submodule phải ghim"):
             self.load()
 
     def test_psp_gitlink_sha_url_and_unexpected_module_are_rejected(self):
@@ -160,13 +160,59 @@ class CoreBuildTest(unittest.TestCase):
         modules = {path: module}
         line = f'160000 commit {module["commit"]}\t{path}'
         with patch.object(corebuild, "run", return_value=line):
-            self.assertEqual({path}, corebuild.verify_psp_gitlinks(source, "", modules))
+            self.assertEqual({path}, corebuild.verify_gitlinks(source, "", modules, []))
         for bad in (line.replace(module["commit"], "a" * 40), line.replace(path, "ext/unknown")):
             with patch.object(corebuild, "run", return_value=bad), self.assertRaisesRegex(ValueError, "khớp lock"):
-                corebuild.verify_psp_gitlinks(source, "", modules)
+                corebuild.verify_gitlinks(source, "", modules, [])
         (source / ".gitmodules").write_text(f'[submodule "fixture"]\npath = {path}\nurl = https://example.org/changed\n')
         with patch.object(corebuild, "run", return_value=line), self.assertRaisesRegex(ValueError, "khớp lock"):
-            corebuild.verify_psp_gitlinks(source, "", modules)
+            corebuild.verify_gitlinks(source, "", modules, [])
+
+    def test_pull_request_builds_slow_core_only_when_its_lock_entry_changes(self):
+        lock = self.load()
+        names = lambda base: {i["core"] for i in corebuild.plan(lock, base)["include"]}
+        self.assertNotIn("citra", names(lock))
+        self.assertIn("mgba", names(lock))
+        for change in (lambda cores: cores.pop("citra"), lambda cores: cores["citra"].update(commit="b" * 40)):
+            base = copy.deepcopy(lock)
+            change(base["cores"])
+            self.assertIn("citra", names(base))
+        self.assertIn("citra", names(None))
+
+    def test_citra_toolchain_abi_and_submodules_are_bound_to_recipe(self):
+        for change, message in (
+                (lambda c: c.pop("toolchain"), "Toolchain riêng"),
+                (lambda c: c["toolchain"].update(ndk="30.0.0"), "Toolchain riêng"),
+                (lambda c: c.update(abis=["arm64-v8a", "armeabi-v7a"]), "ABI"),
+                (lambda c: c["submodules"].pop(), "Submodule phải ghim"),
+                (lambda c: c["submodules"][0].update(repository="https://example.org/x"), "Submodule phải ghim")):
+            data = copy.deepcopy(self.raw)
+            change(data["cores"]["citra"])
+            self.write(data)
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                self.load()
+        data = copy.deepcopy(self.raw)
+        data["cores"]["mgba"]["toolchain"] = {"ndk": "29.0.14206865", "api": 21}
+        self.write(data)
+        with self.assertRaisesRegex(ValueError, "Toolchain riêng"):
+            self.load()
+
+    def test_citra_build_needs_its_own_ndk(self):
+        ndk = self.root / "ndk"; ndk.mkdir()
+        (ndk / "source.properties").write_text("Pkg.Revision = 22.1.7171670\n")
+        with patch.object(corebuild, "checkout") as checkout, self.assertRaisesRegex(ValueError, "NDK"):
+            corebuild.prepare(self.load(), "citra", "arm64-v8a", ndk,
+                              self.root / "out", self.lock_path)
+        checkout.assert_not_called()
+
+    def test_unused_nested_module_is_skipped_only_when_listed(self):
+        source = self.root / "source"; source.mkdir()
+        line = "160000 commit " + "a" * 40 + "\tgoogletest"
+        with patch.object(corebuild, "run", return_value=line):
+            self.assertEqual(set(), corebuild.verify_gitlinks(
+                source, "externals/cubeb", {}, corebuild.CITRA_UNUSED_SUBMODULES))
+            with self.assertRaisesRegex(ValueError, "khớp lock"):
+                corebuild.verify_gitlinks(source, "externals/other", {}, corebuild.CITRA_UNUSED_SUBMODULES)
 
     def test_psp_requires_real_debug_info_and_symbol_table(self):
         for sections in ("", ".dynsym", ".symtab", ".debug_info"):
