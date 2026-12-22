@@ -72,11 +72,14 @@ object SaveVault {
     /** Giải toàn bộ mục hợp lệ trước khi ghi gì: tệp zip hỏng giữa chừng thì save đang có còn nguyên. */
     fun stage(src: InputStream, dir: File): Staged {
         val names = linkedSetOf<String>()
+        val root = dir.toPath().normalize()
         ZipInputStream(src.buffered()).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
                 if (entry.isDirectory || !accepted(entry.name)) continue
                 val file = File(dir, entry.name)
+                // accepted() đã chặn ".."; kiểm lại trên đường dẫn thật ngay chỗ ghi.
+                if (!file.toPath().normalize().startsWith(root)) continue
                 if (!file.parentFile!!.isDirectory && !file.parentFile!!.mkdirs()) throw IOException("chưa tạo được thư mục tạm")
                 file.outputStream().use { zip.copyTo(it) }
                 names += entry.name
