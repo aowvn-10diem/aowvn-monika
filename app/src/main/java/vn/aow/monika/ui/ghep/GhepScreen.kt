@@ -14,6 +14,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import vn.aow.monika.ui.theme.DarkButton
 import vn.aow.monika.ui.theme.GradientButton
@@ -73,52 +75,58 @@ fun GhepScreen(
 ) {
     if (state is GhepState.Idle) return
     val c = Monika.colors
-    Screen {
-        Column(
-            // Phủ kín màn để chạm không lọt xuống trang bên dưới; chừa thanh trạng thái vì đây là màn đầu người mới thấy.
-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(GhepText.TITLE, style = Monika.type.pageTitle, color = c.text)
-            when (state) {
-                GhepState.Idle -> Unit
-                is GhepState.Reading -> Busy(GhepText.READING, null, state.fileName)
-                is GhepState.Scanning -> { Header(state.info); Busy(GhepText.SCANNING, state.percent / 100f, null) }
-                is GhepState.Patching -> { Header(state.info); Busy(GhepText.PATCHING, null, null) }
-                is GhepState.NeedRom -> {
-                    Header(state.info)
-                    Message(GhepText.NEED_TITLE, GhepText.NEED_BODY)
-                    Wanted(state.info.wanted)
-                    // Android 11+ không cho chọn cả thư mục Tải về, nên người mới cần chọn thẳng được tệp.
-                    GradientButton(GhepText.PICK_FILE, onPickFile, Modifier.fillMaxWidth())
-                    DarkButton(GhepText.PICK_FOLDER, onPickFolder, Modifier.fillMaxWidth())
-                    SoftPillButton(GhepText.RESCAN, onRescan)
-                }
-                is GhepState.Choose -> {
-                    Header(state.info)
-                    Message(GhepText.CHOOSE_TITLE, GhepText.CHOOSE_BODY)
-                    state.candidates.forEach { rom ->
-                        MonikaCard(Modifier.fillMaxWidth(), onClick = { onChoose(rom) }) {
-                            Text(rom.name, style = Monika.type.bodyStrong, color = c.text)
-                            if (rom.size > 0) Text("${rom.size} byte", style = Monika.type.caption, color = c.textSecondary)
+    val busy = state is GhepState.Reading || state is GhepState.Scanning || state is GhepState.Patching
+    // Cửa sổ riêng phủ kín: chạm, focus và phím tay cầm không lọt xuống màn dưới. Đang chạy thì nút quay lại không đóng.
+    Dialog(
+        onDismissRequest = { if (!busy) onClose() },
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false),
+    ) {
+        Screen {
+            Column(
+                // Chừa thanh trạng thái vì đây là màn đầu người mới thấy.
+                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(GhepText.TITLE, style = Monika.type.pageTitle, color = c.text)
+                when (state) {
+                    GhepState.Idle -> Unit
+                    is GhepState.Reading -> Busy(GhepText.READING, null, state.fileName)
+                    is GhepState.Scanning -> { Header(state.info); Busy(GhepText.SCANNING, state.percent / 100f, null) }
+                    is GhepState.Patching -> { Header(state.info); Busy(GhepText.PATCHING, null, null) }
+                    is GhepState.NeedRom -> {
+                        Header(state.info)
+                        Message(GhepText.NEED_TITLE, GhepText.NEED_BODY)
+                        Wanted(state.info.wanted)
+                        // Android 11+ không cho chọn cả thư mục Tải về, nên người mới cần chọn thẳng được tệp.
+                        GradientButton(GhepText.PICK_FILE, onPickFile, Modifier.fillMaxWidth())
+                        DarkButton(GhepText.PICK_FOLDER, onPickFolder, Modifier.fillMaxWidth())
+                        SoftPillButton(GhepText.RESCAN, onRescan)
+                    }
+                    is GhepState.Choose -> {
+                        Header(state.info)
+                        Message(GhepText.CHOOSE_TITLE, GhepText.CHOOSE_BODY)
+                        state.candidates.forEach { rom ->
+                            MonikaCard(Modifier.fillMaxWidth(), onClick = { onChoose(rom) }) {
+                                Text(rom.name, style = Monika.type.bodyStrong, color = c.text)
+                                if (rom.size > 0) Text("${rom.size} byte", style = Monika.type.caption, color = c.textSecondary)
+                            }
                         }
                     }
+                    is GhepState.Ready -> {
+                        Header(state.info)
+                        Message(GhepText.READY_TITLE, GhepText.READY_BODY)
+                        MonikaCard(Modifier.fillMaxWidth()) { Text(state.rom.name, style = Monika.type.bodyStrong, color = c.text) }
+                        GradientButton(GhepText.APPLY, onApply, Modifier.fillMaxWidth())
+                    }
+                    is GhepState.Done -> { Header(state.info); Message(GhepText.DONE_TITLE, state.message) }
+                    is GhepState.Failed -> { Header(state.info); Message(GhepText.FAILED_TITLE, state.message, error = true) }
+                    is GhepState.Invalid -> {
+                        Message(GhepText.INVALID_TITLE, state.message, error = true)
+                        if (state.retry) GradientButton(GhepText.RETRY, onRetry, Modifier.fillMaxWidth())
+                    }
                 }
-                is GhepState.Ready -> {
-                    Header(state.info)
-                    Message(GhepText.READY_TITLE, GhepText.READY_BODY)
-                    MonikaCard(Modifier.fillMaxWidth()) { Text(state.rom.name, style = Monika.type.bodyStrong, color = c.text) }
-                    GradientButton(GhepText.APPLY, onApply, Modifier.fillMaxWidth())
-                }
-                is GhepState.Done -> { Header(state.info); Message(GhepText.DONE_TITLE, state.message) }
-                is GhepState.Failed -> { Header(state.info); Message(GhepText.FAILED_TITLE, state.message, error = true) }
-                is GhepState.Invalid -> {
-                    Message(GhepText.INVALID_TITLE, state.message, error = true)
-                    if (state.retry) GradientButton(GhepText.RETRY, onRetry, Modifier.fillMaxWidth())
-                }
+                if (!busy) DarkButton(GhepText.CLOSE, onClose, Modifier.fillMaxWidth())
             }
-            val busy = state is GhepState.Reading || state is GhepState.Scanning || state is GhepState.Patching
-            if (!busy) DarkButton(GhepText.CLOSE, onClose, Modifier.fillMaxWidth())
         }
     }
 }
