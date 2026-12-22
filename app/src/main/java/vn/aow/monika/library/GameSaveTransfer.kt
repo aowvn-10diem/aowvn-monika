@@ -171,9 +171,7 @@ object GameSaveTransfer {
             val identity = if (id == "psp") ConsoleSaveFormats.pspDisc(game.entry) else ConsoleSaveFormats.title3ds(game.entry)
             val base = GameSavePaths.child(context.filesDir, profile.saveDirectory)
             val directory = if (id == "psp") GameSavePaths.child(base, profile.treeDirectory) else {
-                val pathOption = vn.aow.monika.runner.CoreOptions.saved(context, core)["citra_use_libretro_save_path"]
-                    ?: config.cores.getValue(core).options["citra_use_libretro_save_path"] ?: "LibRetro Default"
-                SaveFormats.checked(pathOption == "LibRetro Default", "Citra đang chọn đường dẫn save ngoài mặc định; chưa thể chuyển an toàn.")
+                // Chỗ lưu của Citra bị khóa trong thư mục save của app (`CitraSaveDir`): lựa chọn cũ đã lưu không còn hiệu lực.
                 ConsoleSaveTrees.titleRoot(GameSavePaths.child(base, profile.treeDirectory), identity)
             }
             return SaveTarget(game, id, core, config.cores.getValue(core).version, profile, context.filesDir, null, states,

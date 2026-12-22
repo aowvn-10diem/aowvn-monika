@@ -70,6 +70,7 @@ class TargetSdk36BackOptOutTest {
     private val githubOnlyActivities = setOf(
         ".browser.InAppBrowserActivity",
         ".apkinstall.ApkInstallActivity",
+        ".download.PixeldrainActivity",
     )
 
     @Test fun gameActivitiesOptOutSoAndroid16StillDeliversBackKey() {

@@ -48,6 +48,9 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 	private static final int PAUSED = 3;
 	private static final int DESTROYED = 4;
 	private static MidletThread instance;
+	// Aow Monika: chạy ngay trước khi tiến trình game Java tự tắt, để chẩn đoán không coi đó là bị hệ thống tắt.
+	private static volatile Runnable beforeSelfExit;
+	private static volatile boolean loadFailed;
 	private final MicroLoader microLoader;
 	private final String mainClass;
 	private final LifecycleEventObserver activityLifecycleObserver = this::onActivityStateChanged;
@@ -62,8 +65,28 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 		instance = this;
 	}
 
+	public static void setBeforeSelfExit(Runnable hook) {
+		beforeSelfExit = hook;
+	}
+
+	/** Aow Monika: game không mở được thì lần tắt tiến trình sau đó không tính là người chơi tự thoát. */
+	static void markLoadFailed() {
+		loadFailed = true;
+	}
+
+	private static void runBeforeSelfExit() {
+		Runnable hook = beforeSelfExit;
+		if (hook == null || loadFailed) return;
+		try {
+			hook.run();
+		} catch (RuntimeException e) {
+			Log.w(TAG, "beforeSelfExit", e);
+		}
+	}
+
 	public static void notifyDestroyed() {
 		Thread.setDefaultUncaughtExceptionHandler(uncaughtExceptionHandler);
+		runBeforeSelfExit();
 		if (instance != null) {
 			instance.state = DESTROYED;
 		}
@@ -90,6 +113,7 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 			try {
 				Thread.sleep(1000);
 			} catch (InterruptedException ignored) {}
+			runBeforeSelfExit();
 			Process.killProcess(Process.myPid());
 		}, "ForceDestroyTimer").start();
 		MicroActivity activity = ContextHolder.getActivity();

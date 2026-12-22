@@ -4,8 +4,12 @@ Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản
 
 ## [v0.8.21](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.21) (Bản thử)
 <!-- bien-tap: v0.8.21 -->
-> Phát hành ngày 23/12/2026 (UTC) dạng bản thử.
+> Phát hành ngày 22/12/2026 (UTC) dạng bản thử.
 
+- **Mới:** Bấm link Pixeldrain trong bài viết là tải thẳng trong app, không phải mở trang Pixeldrain. ([#822](https://github.com/aowvn-10diem/aowvn-monika/pull/822))
+- **Mới:** Trang chủ hiện sẵn bài viết mới và app báo khi có bài mới. Ai đã tự tắt thì vẫn tắt. ([#822](https://github.com/aowvn-10diem/aowvn-monika/pull/822))
+- **Mới:** Cài bản Việt hóa dạng Monika Pack khi chưa từng dùng Monika, mở app là vào thẳng màn cài Việt hóa của game đó. ([#807](https://github.com/aowvn-10diem/aowvn-monika/pull/807))
+- **Mới:** Màn thiếu game gốc có nút "Chọn tệp ROM"; tải bản Việt hóa bị lỗi thì có nút "Thử lại". ([#807](https://github.com/aowvn-10diem/aowvn-monika/pull/807))
 - **Mới:** Bộ nút ảo kiểu máy chơi game cầm tay, bấm vào thì nút lún xuống và phát sáng. ([#789](https://github.com/aowvn-10diem/aowvn-monika/pull/789))
 - **Mới:** Cầm máy dọc, ở nhiều hệ máy nút nằm trên mặt máy màu kem bên dưới, không che hình game. ([#789](https://github.com/aowvn-10diem/aowvn-monika/pull/789))
 - **Mới:** Xoay ngang trên máy đủ rộng, nhiều hệ máy có tay cầm hai bên, hình game nằm giữa không bị che. ([#794](https://github.com/aowvn-10diem/aowvn-monika/pull/794))
@@ -21,18 +25,24 @@ Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản
 - **Mới:** Chế độ tay cầm: cắm tay cầm là điều khiển được Thư viện bằng nút, có gợi ý ở cuối màn hình. ([#795](https://github.com/aowvn-10diem/aowvn-monika/pull/795))
 - **Mới:** Xoay ngang, trang game chia hai cột, thấy nút Chơi ngay không cần cuộn. ([#795](https://github.com/aowvn-10diem/aowvn-monika/pull/795))
 - **Sửa lỗi:** Xoay máy hoặc cắm tay cầm không còn làm mất menu đang mở, bộ lọc và chỗ đang cuộn. ([#790](https://github.com/aowvn-10diem/aowvn-monika/pull/790))
+- **Sửa lỗi:** Game 3DS không còn văng ngay khi mở vì chọn chỗ lưu "Citra Default". App bỏ tùy chọn này và luôn dùng chỗ lưu mặc định. ([#803](https://github.com/aowvn-10diem/aowvn-monika/pull/803))
+- **Sửa lỗi:** Không ghi được tệp lưu game 3DS (ví dụ máy đầy bộ nhớ) thì app báo rõ, không còn mở game rồi văng. ([#803](https://github.com/aowvn-10diem/aowvn-monika/pull/803))
+- **Sửa lỗi:** Game NDS: mã cheat đang tắt không còn tự bật. ([#804](https://github.com/aowvn-10diem/aowvn-monika/pull/804))
+- **Sửa lỗi:** Game NDS: mã cheat quá dài có thể làm văng game, nay app bỏ qua mã đó và báo cho bạn. ([#804](https://github.com/aowvn-10diem/aowvn-monika/pull/804))
 - Nội bộ: chuẩn bị tự dựng lõi 3DS, chưa đổi lõi đang dùng trong app ([#792](https://github.com/aowvn-10diem/aowvn-monika/pull/792), [#796](https://github.com/aowvn-10diem/aowvn-monika/pull/796), [#798](https://github.com/aowvn-10diem/aowvn-monika/pull/798)).
 - Nội bộ: sửa bài kiểm thử và cập nhật công cụ dựng bản ([#791](https://github.com/aowvn-10diem/aowvn-monika/pull/791), [#797](https://github.com/aowvn-10diem/aowvn-monika/pull/797), [#763](https://github.com/aowvn-10diem/aowvn-monika/pull/763), [#764](https://github.com/aowvn-10diem/aowvn-monika/pull/764), [#678](https://github.com/aowvn-10diem/aowvn-monika/pull/678)).
+- Nội bộ: báo lỗi gửi về nhóm ghi thêm thông tin để tìm lỗi nhanh hơn, không còn tính việc tự thoát game Java là lỗi ([#800](https://github.com/aowvn-10diem/aowvn-monika/pull/800), [#802](https://github.com/aowvn-10diem/aowvn-monika/pull/802), [#806](https://github.com/aowvn-10diem/aowvn-monika/pull/806)); đặc tả bản Google Play ([#808](https://github.com/aowvn-10diem/aowvn-monika/pull/808)).
 
-## [v0.8.20](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.20) (Bản thử)
+## [v0.8.20](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.20) (Bản ổn định)
 <!-- bien-tap: v0.8.20 -->
-> Phát hành ngày 22/12/2026 (UTC) dạng bản thử.
+> Phát hành ngày 22/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 22/12/2026 (UTC).
 
 - **Sửa lỗi:** Game ghép từ gói Monika Pack hoặc từ thông báo có bản Việt hóa nay mở chơi được từ Thư viện. ([#779](https://github.com/aowvn-10diem/aowvn-monika/pull/779))
 - **Sửa lỗi:** Bấm giải nén nhiều lần, hoặc game nhiều phần tải xong cùng lúc, không còn làm mất tệp nén vừa tải. ([#781](https://github.com/aowvn-10diem/aowvn-monika/pull/781))
 - **Sửa lỗi:** Bật hoặc tắt mã cheat không còn làm máy bị treo, hay gặp nhất ở game NDS. ([#781](https://github.com/aowvn-10diem/aowvn-monika/pull/781))
 - **Sửa lỗi:** Ghép bản Việt hóa không còn báo "Máy không đủ bộ nhớ" trong khi máy vẫn đủ. ([#785](https://github.com/aowvn-10diem/aowvn-monika/pull/785))
 - **Mới:** Hỗ trợ Android 16. ([#782](https://github.com/aowvn-10diem/aowvn-monika/pull/782))
+- **Thay đổi:** Bỏ mục Diễn đàn ở Trang chủ và kênh Forum AowVN trong phần Cộng đồng. ([#823](https://github.com/aowvn-10diem/aowvn-monika/pull/823))
 - Nội bộ: công cụ tạo Monika Pack và hướng dẫn tạo gói ([#780](https://github.com/aowvn-10diem/aowvn-monika/pull/780)); thông tin cập nhật trong app trỏ về bản 0.8.19 ([#774](https://github.com/aowvn-10diem/aowvn-monika/pull/774)); đặc tả bộ nút giả lập mới, chưa có trong bản này ([#784](https://github.com/aowvn-10diem/aowvn-monika/pull/784)).
 
 ## [v0.8.19](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.19) (Bản ổn định)

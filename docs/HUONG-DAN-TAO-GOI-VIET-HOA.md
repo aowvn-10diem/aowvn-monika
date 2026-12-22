@@ -7,7 +7,7 @@ Có hai loại gói:
 | Loại | Người chơi làm gì | Cần gì thêm |
 |---|---|---|
 | Tệp `.monikapatch` | Mở bằng app Monika, hoặc ở monika.aow.vn/ghep/ | Không |
-| Monika Pack (APK) | Cài APK, app tự báo có bản Việt hóa | Chỗ đăng tệp bản vá |
+| Monika Pack (APK) | Cài APK, mở app là vào thẳng màn cài Việt hóa | Chỗ đăng tệp bản vá |
 
 ## A. Gói `.monikapatch`
 1. Mở `https://monika.aow.vn/ghep/tao-goi.html`.
@@ -26,8 +26,11 @@ Có hai loại gói:
 
 Lượt chạy đỏ thì dòng lỗi đầu tiên nói rõ lý do, thường là đường dẫn sai hoặc tệp đã đăng khác tệp đã chọn.
 
+## Người chơi thấy gì
+Cài APK (kể cả chưa từng có Monika), mở app là vào màn **Ghép bản Việt hóa** của game. Máy cần có mạng để tải bản vá và có sẵn game gốc: bấm **Chọn tệp ROM** rồi **Ghép ngay**. Chưa ghép xong thì lần mở sau app lại vào màn này.
+
 ## Lưu ý
-- APK trong Pack là **bản chính thức mới nhất**, ký cùng khóa, nên cài đè được lên app đang có. Bản 0.8.19 trở về trước ghép từ Pack ra tệp đuôi `.rom` không mở được, nên đợi bản phát hành sau đó.
+- APK trong Pack là **bản chính thức mới nhất**, ký cùng khóa, nên cài đè được lên app đang có. Bản 0.8.19 trở về trước ghép từ Pack ra tệp đuôi `.rom` không mở được, nên đợi bản phát hành sau đó. Màn cài tự mở chỉ có từ bản chính thức đầu tiên chứa thay đổi này.
 - Khi app tự cập nhật, người chơi nhận bản thường (không còn Pack). Game đã ghép vẫn còn trong Thư viện.
 - Kho là công khai: ai đăng nhập GitHub cũng tải được tệp của lượt chạy trong 14 ngày.
 - Đừng đăng game hay link game ở bất cứ bước nào.

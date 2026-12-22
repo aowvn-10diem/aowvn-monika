@@ -5,7 +5,9 @@ import android.app.ActivityManager
 import android.app.Application
 import android.app.ApplicationExitInfo
 import android.content.Intent
+import android.os.Process
 import androidx.test.core.app.ApplicationProvider
+import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -16,6 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import vn.aow.monika.ui.TestApp
 import java.io.File
+import javax.microedition.shell.MidletThread
 
 /** #302: game Java (`:midlet`) có phiên chẩn đoán, và chỉ dọn khi chứng minh được người dùng tự thoát. */
 @RunWith(RobolectricTestRunner::class)
@@ -157,6 +160,42 @@ class MidletDiagnosticsTest {
         // Đọc được danh sách: có pid → sống, không có → chết (nhánh cũ vẫn đúng).
         assertTrue(MidletDiagnostics.pidAlive(listOf(ActivityManager.RunningAppProcessInfo().apply { pid = deadPid }), deadPid))
         assertFalse(MidletDiagnostics.pidAlive(emptyList(), deadPid))
+    }
+
+    /**
+     * Người chơi thoát game: tiến trình tự tắt bằng SIGKILL, nên phiên phải được đóng ngay trước đó.
+     * Gọi đúng hàm mà `MidletThread` chạy trước `killProcess` (lớp `javax.*` không được Robolectric thay
+     * `android.os.Process`, nên không gọi `notifyDestroyed()` từ test).
+     */
+    @Test fun selfExitClosesSessionBeforeKillingProcess() {
+        writeSession(pid = Process.myPid())
+        MidletDiagnostics.watchSelfExit(app)
+        runBeforeSelfExit()
+        assertFalse("thoát game không được để lại phiên", session.exists())
+    }
+
+    @Test fun gameThatFailedToOpenKeepsSessionSoItIsStillReported() {
+        writeSession(pid = Process.myPid())
+        MidletDiagnostics.watchSelfExit(app)
+        setStatic("loadFailed", true) // như MicroActivity.showErrorDialog → markLoadFailed()
+        runBeforeSelfExit()
+        assertTrue(session.exists())
+    }
+
+    /** `MidletThread` giữ trạng thái tĩnh qua các ca. */
+    @Before fun resetMidletStatics() {
+        setStatic("beforeSelfExit", null)
+        setStatic("loadFailed", false)
+    }
+
+    @After fun forgetHook() = setStatic("beforeSelfExit", null)
+
+    private fun runBeforeSelfExit() {
+        MidletThread::class.java.getDeclaredMethod("runBeforeSelfExit").apply { isAccessible = true }.invoke(null)
+    }
+
+    private fun setStatic(name: String, value: Any?) {
+        MidletThread::class.java.getDeclaredField(name).apply { isAccessible = true }.set(null, value)
     }
 
     private fun writeSession(pid: Int, kind: String = "midlet") {

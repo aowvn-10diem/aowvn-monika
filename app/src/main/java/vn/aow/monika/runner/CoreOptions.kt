@@ -44,9 +44,13 @@ object CoreOptions {
         return CoreOption(key, label, values, value, valueText, original)
     }
 
-    /** Giá trị áp khi mở game = mặc định trong config, đè bằng giá trị user đã chọn. */
+    /** Tùy chọn app phải giữ cố định: đè cả config lẫn lựa chọn của người chơi, và không hiện trong menu. */
+    fun locked(coreId: String): Map<String, String> =
+        if (coreId == CitraSaveDir.CORE) CitraSaveDir.lockedOptions else emptyMap()
+
+    /** Giá trị áp khi mở game = mặc định trong config, đè bằng giá trị user đã chọn, rồi tới [locked]. */
     fun initial(context: Context, coreId: String, configDefaults: Map<String, String>): Map<String, String> =
-        configDefaults + saved(context, coreId)
+        configDefaults + saved(context, coreId) + locked(coreId)
 
     fun saved(context: Context, coreId: String): Map<String, String> =
         prefs(context, coreId).all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
