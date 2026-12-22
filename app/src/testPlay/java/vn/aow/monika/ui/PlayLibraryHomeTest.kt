@@ -225,7 +225,8 @@ class PlayLibraryHomeTest {
         assertReady(hasText(ADD_GAME), "nút Thêm game")
         names.forEach { assertReady(hasText(it), "thẻ hệ $it") }
         assertReady(hasText(GHEP_ENTRY), "lối Ghép bản Việt hóa")
-        val seen = sweep(hasText(ADD_GAME), rows = names.size / 2 + 4)
+        // Bắt đầu ở nút Thêm game của màn trống (trong lưới), không phải nút cùng tên trên thanh đầu trang.
+        val seen = sweep(hasText(ADD_GAME) and hasAnyAncestor(grid), rows = names.size / 2 + 4)
         val lost = missing(seen, listOf(ADD_GAME, GHEP_ENTRY) + names)
         assertTrue("D-pad không tới được $lost; đã tới: $seen", lost.isEmpty())
         // Bấm thẳng: Thêm game mở trình chọn tệp, Ghép mở lối ghép.
