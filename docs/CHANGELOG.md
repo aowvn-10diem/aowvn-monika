@@ -2,6 +2,28 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
+## [v0.8.21](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.21) (Bản thử)
+<!-- bien-tap: v0.8.21 -->
+> Phát hành ngày 23/12/2026 (UTC) dạng bản thử.
+
+- **Mới:** Bộ nút ảo kiểu máy chơi game cầm tay, bấm vào thì nút lún xuống và phát sáng. ([#789](https://github.com/aowvn-10diem/aowvn-monika/pull/789))
+- **Mới:** Cầm máy dọc, ở nhiều hệ máy nút nằm trên mặt máy màu kem bên dưới, không che hình game. ([#789](https://github.com/aowvn-10diem/aowvn-monika/pull/789))
+- **Mới:** Xoay ngang trên máy đủ rộng, nhiều hệ máy có tay cầm hai bên, hình game nằm giữa không bị che. ([#794](https://github.com/aowvn-10diem/aowvn-monika/pull/794))
+- **Mới:** Bàn phím ảo kiểu Monika của game Java đổi sang giao diện máy cầm tay, bấm có hiệu ứng. ([#794](https://github.com/aowvn-10diem/aowvn-monika/pull/794))
+- **Mới:** Thêm nút tua nhanh cạnh nút Start. ([#789](https://github.com/aowvn-10diem/aowvn-monika/pull/789))
+- **Mới:** Vị trí nút ảo về mặc định một lần; nếu bạn từng tự kéo đổi chỗ nút thì chỉnh lại. ([#789](https://github.com/aowvn-10diem/aowvn-monika/pull/789))
+- **Mới:** Thư viện làm lại, tự co giãn theo màn hình dọc, ngang, điện thoại và máy tính bảng. ([#790](https://github.com/aowvn-10diem/aowvn-monika/pull/790), [#793](https://github.com/aowvn-10diem/aowvn-monika/pull/793))
+- **Mới:** Xoay ngang, thanh menu chuyển sang cạnh trái. ([#790](https://github.com/aowvn-10diem/aowvn-monika/pull/790))
+- **Mới:** Thanh Tác vụ ở cuối màn hình gom việc đang tải, giải nén, thêm game; bấm để xem. ([#793](https://github.com/aowvn-10diem/aowvn-monika/pull/793))
+- **Mới:** Mục Tệp cho biết dung lượng theo từng loại và máy còn trống bao nhiêu. ([#793](https://github.com/aowvn-10diem/aowvn-monika/pull/793))
+- **Mới:** Lọc game theo Việt hóa, cần giải nén, chưa chơi, hệ máy; xếp theo mới thêm, gần đây, tên, dung lượng. ([#799](https://github.com/aowvn-10diem/aowvn-monika/pull/799))
+- **Mới:** Khi xếp theo tên và có từ 12 game, có thanh A–Z để nhảy nhanh. ([#799](https://github.com/aowvn-10diem/aowvn-monika/pull/799))
+- **Mới:** Chế độ tay cầm: cắm tay cầm là điều khiển được Thư viện bằng nút, có gợi ý ở cuối màn hình. ([#795](https://github.com/aowvn-10diem/aowvn-monika/pull/795))
+- **Mới:** Xoay ngang, trang game chia hai cột, thấy nút Chơi ngay không cần cuộn. ([#795](https://github.com/aowvn-10diem/aowvn-monika/pull/795))
+- **Sửa lỗi:** Xoay máy hoặc cắm tay cầm không còn làm mất menu đang mở, bộ lọc và chỗ đang cuộn. ([#790](https://github.com/aowvn-10diem/aowvn-monika/pull/790))
+- Nội bộ: chuẩn bị tự dựng lõi 3DS, chưa đổi lõi đang dùng trong app ([#792](https://github.com/aowvn-10diem/aowvn-monika/pull/792), [#796](https://github.com/aowvn-10diem/aowvn-monika/pull/796), [#798](https://github.com/aowvn-10diem/aowvn-monika/pull/798)).
+- Nội bộ: sửa bài kiểm thử và cập nhật công cụ dựng bản ([#791](https://github.com/aowvn-10diem/aowvn-monika/pull/791), [#797](https://github.com/aowvn-10diem/aowvn-monika/pull/797), [#763](https://github.com/aowvn-10diem/aowvn-monika/pull/763), [#764](https://github.com/aowvn-10diem/aowvn-monika/pull/764), [#678](https://github.com/aowvn-10diem/aowvn-monika/pull/678)).
+
 ## [v0.8.20](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.20) (Bản thử)
 <!-- bien-tap: v0.8.20 -->
 > Phát hành ngày 22/12/2026 (UTC) dạng bản thử.
