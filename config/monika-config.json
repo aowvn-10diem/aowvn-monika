@@ -1,13 +1,13 @@
 {
   "documentExtensions": ["pdf", "doc", "docx", "txt", "epub"],
-  "configVersion": 75,
+  "configVersion": 76,
   "_huong_dan": "Sửa file này rồi push lên nhánh main là app tự cập nhật (không cần phát hành APK mới). Chi tiết: docs/CAP-NHAT.md",
   "app": {
-    "latestVersionCode": 67,
-    "latestVersionName": "0.8.22",
+    "latestVersionCode": 68,
+    "latestVersionName": "0.8.23",
     "minVersionCode": 1,
-    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.22/AowVN-Monika-v0.8.22.apk",
-    "changelog": "Bản 0.8.22: Màn chào giúp chơi game đầu tiên ngay; giữ Select + Start mở menu khi chơi bằng tay cầm; xuất save thêm game Java, web, Ren'Py; báo lỗi dễ hiểu hơn."
+    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.23/AowVN-Monika-v0.8.23.apk",
+    "changelog": "Bản 0.8.23: Trang chủ mới với nhiều kệ game theo hệ máy và gợi ý mỗi ngày; menu Vá Việt hóa nhận thêm tệp .xdelta / .vcdiff."
   },
   "security": {
     "officialCertSha256": "c46902e97029a96593f43c38abd9871170a7519d90992a0b5466c752d45ab20c"
