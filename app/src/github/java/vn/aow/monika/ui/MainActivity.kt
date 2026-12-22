@@ -225,7 +225,9 @@ private fun MonikaNav(deepLink: String?, onDeepLinkHandled: () -> Unit) {
         items = dockItems.mapIndexed { i, d -> if (i == dockItems.lastIndex && unread > 0) d.copy(badge = if (unread > 9) "9+" else "$unread") else d },
         selected = if (menuOpen) dockItems.lastIndex else Routes.tabs.indexOf(route),
         onSelect = { i -> if (i == dockItems.lastIndex) menuOpen = !menuOpen else { menuOpen = false; nav.goTab(Routes.tabs[i]) } },
-        showNav = route in Routes.tabs && !menuOpen && vn.aow.monika.ui.theme.SheetsOpen.count.intValue == 0,
+        showNav = route in Routes.tabs,
+        covered = menuOpen || vn.aow.monika.ui.theme.SheetsOpen.count.intValue > 0,
+        dimRail = !menuOpen && vn.aow.monika.ui.theme.SheetsOpen.count.intValue > 0,
         overlay = {
             CrashUi()
             AppMenuSheet(menuOpen, { menuOpen = false }, onGo = { menuOpen = false; go(it) }, onOpenPost = { menuOpen = false; nav.navigate("post/$it") })

@@ -81,6 +81,10 @@ fun AdaptiveNavShell(
     selected: Int,
     onSelect: (Int) -> Unit,
     showNav: Boolean,
+    /** Đang có menu popup: menu nổi trượt xuống; thanh trái đứng yên. */
+    covered: Boolean = false,
+    /** Popup nằm trong vùng nội dung (không phủ tới thanh trái) → làm tối và khóa thanh trái. */
+    dimRail: Boolean = false,
     overlay: @Composable BoxScope.() -> Unit = {},
     content: @Composable () -> Unit,
 ) {
@@ -90,9 +94,15 @@ fun AdaptiveNavShell(
         CompositionLocalProvider(LocalWindowKind provides kind, LocalNavRailWidth provides rail) {
             content()
             if (kind == WindowKind.PORTRAIT) {
-                FloatingDock(items, selected, onSelect, Modifier.align(Alignment.BottomCenter).dockOffset(showNav))
+                FloatingDock(items, selected, onSelect, Modifier.align(Alignment.BottomCenter).dockOffset(showNav && !covered))
             } else if (showNav) {
                 NavRail(items, selected, onSelect, rail, Modifier.align(Alignment.CenterStart))
+                if (dimRail) Box(
+                    Modifier.align(Alignment.CenterStart).fillMaxHeight()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+                        .width(rail).background(Color(0x99000000))
+                        .clickable(remember { MutableInteractionSource() }, null) {},
+                )
             }
             overlay()
         }

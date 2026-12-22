@@ -20,6 +20,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -143,6 +146,23 @@ class AdaptiveNavTest {
         rule.awaitComposeLayout { rule.onAllNodesWithText("Trang chủ").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Trang chủ").assertExists()
         rule.onNodeWithText("đã bấm 1").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h360dp-land-xhdpi")
+    fun popupInContentLocksRail() {
+        var picks = 0
+        rule.setContent {
+            MonikaTheme {
+                AdaptiveNavShell(items, 3, { picks++ }, showNav = true, covered = true, dimRail = true) { Text("nội dung") }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1_000)
+        // Chạm đúng chỗ mục "Game" trên thanh trái: lớp mờ phải nuốt cú chạm.
+        val target = rule.onNodeWithContentDescription("Game").fetchSemanticsNode().boundsInRoot.center
+        rule.onRoot().performTouchInput { click(target) }
+        rule.mainClock.advanceTimeBy(500)
+        assertEquals(0, picks)
     }
 
     /** Activity vẫn có thể bị tạo lại (đổi sáng/tối, hệ thống thu hồi): chữ đang tìm phải còn. */
