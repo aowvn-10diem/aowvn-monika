@@ -10,6 +10,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -21,6 +23,7 @@ import vn.aow.monika.Prefs
 import vn.aow.monika.runner.*
 import vn.aow.monika.ui.controls.ControllerOptions
 import vn.aow.monika.ui.controls.HapticLevel
+import vn.aow.monika.ui.controls.PAD_BURST_TAG
 import vn.aow.monika.ui.theme.MonikaTheme
 
 /** Mặt máy của bộ nút "Máy cầm tay Monika": chỉ vẽ khi cụm phím nằm trọn dưới khung game. */
@@ -93,6 +96,40 @@ class HandheldPadTest {
             .forEach { rule.onNodeWithContentDescription("Nút $it").assertIsDisplayed() }
         rule.shot("may-cam-tay-ps-hep")
     }
+
+    /** Bấm nhanh (nhả trước khi vòng sáng tỏa xong) thì vòng vẫn phải chạy hết rồi biến mất. */
+    @Test fun quickTapLeavesNoRing() {
+        show(PadLayout.PS, 370)
+        val key = rule.onNodeWithContentDescription("Nút ○")
+        key.performTouchInput { down(center) }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(96)
+        rule.onNodeWithTag(PAD_BURST_TAG, useUnmergedTree = true).assertExists()
+        key.performTouchInput { up() }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNodeWithTag(PAD_BURST_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    /** Vùng chạm nút tua nhanh không được đè lên START, kẻo bấm mép START thành tua. */
+    private fun assertFastDoesNotOverlapStart(layout: PadLayout, size: Float) {
+        Prefs(rule.activity).controllerOptions = ControllerOptions(haptic = HapticLevel.OFF, size = size)
+        show(layout, 300)
+        val select = rule.onNodeWithContentDescription("Nút SELECT").fetchSemanticsNode().boundsInRoot
+        val start = rule.onNodeWithContentDescription("Nút START").fetchSemanticsNode().boundsInRoot
+        val fast = rule.onNodeWithContentDescription("Nút Tua nhanh").fetchSemanticsNode().boundsInRoot
+        assertFalse("START $start chồng Tua nhanh $fast", start.overlaps(fast))
+        assertFalse("SELECT $select chồng START $start", select.overlaps(start))
+        assertTrue("SELECT $select ra ngoài màn", select.left >= 0f)
+    }
+
+    @Test @Config(qualifiers = "w320dp-h640dp-xxhdpi")
+    fun fastClearOfStartOn320() = assertFastDoesNotOverlapStart(PadLayout.PS, 1f)
+
+    @Test fun fastClearOfStartOnBigGbaKeys() = assertFastDoesNotOverlapStart(PadLayout.GBA, 1.4f)
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xxhdpi")
+    fun fastClearOfStartOnBigGbKeys360() = assertFastDoesNotOverlapStart(PadLayout.GB, 1.4f)
 
     @Test fun pressedArt() {
         show(PadLayout.PS, 370)

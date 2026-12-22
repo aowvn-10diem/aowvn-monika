@@ -562,22 +562,40 @@ internal fun VirtualPad(layout: PadLayout, state: InGameState, send: (Int, Int) 
             Movable(state, state.faceOffset, { state.faceOffset += it }) { FaceButtons(layout, send, motion) }
         }
         Spacer(Modifier.height(if (compact) 4.dp else 12.dp))
-        Box(Modifier.fillMaxWidth()) {
-            Row(Modifier.align(Alignment.Center)) {
-                PillKey("SELECT", KeyEvent.KEYCODE_BUTTON_SELECT, send)
-                Spacer(Modifier.width(8.dp))
-                PillKey("START", KeyEvent.KEYCODE_BUTTON_START, send)
-            }
+        SystemRow(send, state.turbo, handheld, onFast)
+    }
+    }
+    }
+    }
+    }
+}
+
+/**
+ * Hàng SELECT · START (canh giữa) và nút tua ở mép phải. Máy hẹp hoặc phím cỡ lớn thì cụm SELECT/START
+ * dịch sang trái (rồi mới thu hẹp) để vùng chạm không đè lên nút tua.
+ */
+@Composable
+private fun SystemRow(send: (Int, Int) -> Unit, turbo: Boolean, handheld: Boolean, onFast: (() -> Unit)?) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val grow = LocalControllerOptions.current.size.coerceAtLeast(1f)
+        val gap = 8.dp
+        val fastWidth = if (onFast == null) 0.dp else (if (handheld) 60.dp else 96.dp) * grow
+        val room = maxWidth - fastWidth - (if (onFast == null) 0.dp else 4.dp)
+        val pill = ((if (handheld) 100.dp else 96.dp) * grow).coerceAtMost((room - gap) / 2)
+        val pair = pill * 2 + gap
+        val start = ((maxWidth - pair) / 2).coerceAtMost(room - pair).coerceAtLeast(0.dp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(start))
+            PillKey("SELECT", KeyEvent.KEYCODE_BUTTON_SELECT, send, modifier = Modifier.width(pill))
+            Spacer(Modifier.width(gap))
+            PillKey("START", KeyEvent.KEYCODE_BUTTON_START, send, modifier = Modifier.width(pill))
             if (onFast != null) {
                 val fast by rememberUpdatedState(onFast)
-                MonikaPill("Tua nhanh", { down -> if (down) fast() }, Modifier.align(Alignment.CenterEnd),
-                    selected = state.turbo, shape = PadPill.MINI, icon = R.drawable.ic_fluent_top_speed_24_regular)
+                Spacer(Modifier.weight(1f))
+                MonikaPill("Tua nhanh", { down -> if (down) fast() }, Modifier.width(fastWidth),
+                    selected = turbo, shape = PadPill.MINI, icon = R.drawable.ic_fluent_top_speed_24_regular)
             }
         }
-    }
-    }
-    }
-    }
     }
 }
 

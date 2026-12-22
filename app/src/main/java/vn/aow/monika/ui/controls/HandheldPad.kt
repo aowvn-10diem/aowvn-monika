@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -81,20 +82,26 @@ internal fun HandheldRoundFace(
     }
 }
 
+/** testTag của vòng sáng khi nhấn (chỉ có mặt trong lúc đang tỏa). */
+const val PAD_BURST_TAG = "pad-burst"
+
 /** Vòng sáng tỏa ra một lần mỗi khi nhấn. Tắt khi người chơi tắt hiệu ứng hoặc máy chạy mức OFF. */
 @Composable
 internal fun PressBurst(pressed: Boolean, animate: Boolean, diameter: Dp) {
     val motion = Monika.motion
     val progress = remember { Animatable(1f) }
-    LaunchedEffect(pressed, animate) {
-        if (pressed && animate) {
+    // Đếm số lần nhấn: nhả tay sớm không hủy hiệu ứng đang chạy, vòng luôn tỏa hết rồi tắt.
+    var presses by remember { mutableIntStateOf(0) }
+    LaunchedEffect(pressed) { if (pressed && animate) presses++ }
+    LaunchedEffect(presses) {
+        if (presses > 0) {
             progress.snapTo(0f)
             progress.animateTo(1f, tween(motion.normal, easing = motion.easing))
         }
     }
     if (progress.value < 1f) Image(
         painterResource(R.drawable.pad_ring), null,
-        Modifier.requiredSize(diameter * 1.5f).graphicsLayer {
+        Modifier.requiredSize(diameter * 1.5f).testTag(PAD_BURST_TAG).graphicsLayer {
             val p = progress.value
             scaleX = .75f + .35f * p; scaleY = scaleX
             alpha = (1f - p) * .8f

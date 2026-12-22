@@ -19,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
@@ -310,8 +309,8 @@ fun MonikaDPad(send: (Int, Int) -> Unit, modifier: Modifier = Modifier) {
             val offset = when (index) { 0 -> Modifier.offset(y = -distance); 1 -> Modifier.offset(y = distance)
                 2 -> Modifier.offset(x = -distance); else -> Modifier.offset(x = distance) }
             // Bộ nút máy cầm tay đã vẽ mũi tên trong ảnh: chữ ẩn đi, chỉ giữ vùng cho trình đọc màn hình.
-            Text(text, style = Monika.type.button, color = if (aow) c.aow.onDark else if (key in active) c.accentOrange else if (active.isNotEmpty()) c.textOnDark else c.controlInk,
-                modifier = offset.alpha(if (handheld) 0f else 1f).semantics {
+            Text(text, style = Monika.type.button, color = if (handheld) Color.Transparent else if (aow) c.aow.onDark else if (key in active) c.accentOrange else if (active.isNotEmpty()) c.textOnDark else c.controlInk,
+                modifier = offset.semantics {
                     contentDescription = when (index) { 0 -> "Hướng lên"; 1 -> "Hướng xuống"; 2 -> "Hướng trái"; else -> "Hướng phải" }
                     role = Role.Button
                     onClick { controllerHaptic(view, options.haptic); callback(KeyEvent.ACTION_DOWN, key); callback(KeyEvent.ACTION_UP, key); true }

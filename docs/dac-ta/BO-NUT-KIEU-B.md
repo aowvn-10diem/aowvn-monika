@@ -23,7 +23,8 @@ Xoay ngang thì nút nằm ở hai tay cầm hai bên, không đè lên hình ga
 - [ ] Ngang: hai tay cầm hai bên, khung game thu vào giữa đúng tỉ lệ. Máy hẹp không đủ chỗ (hoặc NDS hai màn
       cạnh nhau) thì nút đè lên game như hiện nay, không vẽ mặt máy.
 - [ ] Đủ hệ: GB, GBA, NDS, SNES, Mega Drive, N64, Dreamcast, PS1, PSP, 3DS, RPG, game Java.
-- [ ] Vùng chạm mỗi nút từ 48 dp trở lên, không chồng nhau. Chỉnh vị trí/cỡ, ẩn phím, tay cầm thật, độ mờ vẫn chạy.
+- [ ] Vùng chạm mỗi nút từ 48 dp trở lên, không chồng nhau. Chỉnh vị trí/cỡ, ẩn phím, tay cầm thật vẫn chạy.
+      Độ mờ áp dụng khi phím đè lên game; trên mặt máy (không che gì) nút luôn đậm.
 - [ ] Mã phím gửi đi không đổi (test hiện có giữ nguyên, không tắt test).
 - [ ] Ảnh chụp Robolectric dọc/ngang từng hệ, gồm trạng thái đang nhấn.
 
