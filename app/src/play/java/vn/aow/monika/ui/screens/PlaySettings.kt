@@ -162,7 +162,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                             testing = true
                             scope.launch {
                                 val r = runCatching { AppGraph.screenTranslator.translateTexts(listOf(if (lang == "ja") "こんにちは、勇者よ。" else "Welcome, hero. Your journey begins here.")).first() }
-                                Toast.makeText(context, r.getOrElse { "Lỗi: ${it.message}" }, Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, r.getOrElse { vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.TRANSLATE) }, Toast.LENGTH_LONG).show()
                                 testing = false
                             }
                         }, R.drawable.ic_fluent_globe_24_regular)

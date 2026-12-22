@@ -80,7 +80,7 @@ object AdbInstaller {
                 if (after != size) return DataResult.Failed("Chép thiếu dữ liệu: ${f.relPath} ($after/$size byte)")
             }
         } catch (e: IOException) {
-            return DataResult.Failed("Chép dữ liệu lỗi: ${e.message}")
+            return DataResult.Failed(vn.aow.monika.ui.UserErrorText.of(e, vn.aow.monika.ui.UserErrorText.Action.COPY_GAME_DATA))
         }
         return DataResult.Ok(files.size, files.sumOf { it.payload.size })
     }

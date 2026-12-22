@@ -85,7 +85,7 @@ fun PostScreen(postId: String, onGo: (String) -> Unit = {}, onBack: () -> Unit) 
         when {
             result == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner() }
             result.isFailure -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                EmptyState(R.drawable.fluent3d_newspaper, "Không mở được bài", result.exceptionOrNull()?.message.orEmpty()) {
+                EmptyState(R.drawable.fluent3d_newspaper, "Không mở được bài", vn.aow.monika.ui.UserErrorText.of(result.exceptionOrNull(), vn.aow.monika.ui.UserErrorText.Action.LOAD_PAGE)) {
                     DarkButton("Quay lại", onBack)
                 }
             }
@@ -289,7 +289,7 @@ fun handleLink(context: Context, scope: CoroutineScope, url: String, post: Post?
     scope.launch {
         runCatching { AppGraph.downloader.enqueue(direct, meta = meta) }
             .onSuccess { id -> onStarted(id) }
-            .onFailure { Toast.makeText(context, "Lỗi: ${it.message}", Toast.LENGTH_LONG).show() }
+            .onFailure { Toast.makeText(context, vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.DOWNLOAD), Toast.LENGTH_LONG).show() }
     }
 }
 

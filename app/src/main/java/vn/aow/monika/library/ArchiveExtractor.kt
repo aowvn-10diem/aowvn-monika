@@ -33,6 +33,22 @@ object ArchiveExtractor {
      */
     class NeedsExtractorPackException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
+    /** Câu cho người chơi bản Google Play khi gặp .rar/.7z mà không có thư viện 7-Zip. */
+    const val PLAY_NO_RAR_7Z = "Bản Google Play chưa mở được tệp .rar/.7z. Hãy giải nén trên máy tính hoặc dùng tệp .zip."
+
+    /** Bản Google Play (flavor `play` đặt APK_DOWNLOAD_ALLOWED = false) không đóng/tải thư viện 7-Zip. */
+    internal val isPlayBuild: Boolean = !vn.aow.monika.BuildConfig.APK_DOWNLOAD_ALLOWED
+
+    /** Lỗi báo người chơi khi 7-Zip native không dùng được (và bộ giải 7z thuần Java cũng không giải được). */
+    internal fun extractorUnavailable(e7: Throwable, play: Boolean = isPlayBuild): IOException = when {
+        // Bản Google Play không có thư viện 7-Zip: tải lại không giúp được, nói thẳng cách khác (luồng bình thường, không lập op-fail).
+        play -> NeedsExtractorPackException(PLAY_NO_RAR_7Z, e7)
+        // Chỉ "chưa tải được gói" (mất mạng) mới là luồng bình thường; lib nạp lỗi/bản sai ABI vẫn là lỗi thật.
+        e7 is SevenZipNative.PackUnavailableError ->
+            NeedsExtractorPackException("Chưa giải nén được: cần tải bộ giải nén (kiểm tra mạng) rồi thử lại.", e7)
+        else -> vn.aow.monika.ui.UserFacingIOException("Chưa giải nén được: cần tải bộ giải nén (kiểm tra mạng) rồi thử lại.", e7)
+    }
+
     fun isArchive(file: File) = isArchiveName(file.name)
 
     /** Như [isArchive] nhưng chỉ theo tên: dùng khi chưa có tệp (chọn từ máy) mà vẫn phải biết là gói nén. */
@@ -68,11 +84,7 @@ object ArchiveExtractor {
                     if (e3 is PasswordException) throw e3
                 }
             }
-            // Chỉ "chưa tải được gói" (mất mạng) mới là luồng bình thường; lib nạp lỗi/bản sai ABI vẫn là lỗi thật.
-            if (e7 is SevenZipNative.PackUnavailableError) {
-                throw NeedsExtractorPackException("Chưa giải nén được: cần tải bộ giải nén (kiểm tra mạng) rồi thử lại.", e7)
-            }
-            throw IOException("Chưa giải nén được: cần tải bộ giải nén (kiểm tra mạng) rồi thử lại.", e7)
+            throw extractorUnavailable(e7)
         }
         throw if (e7 is IOException) e7 else IOException("Không giải nén được: ${e7.message}", e7)
     }
@@ -84,7 +96,7 @@ object ArchiveExtractor {
     internal fun requireSources(parts: List<File>, stage: ExtractStage?) {
         if (parts.all { it.isFile }) return
         stage?.at("mat-file-nen")
-        throw IOException("File nén không còn trên máy. Hãy tải hoặc thêm lại file rồi thử.")
+        throw vn.aow.monika.ui.UserFacingIOException("File nén không còn trên máy. Hãy tải hoặc thêm lại file rồi thử.")
     }
 
     fun is7z(file: File): Boolean {

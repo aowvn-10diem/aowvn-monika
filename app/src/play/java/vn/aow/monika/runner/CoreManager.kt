@@ -115,7 +115,7 @@ class CoreManager(
     /** Bản Play chỉ báo lời thường, không khuyên kiểm tra mạng vì không tải gì. */
     fun failureText(error: Throwable): String =
         if (error.message == UNSUPPORTED) UNSUPPORTED
-        else "Không chuẩn bị được lõi giả lập.\n${error.message.orEmpty()}\n\nHãy mở lại game."
+        else vn.aow.monika.ui.UserErrorText.of(error, vn.aow.monika.ui.UserErrorText.Action.OPEN_GAME)
 
     companion object {
         const val UNSUPPORTED = "Bản Google Play chưa hỗ trợ hệ máy này."

@@ -55,7 +55,7 @@ class AowApi(
         return "$base/$path.json" + (token?.let { "?auth=" + Uri.encode(it) } ?: "")
     }
 
-    class NotSignedIn : Exception("Bạn cần đăng nhập tài khoản AowVN")
+    class NotSignedIn : Exception("Bạn cần đăng nhập tài khoản AowVN. Vào Cài đặt, bấm Đăng nhập bằng Google rồi thử lại."), vn.aow.monika.ui.UserFacingError
 
     private suspend fun call(method: String, path: String, auth: Boolean, body: JsonElement? = null): JsonElement = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(url(path, auth))
