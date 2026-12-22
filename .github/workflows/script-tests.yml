@@ -59,6 +59,8 @@ jobs:
         run: python3 scripts/test-truoc-khi-push.py
       - name: Kiểm lock và recipe dựng lõi từ nguồn (V198, offline)
         run: python3 scripts/test-prepare-core-build.py
+      - name: Kiểm chuẩn bị lõi và Ruffle cho AAB bản Play bằng dữ liệu giả (V212, offline)
+        run: python3 scripts/test-play-bundle.py
       - name: Kiểm snapshot PPSSPP/Citra bằng dữ liệu giả, không đăng (V198, #783)
         run: python3 scripts/test-source-snapshot.py
       - name: Kiểm phần chấm điểm Citra trên máy ảo (#783, offline)

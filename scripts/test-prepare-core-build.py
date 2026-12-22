@@ -375,6 +375,16 @@ class CoreBuildTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "Phụ thuộc"):
                         corebuild.elf_metadata(self.elf(), "arm64-v8a", "readelf", "nm", corebuild.PSP_NEEDED)
 
+    def test_every_build_command_links_with_16k_pages(self):
+        """V212: lõi đóng vào bản Play phải căn trang 16 KB; mọi lệnh dựng đều mang cờ."""
+        text = (Path(__file__).resolve().parent / "prepare-core-build.py").read_text(encoding="utf-8")
+        body = text[text.index("def build(core_id"):]
+        body = body[:body.index("\ndef ", 1)]
+        self.assertNotIn('"-DCMAKE_SHARED_LINKER_FLAGS=', body)
+        self.assertGreaterEqual(body.count("SHARED_LINKER_FLAGS"), 4)
+        self.assertIn('"APP_LDFLAGS=" + PAGE_16K', body)
+        self.assertIn("max-page-size=16384", text)
+
     def test_wrong_abi_rejected_before_tools(self):
         elf = self.elf()
         data = bytearray(elf.read_bytes()); data[18] = 40
