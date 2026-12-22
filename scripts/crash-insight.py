@@ -311,7 +311,11 @@ DETAIL_ERROR = "lỗi đọc chi tiết"
 CORE_SITE = re.compile(r"<(Critical|Error)>\s+([A-Za-z0-9_./-]+\.(?:cpp|cc|c|hpp|h)):([A-Za-z0-9_$~()<>]+):(\d{1,6}):")
 SITE_KINDS = (("Assertion Failed", "assert"), ("Unreachable code", "unreachable"))
 SITES_MAX = 5
-# Lý do hệ điều hành (strerror) trong dòng lỗi của lõi: chỉ nhận đúng các câu cố định này, không chép phần còn lại.
+# `Diagnostics.scrub` trên máy thay đường dẫn riêng bằng nhãn này **đến hết dòng**, nên lỗi ở thư mục của app không còn
+# câu strerror. Còn nguyên câu lỗi nghĩa là đường dẫn nằm ngoài các thư mục đó.
+SCRUBBED = "<đường-dẫn>"
+HOME_FALLBACK = re.compile(r" on (?:/data)?/\.local/")   # user dir mặc định của lõi: $HOME/.local/share
+# Lý do hệ điều hành (strerror): chỉ nhận đúng các câu cố định này, không chép phần còn lại.
 OS_ERRORS = (
     "No space left on device", "Permission denied", "No such file or directory", "Not a directory",
     "Read-only file system", "File name too long", "File exists", "Disk quota exceeded",
@@ -421,9 +425,14 @@ def core_sites(log):
             continue
         level, path, function, number = found.groups()
         kind = next((label for marker, label in SITE_KINDS if marker in line), level.lower())
-        reason = next((text for text in OS_ERRORS if line.rstrip().endswith(": " + text)), "")
-        if reason:
-            kind = "%s: %s" % (kind, reason)
+        notes = []
+        if line.rstrip().endswith(SCRUBBED):
+            notes.append("đường dẫn riêng đã che")
+        elif HOME_FALLBACK.search(line):
+            notes.append("ngoài thư mục app: $HOME/.local")
+        notes += [text for text in OS_ERRORS if line.rstrip().endswith(": " + text)]
+        if notes:
+            kind = "%s: %s" % (kind, ", ".join(notes))
         site = "%s:%s:%s (%s)" % (path.rsplit("/", 1)[-1], function, number, kind)
         if site not in sites:
             sites.append(site)
@@ -525,7 +534,7 @@ def render_details(entries):
         "Tối đa **%d khung** đầu của luồng gây lỗi trong báo cáo **mới nhất** của mỗi nhóm; chỉ giữ tên hàm, "
         "tên tệp `.so` và độ lệch trong tệp đó, mọi đường dẫn tuyệt đối đã cắt thành `…`. Đây là khung "
         "**nguyên văn trong báo cáo**, chưa giải ký hiệu — cần `build_id` + gói ký hiệu để có tên hàm/dòng. "
-        "`lõi báo tại` lấy từ log của chính báo cáo đó (chỉ tệp:hàm:dòng và câu lỗi hệ điều hành, không chép nội dung)." % DETAIL_FRAMES,
+        "`lõi báo tại` lấy từ log của chính báo cáo đó (chỉ tệp:hàm:dòng, loại đường dẫn và câu lỗi hệ điều hành, không chép nội dung)." % DETAIL_FRAMES,
         "",
         "| " + " | ".join(DETAIL_COLUMNS) + " |",
         "|" + "|".join(["---"] * len(DETAIL_COLUMNS)) + "|",

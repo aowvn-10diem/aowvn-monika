@@ -436,20 +436,24 @@ class Details(unittest.TestCase):
             "env": "RAM trống 900/3000 MB · heap 10/256 MB · đĩa trống 12 MB · mạng Wi-Fi",
             "log": [
                 "E Libretro Core: [ 1.0] Common.Filesystem <Error> common/file_util.cpp:CreateDir:275: "
-                "mkdir failed on /storage/%s/nand/: No space left on device" % GAME_NAME,
+                "mkdir failed on /data/.local/%s/: Permission denied" % GAME_NAME,
+                "E Libretro Core: [ 1.05] Common.Filesystem <Error> common/file_util.cpp:CreateDir:270: "
+                "mkdir failed on <đường-dẫn>",
                 "E Libretro Core: [ 1.1] Common <Error> common/file_util.cpp:CreateFullPath:301: %s: la lung" % GAME_NAME,
             ],
         }).encode("utf-8")
         entries, _ = self.collect({"r:1:aaa1": body}, limit=1)
         entry = entries[0]
         self.assertEqual(["file_util.cpp:CreateFullPath:301 (error)",
-                          "file_util.cpp:CreateDir:275 (error: No space left on device)"], entry["sites"])
+                          "file_util.cpp:CreateDir:270 (error: đường dẫn riêng đã che)",
+                          "file_util.cpp:CreateDir:275 (error: ngoài thư mục app: $HOME/.local, Permission denied)"],
+                         entry["sites"])
         self.assertEqual("12 MB", entry["disk"])
         markdown = insight.render_markdown(insight.group_rows(self.listing()["reports"]), 3, details=entries)
-        self.assertIn("No space left on device", markdown)
+        self.assertIn("Permission denied", markdown)
         self.assertIn("12 MB", markdown)
         self.assertNotIn(GAME_NAME, markdown)
-        self.assertNotIn("/storage", markdown)
+        self.assertNotIn("/data/.local/", markdown)
 
     def test_missing_log_and_env_give_dashes(self):
         parsed = insight.parse_detail({"detail": "", "log": None, "env": "GL=[CHƯA KIỂM]"})
