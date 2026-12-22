@@ -72,6 +72,33 @@ class ImporterExtractMoveTest {
         })
     }
 
+    /** #775: bấm "Giải nén" lần nữa khi đang giải nén không được xoá thư mục tạm / file nén của lượt đầu. */
+    @Test fun dangGiaiNenThiLuotThuHaiBiTuChoi() {
+        val (dir, _) = gameDirWithZip("rom.3ds")
+        var second: ImportResult? = null
+
+        val first = Importer.extractInPlace(dir, passwords = emptyList(), context = app, progress = {
+            if (second == null) second = Importer.extractInPlace(dir, passwords = emptyList(), context = app)
+        })
+
+        assertEquals(Importer.BUSY_MESSAGE, second?.error)
+        assertNull(first.error)
+        assertTrue(File(dir, "rom.3ds").exists())
+        // Xong lượt đầu thì thư mục được mở khoá.
+        assertEquals("Không tìm thấy file nén trong thư mục game.", Importer.extractInPlace(dir, emptyList(), context = app).error)
+    }
+
+    @Test fun fileNenBienMatThiBaoRoVaGhiDungBuoc() {
+        val stages = mutableListOf<String>()
+        val error = runCatching {
+            ArchiveExtractor.extract(File(tmp.root, "mat.rar"), File(tmp.root, "dich"), emptyList(), stage = { stages += it })
+        }.exceptionOrNull()
+
+        assertTrue(error is java.io.IOException)
+        assertTrue(error?.message.orEmpty().contains("không còn trên máy"))
+        assertEquals(listOf("mat-file-nen"), stages)
+    }
+
     @Test fun chuyenThanhCongThiXoaThuMucTamVaFileNen() {
         val (dir, archive) = gameDirWithZip("rom.3ds")
 

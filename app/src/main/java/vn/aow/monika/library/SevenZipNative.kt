@@ -91,6 +91,8 @@ object SevenZipNative {
     }
 
     private fun tryOnce(parts: List<File>, target: File, password: String?, progress: ExtractProgress?, stage: ExtractStage?): Result {
+        // Kiểm lại ở đây: tải gói 7-Zip lần đầu có thể mất nhiều phút trước khi mở tệp.
+        ArchiveExtractor.requireSources(parts, stage)
         stage?.at("mo-tep")
         target.mkdirs()
         val root = target.canonicalPath + File.separator
