@@ -1,6 +1,10 @@
+// Maven Central hay trả 429 cho CI. Bản sao do Google lưu phải đứng TRƯỚC mavenCentral():
+// Gradle gặp 429 thì dừng luôn, chỉ thử kho kế tiếp khi 404 (mavenCentral() lo bản chưa kịp chép).
+// Địa chỉ: https://storage-download.googleapis.com/maven-central/index.html
 pluginManagement {
     repositories {
         google()
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         gradlePluginPortal()
     }
@@ -8,9 +12,21 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        // Các nhóm này chỉ có trên JitPack: lấy thẳng ở đó, không hỏi Maven Central (tránh 429).
+        // Thêm thư viện JitPack thuộc nhóm mới thì khai thêm nhóm vào đây.
+        exclusiveContent {
+            forRepository { maven("https://jitpack.io") }
+            filter {
+                includeGroup("com.github.MuntashirAkon")
+                includeGroup("com.github.MuntashirAkon.spake2-java")
+                includeGroup("com.github.nikita36078")
+                includeGroup("com.github.omicronapps")
+                includeGroup("com.github.woesss")
+            }
+        }
         google()
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
-        maven("https://jitpack.io") // LibretroDroid
     }
 }
 rootProject.name = "AowVN-Monika"
