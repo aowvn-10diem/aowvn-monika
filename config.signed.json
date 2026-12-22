@@ -1,14 +1,14 @@
-v1:e08f1c21df7c96ff2dd2658259eada8b6c8a62c9cd12d926aba124bf5627ceeaa2252445f87ff153aec711b48eaefc1fad51bb674d0e3832df5a8f86da4b0103
+v1:c7b57c253d00bad618970960b729fe76c05f29dd07f445896342ba6ef45e9578aed7fc483860ebdf8d3673a33dc955dc9d06699cfe79e524350f64d3b3442902
 {
   "documentExtensions": ["pdf", "doc", "docx", "txt", "epub"],
-  "configVersion": 71,
+  "configVersion": 72,
   "_huong_dan": "Sửa file này rồi push lên nhánh main là app tự cập nhật (không cần phát hành APK mới). Chi tiết: docs/CAP-NHAT.md",
   "app": {
-    "latestVersionCode": 64,
-    "latestVersionName": "0.8.19",
+    "latestVersionCode": 65,
+    "latestVersionName": "0.8.20",
     "minVersionCode": 1,
-    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.19/AowVN-Monika-v0.8.19.apk",
-    "changelog": "Bản 0.8.19: Ghép bản Việt hóa — mở tệp bản vá Việt hóa bằng Monika, app tự tìm game gốc đúng bản trong máy rồi ghép giúp bạn; game có bản Việt hóa sẽ được báo ngay trong Thư viện."
+    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.20/AowVN-Monika-v0.8.20.apk",
+    "changelog": "Bản 0.8.20: Sửa game ghép từ Monika Pack hoặc từ thông báo có bản Việt hóa không mở được, và sửa báo thiếu bộ nhớ oan khi ghép; hết treo khi bật mã cheat (hay gặp ở NDS); giải nén không còn làm mất tệp vừa tải; hỗ trợ Android 16."
   },
   "security": {
     "officialCertSha256": "c46902e97029a96593f43c38abd9871170a7519d90992a0b5466c752d45ab20c"
@@ -569,13 +569,6 @@ v1:e08f1c21df7c96ff2dd2658259eada8b6c8a62c9cd12d926aba124bf5627ceeaa2252445f87ff
         "subtitle": "Chat, nhóm dịch",
         "url": "https://discord.gg/ynZAnpnXPk",
         "emoji": "fluent3d_speech_balloon"
-      },
-      {
-        "id": "forum",
-        "name": "Forum AowVN",
-        "subtitle": "Bài viết, thảo luận",
-        "url": "https://forum.aowvn.org",
-        "emoji": "fluent3d_classical_building"
       }
     ]
   },
@@ -1416,7 +1409,7 @@ v1:e08f1c21df7c96ff2dd2658259eada8b6c8a62c9cd12d926aba124bf5627ceeaa2252445f87ff
     ]
   },
   "forum": {
-    "enabled": true,
+    "enabled": false,
     "baseUrl": "https://forum.aowvn.org",
     "limit": 6,
     "hiddenTags": [
