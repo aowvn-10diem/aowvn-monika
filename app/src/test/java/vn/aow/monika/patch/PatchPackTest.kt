@@ -100,9 +100,23 @@ class PatchPackTest {
     private fun read(zip: File) = PatchPack.readManifest(zip, publicKeyHex = publicHex)
 
     @Test fun signedPackIsOfficialAndUnsignedIsNot() {
-        assertTrue(read(signedPack(manifest(), comment(manifest()))).signed)
-        assertFalse(read(pack()).signed)
-        assertFalse(read(signedPack(manifest(), "ghi chú của người làm gói")).signed)
+        assertEquals(true, read(signedPack(manifest(), comment(manifest()))).signed)
+        assertEquals(false, read(pack()).signed)
+        assertEquals(false, read(signedPack(manifest(), "ghi chú của người làm gói")).signed)
+    }
+
+    @Test fun withoutPackKeyNothingIsLabelled() {
+        assertNull(PatchPack.readManifest(signedPack(manifest(), comment(manifest())), publicKeyHex = "").signed)
+        assertNull(PatchPack.readManifest(pack(), publicKeyHex = "").signed)
+    }
+
+    @Test fun undecodableCommentMeansUnsigned() {
+        val zip = pack()
+        val bytes = zip.readBytes()
+        // Bản ghi cuối zip (EOCD) kết thúc bằng 2 byte độ dài chú thích: đổi thành 2 rồi nối 2 byte không phải UTF-8.
+        bytes[bytes.size - 2] = 2
+        zip.writeBytes(bytes + byteArrayOf(0xC3.toByte(), 0x28))
+        assertEquals(false, read(zip).signed)
     }
 
     @Test fun tamperedOrForeignSignatureIsRejected() {

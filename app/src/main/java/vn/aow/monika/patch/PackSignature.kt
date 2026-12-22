@@ -10,7 +10,13 @@ import vn.aow.monika.config.ConfigSignature
  * Đây là nhãn "ai phát hành", không phải mã hóa: bỏ chữ ký đi thì gói thành "không do AowVN ký".
  */
 object PackSignature {
-    /** Tiền tố tách miền: cùng khóa với config.signed.json nhưng chữ ký hai bên không dùng lẫn được. */
+    /**
+     * Khóa công khai Ed25519 (64 hex) của kênh ký gói, tách hẳn khóa config [A111]. Rỗng khi chủ repo chưa tạo khóa:
+     * lúc đó app không gắn nhãn, gói ghép bình thường.
+     */
+    const val PACK_ED25519_PUBKEY_HEX = ""
+
+    /** Tiền tố tách miền: chữ ký gói không dùng được vào việc khác. */
     const val DOMAIN = "monika-pack-sig-v1\n"
     private const val PREFIX = "monika-sig:"
     private const val V1 = "monika-sig:v1:"
@@ -20,7 +26,7 @@ object PackSignature {
     fun check(
         manifest: ByteArray,
         comment: String?,
-        publicKeyHex: String = ConfigSignature.OFFICIAL_CONFIG_ED25519_PUBKEY_HEX,
+        publicKeyHex: String = PACK_ED25519_PUBKEY_HEX,
     ): Trust {
         if (comment == null || !comment.startsWith(PREFIX)) return Trust.UNSIGNED
         val key = ConfigSignature.loadPublicKey(publicKeyHex) ?: return Trust.UNSIGNED

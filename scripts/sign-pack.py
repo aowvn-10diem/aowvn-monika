@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Ký gói `.monikapatch` (docs/dac-ta/GHEP-PATCH.md mục 12): ghi chữ ký Ed25519 vào chú thích zip.
 
-Khóa bí mật: biến môi trường `CONFIG_ED25519_PRIVKEY` (cùng khóa với config.signed.json, tiền tố tách miền).
+Khóa bí mật: biến môi trường `PACK_ED25519_PRIVKEY` (khóa riêng cho gói, 32 byte hex; không dùng khóa config).
 Script không in khóa; thiếu khóa thì dừng, không ghi gói chưa ký. Chỉ ký gói đúng cấu trúc.
 """
 import argparse
@@ -20,6 +20,7 @@ MAX_BYTES = 257 * 1024 * 1024
 _spec = importlib.util.spec_from_file_location("sign_config", Path(__file__).with_name("sign-config.py"))
 sign_config = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sign_config)
+sign_config.ENV_KEY = "PACK_ED25519_PRIVKEY"  # load_seed() đọc biến này, không đụng khóa config
 
 
 def read_manifest(path):

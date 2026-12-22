@@ -61,7 +61,7 @@ object PatchPack {
         zip: File,
         knownSystems: Set<String>? = null,
         allowedHosts: Collection<String> = emptyList(),
-        publicKeyHex: String = ConfigSignature.OFFICIAL_CONFIG_ED25519_PUBKEY_HEX,
+        publicKeyHex: String = PackSignature.PACK_ED25519_PUBKEY_HEX,
     ): PatchManifest = openZip(zip) { z ->
         val entry = z.getEntry(MANIFEST)?.takeIf { it.name == MANIFEST && !it.isDirectory }
             ?: throw PatchPackException("Gói patch thiếu manifest.json.")
@@ -69,9 +69,11 @@ object PatchPack {
         val bytes = z.getInputStream(entry).use { readBounded(it, MAX_MANIFEST_BYTES.toLong(), "manifest.json") }
         val manifest = parseManifest(bytes, knownSystems, allowedHosts)
         checkEntries(z, manifest)
-        val trust = PackSignature.check(bytes, z.comment, publicKeyHex)
+        // Chú thích không giải mã được thì getComment ném IllegalArgumentException: coi như gói chưa ký.
+        val trust = PackSignature.check(bytes, runCatching { z.comment }.getOrNull(), publicKeyHex)
         if (trust == PackSignature.Trust.TAMPERED) throw PatchPackException("Gói này mang chữ ký không khớp: nội dung đã bị sửa hoặc bị giả. Hãy tải lại từ nguồn của AowVN.")
-        manifest.copy(signed = trust == PackSignature.Trust.OFFICIAL)
+        val canVerify = ConfigSignature.loadPublicKey(publicKeyHex) != null
+        manifest.copy(signed = if (canVerify) trust == PackSignature.Trust.OFFICIAL else null)
     }
 
     /** Giải nén đúng tệp patchFile vào thư mục [dest]. Kiểm zip slip, giới hạn kích thước và patchSha256. */
