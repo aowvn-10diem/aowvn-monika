@@ -116,7 +116,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        // Mặc định JVM test chỉ có 512 MB; hơn 1.600 ca Robolectric chạy chung đã tràn bộ nhớ trên CI.
+        unitTests.all { it.maxHeapSize = "2g" }
+    }
     buildFeatures {
         compose = true
         buildConfig = true
