@@ -215,6 +215,9 @@ tasks.withType<Test>().configureEach {
     // Giống Android: tên file luôn UTF-8 (máy CI có thể để locale POSIX → tên tiếng Việt thành "??").
     environment("LC_ALL", "C.UTF-8")
     jvmArgs("-Dsun.jnu.encoding=UTF-8", "-Dfile.encoding=UTF-8")
+    // Mặc định Gradle chỉ cho JVM test 512 MB. Khi chạy đo độ phủ (Kover gắn bộ đếm vào mọi lớp), các test giao diện
+    // Robolectric TargetSdk36* vượt mức này và văng OutOfMemoryError (CI coverage đỏ từ 22/12). Máy CI có 16 GB.
+    maxHeapSize = "2g"
 }
 
 // Bộ nạp data (module :loader) → D8 → assets/monika-loader.dex. Trình cài game chèn file này vào APK game (Cách 1).
