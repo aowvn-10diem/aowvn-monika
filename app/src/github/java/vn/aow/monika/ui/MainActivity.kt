@@ -2,7 +2,6 @@ package vn.aow.monika.ui
 
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import vn.aow.monika.AppGraph
-import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -11,7 +10,6 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -50,6 +48,8 @@ import vn.aow.monika.ui.screens.HubScreen
 import vn.aow.monika.ui.screens.LibraryScreen
 import vn.aow.monika.ui.screens.PostScreen
 import vn.aow.monika.ui.screens.SettingsScreen
+import vn.aow.monika.ui.screens.onboarding.OnboardingGate
+import vn.aow.monika.ui.screens.onboarding.OnboardingRoute
 import vn.aow.monika.ui.theme.DockItem
 import vn.aow.monika.ui.theme.AdaptiveNavShell
 import vn.aow.monika.ui.theme.Monika
@@ -69,11 +69,14 @@ class MainActivity : ComponentActivity() {
         }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        askPermissions()
+        // V212: không xin quyền nào lúc mở app. Thông báo: xin khi bật bài viết; bộ nhớ: xin khi bấm tìm game.
         handleIntent(intent)
         // APK Monika Pack: vào thẳng màn ghép.
         vn.aow.monika.ghep.PackLaunch.onActivityCreated(this, intent, restored = savedInstanceState != null)
-        setContent { MonikaTheme { androidx.compose.foundation.layout.Box { MonikaRoot(deepLink.value) { deepLink.value = null }; vn.aow.monika.ui.ghep.GhepHost(AppGraph.downloadHttp) } } }
+        setContent { MonikaTheme { androidx.compose.foundation.layout.Box {
+            MonikaRoot(deepLink.value, onOpenLibrary = { deepLink.value = Routes.EMULATOR }) { deepLink.value = null }
+            vn.aow.monika.ui.ghep.GhepHost(AppGraph.downloadHttp)
+        } } }
     }
 
     override fun onResume() {
@@ -129,16 +132,6 @@ class MainActivity : ComponentActivity() {
     private fun patchEntry(id: String) =
         (AppGraph.config.current.patches + vn.aow.monika.ghep.PackFile.read(applicationContext)).firstOrNull { it.id == id }
 
-    private fun askPermissions() {
-        val perms = buildList {
-            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-            if (Build.VERSION.SDK_INT <= 29) add(Manifest.permission.WRITE_EXTERNAL_STORAGE) // Android 9-10: cần để chép OBB/Data
-        }
-        if (perms.isNotEmpty()) {
-            registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}.launch(perms.toTypedArray())
-        }
-    }
-
     companion object {
         const val EXTRA_POST_ID = "post_id"
         const val EXTRA_OPEN_LIBRARY = "open_library"
@@ -177,9 +170,12 @@ fun NavHostController.goTab(route: String) = navigate(route) {
     restoreState = true
 }
 
-/** Toàn bộ giao diện: chặn "Cần cập nhật" (V157 [A71]) trước khi vào điều hướng chính. */
+/**
+ * Toàn bộ giao diện: chặn "Cần cập nhật" (V157 [A71]) trước khi vào điều hướng chính.
+ * V212: lần đầu mở (máy chưa có game) hiện màn chào; mở từ thông báo / tệp thì vào thẳng.
+ */
 @Composable
-private fun MonikaRoot(deepLink: String?, onDeepLinkHandled: () -> Unit) {
+private fun MonikaRoot(deepLink: String?, onOpenLibrary: () -> Unit, onDeepLinkHandled: () -> Unit) {
     val cfg by AppGraph.config.config.collectAsState()
     val fromServer by AppGraph.config.remoteApplied.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -193,7 +189,14 @@ private fun MonikaRoot(deepLink: String?, onDeepLinkHandled: () -> Unit) {
             scope.launch { runCatching { AppGraph.downloader.enqueue(url, isTool = true) } }
             android.widget.Toast.makeText(context, "Đang tải bản mới…", android.widget.Toast.LENGTH_SHORT).show()
         },
-    ) { MonikaNav(deepLink, onDeepLinkHandled) }
+    ) {
+        OnboardingGate(
+            skip = deepLink != null || AppGraph.pendingImports.value.isNotEmpty() ||
+                vn.aow.monika.ghep.PackLaunch.skipsOnboarding(context),
+            onboarding = { done -> OnboardingRoute(done) },
+            onOpenLibrary = onOpenLibrary,
+        ) { MonikaNav(deepLink, onDeepLinkHandled) }
+    }
 }
 
 @Composable

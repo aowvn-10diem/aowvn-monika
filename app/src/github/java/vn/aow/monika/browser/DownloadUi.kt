@@ -64,6 +64,7 @@ private fun statusText(j: DlJob): String = when (j.state) {
 @Composable
 fun BoxScope.DownloadSheet(mgr: BrowserDownloads, officialBuild: () -> Boolean = { AppGraph.officialBuild }, pickFolder: () -> Unit) {
     val job = mgr.sheetFor
+    val storageAsk = vn.aow.monika.ui.screens.rememberStorageWriteAsk() // V212: Android 10 trở xuống hỏi quyền ghi trước khi lưu
     // Nhớ nội dung đang hiện để hiệu ứng đóng không bị trống.
     var shown by remember { mutableStateOf<DlJob?>(null) }
     if (job != null) shown = job
@@ -117,7 +118,10 @@ fun BoxScope.DownloadSheet(mgr: BrowserDownloads, officialBuild: () -> Boolean =
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SheetChip("Lưu", true) { mgr.confirm(j, edited ?: j.name, choice) }
+                        SheetChip("Lưu", true) {
+                            val save = { mgr.confirm(j, edited ?: j.name, choice) }
+                            if (choice is SaveDest.Folder) save() else storageAsk(save)
+                        }
                         SheetChip("Hủy tải", false) { mgr.cancel(j) }
                     }
                 }

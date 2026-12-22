@@ -90,7 +90,8 @@ class GameLibrary(
     }.getOrDefault(emptyList())
 
     private fun internalContents(): LibraryContents = partitionLibrary(
-        GameStorage.games(context).listFiles().orEmpty()
+        // Cả thư mục riêng khi đang dùng Tải xuống (Android 10 trở xuống, cấp quyền ghi sau khi đã thêm game).
+        GameStorage.gameDirs(context).flatMap { it.listFiles().orEmpty().asList() }
             .filter { it.isDirectory }
             .sortedByDescending { it.lastModified() }
             // 1 thư mục lỗi không được làm hỏng cả thư viện (và không bao giờ làm app crash).
@@ -129,8 +130,8 @@ class GameLibrary(
         }
         // Chỉ xoá thư mục game ngay dưới kho Monika; thư mục lạ/ngoài kho thì app không đụng.
         val managed = runCatching {
-            val kho = GameStorage.games(context).canonicalFile
-            game.dir.canonicalFile.parentFile == kho
+            val parent = game.dir.canonicalFile.parentFile
+            GameStorage.gameDirs(context).any { it.canonicalFile == parent }
         }.onFailure { Diagnostics.recordHandled(context, "thu-vien", "xoá game: kiểm tra thư mục trong kho", it) }
             .getOrDefault(false)
         if (!managed) {

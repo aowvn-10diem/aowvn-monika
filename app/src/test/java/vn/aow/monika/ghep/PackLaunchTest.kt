@@ -4,7 +4,9 @@ import android.app.Application
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,5 +71,21 @@ class PackLaunchTest {
         GhepRequests.pending.value = other
         PackLaunch.onLauncherStart(app, launcher) { listOf(entry) }
         assertEquals(other, GhepRequests.pending.value)
+    }
+
+    @Test fun `APK Monika Pack thi khong hien man chao, ca sau khi ghep xong`() {
+        GhepRequests.pending.value = null
+        assertTrue(PackLaunch.skipsOnboarding(app) { listOf(entry) })
+        PackLaunch.markDone(app, entry.id, entry.version)
+        assertTrue("ghép xong mở lại vẫn vào thẳng app", PackLaunch.skipsOnboarding(app) { listOf(entry) })
+    }
+
+    @Test fun `APK thuong chi bo man chao khi dang co yeu cau ghep`() {
+        GhepRequests.pending.value = null
+        assertFalse(PackLaunch.skipsOnboarding(app) { emptyList() })
+        assertFalse("đọc gói lỗi coi như APK thường", PackLaunch.skipsOnboarding(app) { error("hỏng") })
+        GhepRequests.pending.value = GhepRequest.Entry(entry)
+        assertTrue(PackLaunch.skipsOnboarding(app) { emptyList() })
+        assertFalse("APK test không có assets/monika-pack.json", run { GhepRequests.pending.value = null; PackLaunch.skipsOnboarding(app) })
     }
 }

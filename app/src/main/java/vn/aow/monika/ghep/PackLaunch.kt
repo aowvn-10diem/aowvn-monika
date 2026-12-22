@@ -40,6 +40,13 @@ object PackLaunch {
         pick(packed(), done(context))?.let { GhepRequests.pending.value = GhepRequest.Entry(it) }
     }
 
+    /**
+     * V212: màn chào lần đầu không hiện khi APK là Monika Pack (có `assets/monika-pack.json`) hoặc đang có yêu cầu ghép:
+     * người chơi đến để ghép, màn ghép hiện trước và ghép xong thì vào thẳng app, không bị màn chào chặn lại.
+     */
+    fun skipsOnboarding(context: Context, packed: () -> List<PatchEntry> = { PackFile.read(context) }): Boolean =
+        GhepRequests.pending.value != null || runCatching { packed().isNotEmpty() }.getOrDefault(false)
+
     fun markDone(context: Context, id: String, version: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putStringSet(KEY_DONE, done(context) + key(id, version)).apply()
