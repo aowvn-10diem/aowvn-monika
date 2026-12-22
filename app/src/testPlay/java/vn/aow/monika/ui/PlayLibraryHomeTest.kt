@@ -103,7 +103,6 @@ class PlayLibraryHomeTest {
     }
 
     private fun open() {
-        trace("open")
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         rule.setContent {
             MonikaTheme {
@@ -131,15 +130,12 @@ class PlayLibraryHomeTest {
     }
 
     private fun show(list: List<Game>, last: Game?) {
-        trace("show")
         games = list
         hero = last
         settle()
         rule.onAllNodes(grid).onFirst().performScrollToIndex(0)
         settle()
     }
-
-    private fun trace(msg: String) = println("DÒ ${System.currentTimeMillis() % 1_000_000} $msg")
 
     private fun settle() {
         rule.mainClock.advanceTimeBy(500)
@@ -167,7 +163,6 @@ class PlayLibraryHomeTest {
 
     /** Cuộn lưới tới [matcher], rồi đòi có ít nhất một nút khớp nằm trong màn và chọn được bằng D-pad. */
     private fun assertReady(matcher: SemanticsMatcher, what: String) {
-        trace("assertReady $what")
         scrollGridTo(matcher)
         settle()
         val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
@@ -181,7 +176,6 @@ class PlayLibraryHomeTest {
 
     /** Kệ [title] hiện trong màn và ngay dưới tiêu đề có ô game chọn được bằng D-pad. */
     private fun assertShelf(title: String) {
-        trace("assertShelf $title")
         scrollGridTo(hasText(title))
         settle()
         val head = rule.onAllNodes(hasText(title)).fetchSemanticsNodes().first().boundsInRoot
@@ -192,7 +186,6 @@ class PlayLibraryHomeTest {
     }
 
     private fun press(key: Key) {
-        trace("press $key")
         rule.onRoot().performKeyInput { pressKey(key) }
         rule.mainClock.advanceTimeBy(250)
         awaitLayout()
@@ -205,7 +198,6 @@ class PlayLibraryHomeTest {
 
     /** Về đầu trang rồi đặt khung chọn ở [start] (nằm ở đầu trang: nút Thêm game hoặc "Chơi tiếp"). */
     private fun focusAtTop(start: SemanticsMatcher) {
-        trace("focusAtTop")
         rule.onAllNodes(grid).onFirst().performScrollToIndex(0)
         settle()
         rule.onAllNodes(start and isFocusable()).onFirst().performSemanticsAction(SemanticsActions.RequestFocus)
@@ -214,7 +206,6 @@ class PlayLibraryHomeTest {
 
     /** Từ [start], mỗi hàng quét trái ba bước rồi phải ba bước, rồi xuống một hàng; trả mọi ô đã chọn qua. */
     private fun sweep(start: SemanticsMatcher, rows: Int): Set<String> {
-        trace("sweep")
         focusAtTop(start)
         val seen = linkedSetOf(focusedLabel())
         val row = List(3) { Key.DirectionLeft } + List(3) { Key.DirectionRight } + Key.DirectionDown
@@ -225,7 +216,6 @@ class PlayLibraryHomeTest {
     private fun missing(seen: Set<String>, wanted: List<String>) = wanted.filter { w -> seen.none { w in it } }
 
     private fun checkEmpty(shot: String) {
-        trace("checkEmpty")
         show(emptyList(), null)
         shot(shot)
         rule.onAllNodes(hasText(EMPTY_TITLE)).fetchSemanticsNodes().let { assertTrue("thiếu tiêu đề màn trống", it.isNotEmpty()) }
@@ -247,7 +237,6 @@ class PlayLibraryHomeTest {
     }
 
     private fun checkFew(shot: String) {
-        trace("checkFew")
         show(few, few[0])
         shot(shot)
         few.forEach { assertReady(tile(it.name), "ô game ${it.name}") }
@@ -259,7 +248,6 @@ class PlayLibraryHomeTest {
     }
 
     private fun checkMany(shot: String) {
-        trace("checkMany")
         show(many, many[0])
         shot(shot)
         assertShelf(UNPLAYED_TITLE)
