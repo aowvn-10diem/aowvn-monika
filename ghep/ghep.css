@@ -1,0 +1,24 @@
+:root { color-scheme: dark; --bg: #161412; --surface: #211e1b; --text: #f8f3ed; --muted: #bfb6ac; --line: #ffffff1c; --orange: #ffa44f; --coral: #ff806e; }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 640px; padding: 20px 18px 40px; background: var(--bg); color: var(--text); font: 16px/1.6 Manrope, system-ui, sans-serif; }
+a { color: var(--orange); }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 800; color: var(--text); text-decoration: none; }
+.brand img { border-radius: 10px; }
+h1 { font-size: 1.7rem; line-height: 1.25; margin: 22px 0 8px; }
+.intro { color: var(--muted); margin: 0 0 18px; }
+section { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin: 14px 0; }
+label { display: block; font-weight: 700; margin: 12px 0 6px; }
+section > label:first-child { margin-top: 0; }
+input, select, textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; }
+textarea { min-height: 120px; font: 13px/1.5 ui-monospace, monospace; word-break: break-all; }
+dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 12px 0 0; }
+dt { color: var(--muted); }
+dd { margin: 0; overflow-wrap: anywhere; }
+.msg { padding: 10px 12px; border-radius: 10px; background: #ffffff0d; margin-top: 10px; overflow-wrap: anywhere; }
+.msg.bad { background: #ff5a4630; }
+.msg.ok { background: #35c77f2b; }
+button, .button { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; margin-top: 10px; padding: 10px 20px; border: 0; border-radius: 28px; font-family: inherit; font-size: 15px; font-weight: 800; line-height: 1.4; text-decoration: none; cursor: pointer; background: linear-gradient(100deg, var(--orange), var(--coral)); color: #21140d; }
+button:disabled { opacity: .45; cursor: default; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; }
+small, .muted { color: var(--muted); font-size: 14px; }
+[hidden] { display: none !important; }

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#161412">
+<title>Tạo gói Việt hóa · AowVN Monika</title>
+<link rel="icon" href="../assets/favicon.png">
+<link rel="stylesheet" href="./ghep.css">
+</head>
+<body>
+<a class="brand" href="../"><img src="../assets/icon-192.png" width="34" height="34" alt="">AowVN Monika</a>
+<h1>Tạo gói Việt hóa</h1>
+<p class="intro">Dành cho người làm bản Việt hóa. Gói chỉ chứa bản vá và mã kiểm tra của game gốc, không chứa game. Tệp bạn chọn không rời máy.</p>
+
+<form id="form">
+<section>
+  <label for="patch">1. Tệp bản vá (.bps, .ips, .ups, .xdelta, .ppf, .aps, .rup)</label>
+  <input id="patch" type="file" required>
+  <label for="rom">2. Tệp game gốc (chưa vá)</label>
+  <input id="rom" type="file" required>
+</section>
+<section>
+  <label for="game">3. Tên game</label>
+  <input id="game" maxlength="200" required placeholder="Ví dụ: Tên game (bản Mỹ)">
+  <label for="system">Hệ máy</label>
+  <select id="system" required></select>
+  <label for="version">Phiên bản Việt hóa</label>
+  <input id="version" maxlength="32" required value="1.0">
+  <label for="url">Đường dẫn tải tệp bản vá (chỉ cần khi làm Monika Pack)</label>
+  <input id="url" type="url" maxlength="2048" placeholder="https://github.com/aowvn-10diem/…">
+  <small>App chỉ tải từ GitHub của aowvn-10diem, aow.vn hoặc monika.aow.vn.</small>
+</section>
+<section>
+  <button id="make" type="submit">Tạo gói</button>
+  <div id="result" role="status" aria-live="polite"></div>
+</section>
+</form>
+
+<p class="muted"><a href="./">Quay lại trang ghép</a></p>
+
+<script type="module" src="./tao-goi.mjs"></script>
+</body>
+</html>

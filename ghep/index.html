@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#161412">
+<title>Ghép bản Việt hóa · AowVN Monika</title>
+<link rel="icon" href="../assets/favicon.png">
+<link rel="stylesheet" href="./ghep.css">
+</head>
+<body>
+<a class="brand" href="../"><img src="../assets/icon-192.png" width="34" height="34" alt="">AowVN Monika</a>
+<h1>Ghép bản Việt hóa</h1>
+<p class="intro">Chọn gói Việt hóa và tệp game bạn đang có. Mọi việc làm ngay trên máy bạn, không tệp nào được gửi đi. Trang này không cung cấp game.</p>
+
+<section>
+  <label for="pack">1. Chọn gói Việt hóa (.monikapatch, .ips, .bps hoặc .ups)</label>
+  <input id="pack" type="file">
+  <div id="packInfo" role="status" aria-live="polite"></div>
+</section>
+
+<section>
+  <label for="rom">2. Chọn tệp game (ROM) trên máy</label>
+  <input id="rom" type="file" disabled>
+  <div id="romInfo" role="status" aria-live="polite"></div>
+</section>
+
+<section>
+  <button id="apply" type="button" disabled>Ghép bản Việt hóa</button>
+  <div id="result" role="status" aria-live="polite"></div>
+</section>
+
+<p class="muted">Bạn làm bản Việt hóa? <a href="./tao-goi.html">Tạo gói để chia sẻ</a>.</p>
+
+<script type="module" src="./app.mjs"></script>
+</body>
+</html>

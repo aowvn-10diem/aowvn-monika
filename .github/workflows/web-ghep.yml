@@ -1,0 +1,20 @@
+name: Kiểm trang ghép bản Việt hóa
+on:
+  pull_request:
+    branches: [trang-web]
+    paths: ['ghep/**', '.github/workflows/web-ghep.yml']
+  push:
+    branches: [trang-web]
+    paths: ['ghep/**', '.github/workflows/web-ghep.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test Node, không cần mạng
+        run: node --test ghep/test/*.test.mjs
