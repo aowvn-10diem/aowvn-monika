@@ -120,7 +120,11 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         // Mặc định JVM test chỉ có 512 MB; hơn 1.600 ca Robolectric chạy chung đã tràn bộ nhớ trên CI.
-        unitTests.all { it.maxHeapSize = "2g" }
+        unitTests.all {
+            it.maxHeapSize = "2g"
+            // TẠM (dò lỗi hết bộ nhớ ở test bản Play, #833): in tên ca đang chạy; gỡ trước khi gộp.
+            if (it.name.contains("Play")) it.testLogging { events("started") }
+        }
     }
     // V212: Android Lint chỉ chạy bộ kiểm chính sách Play; workflow `bundle-play.yml` gọi `lintPlayRelease`
     // trước khi đóng AAB, có lỗi là dừng. Chỉ dùng mã có sẵn ở AGP 8.7 (mã lạ làm lint báo lỗi cấu hình).
