@@ -225,6 +225,14 @@ class PlayLibraryHomeTest {
         assertReady(hasText(ADD_GAME), "nút Thêm game")
         names.forEach { assertReady(hasText(it), "thẻ hệ $it") }
         assertReady(hasText(GHEP_ENTRY), "lối Ghép bản Việt hóa")
+        // Tay cầm: Phải từ Thêm game là tới Ghép (hai nút nối thẳng với nhau).
+        focusAtTop(hasText(ADD_GAME))
+        press(Key.DirectionRight)
+        val bounds = { m: SemanticsMatcher -> rule.onAllNodes(m and isFocusable()).fetchSemanticsNodes().map { it.boundsInRoot } }
+        assertTrue(
+            "Phải từ Thêm game không tới Ghép, đang ở \"${focusedLabel()}\"; Thêm game ${bounds(hasText(ADD_GAME))}, Ghép ${bounds(hasText(GHEP_ENTRY))}",
+            GHEP_ENTRY in focusedLabel(),
+        )
         // Bắt đầu ở nút Thêm game của màn trống (trong lưới), không phải nút cùng tên trên thanh đầu trang.
         val seen = sweep(hasText(ADD_GAME) and hasAnyAncestor(grid), rows = names.size / 2 + 4)
         val lost = missing(seen, listOf(ADD_GAME, GHEP_ENTRY) + names)
