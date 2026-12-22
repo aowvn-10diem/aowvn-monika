@@ -421,7 +421,7 @@ class RetroActivity : ComponentActivity() {
             val view = GLRetroView(this@RetroActivity, data)
             // Cầu nối chẩn đoán (t1–t3) đã gán sink trong onStart (pauseOriginGate); t0 cũng ở đó.
             lifecycle.addObserver(view)
-            root.addView(view, 0, gameLayoutParams()) // Dưới màn chờ; màn chờ bỏ đi khi có khung hình đầu.
+            root.addView(view, 0, gameLayoutParams().also(::reportGameBottom)) // Dưới màn chờ; màn chờ bỏ đi khi có khung hình đầu.
             retroView = view
             applyScreenLayout(resources.configuration.orientation)
             // Lưới LCD nằm ngay trên khung game, dưới màn chờ và lớp giao diện.
@@ -562,11 +562,18 @@ class RetroActivity : ComponentActivity() {
     /** Đặt lại vị trí khung game + lưới LCD (cùng LayoutParams để khít nhau từng điểm ảnh). */
     private fun applyLayout() {
         val lp = gameLayoutParams()
+        reportGameBottom(lp)
         retroView?.layoutParams = lp
         gridView?.let { g ->
             g.layoutParams = FrameLayout.LayoutParams(lp)
             g.set(intScale, style?.grid ?: 0f)
         }
+    }
+
+    /** Báo lớp phủ mép dưới khung game để vẽ mặt máy ngay bên dưới (chỉ màn dọc, khung có cỡ cố định). */
+    private fun reportGameBottom(lp: FrameLayout.LayoutParams) {
+        ui.gameBottom = if (lp.height > 0 && resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT)
+            lp.topMargin + lp.height else 0
     }
 
     private fun shaderFor(name: String?): com.swordfish.libretrodroid.ShaderConfig = when (name?.lowercase()) {

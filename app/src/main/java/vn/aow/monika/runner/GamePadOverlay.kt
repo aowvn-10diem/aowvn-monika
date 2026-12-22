@@ -57,12 +57,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -150,6 +156,9 @@ class InGameState {
     var scale by mutableStateOf(1f)
     var dpadOffset by mutableStateOf(Offset.Zero)
     var faceOffset by mutableStateOf(Offset.Zero)
+
+    /** Mép dưới khung game (px, màn dọc) do activity báo; 0 = không biết / game phủ màn → không vẽ mặt máy. */
+    var gameBottom by mutableStateOf(0)
 
     /** Khác null = đang mở bảng tùy chọn giả lập. */
     var options by mutableStateOf<List<CoreOption>?>(null)
@@ -275,7 +284,7 @@ fun InGameOverlay(
         }
 
         if (padShown) VirtualPad(layout, state, send, onMotion, Modifier.align(Alignment.BottomCenter),
-            chipVisible = headerVisible, bottomReserve = if (headerAtBottom) NDS_BOTTOM_BAR_DP.dp else 0.dp)
+            chipVisible = headerVisible, bottomReserve = if (headerAtBottom) NDS_BOTTOM_BAR_DP.dp else 0.dp, onFast = onTurbo)
 
         // V162/V184: nút nhỏ ẩn/hiện phím ảo — luôn hiện, đục, góc trái trên (né nút vai phải khi xoay ngang).
         if (showPad) {
@@ -493,11 +502,14 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.awa
 
 @Composable
 internal fun VirtualPad(layout: PadLayout, state: InGameState, send: (Int, Int) -> Unit, motion: (Int, Float, Float) -> Unit, modifier: Modifier,
-    aowStyle: Boolean = true,
+    /** Bộ nút "Máy cầm tay Monika" (docs/dac-ta/BO-NUT-KIEU-B.md). */
+    handheld: Boolean = true,
     /** A31: chip gợi ý ("D-pad → Cần") mờ đi cùng thanh tên game đang tự ẩn. */
     chipVisible: Boolean = true,
     /** A30: chỗ chừa dưới cùng cho thanh tên/menu của NDS dọc. */
-    bottomReserve: androidx.compose.ui.unit.Dp = 0.dp) {
+    bottomReserve: androidx.compose.ui.unit.Dp = 0.dp,
+    /** Nút tua nhanh cạnh Select/Start; null = máy này không có tua. */
+    onFast: (() -> Unit)? = null) {
     ControllerOptionsProvider {
     val stored = LocalControllerOptions.current
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -506,16 +518,37 @@ internal fun VirtualPad(layout: PadLayout, state: InGameState, send: (Int, Int) 
     val options = stored.copy(size = stored.size.coerceAtMost(fit))
     val compact = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     androidx.compose.runtime.CompositionLocalProvider(LocalControllerOptions provides options, LocalControllerTurbo provides state.turbo,
-        LocalAowControllerStyle provides aowStyle) {
+        LocalHandheldPad provides handheld) {
     val useStick = layout.hasStick && (state.stickMode ?: layout.stickDefault)
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = bottomReserve).padding(horizontal = 8.dp, vertical = if (compact) 8.dp else 16.dp).alpha(if (state.editing) 1f else state.opacity * options.opacity)) {
+    // Mặt máy chỉ vẽ khi toàn bộ cụm phím nằm dưới khung game; game còn nằm dưới phím (NDS, ngang, RPG) thì để trong suốt.
+    var padTop by remember { mutableStateOf(0f) }
+    val deck = handheld && !compact && state.gameBottom > 0 && padTop >= state.gameBottom
+    val deckColor = Monika.colors.controlSurface
+    val deckLine = primaryGradient()
+    androidx.compose.runtime.CompositionLocalProvider(LocalPadOnDeck provides deck) {
+    Column(
+        Modifier.fillMaxWidth()
+            .onGloballyPositioned { padTop = it.positionInRoot().y }
+            .drawBehind {
+                if (!deck) return@drawBehind
+                // Kéo mặt máy lên sát dưới khung game.
+                val top = (state.gameBottom - padTop + 8.dp.toPx()).coerceAtMost(0f)
+                val corner = CornerRadius(30.dp.toPx())
+                drawRoundRect(deckLine, Offset(0f, top - 4.dp.toPx()), Size(size.width, corner.y * 2), corner)
+                drawRoundRect(deckColor, Offset(0f, top), Size(size.width, size.height - top + corner.y), corner)
+            }
+            .testTag(if (deck) PAD_DECK_TAG else PAD_PANEL_TAG)
+            .navigationBarsPadding().padding(bottom = bottomReserve).padding(horizontal = 8.dp, vertical = if (compact) 8.dp else 12.dp)
+            // Trên mặt máy không che game nên nút luôn đậm; độ mờ áp dụng khi phím đè lên game.
+            .alpha(if (state.editing || deck) 1f else state.opacity * options.opacity),
+    ) {
         ShoulderRow(layout, send, compact)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Movable(state, state.dpadOffset, { state.dpadOffset += it }) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     if (useStick) AnalogStick { x, y -> motion(STICK_LEFT, x, y) } else DPad(send)
                     if (layout.hasStick) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(12.dp))
                         val chipAlpha = autoHideAlpha(chipVisible)
                         SwapPill(if (useStick) "Cần → D-pad" else "D-pad → Cần", chipAlpha) {
                             state.stickMode = !useStick
@@ -528,51 +561,84 @@ internal fun VirtualPad(layout: PadLayout, state: InGameState, send: (Int, Int) 
             Spacer(Modifier.weight(1f))
             Movable(state, state.faceOffset, { state.faceOffset += it }) { FaceButtons(layout, send, motion) }
         }
-        Spacer(Modifier.height(if (compact) 8.dp else 12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            PillKey("SELECT", KeyEvent.KEYCODE_BUTTON_SELECT, send)
-            Spacer(Modifier.width(12.dp))
-            PillKey("START", KeyEvent.KEYCODE_BUTTON_START, send)
-        }
+        Spacer(Modifier.height(if (compact) 4.dp else 12.dp))
+        SystemRow(send, state.turbo, handheld, onFast)
+    }
     }
     }
     }
     }
 }
 
-/** Hàng nút vai phía trên, theo từng hệ. */
+/**
+ * Hàng SELECT · START (canh giữa) và nút tua ở mép phải. Máy hẹp hoặc phím cỡ lớn thì cụm SELECT/START
+ * dịch sang trái (rồi mới thu hẹp) để vùng chạm không đè lên nút tua.
+ */
 @Composable
-private fun ShoulderRow(layout: PadLayout, send: (Int, Int) -> Unit, compact: Boolean) {
-    when (layout) {
-        PadLayout.GB, PadLayout.RPG -> return
-        PadLayout.GEN -> Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            // Tay 6 nút: X = L, Y = nút trên, Z = R (theo cách lõi genesis_plus_gx ánh xạ).
-            PillKey("X", KeyEvent.KEYCODE_BUTTON_L1, send)
-            PillKey("Y", KeyEvent.KEYCODE_BUTTON_Y, send)
-            PillKey("Z", KeyEvent.KEYCODE_BUTTON_R1, send)
-        }
-        else -> {
-            val twoLeft = when (layout) { PadLayout.PS -> "L2" to "L"; PadLayout.N64 -> "Z" to "L"; PadLayout.DC -> "LT" to null; PadLayout.N3DS -> "ZL" to "L"; else -> null to "L" }
-            val twoRight = when (layout) { PadLayout.PS -> "R2" to "R"; PadLayout.DC -> "RT" to null; PadLayout.N3DS -> "ZR" to "R"; else -> null to "R" }
-            Row(Modifier.fillMaxWidth().padding(bottom = if (compact) 4.dp else 12.dp)) {
-                ShoulderGroup(twoLeft, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_L1, send, compact)
+private fun SystemRow(send: (Int, Int) -> Unit, turbo: Boolean, handheld: Boolean, onFast: (() -> Unit)?) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val grow = LocalControllerOptions.current.size.coerceAtLeast(1f)
+        val gap = 8.dp
+        val fastWidth = if (onFast == null) 0.dp else (if (handheld) 60.dp else 96.dp) * grow
+        val room = maxWidth - fastWidth - (if (onFast == null) 0.dp else 4.dp)
+        val pill = ((if (handheld) 100.dp else 96.dp) * grow).coerceAtMost((room - gap) / 2)
+        val pair = pill * 2 + gap
+        val start = ((maxWidth - pair) / 2).coerceAtMost(room - pair).coerceAtLeast(0.dp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(start))
+            PillKey("SELECT", KeyEvent.KEYCODE_BUTTON_SELECT, send, modifier = Modifier.width(pill))
+            Spacer(Modifier.width(gap))
+            PillKey("START", KeyEvent.KEYCODE_BUTTON_START, send, modifier = Modifier.width(pill))
+            if (onFast != null) {
+                val fast by rememberUpdatedState(onFast)
                 Spacer(Modifier.weight(1f))
-                ShoulderGroup(twoRight, KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_BUTTON_R1, send, compact)
+                MonikaPill("Tua nhanh", { down -> if (down) fast() }, Modifier.width(fastWidth),
+                    selected = turbo, shape = PadPill.MINI, icon = R.drawable.ic_fluent_top_speed_24_regular)
             }
         }
     }
 }
 
-/** Màn ngang xếp hai nút vai cạnh nhau để vùng chạm 72 dp không đẩy phím dưới ra màn. */
+/** testTag của cụm phím khi có / không vẽ mặt máy. */
+const val PAD_DECK_TAG = "pad-deck"
+const val PAD_PANEL_TAG = "pad-panel"
+
+/** Hàng nút vai phía trên, theo từng hệ: nút vai ngoài sát mép, hai nút mỗi bên nằm cạnh nhau. */
 @Composable
-private fun ShoulderGroup(labels: Pair<String?, String?>, firstKey: Int, secondKey: Int,
-    send: (Int, Int) -> Unit, compact: Boolean) {
-    val buttons: @Composable () -> Unit = {
-        labels.first?.let { PillKey(it, firstKey, send) }
-        labels.second?.let { PillKey(it, secondKey, send) }
+private fun ShoulderRow(layout: PadLayout, send: (Int, Int) -> Unit, compact: Boolean) {
+    val bottom = if (compact) 4.dp else 12.dp
+    when (layout) {
+        PadLayout.GB, PadLayout.RPG -> return
+        PadLayout.GEN -> Row(Modifier.fillMaxWidth().padding(bottom = bottom), horizontalArrangement = Arrangement.SpaceEvenly) {
+            // Tay 6 nút: X = L, Y = nút trên, Z = R (theo cách lõi genesis_plus_gx ánh xạ).
+            PillKey("X", KeyEvent.KEYCODE_BUTTON_L1, send, PadPill.SHOULDER_M)
+            PillKey("Y", KeyEvent.KEYCODE_BUTTON_Y, send, PadPill.SHOULDER_M)
+            PillKey("Z", KeyEvent.KEYCODE_BUTTON_R1, send, PadPill.SHOULDER_M)
+        }
+        else -> {
+            val twoLeft = when (layout) { PadLayout.PS -> "L2" to "L"; PadLayout.N64 -> "Z" to "L"; PadLayout.DC -> "LT" to null; PadLayout.N3DS -> "ZL" to "L"; else -> null to "L" }
+            val twoRight = when (layout) { PadLayout.PS -> "R2" to "R"; PadLayout.DC -> "RT" to null; PadLayout.N3DS -> "ZR" to "R"; else -> null to "R" }
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = bottom)) {
+                // Máy hẹp: bốn nút chia đều bề ngang, không nút nào bị đẩy ra ngoài.
+                val each = ((maxWidth - 8.dp) / 4).coerceAtMost(88.dp * LocalControllerOptions.current.size.coerceAtLeast(1f))
+                Row(Modifier.fillMaxWidth()) {
+                    twoLeft.first?.let { PillKey(it, KeyEvent.KEYCODE_BUTTON_L2, send, PadPill.SHOULDER_L, Modifier.width(each)) }
+                    twoLeft.second?.let {
+                        val alone = twoLeft.first == null
+                        PillKey(it, KeyEvent.KEYCODE_BUTTON_L1, send,
+                            if (alone) PadPill.SHOULDER_L_WIDE else PadPill.SHOULDER_M, if (alone) Modifier else Modifier.width(each))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    twoRight.second?.let {
+                        val alone = twoRight.first == null
+                        PillKey(it, KeyEvent.KEYCODE_BUTTON_R1, send,
+                            if (alone) PadPill.SHOULDER_R_WIDE else PadPill.SHOULDER_M, if (alone) Modifier else Modifier.width(each))
+                    }
+                    twoRight.first?.let { PillKey(it, KeyEvent.KEYCODE_BUTTON_R2, send, PadPill.SHOULDER_R, Modifier.width(each)) }
+                }
+            }
+        }
     }
-    if (compact) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
-    else Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End) { buttons() }
 }
 
 @Composable
@@ -618,15 +684,21 @@ private fun FaceButtons(layout: PadLayout, send: (Int, Int) -> Unit, motion: (In
     }
 }
 
-/** 4 nút C của N64: nhấn = đẩy cần phải về hướng đó. */
+/** 4 nút C của N64 (nút vàng xếp hình thoi): nhấn = đẩy cần phải về hướng đó. */
 @Composable
 private fun CKeys(motion: (Int, Float, Float) -> Unit) {
-    @Composable fun key(label: String, x: Float, y: Float) {
-        MonikaPill(label, { down -> motion(STICK_RIGHT, if (down) x else 0f, if (down) y else 0f) }, Modifier.width(72.dp))
+    val turbo = LocalControllerTurbo.current
+    @Composable fun key(label: String, arrow: String, x: Float, y: Float, modifier: Modifier) {
+        MonikaKey(label, { down -> motion(STICK_RIGHT, if (down) x else 0f, if (down) y else 0f) }, modifier,
+            visualState = if (turbo) ControlVisualState.TURBO else ControlVisualState.RELEASED,
+            text = arrow, face = 44.dp, yellow = true)
     }
-    Column {
-        Row { key("C ▲", 0f, -1f); key("C ◀", -1f, 0f) }
-        Row { key("C ▼", 0f, 1f); key("C ▶", 1f, 0f) }
+    // Ô 144 dp, mỗi nút chạm 48 dp: bốn vùng chạm sát nhau nhưng không chồng.
+    Box(Modifier.size(144.dp)) {
+        key("C ▲", "▲", 0f, -1f, Modifier.align(Alignment.TopCenter))
+        key("C ◀", "◀", -1f, 0f, Modifier.align(Alignment.CenterStart))
+        key("C ▶", "▶", 1f, 0f, Modifier.align(Alignment.CenterEnd))
+        key("C ▼", "▼", 0f, 1f, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -650,8 +722,8 @@ private fun RoundKey(label: String, key: Int, send: (Int, Int) -> Unit, modifier
 }
 
 @Composable
-private fun PillKey(label: String, key: Int, send: (Int, Int) -> Unit) {
-    MonikaPill(label, { down -> send(if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, key) },
+private fun PillKey(label: String, key: Int, send: (Int, Int) -> Unit, shape: PadPill = PadPill.PILL, modifier: Modifier = Modifier) {
+    MonikaPill(label, { down -> send(if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, key) }, modifier, shape = shape,
         visualState = if (LocalControllerTurbo.current) ControlVisualState.TURBO else ControlVisualState.RELEASED)
 }
 

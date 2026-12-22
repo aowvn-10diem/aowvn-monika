@@ -1,0 +1,142 @@
+package vn.aow.monika.ui
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import vn.aow.monika.Prefs
+import vn.aow.monika.runner.*
+import vn.aow.monika.ui.controls.ControllerOptions
+import vn.aow.monika.ui.controls.HapticLevel
+import vn.aow.monika.ui.controls.PAD_BURST_TAG
+import vn.aow.monika.ui.theme.MonikaTheme
+
+/** Mặt máy của bộ nút "Máy cầm tay Monika": chỉ vẽ khi cụm phím nằm trọn dưới khung game. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = TestApp::class, sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
+class HandheldPadTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @Before fun clockAndOptions() {
+        rule.mainClock.autoAdvance = false
+        Prefs(rule.activity).controllerOptions = ControllerOptions(haptic = HapticLevel.OFF)
+    }
+
+    /** [gameDp] = mép dưới khung game (dp) mà activity báo; khung xám giả lập hình game. */
+    private fun show(layout: PadLayout, gameDp: Int): InGameState {
+        val state = InGameState()
+        rule.setContent {
+            val px = with(LocalDensity.current) { gameDp.dp.roundToPx() }
+            state.gameBottom = px
+            MonikaTheme {
+                Box(Modifier.fillMaxSize().background(Color(0xFF141315))) {
+                    if (gameDp > 0) Box(Modifier.padding(top = 76.dp).fillMaxWidth().height((gameDp - 76).dp).background(Color(0xFF5B7FD6)))
+                    InGameOverlay(
+                        state = state, system = layout.name, title = "Game thử", layout = layout, showPad = true,
+                        send = { _, _ -> }, onBack = {}, onSave = {}, onLoad = {}, onTurbo = {}, onOpacity = {}, onEditDone = {},
+                    )
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1_000)
+        return state
+    }
+
+    private fun deck(layout: PadLayout, gameDp: Int) {
+        show(layout, gameDp)
+        rule.onNodeWithTag(PAD_DECK_TAG).assertExists()
+        rule.shot("may-cam-tay-${layout.name.lowercase()}-doc")
+    }
+
+    @Test fun gb() = deck(PadLayout.GB, 336)
+    @Test fun gba() = deck(PadLayout.GBA, 338)
+    @Test fun snes() = deck(PadLayout.SNES, 370)
+    @Test fun gen() = deck(PadLayout.GEN, 370)
+    @Test fun n64() = deck(PadLayout.N64, 370)
+    @Test fun dc() = deck(PadLayout.DC, 370)
+    @Test fun ps() = deck(PadLayout.PS, 370)
+    @Test fun psp() = deck(PadLayout.PSP, 300)
+    @Test fun n3ds() = deck(PadLayout.N3DS, 370)
+
+    /** NDS đặt phím đè lên game: không vẽ mặt máy, game vẫn thấy sau phím. */
+    @Test fun ndsOverlayHasNoDeck() {
+        show(PadLayout.NDS, 790)
+        rule.onNodeWithTag(PAD_PANEL_TAG).assertExists()
+        rule.onNodeWithTag(PAD_DECK_TAG).assertDoesNotExist()
+        rule.shot("may-cam-tay-nds-doc")
+    }
+
+    /** Không biết khung game (RPG Maker): cũng không vẽ mặt máy. */
+    @Test fun unknownGameFrameHasNoDeck() {
+        show(PadLayout.RPG, 0)
+        rule.onNodeWithTag(PAD_DECK_TAG).assertDoesNotExist()
+        rule.shot("may-cam-tay-rpg-doc")
+    }
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xxhdpi")
+    fun narrowPhoneKeepsAllShoulders() {
+        show(PadLayout.PS, 310)
+        listOf("L2", "L", "R", "R2", "SELECT", "START", "Tua nhanh")
+            .forEach { rule.onNodeWithContentDescription("Nút $it").assertIsDisplayed() }
+        rule.shot("may-cam-tay-ps-hep")
+    }
+
+    /** Bấm nhanh (nhả trước khi vòng sáng tỏa xong) thì vòng vẫn phải chạy hết rồi biến mất. */
+    @Test fun quickTapLeavesNoRing() {
+        show(PadLayout.PS, 370)
+        val key = rule.onNodeWithContentDescription("Nút ○")
+        key.performTouchInput { down(center) }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(96)
+        rule.onNodeWithTag(PAD_BURST_TAG, useUnmergedTree = true).assertExists()
+        key.performTouchInput { up() }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNodeWithTag(PAD_BURST_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    /** Vùng chạm nút tua nhanh không được đè lên START, kẻo bấm mép START thành tua. */
+    private fun assertFastDoesNotOverlapStart(layout: PadLayout, size: Float) {
+        Prefs(rule.activity).controllerOptions = ControllerOptions(haptic = HapticLevel.OFF, size = size)
+        show(layout, 300)
+        val select = rule.onNodeWithContentDescription("Nút SELECT").fetchSemanticsNode().boundsInRoot
+        val start = rule.onNodeWithContentDescription("Nút START").fetchSemanticsNode().boundsInRoot
+        val fast = rule.onNodeWithContentDescription("Nút Tua nhanh").fetchSemanticsNode().boundsInRoot
+        assertFalse("START $start chồng Tua nhanh $fast", start.overlaps(fast))
+        assertFalse("SELECT $select chồng START $start", select.overlaps(start))
+        assertTrue("SELECT $select ra ngoài màn", select.left >= 0f)
+    }
+
+    @Test @Config(qualifiers = "w320dp-h640dp-xxhdpi")
+    fun fastClearOfStartOn320() = assertFastDoesNotOverlapStart(PadLayout.PS, 1f)
+
+    @Test fun fastClearOfStartOnBigGbaKeys() = assertFastDoesNotOverlapStart(PadLayout.GBA, 1.4f)
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xxhdpi")
+    fun fastClearOfStartOnBigGbKeys360() = assertFastDoesNotOverlapStart(PadLayout.GB, 1.4f)
+
+    @Test fun pressedArt() {
+        show(PadLayout.PS, 370)
+        rule.onNodeWithContentDescription("Nút ○").performTouchInput { down(1, center) }
+        rule.onNodeWithContentDescription("Nút L2").performTouchInput { down(2, center) }
+        rule.onNodeWithContentDescription("Phím hướng, hỗ trợ đi chéo").performTouchInput { down(3, Offset(width * .85f, height * .15f)) }
+        rule.mainClock.advanceTimeBy(48)
+        rule.shot("may-cam-tay-ps-dang-nhan")
+    }
+}

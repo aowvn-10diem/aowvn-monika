@@ -215,9 +215,9 @@ class Prefs(private val context: Context) {
     var padScale: Float
         get() = gsp.getFloat("pad_scale", sp.getFloat("pad_scale", 1f))
         set(value) = gsp.edit().putFloat("pad_scale", value).apply()
-    fun padOffset(group: String): Pair<Float, Float> =
-        gsp.getFloat("pad_${group}_x", sp.getFloat("pad_${group}_x", 0f)) to gsp.getFloat("pad_${group}_y", sp.getFloat("pad_${group}_y", 0f))
-    fun setPadOffset(group: String, x: Float, y: Float) = gsp.edit().putFloat("pad_${group}_x", x).putFloat("pad_${group}_y", y).apply()
+    // Khóa "pad2_": bộ nút máy cầm tay đổi bố cục, độ lệch lưu cho bố cục cũ không còn đúng → về mặc định một lần.
+    fun padOffset(group: String): Pair<Float, Float> = gsp.getFloat("pad2_${group}_x", 0f) to gsp.getFloat("pad2_${group}_y", 0f)
+    fun setPadOffset(group: String, x: Float, y: Float) = gsp.edit().putFloat("pad2_${group}_x", x).putFloat("pad2_${group}_y", y).apply()
 
     /** Kiểu hiển thị đã chọn cho từng lõi ("lcd" | "sharp" | "smooth"…); ghi từ tiến trình game nên dùng file riêng của game. */
     fun displayStyle(coreId: String): String? = gsp.getString("display_$coreId", null) ?: sp.getString("display_$coreId", null)

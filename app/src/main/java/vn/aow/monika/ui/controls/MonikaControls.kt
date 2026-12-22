@@ -1,6 +1,7 @@
 package vn.aow.monika.ui.controls
 
 import android.view.KeyEvent
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
@@ -29,6 +30,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import vn.aow.monika.Prefs
@@ -94,7 +96,13 @@ fun MonikaKey(
     enabled: Boolean = true,
     visualState: ControlVisualState = ControlVisualState.RELEASED,
     selected: Boolean = false,
-) = PressControl(label, onPress, modifier, primary, enabled, visualState, pill = false, selected = selected)
+    /** Chữ hiện trên mặt nút khi khác tên nút (vd. nút C của N64 chỉ hiện mũi tên). */
+    text: String = label,
+    /** Đường kính mặt nút trước khi nhân cỡ người chơi chọn. */
+    face: Dp = 64.dp,
+    yellow: Boolean = false,
+) = PressControl(label, onPress, modifier, primary, enabled, visualState, pill = false, selected = selected,
+    text = text, face = face, yellow = yellow)
 
 @Composable
 fun MonikaPill(
@@ -104,16 +112,23 @@ fun MonikaPill(
     enabled: Boolean = true,
     visualState: ControlVisualState = ControlVisualState.RELEASED,
     selected: Boolean = false,
-) = PressControl(label, onPress, modifier, false, enabled, visualState, pill = true, selected = selected)
+    /** Dáng ảnh trong bộ nút máy cầm tay. */
+    shape: PadPill = PadPill.PILL,
+    @DrawableRes icon: Int? = null,
+) = PressControl(label, onPress, modifier, false, enabled, visualState, pill = true, selected = selected,
+    padShape = shape, icon = icon)
 
 @Composable
 private fun PressControl(
     label: String, onPress: (Boolean) -> Unit, modifier: Modifier, primary: Boolean,
     enabled: Boolean, visualState: ControlVisualState, pill: Boolean, selected: Boolean,
+    text: String = label, face: Dp = 64.dp, yellow: Boolean = false,
+    padShape: PadPill = PadPill.PILL, @DrawableRes icon: Int? = null,
 ) {
     val c = Monika.colors
     val motion = Monika.motion
     val options = LocalControllerOptions.current
+    val handheld = LocalHandheldPad.current
     val aow = LocalAowControllerStyle.current
     val view = LocalView.current
     val callback by rememberUpdatedState(onPress)
@@ -165,11 +180,32 @@ private fun PressControl(
             } finally { touching = false; gestureCallback(false) }
         }
     }
-    val diameter = 64.dp * options.size
-    val touch = (diameter + 8.dp).coerceAtLeast(72.dp)
-    val bounds = if (pill) Modifier.heightIn(min = 72.dp).width((if (label.length > 2) 96.dp else 72.dp) * options.size.coerceAtLeast(1f))
+    val diameter = face * options.size
+    val touch = if (handheld && face < 64.dp) face.coerceAtLeast(48.dp) else (diameter + 8.dp).coerceAtLeast(72.dp)
+    val pillWidth = if (handheld) (padShape.width + 8).dp * options.size.coerceAtLeast(1f)
+        else (if (label.length > 2) 96.dp else 72.dp) * options.size.coerceAtLeast(1f)
+    val bounds = if (pill) Modifier.heightIn(min = if (handheld) 60.dp else 72.dp).width(pillWidth)
         else Modifier.size(touch)
     Box(modifier.then(bounds).then(interaction), contentAlignment = Alignment.Center) {
+        if (handheld) {
+            // Ảnh đổi ngay khi nhấn; lún và vòng sáng theo Monika.motion.
+            val down = usable && (pressed || selected)
+            val press = Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+            val arc = Modifier.drawWithContent {
+                drawContent()
+                if (turbo) drawArc(c.accentOrange, rotation - 90f, 70f, false,
+                    topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+                    size = size.copy(width = size.width - 2.dp.toPx(), height = size.height - 2.dp.toPx()),
+                    style = Stroke(2.dp.toPx()))
+            }
+            if (pill) HandheldPillFace(padShape, label, down, usable, options.size.coerceAtMost(1f),
+                press.then(arc), icon, options.labels)
+            else {
+                PressBurst(pressed && usable, animate, diameter)
+                HandheldRoundFace(label, text, down, primary, yellow, usable, diameter, press.then(arc), options.labels)
+            }
+            return@Box
+        }
         if (aow) {
             val state = when {
                 !usable -> AowButtonState.DISABLED
@@ -225,6 +261,7 @@ private val CrossShape = GenericShape { size, _ ->
 @Composable
 fun MonikaDPad(send: (Int, Int) -> Unit, modifier: Modifier = Modifier) {
     val c = Monika.colors
+    val handheld = LocalHandheldPad.current
     val aow = LocalAowControllerStyle.current
     val view = LocalView.current
     val options = LocalControllerOptions.current
@@ -260,7 +297,8 @@ fun MonikaDPad(send: (Int, Int) -> Unit, modifier: Modifier = Modifier) {
             scaleX = scale; scaleY = scale
             translationY = if (active.isNotEmpty() && animate) 2.dp.toPx() else 0f
         }, contentAlignment = Alignment.Center) {
-        if (aow) AowControlFace(if (active.isEmpty()) AowButtonState.NORMAL else AowButtonState.PRESSED,
+        if (handheld) HandheldDPadFace(active, options.size)
+        else if (aow) AowControlFace(if (active.isEmpty()) AowButtonState.NORMAL else AowButtonState.PRESSED,
             Modifier.fillMaxSize(), CrossShape, pad = true) {}
         else Box(Modifier.fillMaxSize().shadow(if (animate && active.isEmpty()) 6.dp else 0.dp, CrossShape)
             .clip(CrossShape).background(if (active.isEmpty()) c.controlSurface else c.surfaceDark)
@@ -270,7 +308,8 @@ fun MonikaDPad(send: (Int, Int) -> Unit, modifier: Modifier = Modifier) {
             val distance = 50.dp * options.size
             val offset = when (index) { 0 -> Modifier.offset(y = -distance); 1 -> Modifier.offset(y = distance)
                 2 -> Modifier.offset(x = -distance); else -> Modifier.offset(x = distance) }
-            Text(text, style = Monika.type.button, color = if (aow) c.aow.onDark else if (key in active) c.accentOrange else if (active.isNotEmpty()) c.textOnDark else c.controlInk,
+            // Bộ nút máy cầm tay đã vẽ mũi tên trong ảnh: chữ ẩn đi, chỉ giữ vùng cho trình đọc màn hình.
+            Text(text, style = Monika.type.button, color = if (handheld) Color.Transparent else if (aow) c.aow.onDark else if (key in active) c.accentOrange else if (active.isNotEmpty()) c.textOnDark else c.controlInk,
                 modifier = offset.semantics {
                     contentDescription = when (index) { 0 -> "Hướng lên"; 1 -> "Hướng xuống"; 2 -> "Hướng trái"; else -> "Hướng phải" }
                     role = Role.Button
@@ -284,6 +323,7 @@ fun MonikaDPad(send: (Int, Int) -> Unit, modifier: Modifier = Modifier) {
 @Composable
 fun MonikaStick(onMove: (Float, Float) -> Unit, modifier: Modifier = Modifier) {
     val c = Monika.colors
+    val handheld = LocalHandheldPad.current
     val aow = LocalAowControllerStyle.current
     val motion = Monika.motion
     val view = LocalView.current
@@ -296,7 +336,7 @@ fun MonikaStick(onMove: (Float, Float) -> Unit, modifier: Modifier = Modifier) {
         stiffness = 39.48f / (motion.normal / 1000f).let { it * it }) else tween(0)
     val x by animateFloatAsState(knob.x, returnSpec, label = "Hồi tâm X")
     val y by animateFloatAsState(knob.y, returnSpec, label = "Hồi tâm Y")
-    val legacyFace = if (aow) Modifier else Modifier.clip(Radius.pill).background(c.controlSurface)
+    val legacyFace = if (aow || handheld) Modifier else Modifier.clip(Radius.pill).background(c.controlSurface)
         .border(2.dp, c.controlInk, Radius.pill).border(4.dp, c.textOnDark, Radius.pill)
     Box(modifier.size(148.dp * options.size).then(legacyFace)
         .semantics { contentDescription = "Cần analog" }
@@ -323,7 +363,9 @@ fun MonikaStick(onMove: (Float, Float) -> Unit, modifier: Modifier = Modifier) {
                 } finally { touching = false; knob = Offset.Zero; gestureCallback(0f, 0f) }
             }
         }, contentAlignment = Alignment.Center) {
-        if (aow) {
+        if (handheld) {
+            HandheldStickFace(Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }, touching, options.size)
+        } else if (aow) {
             AowControlFace(AowButtonState.NORMAL, Modifier.fillMaxSize(), Radius.pill, pad = true) {}
             AowControlFace(if (touching) AowButtonState.PRESSED else AowButtonState.NORMAL,
                 Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }

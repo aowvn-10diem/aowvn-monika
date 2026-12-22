@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bộ nút kiểu máy cầm tay Monika (docs/dac-ta/BO-NUT-KIEU-B.md). Tự vẽ. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="156dp" android:height="162dp"
+    android:viewportWidth="156" android:viewportHeight="162">
+    <path android:pathData="M65.8,9H90.2Q103.0,9 103.0,21.8V59.0H140.2Q153,59.0 153,71.8V96.2Q153,109.0 140.2,109.0H103.0V146.2Q103.0,159 90.2,159H65.8Q53.0,159 53.0,146.2V109.0H15.8Q3,109.0 3,96.2V71.8Q3,59.0 15.8,59.0H53.0V21.8Q53.0,9 65.8,9Z" android:fillColor="#FF281914" android:fillAlpha="0.3" />
+    <path android:pathData="M65.8,6H90.2Q103.0,6 103.0,18.8V56.0H140.2Q153,56.0 153,68.8V93.2Q153,106.0 140.2,106.0H103.0V143.2Q103.0,156 90.2,156H65.8Q53.0,156 53.0,143.2V106.0H15.8Q3,106.0 3,93.2V68.8Q3,56.0 15.8,56.0H53.0V18.8Q53.0,6 65.8,6Z" android:fillColor="#FF0E0D0F" />
+    <path android:pathData="M65.8,3H90.2Q103.0,3 103.0,15.8V53.0H140.2Q153,53.0 153,65.8V90.2Q153,103.0 140.2,103.0H103.0V140.2Q103.0,153 90.2,153H65.8Q53.0,153 53.0,140.2V103.0H15.8Q3,103.0 3,90.2V65.8Q3,53.0 15.8,53.0H53.0V15.8Q53.0,3 65.8,3Z" android:fillColor="#FF29272A" />
+    <path android:pathData="M65,78a13,13 0 1,0 26,0a13,13 0 1,0 -26,0z" android:fillColor="#FF1E1D1F" />
+    <path android:pathData="M78,19L69,33.4L87,33.4Z" android:fillColor="#FFF7F2EC" />
+    <path android:pathData="M78,137L69,122.6L87,122.6Z" android:fillColor="#FFF7F2EC" />
+    <path android:pathData="M19,78L33.4,69L33.4,87Z" android:fillColor="#FFF7F2EC" />
+    <path android:pathData="M137,78L122.6,69L122.6,87Z" android:fillColor="#FFF7F2EC" />
+</vector>

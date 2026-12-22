@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bộ nút kiểu máy cầm tay Monika (docs/dac-ta/BO-NUT-KIEU-B.md). Tự vẽ. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="156dp" android:height="162dp"
+    android:viewportWidth="156" android:viewportHeight="162">
+    <path android:pathData="M53.01,103h49.980000000000004a0.01,0.01 0 0,1 0.01,0.01v40.99a9,9 0 0,1 -9,9h-32a9,9 0 0,1 -9,-9v-40.99a0.01,0.01 0 0,1 0.01,-0.01z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="53" android:startY="103" android:endX="103" android:endY="153">
+                <item android:offset="0" android:color="#FFFFB052" />
+                <item android:offset="0.5" android:color="#FFFF7F78" />
+                <item android:offset="1" android:color="#FFE95CC8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M78,138.5L67.5,121.7L88.5,121.7Z" android:fillColor="#FF0E0D0F" />
+</vector>
