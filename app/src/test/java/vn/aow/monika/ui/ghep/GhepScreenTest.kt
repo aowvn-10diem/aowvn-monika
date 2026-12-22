@@ -2,6 +2,7 @@ package vn.aow.monika.ui.ghep
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -92,5 +93,25 @@ class GhepScreenTest {
     @Test fun `Idle khong ve gi`() {
         show(GhepState.Idle)
         rule.onNodeWithText(GhepText.TITLE).assertDoesNotExist()
+    }
+
+    private fun back() = rule.runOnUiThread { (org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+
+    @Test fun `man Ghep nam tren cua so rieng, nut quay lai dong duoc`() {
+        var closed = 0
+        show(GhepState.NeedRom(info), onClose = { closed++ })
+        rule.onNode(isDialog()).assertExists()
+        back()
+        rule.waitForIdle()
+        assertEquals(1, closed)
+    }
+
+    @Test fun `dang quet thi nut quay lai khong dong`() {
+        var closed = 0
+        show(GhepState.Scanning(info, 40), onClose = { closed++ })
+        back()
+        rule.waitForIdle()
+        assertEquals(0, closed)
+        rule.onNodeWithText(GhepText.SCANNING).assertIsDisplayed()
     }
 }

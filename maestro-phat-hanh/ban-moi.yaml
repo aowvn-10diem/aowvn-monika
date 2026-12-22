@@ -1,0 +1,40 @@
+# [A110] Đã cài đè bản mới (giữ dữ liệu): mở lại và đi qua các mục chính.
+# Chỉ bám vào nhãn nút của menu nổi (ổn định khi thiết kế lại màn); crash do scripts/ci-logcat-crash.py bắt.
+appId: com.aow.monika
+---
+- launchApp
+- runFlow: qua-man-chao.yaml
+- takeScreenshot: 02-ban-moi-trang-chu
+- tapOn: "Game"
+- extendedWaitUntil:
+    visible: "Menu"
+    timeout: 20000
+- takeScreenshot: 03-game
+- tapOn: "Tìm kiếm"
+- hideKeyboard
+- extendedWaitUntil:
+    visible: "Menu"
+    timeout: 20000
+- takeScreenshot: 04-tim-kiem
+- tapOn: "Thư viện"
+- extendedWaitUntil:
+    visible: "Menu"
+    timeout: 20000
+- takeScreenshot: 05-thu-vien
+- tapOn: "Menu"
+- tapOn: "Tải xuống"
+- extendedWaitUntil:
+    visible: "Tải từ link"
+    timeout: 20000
+- takeScreenshot: 06-tai-xuong
+- tapOn: "Menu"
+- tapOn: "Cài đặt"
+- extendedWaitUntil:
+    visible: "Menu"
+    timeout: 20000
+- takeScreenshot: 07-cai-dat
+- tapOn: "Trang chủ"
+- extendedWaitUntil:
+    visible: "Menu"
+    timeout: 20000
+- takeScreenshot: 08-ve-trang-chu

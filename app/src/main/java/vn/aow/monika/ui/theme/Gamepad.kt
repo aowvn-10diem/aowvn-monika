@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.dp
 import vn.aow.monika.AppGraph
 import vn.aow.monika.runner.GamepadInput
 
-/** V211: chế độ tay cầm trong app: khung chọn quanh ô đang trỏ và thanh gợi ý nút. Màn chơi game không dùng. */
+/** V211: chế độ tay cầm trong app: khung chọn quanh ô đang trỏ và thanh gợi ý nút. Trong game chỉ hiện ở menu. */
 val LocalGamepadMode = staticCompositionLocalOf { false }
 
 /** Chiều cao thanh gợi ý nút, danh sách phải chừa thêm chừng này. */

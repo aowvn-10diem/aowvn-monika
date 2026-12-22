@@ -7,11 +7,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import vn.aow.monika.AppGraph
+import vn.aow.monika.ui.screens.onboarding.OnboardingGate
+import vn.aow.monika.ui.screens.onboarding.OnboardingRoute
 import vn.aow.monika.ui.theme.*
 
 /** Bản Play mở vào Thư viện; tệp được người dùng đưa vào qua SAF. */
@@ -26,22 +31,34 @@ class MainActivity : ComponentActivity() {
         takeGameIntent(intent)
         setContent {
             MonikaTheme {
-                var page by rememberSaveable { mutableStateOf("library") }
-                var gameKey by rememberSaveable { mutableStateOf(pendingGame) }
-                LaunchedEffect(pendingGame) {
-                    pendingGame?.let { gameKey = it; page = "game"; pendingGame = null }
-                }
-                BackHandler(page != "library") {
-                    if (page == "game") gameKey = null
-                    page = "library"
-                }
-                vn.aow.monika.ui.theme.WindowKindProvider {
-                    PlayShell(
-                        page, gameKey,
-                        onSettings = { page = "settings" },
-                        onLibrary = { page = "library" },
-                        onCloseGame = { page = "library"; gameKey = null },
-                    )
+                // V212: lần đầu mở (chưa có game) hiện màn chào "Thêm game"; mở từ tệp / trang game thì vào thẳng.
+                OnboardingGate(
+                    skip = pendingGame != null || AppGraph.pendingImports.value.isNotEmpty() ||
+                        vn.aow.monika.ghep.PackLaunch.skipsOnboarding(this@MainActivity),
+                    onboarding = { done -> OnboardingRoute(done) },
+                ) {
+                    var page by rememberSaveable { mutableStateOf("library") }
+                    var gameKey by rememberSaveable { mutableStateOf(pendingGame) }
+                    LaunchedEffect(pendingGame) {
+                        pendingGame?.let { gameKey = it; page = "game"; pendingGame = null }
+                    }
+                    BackHandler(page != "library") {
+                        if (page == "game") gameKey = null
+                        page = "library"
+                    }
+                    vn.aow.monika.ui.theme.WindowKindProvider {
+                        Box(Modifier.fillMaxSize()) {
+                            PlayShell(
+                                page, gameKey,
+                                onSettings = { page = "settings" },
+                                onLibrary = { page = "library" },
+                                onCloseGame = { page = "library"; gameKey = null },
+                            )
+                            // V212: bản Play trước đây không gắn CrashUi → nút "Mở nhật ký lỗi" bấm không ra gì
+                            // và không hiện hộp "Game vừa dừng đột ngột"; Play tắt tự gửi nên đây là đường báo lỗi duy nhất.
+                            CrashUi()
+                        }
+                    }
                 }
                 vn.aow.monika.ui.ghep.GhepHost(AppGraph.http)
             }

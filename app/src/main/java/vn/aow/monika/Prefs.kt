@@ -17,6 +17,11 @@ class Prefs(private val context: Context) {
         get() = sp.getBoolean("library_storage_explained", false)
         set(value) = sp.edit().putBoolean("library_storage_explained", value).apply()
 
+    /** V212: đã qua màn chào lần đầu (bấm Chơi, Để sau, hoặc máy đã có game) → không hiện lại. */
+    var onboardingDone: Boolean
+        get() = sp.getBoolean("onboarding_done", false)
+        set(value) = sp.edit().putBoolean("onboarding_done", value).apply()
+
     var supportHiddenUntil: Long
         get() = sp.getLong("support_hidden_until", 0L)
         set(value) = sp.edit().putLong("support_hidden_until", value).apply()
@@ -249,6 +254,11 @@ class Prefs(private val context: Context) {
     var padHidden: Boolean
         get() = gsp.getBoolean("pad_hidden", sp.getBoolean("pad_hidden", false))
         set(value) = gsp.edit().putBoolean("pad_hidden", value).apply()
+
+    /** Đã nhắc cách mở menu bằng tay cầm (chỉ nhắc một lần). Ghi từ tiến trình game. */
+    var padMenuHintShown: Boolean
+        get() = gsp.getBoolean("pad_menu_hint_shown", false)
+        set(value) = gsp.edit().putBoolean("pad_menu_hint_shown", value).apply()
 
     // ---- Sự kiện từ tiến trình game gửi về (ghi vào file nối đuôi, tiến trình chính nhặt khi quay lại) ----
 

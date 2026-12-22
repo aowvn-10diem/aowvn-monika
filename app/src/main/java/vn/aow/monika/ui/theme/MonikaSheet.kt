@@ -60,6 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -163,7 +164,9 @@ private fun SheetCard(
     val trapped by rememberUpdatedState(open)
     val gamepad = LocalGamepadMode.current
     val focus = remember { FocusRequester() }
-    if (gamepad) LaunchedEffect(Unit) { focus.requestFocus() }
+    // Đang chạm thì chưa chọn được ô; vừa chuyển sang phím thì kéo khung chọn vào menu.
+    val inputMode = LocalInputModeManager.current.inputMode
+    if (gamepad) LaunchedEffect(inputMode) { focus.requestFocus() }
     val trap = if (gamepad) Modifier.focusRequester(focus).focusProperties { exit = { if (trapped) FocusRequester.Cancel else FocusRequester.Default } }.focusGroup() else Modifier
     CompositionLocalProvider(LocalFocusMemory provides null) {
         Column(

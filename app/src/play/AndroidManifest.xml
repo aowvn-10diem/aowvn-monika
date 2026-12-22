@@ -90,7 +90,6 @@
                 <data android:scheme="aowmonika" android:host="login" />
             </intent-filter>
         </activity>
-        <receiver android:name=".pack.PackChoiceReceiver" android:exported="false" />
         <service android:name="androidx.work.impl.foreground.SystemForegroundService" android:foregroundServiceType="dataSync" tools:node="merge" />
         <service android:name=".runner.GameWarmService" android:process=":game" android:exported="false" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">

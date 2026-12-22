@@ -24,18 +24,29 @@ open class MonikaApp : Application(), coil.ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         if (Build.VERSION.SDK_INT >= 28 && getProcessName().endsWith(":crash")) return
+        // #739 #753: chỉ AppGraph.init là thiết yếu ở đây; các bước còn lại đi qua runOptionalStep
+        // → lỗi ghi báo cáo op-fail "khoi-dong/<bước>" thay vì làm app văng lúc mở.
         // ANR xảy ra trước khi mở game vẫn phải có ngữ cảnh tiến trình (#534 #419 #415 #414 #413 #399 #398).
-        vn.aow.monika.diag.Diagnostics.startProcess(this)
+        runOptionalStep(StartupSteps.DIAG_PROCESS) { vn.aow.monika.diag.Diagnostics.startProcess(this) }
         AppGraph.init(this)
         // #302: game Java chạy ở tiến trình ":midlet" → gắn phiên chẩn đoán ngay tại tiến trình đó.
-        vn.aow.monika.diag.MidletDiagnostics.install(this)
-        vn.aow.monika.notify.Notifier.createChannels(this)
+        runOptionalStep(StartupSteps.MIDLET_DIAG) { vn.aow.monika.diag.MidletDiagnostics.install(this) }
+        runOptionalStep(StartupSteps.CHANNELS) { vn.aow.monika.notify.Notifier.createChannels(this) }
         scope.launch(Dispatchers.IO) {
             vn.aow.monika.diag.Diagnostics.op(this@MonikaApp, "doc-thu-vien") { AppGraph.library.list() }
             // Ghép bản Việt hóa: báo "có bản Việt hóa" (không gọi mạng); lỗi nào cũng không làm hỏng khởi động.
-            runCatching { vn.aow.monika.ghep.GhepOfferCheck.run(this@MonikaApp, AppGraph.library.cached.orEmpty(), AppGraph.config.current) }
+            runOptionalStep(StartupSteps.GHEP_OFFER) {
+                vn.aow.monika.ghep.GhepOfferCheck.run(this@MonikaApp, AppGraph.library.cached.orEmpty(), AppGraph.config.current)
+            }
         }
     }
+
+    /**
+     * #739 #753: chạy một bước khởi động không thiết yếu; lỗi → báo cáo op-fail, khởi động chạy tiếp.
+     * Mở (open) để test giả lỗi một bước cụ thể.
+     */
+    protected open fun runOptionalStep(name: String, block: () -> Unit): Boolean = StartupSteps.run(this, name, block)
+
     protected open fun initJ2me() {
         ru.playsoftware.j2meloader.J2meRuntime.init(this)
         ru.playsoftware.j2meloader.J2meRuntime.menuPresenter = vn.aow.monika.runner.J2meMenu
