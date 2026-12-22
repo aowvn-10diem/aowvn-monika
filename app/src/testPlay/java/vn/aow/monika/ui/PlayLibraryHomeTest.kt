@@ -152,10 +152,23 @@ class PlayLibraryHomeTest {
     /** Ô game trong lưới (không lấy bản sao trên kệ ngang). */
     private fun tile(name: String) = hasContentDescription("Mở trang game $name") and !inShelf
 
+    /**
+     * Cuộn lưới tới nút khớp [matcher]. Hành động cuộn của lưới Compose chạy hiệu ứng (`animateScrollBy`), mà đồng hồ
+     * test đang đứng yên thì hiệu ứng không bao giờ xong và test treo tới hết bộ nhớ: bật tự chạy đồng hồ trong lúc cuộn.
+     */
+    private fun scrollGridTo(matcher: SemanticsMatcher) {
+        rule.mainClock.autoAdvance = true
+        try {
+            rule.onAllNodes(grid).onFirst().performScrollToNode(matcher)
+        } finally {
+            rule.mainClock.autoAdvance = false
+        }
+    }
+
     /** Cuộn lưới tới [matcher], rồi đòi có ít nhất một nút khớp nằm trong màn và chọn được bằng D-pad. */
     private fun assertReady(matcher: SemanticsMatcher, what: String) {
         trace("assertReady $what")
-        rule.onAllNodes(grid).onFirst().performScrollToNode(matcher)
+        scrollGridTo(matcher)
         settle()
         val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
         val nodes = rule.onAllNodes(matcher and isFocusable()).fetchSemanticsNodes()
@@ -169,7 +182,7 @@ class PlayLibraryHomeTest {
     /** Kệ [title] hiện trong màn và ngay dưới tiêu đề có ô game chọn được bằng D-pad. */
     private fun assertShelf(title: String) {
         trace("assertShelf $title")
-        rule.onAllNodes(grid).onFirst().performScrollToNode(hasText(title))
+        scrollGridTo(hasText(title))
         settle()
         val head = rule.onAllNodes(hasText(title)).fetchSemanticsNodes().first().boundsInRoot
         val near = 120 * rule.activity.resources.displayMetrics.density
