@@ -75,6 +75,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -159,6 +160,9 @@ class InGameState {
 
     /** Mép dưới khung game (px, màn dọc) do activity báo; 0 = không biết / game phủ màn → không vẽ mặt máy. */
     var gameBottom by mutableStateOf(0)
+
+    /** Bề ngang (px) mỗi tay cầm ở màn ngang khi khung game đã thu vào giữa; 0 = không có tay cầm, phím đè lên game. */
+    var gripWidth by mutableStateOf(0)
 
     /** Khác null = đang mở bảng tùy chọn giả lập. */
     var options by mutableStateOf<List<CoreOption>?>(null)
@@ -263,12 +267,15 @@ fun InGameOverlay(
     val edgeAlign = if (headerAtBottom) Alignment.BottomCenter else Alignment.TopCenter
     // V162: phím ảo còn hiện không (sẵn sàng + người chơi không tự ẩn + không có tay cầm cắm).
     val padShown = showPad && state.padVisible
+    // Ngang có tay cầm hai bên: thanh tên và nút ẩn phím nằm trong phần game, không đè lên tay cầm.
+    val landscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val grip = if (landscape && padShown) with(LocalDensity.current) { state.gripWidth.toDp() } else 0.dp
     Box(Modifier.fillMaxSize()) {
         // Né camera / "con nhộng" (display cutout) + thanh trạng thái — lúc chơi game thanh trạng thái bị ẩn nên phải dùng cutout.
         if (headerAlpha > 0f) {
             GameHeader(
                 system, title, state.menuOpen, onBack, { state.menuOpen = !state.menuOpen }, compact = headerAtBottom,
-                modifier = Modifier.align(edgeAlign).testTag(HEADER_TAG).graphicsLayer { alpha = headerAlpha },
+                modifier = Modifier.align(edgeAlign).padding(horizontal = grip).testTag(HEADER_TAG).graphicsLayer { alpha = headerAlpha },
             )
         }
         // Thanh đang ẩn: dải mỏng sát mép bắt cú chạm để hiện lại (NDS dọc: mép dưới, ngoài vùng phím; còn lại: mép trên).
@@ -283,7 +290,8 @@ fun InGameOverlay(
             )
         }
 
-        if (padShown) VirtualPad(layout, state, send, onMotion, Modifier.align(Alignment.BottomCenter),
+        if (padShown && grip > 0.dp) GripPad(layout, state, send, onMotion, grip, chipVisible = headerVisible, onFast = onTurbo)
+        else if (padShown) VirtualPad(layout, state, send, onMotion, Modifier.align(Alignment.BottomCenter),
             chipVisible = headerVisible, bottomReserve = if (headerAtBottom) NDS_BOTTOM_BAR_DP.dp else 0.dp, onFast = onTurbo)
 
         // V162/V184: nút nhỏ ẩn/hiện phím ảo — luôn hiện, đục, góc trái trên (né nút vai phải khi xoay ngang).
@@ -291,7 +299,7 @@ fun InGameOverlay(
             PadToggle(
                 hidden = !state.padVisible,
                 onClick = { onPadHiddenChange(state.togglePad()) },
-                modifier = Modifier.align(Alignment.TopStart).windowInsetsPadding(SafeTop).padding(top = 76.dp, start = 8.dp),
+                modifier = Modifier.align(Alignment.TopStart).windowInsetsPadding(SafeTop).padding(top = 76.dp, start = grip + 8.dp),
             )
         }
 
@@ -429,16 +437,17 @@ private fun EditChip(text: String, on: Boolean, onClick: () -> Unit) {    Text(
 
 /** Cụm phím kéo được khi đang chỉnh; lúc chơi thì phím hoạt động bình thường. */
 @Composable
-private fun Movable(state: InGameState, offset: Offset, onMove: (Offset) -> Unit, content: @Composable () -> Unit) {
+internal fun Movable(state: InGameState, offset: Offset, onMove: (Offset) -> Unit, scale: Float = state.scale, content: @Composable () -> Unit) {
+    val move by rememberUpdatedState(onMove)
     Box(
         Modifier.offset { IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) }
-            .graphicsLayer { scaleX = state.scale; scaleY = state.scale },
+            .graphicsLayer { scaleX = scale; scaleY = scale },
     ) {
         content()
         if (state.editing) {
             Box(
                 Modifier.matchParentSize().clip(Radius.large).border(2.dp, Color(0xFFFF7F78), Radius.large).background(Color(0x22FF7F78))
-                    .pointerInput(Unit) { detectDragGestures { ch, drag -> ch.consume(); onMove(drag) } },
+                    .pointerInput(Unit) { detectDragGestures { ch, drag -> ch.consume(); move(drag) } },
             )
         }
     }
@@ -642,7 +651,7 @@ private fun ShoulderRow(layout: PadLayout, send: (Int, Int) -> Unit, compact: Bo
 }
 
 @Composable
-private fun SwapPill(text: String, alpha: Float, onClick: () -> Unit) {
+internal fun SwapPill(text: String, alpha: Float, onClick: () -> Unit) {
     Text(
         text, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.alpha(alpha).clip(Radius.pill).background(Color(0x99181719)).border(1.dp, Color(0x33FFFFFF), Radius.pill)
@@ -659,25 +668,36 @@ private fun AnalogStick(onMove: (Float, Float) -> Unit) = MonikaStick(onMove)
 private fun DPad(send: (Int, Int) -> Unit) = MonikaDPad(send)
 
 @Composable
-private fun FaceButtons(layout: PadLayout, send: (Int, Int) -> Unit, motion: (Int, Float, Float) -> Unit) {
+internal fun FaceButtons(layout: PadLayout, send: (Int, Int) -> Unit, motion: (Int, Float, Float) -> Unit,
+    /** Tay cầm ngang: nút 52 dp xếp gọn cho vừa bề ngang 150 dp. */
+    compact: Boolean = false) {
     // V159: mã phím lấy từ bảng chung PadFaceKeys, không hard-code tại đây.
     fun key(label: String) = PadFaceKeys.key(layout, label)
+    val face = if (compact) 52.dp else 64.dp
     when (layout) {
-        PadLayout.GB, PadLayout.GBA, PadLayout.RPG -> Box(Modifier.size(width = 160.dp, height = 130.dp)) {
-            RoundKey("B", key("B"), send, Modifier.align(Alignment.BottomStart))
-            RoundKey("A", key("A"), send, Modifier.align(Alignment.TopEnd))
+        PadLayout.GB, PadLayout.GBA, PadLayout.RPG -> Box(Modifier.size(width = if (compact) 144.dp else 160.dp, height = if (compact) 112.dp else 130.dp)) {
+            RoundKey("B", key("B"), send, Modifier.align(Alignment.BottomStart), face)
+            RoundKey("A", key("A"), send, Modifier.align(Alignment.TopEnd), face)
         }
-        PadLayout.NDS, PadLayout.SNES, PadLayout.N3DS -> Diamond(send, listOf("X" to key("X"), "Y" to key("Y"), "A" to key("A"), "B" to key("B")))
-        PadLayout.PS, PadLayout.PSP -> Diamond(send, listOf("△" to key("△"), "□" to key("□"), "○" to key("○"), "×" to key("×")))
-        PadLayout.DC -> Diamond(send, listOf("Y" to key("Y"), "X" to key("X"), "B" to key("B"), "A" to key("A")))
-        PadLayout.GEN -> Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.Bottom) {
-            RoundKey("A", key("A"), send)
-            RoundKey("B", key("B"), send, Modifier.padding(bottom = 18.dp))
-            RoundKey("C", key("C"), send, Modifier.padding(bottom = 36.dp))
+        PadLayout.NDS, PadLayout.SNES, PadLayout.N3DS -> Diamond(send, listOf("X" to key("X"), "Y" to key("Y"), "A" to key("A"), "B" to key("B")), compact)
+        PadLayout.PS, PadLayout.PSP -> Diamond(send, listOf("△" to key("△"), "□" to key("□"), "○" to key("○"), "×" to key("×")), compact)
+        PadLayout.DC -> Diamond(send, listOf("Y" to key("Y"), "X" to key("X"), "B" to key("B"), "A" to key("A")), compact)
+        PadLayout.GEN -> Row(Modifier.padding(top = if (compact) 4.dp else 20.dp), horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.Bottom) {
+            val step = if (compact) 12.dp else 18.dp
+            val small = if (compact) 48.dp else 64.dp
+            RoundKey("A", key("A"), send, face = small)
+            RoundKey("B", key("B"), send, Modifier.padding(bottom = step), small)
+            RoundKey("C", key("C"), send, Modifier.padding(bottom = step * 2), small)
         }
-        PadLayout.N64 -> Box(Modifier.size(width = 224.dp, height = 190.dp)) {
+        PadLayout.N64 -> if (compact) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            CKeys(motion)
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                RoundKey("B", key("B"), send, face = 52.dp)
+                RoundKey("A", key("A"), send, face = 52.dp)
+            }
+        } else Box(Modifier.size(width = 224.dp, height = 190.dp)) {
             Box(Modifier.align(Alignment.TopEnd)) { CKeys(motion) }
-            // C giữ ma trận 2×2 bên phải; A/B bên trái, không chồng vùng chạm 72 dp.
+            // C giữ cụm hình thoi bên phải; A/B bên trái, không chồng vùng chạm.
             RoundKey("B", key("B"), send, Modifier.align(Alignment.TopStart))
             RoundKey("A", key("A"), send, Modifier.align(Alignment.BottomStart))
         }
@@ -703,26 +723,27 @@ private fun CKeys(motion: (Int, Float, Float) -> Unit) {
 }
 
 @Composable
-private fun Diamond(send: (Int, Int) -> Unit, keys: List<Pair<String, Int>>) {
-    val s = 60.dp * LocalControllerOptions.current.size.coerceAtLeast(1f)
+private fun Diamond(send: (Int, Int) -> Unit, keys: List<Pair<String, Int>>, compact: Boolean = false) {
+    val face = if (compact) 52.dp else 64.dp
+    val s = if (compact) 52.dp else 60.dp * LocalControllerOptions.current.size.coerceAtLeast(1f)
     Box(Modifier.size(s * 3)) {
         val (top, left, right, bottom) = keys
-        RoundKey(top.first, top.second, send, Modifier.align(Alignment.TopCenter))
-        RoundKey(left.first, left.second, send, Modifier.align(Alignment.CenterStart))
-        RoundKey(right.first, right.second, send, Modifier.align(Alignment.CenterEnd))
-        RoundKey(bottom.first, bottom.second, send, Modifier.align(Alignment.BottomCenter))
+        RoundKey(top.first, top.second, send, Modifier.align(Alignment.TopCenter), face)
+        RoundKey(left.first, left.second, send, Modifier.align(Alignment.CenterStart), face)
+        RoundKey(right.first, right.second, send, Modifier.align(Alignment.CenterEnd), face)
+        RoundKey(bottom.first, bottom.second, send, Modifier.align(Alignment.BottomCenter), face)
     }
 }
 
 @Composable
-private fun RoundKey(label: String, key: Int, send: (Int, Int) -> Unit, modifier: Modifier = Modifier) {
+private fun RoundKey(label: String, key: Int, send: (Int, Int) -> Unit, modifier: Modifier = Modifier, face: Dp = 64.dp) {
     MonikaKey(label, { down -> send(if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, key) },
         modifier, primary = label == "A" || label == "C" || label == "×",
-        visualState = if (LocalControllerTurbo.current) ControlVisualState.TURBO else ControlVisualState.RELEASED)
+        visualState = if (LocalControllerTurbo.current) ControlVisualState.TURBO else ControlVisualState.RELEASED, face = face)
 }
 
 @Composable
-private fun PillKey(label: String, key: Int, send: (Int, Int) -> Unit, shape: PadPill = PadPill.PILL, modifier: Modifier = Modifier) {
+internal fun PillKey(label: String, key: Int, send: (Int, Int) -> Unit, shape: PadPill = PadPill.PILL, modifier: Modifier = Modifier) {
     MonikaPill(label, { down -> send(if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, key) }, modifier, shape = shape,
         visualState = if (LocalControllerTurbo.current) ControlVisualState.TURBO else ControlVisualState.RELEASED)
 }

@@ -139,4 +139,101 @@ class HandheldPadTest {
         rule.mainClock.advanceTimeBy(48)
         rule.shot("may-cam-tay-ps-dang-nhan")
     }
+
+    /** Ngang 844×390: khung game giả đặt giữa hai tay cầm; mọi phím nằm trong tay cầm, không đè khung game, không chồng nhau. */
+    private fun grips(layout: PadLayout, vararg keys: String) {
+        val state = InGameState()
+        rule.setContent {
+            val density = LocalDensity.current
+            state.gripWidth = with(density) { 162.dp.roundToPx() }
+            MonikaTheme {
+                Box(Modifier.fillMaxSize().background(Color(0xFF141315))) {
+                    Box(Modifier.padding(horizontal = 162.dp).fillMaxSize().background(Color(0xFF5B7FD6)))
+                    InGameOverlay(
+                        state = state, system = layout.name, title = "Game thử", layout = layout, showPad = true,
+                        send = { _, _ -> }, onBack = {}, onSave = {}, onLoad = {}, onTurbo = {}, onOpacity = {}, onEditDone = {},
+                    )
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.shot("may-cam-tay-${layout.name.lowercase()}-ngang")
+        val left = rule.onNodeWithTag(GRIP_LEFT_TAG).fetchSemanticsNode().boundsInRoot
+        val right = rule.onNodeWithTag(GRIP_RIGHT_TAG).fetchSemanticsNode().boundsInRoot
+        val boxes = keys.map { it to rule.onNodeWithContentDescription("Nút $it").assertIsDisplayed().fetchSemanticsNode().boundsInRoot }
+        boxes.forEach { (name, b) ->
+            val inside = (b.left >= left.left && b.right <= left.right + 1f) || (b.left >= right.left - 1f && b.right <= right.right)
+            assertTrue("Nút $name $b nằm ngoài tay cầm $left / $right", inside)
+            assertTrue("Nút $name $b cao quá màn $left", b.top >= left.top && b.bottom <= left.bottom)
+        }
+        for (i in boxes.indices) for (j in i + 1 until boxes.size)
+            assertFalse("Vùng chạm ${boxes[i]} chồng ${boxes[j]}", boxes[i].second.overlaps(boxes[j].second))
+    }
+
+    @Test @Config(qualifiers = "w844dp-h390dp-land-xxhdpi")
+    fun gripsPs() = grips(PadLayout.PS, "L2", "L", "R", "R2", "△", "□", "○", "×", "SELECT", "START", "Tua nhanh")
+
+    @Test @Config(qualifiers = "w844dp-h390dp-land-xxhdpi")
+    fun gripsGba() = grips(PadLayout.GBA, "L", "R", "A", "B", "SELECT", "START", "Tua nhanh")
+
+    @Test @Config(qualifiers = "w844dp-h390dp-land-xxhdpi")
+    fun gripsN64() = grips(PadLayout.N64, "Z", "L", "R", "A", "B", "C ▲", "C ▼", "C ◀", "C ▶", "SELECT", "START", "Tua nhanh")
+
+    @Test @Config(qualifiers = "w844dp-h390dp-land-xxhdpi")
+    fun gripsGen() = grips(PadLayout.GEN, "X", "Y", "Z", "A", "B", "C", "SELECT", "START", "Tua nhanh")
+
+    @Test @Config(qualifiers = "w800dp-h360dp-land-xxhdpi")
+    fun gripsSnesShort() = grips(PadLayout.SNES, "L", "R", "X", "Y", "A", "B", "SELECT", "START", "Tua nhanh")
+
+    /** Phím đã dời ở màn dọc và cỡ "Lớn" không được làm phím bị tay cầm cắt khi xoay ngang. */
+    @Test @Config(qualifiers = "w844dp-h390dp-land-xxhdpi")
+    fun movedAndLargeKeysStayWholeInsideGrips() {
+        Prefs(rule.activity).controllerOptions = ControllerOptions(haptic = HapticLevel.OFF, size = 1.2f)
+        val state = InGameState()
+        rule.setContent {
+            val density = LocalDensity.current
+            state.gripWidth = with(density) { 162.dp.roundToPx() }
+            state.scale = 1.2f
+            state.dpadOffset = with(density) { Offset(80.dp.toPx(), 60.dp.toPx()) }
+            state.faceOffset = with(density) { Offset(-80.dp.toPx(), -200.dp.toPx()) }
+            MonikaTheme {
+                InGameOverlay(
+                    state = state, system = "PS", title = "Game thử", layout = PadLayout.PS, showPad = true,
+                    send = { _, _ -> }, onBack = {}, onSave = {}, onLoad = {}, onTurbo = {}, onOpacity = {}, onEditDone = {},
+                )
+            }
+        }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.shot("may-cam-tay-ps-ngang-doi-phim")
+        val left = rule.onNodeWithTag(GRIP_LEFT_TAG).fetchSemanticsNode().boundsInRoot
+        val right = rule.onNodeWithTag(GRIP_RIGHT_TAG).fetchSemanticsNode().boundsInRoot
+        // boundsInRoot là phần còn thấy: nút bị cắt thì khung méo (không còn vuông).
+        fun whole(description: String, grip: androidx.compose.ui.geometry.Rect) {
+            val b = rule.onNodeWithContentDescription(description).fetchSemanticsNode().boundsInRoot
+            assertTrue("$description $b bị cắt", kotlin.math.abs(b.width - b.height) <= 2f && b.width > 0f)
+            assertTrue("$description $b ra ngoài $grip", b.left >= grip.left - 1f && b.right <= grip.right + 1f &&
+                b.top >= grip.top - 1f && b.bottom <= grip.bottom + 1f)
+        }
+        whole("Phím hướng, hỗ trợ đi chéo", left)
+        listOf("△", "□", "○", "×").forEach { whole("Nút $it", right) }
+    }
+
+    /** Ẩn phím (tự ẩn hoặc cắm tay cầm) thì không còn tay cầm trên màn. */
+    @Test @Config(qualifiers = "w844dp-h390dp-land-xxhdpi")
+    fun hiddenPadHasNoGrips() {
+        val state = InGameState()
+        rule.setContent {
+            state.gripWidth = 400
+            MonikaTheme {
+                InGameOverlay(
+                    state = state, system = "GBA", title = "Game thử", layout = PadLayout.GBA, showPad = true,
+                    send = { _, _ -> }, onBack = {}, onSave = {}, onLoad = {}, onTurbo = {}, onOpacity = {}, onEditDone = {},
+                )
+            }
+        }
+        rule.runOnIdle { state.togglePad() }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNodeWithTag(GRIP_LEFT_TAG).assertDoesNotExist()
+    }
 }
