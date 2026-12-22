@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   crc32, applyPatch, matchRom, parseManifest, openPackage, readPackage,
   hashRomFile, sha256Hex, GhepError, buildPackage, patchUrlProblem, romForSource, slug,
+  adler32, deviceKind,
 } from '../ghep-core.mjs';
 
 const enc = new TextEncoder();
@@ -134,8 +135,8 @@ test('UPS: đảo bit theo hunk, footer CRC đúng', () => {
 });
 
 test('Định dạng chưa hỗ trợ trên web báo rõ, không đoán', () => {
-  const xdelta = Uint8Array.from([0xD6, 0xC3, 0xC4, 0x00, 0, 0, 0, 0]);
-  assert.throws(() => applyPatch(new Uint8Array(4), xdelta), /chưa ghép được/);
+  const aps = enc.encode('APS10abc');
+  assert.throws(() => applyPatch(new Uint8Array(4), aps), /chưa ghép được/);
 });
 
 test('UPS: byte kết thúc nằm ngay sau cuối tệp vẫn ghép được', () => {
@@ -291,3 +292,42 @@ test('readPackage: gói có hơn 2 mục thì từ chối', async () => {
   ]);
   await assert.rejects(readPackage(zip), /đúng 2 mục/);
 });
+
+// Dữ liệu tất định; bản vá dưới đây do xdelta3 3.0.11 tạo từ đúng dữ liệu này (-S none).
+const mau = () => {
+  let x = 7;
+  const src = Uint8Array.from({ length: 4096 }, () => { x = (x * 1103515245 + 12345) % 2147483648; return (x >>> 16) & 255; });
+  const dst = new Uint8Array(6000);
+  dst.set(src.subarray(0, 1000));
+  dst.fill(0x41, 1000, 1400);
+  dst.set(enc.encode('Việt hóa '.repeat(40)), 1400);
+  dst.set(src.subarray(1000, 4096), 2000);
+  dst.set(dst.subarray(2000, 2904), 5096);
+  return { src, dst };
+};
+const XDELTA3 = Uint8Array.from(Buffer.from('1sPEAAQJZHN0Ly9zcmMvBaAAADCucAAOEgZTLN5kQVZp4buHdCBow7NhIAATh2gAgxANI4NUAHgTmBhDhwgADIdohFg=', 'base64'));
+
+test('xdelta: ghép bản vá do xdelta3 tạo (ADD, RUN, COPY từ ROM và từ đích)', () => {
+  const { src, dst } = mau();
+  assert.deepEqual(applyPatch(src, XDELTA3, 'XDELTA'), dst);
+});
+
+test('xdelta: sai ROM, tệp cụt, nén thêm đều báo lỗi, không trả kết quả sai', () => {
+  const { src } = mau();
+  const other = Uint8Array.from(src);
+  other[10] ^= 1;
+  assert.throws(() => applyPatch(other, XDELTA3), /kết quả sai/);
+  assert.throws(() => applyPatch(src.subarray(0, 100), XDELTA3), /không đúng bản/);
+  assert.throws(() => applyPatch(src, XDELTA3.subarray(0, XDELTA3.length - 3)), /bị hỏng/);
+  // Một cửa sổ có Delta_Indicator khác 0 (dữ liệu nén thứ cấp).
+  const nen = Uint8Array.from([0xD6, 0xC3, 0xC4, 0x00, 0x01, 0x02, 0x00, 0x05, 0x00, 0x07, 0x00, 0x00, 0x00]);
+  assert.throws(() => applyPatch(src, nen), /nén thêm/);
+});
+
+test('adler32 và nhận thiết bị cho trang một link', () => {
+  assert.equal(adler32(enc.encode('Wikipedia')), 0x11e60398);
+  assert.equal(deviceKind('Mozilla/5.0 (Linux; Android 14; K) Chrome/130 Mobile'), 'android');
+  assert.equal(deviceKind('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)'), 'ios');
+  assert.equal(deviceKind('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'pc');
+});
+

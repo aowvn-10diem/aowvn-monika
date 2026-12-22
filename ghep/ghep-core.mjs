@@ -8,8 +8,8 @@ export const MAX_PATCH_BYTES = 256 * 1024 * 1024;
 export const MAX_ROM_BYTES = 256 * 1024 * 1024;
 const MAX_SOURCES = 16;
 const FORMATS = new Set(['IPS', 'BPS', 'UPS', 'XDELTA', 'PPF', 'APS', 'RUP']);
-// Trên web hiện chỉ áp được 3 định dạng này. Các định dạng khác báo "chưa hỗ trợ", không đoán.
-export const WEB_APPLY_FORMATS = new Set(['IPS', 'BPS', 'UPS']);
+// Trên web chỉ áp được các định dạng này. Các định dạng khác báo "chưa hỗ trợ", không đoán.
+export const WEB_APPLY_FORMATS = new Set(['IPS', 'BPS', 'UPS', 'XDELTA']);
 
 export class GhepError extends Error {}
 
@@ -245,7 +245,7 @@ export async function openPackage(bytes) {
   return { manifest, patch };
 }
 
-// ---------- Áp bản vá (IPS, BPS, UPS) ----------
+// ---------- Áp bản vá (IPS, BPS, UPS, xdelta) ----------
 export function detectFormat(patch) {
   const head = (n) => String.fromCharCode(...patch.subarray(0, n));
   if (head(5) === 'PATCH') return 'IPS';
@@ -384,7 +384,150 @@ function applyUps(rom, patch) {
   return out;
 }
 
-/** Áp bản vá. Định dạng ngoài IPS/BPS/UPS ném lỗi "chưa hỗ trợ" thay vì đoán. */
+// ---------- xdelta (VCDIFF, RFC 3284) ----------
+// Cùng luật với app (XdeltaPatcher.kt), trừ nén thứ cấp: trang web không giải, người chơi dùng app.
+const MAX_VCDIFF_WINDOW = 64 * 1024 * 1024;
+const [NOOP, ADD, RUN, COPY] = [0, 1, 2, 3];
+const NEAR = 4, SAME = 3;
+const XDELTA_BROKEN = 'Bản vá xdelta bị hỏng.';
+
+/** Bảng mã mặc định (RFC 3284 mục 5.6): mỗi mục là [loại1, cỡ1, kiểu1, loại2, cỡ2, kiểu2]. */
+const CODE_TABLE = (() => {
+  const t = [];
+  const add = (a, b = 0, c = 0, d = NOOP, e = 0, f = 0) => t.push([a, b, c, d, e, f]);
+  add(RUN);
+  for (let s = 0; s <= 17; s++) add(ADD, s);
+  for (let m = 0; m <= 8; m++) { add(COPY, 0, m); for (let s = 4; s <= 18; s++) add(COPY, s, m); }
+  for (let m = 0; m <= 5; m++) for (let a = 1; a <= 4; a++) for (let c = 4; c <= 6; c++) add(ADD, a, 0, COPY, c, m);
+  for (let m = 6; m <= 8; m++) for (let a = 1; a <= 4; a++) add(ADD, a, 0, COPY, 4, m);
+  for (let m = 0; m <= 8; m++) add(COPY, 4, m, ADD, 1, 0);
+  return t;
+})();
+
+export function adler32(bytes) {
+  let a = 1, b = 0;
+  for (let i = 0; i < bytes.length;) {
+    const end = Math.min(i + 5552, bytes.length);
+    while (i < end) { a += bytes[i++]; b += a; }
+    a %= 65521;
+    b %= 65521;
+  }
+  return ((b << 16) | a) >>> 0;
+}
+
+function byteStream(buf) {
+  return {
+    pos: 0,
+    get done() { return this.pos >= buf.length; },
+    byte() { if (this.pos >= buf.length) fail(XDELTA_BROKEN); return buf[this.pos++]; },
+    bytes(n) { if (n > buf.length - this.pos) fail(XDELTA_BROKEN); const r = buf.subarray(this.pos, this.pos + n); this.pos += n; return r; },
+    int() {
+      let v = 0;
+      for (let i = 0; i < 9; i++) {
+        const x = this.byte();
+        v = v * 128 + (x & 0x7F);
+        if (!(x & 0x80)) { if (!Number.isSafeInteger(v)) break; return v; }
+      }
+      return fail(XDELTA_BROKEN);
+    },
+  };
+}
+
+/** Đọc đầu từng cửa sổ (chưa ghép), để biết trước cỡ kết quả. */
+function vcdiffWindows(patch) {
+  const p = byteStream(patch);
+  const magic = p.bytes(4);
+  if (magic[0] !== 0xD6 || magic[1] !== 0xC3 || magic[2] !== 0xC4 || magic[3] !== 0) fail('Không phải bản vá xdelta/VCDIFF.');
+  const hdr = p.byte();
+  if (hdr & 0x01) p.byte(); // Khai bộ nén thứ cấp nhưng cửa sổ không nén thì vẫn ghép được.
+  if (hdr & 0x02) fail('Bản vá xdelta dùng bảng mã riêng: chưa hỗ trợ.');
+  if (hdr & 0xF8) fail(XDELTA_BROKEN);
+  if (hdr & 0x04) p.bytes(p.int());
+  const windows = [];
+  let total = 0;
+  while (!p.done) {
+    const ind = p.byte();
+    if (ind & 0xF8 || (ind & 3) === 3) fail(XDELTA_BROKEN);
+    const w = { fromTarget: (ind & 2) !== 0, segLen: 0, segPos: 0, adler: null, start: total };
+    if (ind & 3) { w.segLen = p.int(); w.segPos = p.int(); }
+    p.int(); // độ dài phần delta
+    w.targetLen = p.int();
+    if (w.targetLen > MAX_VCDIFF_WINDOW) fail('Bản vá xdelta có cửa sổ quá lớn.');
+    const deltaInd = p.byte();
+    if (deltaInd) fail('Bản vá xdelta này có nén thêm, trang web chưa ghép được. Hãy mở bằng app Monika trên Android.');
+    const dataLen = p.int(), instLen = p.int(), addrLen = p.int();
+    if (ind & 4) { const c = p.bytes(4); w.adler = ((c[0] << 24) | (c[1] << 16) | (c[2] << 8) | c[3]) >>> 0; }
+    w.data = p.bytes(dataLen);
+    w.inst = p.bytes(instLen);
+    w.addr = p.bytes(addrLen);
+    total += w.targetLen;
+    if (total > MAX_ROM_BYTES * 2) fail('Kết quả quá lớn để ghép trên trình duyệt.');
+    windows.push(w);
+  }
+  return { windows, total };
+}
+
+function decodeWindow(rom, out, w, target) {
+  const { segLen, segPos } = w;
+  const from = w.fromTarget ? out.subarray(0, w.start) : rom;
+  if (segLen && segPos + segLen > from.length) fail(WRONG_ROM);
+  const data = byteStream(w.data), inst = byteStream(w.inst), addr = byteStream(w.addr);
+  const near = new Array(NEAR).fill(0), same = new Array(SAME * 256).fill(0);
+  let slot = 0, t = 0;
+  const decodeAddr = (mode) => {
+    const here = segLen + t;
+    let a;
+    if (mode === 0) a = addr.int();
+    else if (mode === 1) a = here - addr.int();
+    else if (mode < 2 + NEAR) a = near[mode - 2] + addr.int();
+    else a = same[(mode - 2 - NEAR) * 256 + addr.byte()];
+    if (!(a >= 0 && a < here)) fail(XDELTA_BROKEN);
+    near[slot] = a;
+    slot = (slot + 1) % NEAR;
+    same[a % (SAME * 256)] = a;
+    return a;
+  };
+  const exec = (type, size0, mode) => {
+    if (type === NOOP) return;
+    const n = size0 || inst.int();
+    if (n > target.length - t) fail(XDELTA_BROKEN);
+    if (type === ADD) {
+      target.set(data.bytes(n), t);
+      t += n;
+    } else if (type === RUN) {
+      target.fill(data.byte(), t, t + n);
+      t += n;
+    } else {
+      let a = decodeAddr(mode), left = n;
+      if (a < segLen) {
+        const k = Math.min(left, segLen - a);
+        target.set(from.subarray(segPos + a, segPos + a + k), t);
+        t += k; a += k; left -= k;
+      }
+      let s = a - segLen;
+      while (left-- > 0) target[t++] = target[s++]; // được phép chồng lên vùng vừa ghi
+    }
+  };
+  while (!inst.done) {
+    const e = CODE_TABLE[inst.byte()];
+    exec(e[0], e[1], e[2]);
+    exec(e[3], e[4], e[5]);
+  }
+  if (t !== target.length || !data.done || !addr.done) fail(XDELTA_BROKEN);
+}
+
+function applyVcdiff(rom, patch) {
+  const { windows, total } = vcdiffWindows(patch);
+  const out = new Uint8Array(total);
+  for (const w of windows) {
+    const target = out.subarray(w.start, w.start + w.targetLen);
+    decodeWindow(rom, out, w, target);
+    if (w.adler != null && adler32(target) !== w.adler) fail('Ghép xong nhưng kết quả sai. Hãy kiểm lại ROM.');
+  }
+  return out;
+}
+
+/** Áp bản vá. Định dạng khác ném lỗi "chưa hỗ trợ" thay vì đoán. */
 export function applyPatch(rom, patch, format) {
   const real = detectFormat(patch);
   if (!real) fail('Không nhận ra định dạng bản vá.');
@@ -392,6 +535,7 @@ export function applyPatch(rom, patch, format) {
   if (real === 'IPS') return applyIps(rom, patch);
   if (real === 'BPS') return applyBps(rom, patch);
   if (real === 'UPS') return applyUps(rom, patch);
+  if (real === 'XDELTA') return applyVcdiff(rom, patch);
   fail(`Trang web chưa ghép được loại ${real}. Hãy mở bằng app Monika trên Android.`);
 }
 
@@ -555,4 +699,12 @@ export async function buildPackage({ patch, rom, romBytes, game, system, version
     packEntry = { id, title, system, romCrc32: v.crc32, romSha1: v.sha1 || '', romSize: size, patchUrl: url, patchSha256, version: ver };
   }
   return { id, manifest, zip, packEntry, warnings };
+}
+
+// ---------- Trang một link (tai.html) ----------
+/** Thiết bị đang mở trang: 'android' tải APK, 'ios' chưa hỗ trợ, còn lại ghép ngay trên trình duyệt. */
+export function deviceKind(userAgent) {
+  if (/Android/i.test(userAgent)) return 'android';
+  if (/iPhone|iPad|iPod/i.test(userAgent)) return 'ios';
+  return 'pc';
 }

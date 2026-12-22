@@ -26,8 +26,8 @@ function showPackInfo(p) {
   const box = $('packInfo');
   box.replaceChildren();
   if (p.raw) {
-    box.append(el('div', p.format === 'IPS'
-      ? 'Tệp vá IPS không kiểm được game đúng hay sai. Hãy chắc bạn chọn đúng bản game mà người dịch ghi.'
+    box.append(el('div', p.format === 'IPS' || p.format === 'XDELTA'
+      ? `Tệp vá ${p.format} có thể không kiểm được game đúng hay sai. Hãy chắc bạn chọn đúng bản game mà người dịch ghi.`
       : 'Trang sẽ tự kiểm tệp game có đúng bản không khi ghép.', 'msg'));
     return;
   }
