@@ -1,12 +1,5 @@
 package vn.aow.monika.ui.ghep
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.view.View
-import android.view.Window
-import android.view.WindowManager
-import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,13 +15,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
 import vn.aow.monika.ui.theme.DarkButton
 import vn.aow.monika.ui.theme.GradientButton
 import vn.aow.monika.ui.theme.GradientProgress
@@ -89,14 +80,13 @@ fun GhepScreen(
     val c = Monika.colors
     val busy = state is GhepState.Reading || state is GhepState.Scanning || state is GhepState.Patching
     // Cửa sổ riêng phủ kín: chạm, focus và phím tay cầm không lọt xuống màn dưới. Đang chạy thì nút quay lại không đóng.
-    val host = LocalContext.current.findActivity()?.window
-    // Nền đặc ở cửa sổ chính: máy nào cửa sổ Dialog không phủ hết thì phần hở cũng không lộ màn dưới.
+    // Nền đặc ở cửa sổ chính: che cả thanh trạng thái và mọi chỗ cửa sổ Dialog không phủ tới.
     Screen {}
     Dialog(
         onDismissRequest = { if (!busy) onClose() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
     ) {
-        MatchHostWindow(host)
+        NoDim()
         Screen {
             Column(
                 // Chừa thanh trạng thái vì đây là màn đầu người mới thấy.
@@ -147,35 +137,11 @@ fun GhepScreen(
     }
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
-
-/**
- * Cửa sổ Dialog mặc định không phủ hết màn (Android 11 để lộ màn dưới ở đáy) và làm tối thanh trạng thái:
- * lấy đúng khung, cờ và màu biểu tượng thanh hệ thống của cửa sổ Activity.
- */
+/** Màn Ghép phủ kín nên không làm tối phía sau (mặc định Dialog làm tối cả thanh trạng thái). */
 @Composable
-private fun MatchHostWindow(host: Window?) {
-    val view = LocalView.current
-    SideEffect {
-        val parent = view.parent as? View ?: return@SideEffect
-        val window = (parent as? DialogWindowProvider)?.window ?: return@SideEffect
-        host ?: return@SideEffect
-        window.attributes = WindowManager.LayoutParams().apply { copyFrom(host.attributes); type = window.attributes.type }
-        // Compose giới hạn khung theo chiều cao đã trừ thanh trạng thái: đặt lại bằng đúng cửa sổ Activity.
-        val decor = host.decorView
-        if (decor.width > 0 && (parent.layoutParams?.width != decor.width || parent.layoutParams?.height != decor.height)) {
-            parent.layoutParams = FrameLayout.LayoutParams(decor.width, decor.height)
-        }
-        val from = WindowCompat.getInsetsController(host, host.decorView)
-        WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = from.isAppearanceLightStatusBars
-            isAppearanceLightNavigationBars = from.isAppearanceLightNavigationBars
-        }
-    }
+private fun NoDim() {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    SideEffect { window?.setDimAmount(0f) }
 }
 
 @Composable
