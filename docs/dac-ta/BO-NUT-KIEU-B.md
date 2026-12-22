@@ -18,6 +18,8 @@ Xoay ngang thì nút nằm ở hai tay cầm hai bên, không đè lên hình ga
 - [ ] Nhấn: đổi ảnh ngay, lún, vòng sáng tỏa rồi tắt. Nhả: về ảnh thường. Thời lượng lấy từ `Monika.motion`;
       tắt "Hiệu ứng lún khi bấm" hoặc máy yếu (OFF) thì chỉ đổi ảnh. Rung giữ như cũ.
 - [ ] Dọc: mặt máy bắt đầu dưới khung game, không che hình. Nút vai một hàng; D-pad và cụm nút cùng độ cao.
+      Ngoại lệ: hệ đang đặt phím đè lên game (`overlayPad`, NDS dọc) hoặc màn không đủ chỗ dưới khung game thì
+      giữ kiểu đè như hiện nay, dùng nút mới nhưng không vẽ mặt máy.
 - [ ] Ngang: hai tay cầm hai bên, khung game thu vào giữa đúng tỉ lệ. Máy hẹp không đủ chỗ (hoặc NDS hai màn
       cạnh nhau) thì nút đè lên game như hiện nay, không vẽ mặt máy.
 - [ ] Đủ hệ: GB, GBA, NDS, SNES, Mega Drive, N64, Dreamcast, PS1, PSP, 3DS, RPG, game Java.
@@ -40,6 +42,7 @@ Không đổi.
 
 ### 7. Rủi ro
 - Vị trí/cỡ phím người chơi đã chỉnh được lưu theo độ lệch so với bố cục cũ: khi đổi bố cục, đặt lại về mặc định một lần
-  (chỉ đụng tùy chỉnh phím ảo, không đụng save).
+  (chỉ đụng tùy chỉnh phím ảo, không đụng save). Vị trí lưu chung cho dọc và ngang, nên việc đặt lại làm
+  một lần ở PR 1; PR 2 không đặt lại nữa.
 - PR 2 đổi kích thước khung game khi xoay ngang: phải thử NDS, PSP, 3DS và kiểu hiển thị "bội số nguyên".
 - Không thêm lượt gọi Worker.
