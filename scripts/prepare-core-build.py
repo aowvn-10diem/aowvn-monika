@@ -563,12 +563,17 @@ def cmake_tools(lock, cmake):
     return cmake, ninja
 
 
+# Play bắt buộc thư viện native căn trang 16 KB (Android 15+); NDK 22 mặc định 4 KB nên phải truyền cờ.
+PAGE_16K = "-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384"
+SHARED_LINKER_FLAGS = "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--build-id=sha1 " + PAGE_16K
+
+
 def build(core_id, source, abi, ndk, cmake=None, ninja=None):
     """Trả ELF cài và ELF giữ ký hiệu; đường/lệnh cố định trong recipe."""
     if core_id not in CMAKE_CORES:
         run([ndk / "ndk-build", "-j2", "NDK_PROJECT_PATH=" + str(source),
              "APP_BUILD_SCRIPT=" + str(source / RECIPES[core_id]["androidMk"]), "APP_ABI=" + abi,
-             "APP_PLATFORM=android-26", "APP_STL=c++_static", "NDK_DEBUG=0"], source)
+             "APP_PLATFORM=android-26", "APP_STL=c++_static", "NDK_DEBUG=0", "APP_LDFLAGS=" + PAGE_16K], source)
         return source / "libs" / abi / "libretro.so", source / "obj/local" / abi / "libretro.so"
     directory = source.parent / "cmake-build"
     if core_id == "citra":
@@ -580,7 +585,7 @@ def build(core_id, source, abi, ndk, cmake=None, ninja=None):
              "-DANDROID_USE_LEGACY_TOOLCHAIN_FILE=OFF",
              "-DCMAKE_C_FLAGS_RELEASE=-O3 -DNDEBUG -g", "-DCMAKE_CXX_FLAGS_RELEASE=-O3 -DNDEBUG -g",
              "-DANDROID_ABI=" + abi, "-DANDROID_PLATFORM=android-21", "-DANDROID_STL=c++_static",
-             "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--build-id=sha1",
+             "-DCMAKE_BUILD_TYPE=Release", SHARED_LINKER_FLAGS,
              "-DENABLE_LIBRETRO=ON", "-DENABLE_TESTS=OFF", "-DENABLE_DEDICATED_ROOM=OFF",
              "-DENABLE_SDL2=OFF", "-DENABLE_QT=OFF", "-DENABLE_WEB_SERVICE=OFF",
              "-DENABLE_SCRIPTING=OFF", "-DENABLE_OPENAL=OFF", "-DENABLE_LIBUSB=OFF",
@@ -597,7 +602,7 @@ def build(core_id, source, abi, ndk, cmake=None, ninja=None):
              "-DCMAKE_MAKE_PROGRAM=" + str(ninja),
              "-DCMAKE_TOOLCHAIN_FILE=" + str(ndk / "build/cmake/android.toolchain.cmake"),
              "-DANDROID_ABI=" + abi, "-DANDROID_PLATFORM=android-26", "-DANDROID_STL=c++_static",
-             "-DCMAKE_BUILD_TYPE=RelWithDebInfo", "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--build-id=sha1",
+             "-DCMAKE_BUILD_TYPE=RelWithDebInfo", SHARED_LINKER_FLAGS,
              "-DFETCHCONTENT_BASE_DIR=" + str(source / MDS_DEPS_DIR),
              "-DFETCHCONTENT_FULLY_DISCONNECTED=ON", "-DENABLE_OPENGL=OFF",
              "-DTRACY_ENABLE=OFF", "-DENABLE_TESTING=OFF"], source)
@@ -612,7 +617,7 @@ def build(core_id, source, abi, ndk, cmake=None, ninja=None):
              "-DCMAKE_TOOLCHAIN_FILE=" + str(ndk / "build/cmake/android.toolchain.cmake"),
              "-DANDROID_ABI=" + abi, "-DANDROID_PLATFORM=android-26", "-DANDROID_STL=c++_static",
              "-DCMAKE_BUILD_TYPE=RelWithDebInfo", "-DCMAKE_CXX_STANDARD=17",
-             "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--build-id=sha1", "-DLIBRETRO=ON",
+             SHARED_LINKER_FLAGS, "-DLIBRETRO=ON",
              "-DHEADLESS=OFF", "-DUNITTEST=OFF", "-DATLAS_TOOL=OFF", "-DOPENXR=OFF",
              "-DUSE_DISCORD=OFF", "-DUSE_CCACHE=OFF", "-DUSE_SYSTEM_FFMPEG=OFF",
              "-DUSE_SYSTEM_LIBPNG=OFF", "-DUSE_SYSTEM_ZSTD=OFF", "-DUSE_SYSTEM_LIBCHDR=OFF",
@@ -624,7 +629,7 @@ def build(core_id, source, abi, ndk, cmake=None, ninja=None):
          "-DCMAKE_MAKE_PROGRAM=" + str(ninja),
          "-DCMAKE_TOOLCHAIN_FILE=" + str(ndk / "build/cmake/android.toolchain.cmake"),
          "-DANDROID_ABI=" + abi, "-DANDROID_PLATFORM=android-26", "-DANDROID_STL=c++_static",
-         "-DCMAKE_BUILD_TYPE=RelWithDebInfo", "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--build-id=sha1",
+         "-DCMAKE_BUILD_TYPE=RelWithDebInfo", SHARED_LINKER_FLAGS,
          "-DBUILD_LIBRETRO=ON", "-DSKIP_LIBRARY=ON", "-DDISABLE_FRONTENDS=ON",
          "-DDISABLE_DEPS=ON", "-DENABLE_DEBUGGERS=OFF", "-DENABLE_SCRIPTING=OFF",
          "-DUSE_EDITLINE=OFF", "-DUSE_FFMPEG=OFF", "-DUSE_MINIZIP=OFF",
