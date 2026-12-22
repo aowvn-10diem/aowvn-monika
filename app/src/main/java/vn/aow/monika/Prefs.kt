@@ -22,6 +22,11 @@ class Prefs(private val context: Context) {
         get() = sp.getBoolean("onboarding_done", false)
         set(value) = sp.edit().putBoolean("onboarding_done", value).apply()
 
+    /** Đã đóng thẻ "Báo khi có bài mới" ở Trang chủ (hoặc từ chối quyền từ thẻ đó) → không hiện lại. */
+    var notifyCardDismissed: Boolean
+        get() = sp.getBoolean("notify_card_dismissed", false)
+        set(value) = sp.edit().putBoolean("notify_card_dismissed", value).apply()
+
     var supportHiddenUntil: Long
         get() = sp.getLong("support_hidden_until", 0L)
         set(value) = sp.edit().putLong("support_hidden_until", value).apply()

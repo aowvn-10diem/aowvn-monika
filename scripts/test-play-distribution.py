@@ -148,6 +148,11 @@ class PlayDistributionTest(unittest.TestCase):
         self.assertFalse(self.cfg['forum']['enabled'])
         self.assertFalse(self.cfg['crash']['autoSend'])
 
+    def test_github_home_block_stays_out_of_the_play_catalog(self):
+        self.assertIn('home', self.source)
+        self.assertNotIn('home', self.cfg)
+        self.assertNotIn('trên aow.vn', json.dumps(self.cfg.get('home', {}), ensure_ascii=False))
+
     def test_restored_account_feed_forum_or_auto_send_is_rejected(self):
         patches = (
             {'account': {**self.cfg['account'], 'enabled': True}},

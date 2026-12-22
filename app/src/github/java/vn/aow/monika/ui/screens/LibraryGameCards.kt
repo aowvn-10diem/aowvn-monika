@@ -58,7 +58,8 @@ internal fun ContinueCard(g: Game, onPlay: () -> Unit) {
         val cover = g.meta?.cover?.takeUnless { vn.aow.monika.library.GameInfoResolver.isIcon(it) }
         cover?.let {
             AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-            Box(Modifier.matchParentSize().background(artworkScrim()))
+            // Phủ tối thêm: tên game phải đọc được cả trên ảnh sáng.
+            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.3f)).background(artworkScrim(0.7f)))
         }
         Row(Modifier.padding(20.dp).padding(top = if (cover != null) 90.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {

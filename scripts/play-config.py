@@ -53,6 +53,8 @@ def for_play(source, cores=None):
             cfg.pop(key)
     cfg['app'] = {}
     cfg.pop('official', None)
+    # Trang chủ nhiều kệ chỉ có ở bản GitHub (khối này còn chứa ghi chú nhắc aow.vn).
+    cfg.pop('home', None)
     # [A65] Bản Play không đăng nhập: không mở Custom Tab sang aow.vn (bỏ nghĩa vụ trang xoá tài khoản),
     # cũng không giữ khoá/database của web.
     cfg['account'] = {'enabled': False, 'apiKey': '', 'databaseUrl': '', 'loginUrl': ''}
