@@ -567,8 +567,12 @@ class WorkflowSecurityTest(unittest.TestCase):
         # Chỉ bật khi workflow AAB truyền cờ, build thường và lintVital bản GitHub giữ nguyên.
         self.assertIn('gradleProperty("monika.lintPlay")', APP_GRADLE.read_text(encoding="utf-8"))
         self.assertNotIn("checkReleaseBuilds", body)
-        self.assertNotIn("lint", (WORKFLOWS_DIR / "build.yml").read_text(encoding="utf-8").lower(),
-                         "PR này không thêm lint vào CI chung")
+        # CI chung chạy lintVital của cả hai bản (AAB Play từng không dựng được mà PR vẫn xanh);
+        # bộ lint chính sách thì vẫn chỉ ở bundle-play.yml.
+        build = (WORKFLOWS_DIR / "build.yml").read_text(encoding="utf-8")
+        self.assertIn("lintVitalGithubRelease lintVitalPlayRelease", build, "build.yml phải chạy lintVital cả hai bản")
+        self.assertNotIn("monika.lintPlay", build)
+        self.assertNotIn("lintPlayRelease", build)
 
     def test_workflow_floor_never_below_main_baseline(self):
         """Sàn quét không được hạ: main từng dùng 40, hạ nữa là tự bịt mắt trước workflow mới."""
