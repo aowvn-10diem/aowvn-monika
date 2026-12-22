@@ -75,6 +75,9 @@ class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     override suspend fun getForegroundInfo(): ForegroundInfo =
         foregroundInfo(inputData.getString(KEY_FILE)?.let { File(it).name }.orEmpty(), null)
 
+    // Bản Play không khai loại dịch vụ dataSync (app/src/play/AndroidManifest.xml) vì không bao giờ xếp worker này
+    // (chỉ bản GitHub xếp; test-play-distribution.py chặn nối vào bản Play). Bản GitHub vẫn khai đủ.
+    @android.annotation.SuppressLint("SpecifyForegroundServiceType")
     private fun foregroundInfo(name: String, percent: Int?): ForegroundInfo {
         val notification = Notifier.progress(applicationContext, "Đang giải nén", name, percent)
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
