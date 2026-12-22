@@ -22,7 +22,6 @@ for task_stage in testDebugUnitTest assembleDebug assemblePlayDebug; do
     ./gradlew "$task_stage" --console=plain
 done
 task_stage="quét APK Play"
-# V212: bản debug còn .so đóng sẵn từ AAR (libc++_shared NDK 22, oboe, mobile-ffmpeg) chưa căn 16 KB,
-# nên căn trang chỉ cảnh báo ở đây; workflow dựng AAB Play dùng mặc định (chặn).
+# V212: mọi .so 64-bit bản Play phải căn trang 16 KB (:j2me NDK r27, oboe 1.9.3, ffmpeg chỉ ở bản GitHub) → chặn.
 python3 -X utf8 scripts/check-play-apk.py \
-    app/build/outputs/apk/play/debug/app-play-universal-debug.apk --page-align warn
+    app/build/outputs/apk/play/debug/app-play-universal-debug.apk --page-align block
