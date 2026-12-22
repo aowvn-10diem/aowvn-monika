@@ -104,6 +104,39 @@ class PlayDistributionTest(unittest.TestCase):
             self.fixture(manifest=('<manifest package="com.aow.monika.play">' + value + '</manifest>').encode())
             with self.assertRaises(ValueError): scanner.check(self.apk)
 
+    def test_only_play_store_queries_from_play_core_are_allowed(self):
+        """V212 PR 2b: Play Feature Delivery được thấy Cửa hàng Google Play; truy vấn khác vẫn bị chặn."""
+        ns = 'xmlns:android="http://schemas.android.com/apk/res/android"'
+        ok = ['<queries><package android:name="com.android.vending"/></queries>',
+              '<queries><intent><action android:name="com.google.android.play.core.install.BIND_INSTALL_SERVICE"/>'
+              '</intent></queries>']
+        bad = ['<queries/>', '<queries><package android:name="com.example.game"/></queries>',
+               '<queries><intent><action android:name="android.intent.action.MAIN"/></intent></queries>',
+               '<queries><intent><action android:name="com.google.android.play.core.x"/>'
+               '<data android:scheme="https"/></intent></queries>',
+               '<queries><provider android:authorities="x"/></queries>', '<queries><intent/></queries>']
+        for value in ok + bad:
+            with self.subTest(value=value):
+                self.fixture(manifest=f'<manifest {ns} package="com.aow.monika.play">{value}</manifest>'.encode())
+                if value in ok:
+                    scanner.check(self.apk)
+                else:
+                    with self.assertRaises(ValueError): scanner.check(self.apk)
+
+    def test_queries_in_aapt_dump_are_checked_the_same_way(self):
+        name = 'A: http://schemas.android.com/apk/res/android:name(0x01010003)="{}" (Raw: "{}")'
+        def dump(*children):
+            return '\n'.join(['N: android=http://schemas.android.com/apk/res/android (line=2)',
+                              '  E: manifest (line=2)', '    E: queries (line=10)', *children,
+                              '    E: application (line=20)', '      E: activity (line=21)'])
+        good = dump('      E: package (line=11)', '        ' + name.format('com.android.vending', 'com.android.vending'))
+        self.assertEqual(scanner.query_problems(good), [])
+        for text in (dump(), dump('      E: package (line=11)', '        ' + name.format('com.other', 'com.other')),
+                     dump('      E: intent (line=11)', '        E: data (line=12)')):
+            with self.subTest(text=text):
+                self.assertTrue(scanner.query_problems(text))
+        self.assertEqual(scanner.query_problems('  E: manifest (line=2)\n    E: application (line=3)'), [])
+
     def test_catalog_turns_off_account_feed_forum_and_auto_send(self):
         self.fixture()
         scanner.check(self.apk)

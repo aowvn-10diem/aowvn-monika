@@ -75,6 +75,11 @@ class TargetSdk36BackOptOutTest {
         ".account.AuthCallbackActivity",
     )
 
+    /** V212 PR 2b: hộp thoại đồng ý tải lõi của Google Play chỉ có ở bản Play (bản GitHub không dùng Play Core). */
+    private val playOnlyActivities = setOf(
+        ".runner.CoreModuleConfirmActivity",
+    )
+
     @Test fun gameActivitiesOptOutSoAndroid16StillDeliversBackKey() {
         for (flavor in listOf("github", "play")) {
             val text = manifest(flavor)
@@ -118,7 +123,7 @@ class TargetSdk36BackOptOutTest {
         val onlyPlay = activityNames(play) - activityNames(github)
 
         assertEquals("Activity chỉ có ở bản github ngoài danh sách cố ý (Play không tải/cài ngoài): $onlyGithub", githubOnlyActivities, onlyGithub)
-        assertEquals("Bản Play không được khai activity riêng ngoài bản github: $onlyPlay", emptySet<String>(), onlyPlay)
+        assertEquals("Bản Play không được khai activity riêng ngoài danh sách cố ý: $onlyPlay", playOnlyActivities, onlyPlay)
 
         for (name in activityNames(github) intersect activityNames(play)) {
             val githubAttrs = activityAttributes(activityBlock(github, name))
