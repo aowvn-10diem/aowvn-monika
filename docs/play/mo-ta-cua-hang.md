@@ -10,7 +10,7 @@
 
 **Mô tả dài** (tối đa 4000 ký tự):
 
-> Aow Monika là ứng dụng của cộng đồng aow.vn, gom mọi thứ vào một chỗ:
+> Aow Monika là ứng dụng của cộng đồng aow.vn, gom nhiều hệ máy và tiện ích vào một chỗ:
 >
 > • Thư viện: chọn file game bạn có, Monika nhận diện hệ máy và mở bằng trình chạy phù hợp.
 > • Chơi game trên các hệ máy được hỗ trợ [chờ sếp: danh sách hệ máy của bản Play].
@@ -32,7 +32,7 @@
 
 **Full description** (up to 4000 characters):
 
-> Aow Monika is an app from the aow.vn community, bringing everything into one place:
+> Aow Monika is an app from the aow.vn community, bringing many systems and tools into one place:
 >
 > • Library: pick game files you own, and Monika recognises the system and opens them with a suitable player.
 > • Play games on supported systems [owner to decide: the Play build's system list].
