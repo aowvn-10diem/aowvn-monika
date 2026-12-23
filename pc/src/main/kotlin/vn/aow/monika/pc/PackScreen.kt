@@ -108,10 +108,11 @@ fun PackScreen(
     fun apply(rom: PcRom) {
         step = PackStep.Patching(0)
         run {
-            val games = data.gameDir ?: File(PcPack.appDir(), "Game")
+            // Ngoài thư mục app, cùng chỗ với save: thay bản mới hay giải nén lại không mất game đã ghép.
+            val games = data.gameDir ?: File(data.dir, "Game")
             val out = pack.apply(rom, games) { p -> scope.launch { if (step is PackStep.Patching) step = PackStep.Patching(p) } }
             if (data.gameDir == null) data.gameDir = games
-            pack.markDone(data)
+            pack.markDone(data, out)
             onPatched(out)
             PackStep.Done(out)
         }
@@ -212,10 +213,9 @@ internal fun PackContent(
                 }
                 is PackStep.Done -> MonikaCard {
                     Text(GhepText.DONE_TITLE, style = Monika.type.sectionTitle, color = c.text)
-                    Text(
-                        "Đã ghép bản Việt hóa. Game \"${step.out.parentFile.name}\" đã có trong Thư viện, ROM gốc giữ nguyên.",
-                        style = Monika.type.body, color = c.text,
-                    )
+                    val where = if (PcCatalog.forExtension(step.out.extension) != null)
+                        "Game \"${step.out.parentFile.name}\" đã có trong Thư viện" else "Bản ghép nằm ở đường dẫn dưới đây"
+                    Text("Đã ghép bản Việt hóa. $where, ROM gốc giữ nguyên.", style = Monika.type.body, color = c.text)
                     Text(step.out.path, style = Monika.type.caption, color = c.textSecondary)
                     if (play != null) PrimaryButton("Chơi ngay") { play(step.out) }
                     SoftButton("Mở thư mục") { onOpenFolder(step.out) }

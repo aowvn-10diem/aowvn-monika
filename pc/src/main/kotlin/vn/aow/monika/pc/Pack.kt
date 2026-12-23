@@ -122,11 +122,13 @@ class PcPack internal constructor(
         zip.getInputStream(e).use { input -> to.outputStream().use { input.copyTo(it) } }
     }
 
-    /** Ghép xong thì lần mở sau vào thẳng Thư viện. */
-    fun isDone(data: PcData): Boolean = doneFile(data).let { it.isFile && key in it.readLines() }
+    /** Ghép xong và bản ghép còn đó thì lần mở sau vào thẳng Thư viện; mất bản ghép thì hiện lại màn ghép. */
+    fun isDone(data: PcData): Boolean = doneFile(data).let { list ->
+        list.isFile && list.readLines().any { it.startsWith("$key\t") && File(it.substring(key.length + 1)).isFile }
+    }
 
-    fun markDone(data: PcData) {
-        if (!isDone(data)) doneFile(data).appendText("$key\n")
+    fun markDone(data: PcData, out: File) {
+        doneFile(data).appendText("$key\t${out.absolutePath}\n")
     }
 
     private val key get() = "${entry.id}@${entry.version}"

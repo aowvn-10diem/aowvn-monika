@@ -73,12 +73,15 @@ class PackTest {
         assertTrue(pack.find(listOf(dir)).found.isEmpty())
     }
 
-    @Test fun `ghep xong thi lan sau khong hien lai`() {
+    @Test fun `ghep xong thi khong hien lai, mat ban ghep thi hien lai`() {
         val pack = PcPack.loadAll(packDir()).single()
         val data = PcData(tmp.newFolder())
         assertFalse(pack.isDone(data))
-        pack.markDone(data)
+        val out = tmp.newFile("da-ghep.gba")
+        pack.markDone(data, out)
         assertTrue(pack.isDone(data))
+        out.delete()
+        assertFalse(pack.isDone(data))
     }
 
     @Test fun `goi nhieu game thi nap du moi muc`() {
