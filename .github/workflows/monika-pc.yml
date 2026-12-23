@@ -10,6 +10,7 @@ on:
       - 'app/src/main/java/vn/aow/monika/library/GameMeta.kt'
       - 'app/src/main/java/vn/aow/monika/library/NdsContent.kt'
       - 'app/src/main/java/vn/aow/monika/feed/Thumbs.kt'
+      - 'app/src/main/java/vn/aow/monika/ui/theme/Theme.kt'
       - 'gradle/libs.versions.toml'
   workflow_dispatch:
 
@@ -82,25 +83,13 @@ jobs:
           }
           $kq | Format-Table -AutoSize | Out-Host
           if ($kq.Values -contains $false) { exit 1 }
-      - name: Mở cửa sổ chính như người dùng rồi chụp màn hình
+      - name: Mở cửa sổ như người dùng, kiểm cỡ, màu thanh tiêu đề và chỗ đã nhớ
         shell: pwsh
         run: |
-          $duLieu = 'D:\Người dùng\Bình Minh'
-          $env:LOCALAPPDATA = $duLieu
           Copy-Item pc\build\rom-thu D:\thu\rom -Recurse
-          Set-Content "$duLieu\AowVN Monika PC\cai-dat.properties" 'thuMucGame=D:/thu/rom' -Encoding ascii
-          $p = Start-Process 'D:\Máy tính\Monika thử\MonikaPC.exe' -PassThru
-          Start-Sleep 25
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $anh = [System.Drawing.Bitmap]::new($b.Width, $b.Height)
-          [System.Drawing.Graphics]::FromImage($anh).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-          $anh.Save("$PWD\pc\build\tu-kiem\cua-so-chinh.png")
-          $cua = Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle }
-          Write-Host "Cửa sổ đang mở: $($cua -join ' | ')"
-          if ($p.HasExited) { Write-Host "App tự tắt, mã $($p.ExitCode)"; exit 1 }
-          $p.Kill($true)
-          if (-not ($cua -match '^MonikaPC: ')) { Write-Host 'Không thấy cửa sổ của app'; exit 1 }
+          # Thư mục tạm có dấu như máy của người dùng tên có dấu: thư viện gọi hàm Windows giải nén tệp vào đây.
+          $env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force 'D:\Người dùng\Bình Minh\Tạm').FullName
+          pc\dong-goi\kiem-cua-so.ps1 -App 'D:\Máy tính\Monika thử' -DuLieu 'D:\Người dùng\Bình Minh' -Rom 'D:\thu\rom' -Ra "$PWD\pc\build\tu-kiem\cua-so"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

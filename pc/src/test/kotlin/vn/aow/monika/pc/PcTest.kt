@@ -1,16 +1,15 @@
 package vn.aow.monika.pc
 
-import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.unit.Density
-import org.jetbrains.skia.EncodedImageFormat
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
+import java.io.Writer
 import java.nio.charset.Charset
+import java.util.Properties
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -69,22 +68,15 @@ class PcTest {
         assertTrue((result as RetroArch.Result.Failed).message.contains("giải nén lại"))
     }
 
-    /** Vẽ màn hình ra ảnh (build/anh-chup) để người duyệt xem; ảnh trống coi như hỏng. */
-    @Test fun homeScreenRendersEveryState() {
-        val (nds, gba) = PcCatalog.systems.let { s -> s.first { it.id == "nds" } to s.first { it.id == "gba" } }
-        val games = listOf("Pokemon Fire Red" to gba, "Plants vs. Zombies" to nds, "Ace Attorney: Luật sư phượng hoàng tập 2" to nds)
-            .map { (t, s) -> PcGame(t, s, File("$t.${s.extensions.first()}")) }
-        val states = mapOf(
-            "trong" to HomeState(),
-            "danh-sach" to HomeState(folder = "D:\\Game", games = games),
-            "loi" to HomeState(folder = "D:\\Game", games = games, error = "Game dừng đột ngột (mã 1)."),
-        )
-        val out = File(System.getProperty("anhChup")).apply { mkdirs() }
-        for ((name, state) in states) for (dark in listOf(false, true)) {
-            val scene = ImageComposeScene(1120, 720, Density(1f)) { PcTheme(dark) { HomeScreen(state, {}, {}, {}) } }
-            val png = try { scene.render().encodeToData(EncodedImageFormat.PNG)!!.bytes } finally { scene.close() }
-            assertFalse("ảnh $name quá nhỏ, có thể trống", png.size < 5_000)
-            File(out, "$name-${if (dark) "toi" else "sang"}.png").writeBytes(png)
+    /** Ghi hỏng giữa chừng (tắt máy, đầy ổ) không được làm mất thư mục game đã chọn. */
+    @Test fun failedWriteKeepsOldSettings() {
+        val file = File(tmp.root, "cai-dat.properties").apply { writeText("thuMucGame=D:/Game") }
+        val broken = object : Properties() {
+            override fun store(writer: Writer, comments: String?) { writer.write("thu"); throw IOException("đầy ổ") }
         }
+        assertTrue(runCatching { broken.storeSafely(file) }.isFailure)
+        assertEquals("thuMucGame=D:/Game", file.readText())
+        Properties().apply { setProperty("a", "1") }.storeSafely(file)
+        assertTrue("a=1" in file.readText())
     }
 }

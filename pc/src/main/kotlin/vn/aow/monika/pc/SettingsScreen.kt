@@ -1,0 +1,90 @@
+package vn.aow.monika.pc
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(
+    folder: String?, appearance: Appearance, version: String,
+    onPickFolder: () -> Unit, onAppearance: (Appearance) -> Unit, onOpenSaves: () -> Unit,
+) = ScrollPage("Cài đặt") {
+    val c = Monika.colors
+    MonikaCard {
+        Text("Giao diện", style = Monika.type.cardTitle, color = c.text)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Appearance.entries.forEach { ChoiceChip(it.label, it == appearance) { onAppearance(it) } }
+        }
+    }
+    MonikaCard {
+        Text("Thư mục game", style = Monika.type.cardTitle, color = c.text)
+        Text(folder ?: "Chưa chọn thư mục nào.", style = Monika.type.body, color = c.textSecondary)
+        SoftButton(if (folder == null) "Chọn thư mục" else "Đổi thư mục", onClick = onPickFolder)
+    }
+    MonikaCard {
+        Text("Save của game", style = Monika.type.cardTitle, color = c.text)
+        Text("Save nằm riêng ngoài thư mục app, nên thay bản Monika mới không mất.", style = Monika.type.body, color = c.textSecondary)
+        SoftButton("Mở thư mục save", onClick = onOpenSaves)
+    }
+    Text("Monika PC $version, bản chạy thử", style = Monika.type.caption, color = c.textSecondary)
+}
+
+private val IN_GAME = listOf(
+    "Mũi tên" to "Di chuyển",
+    "X, Z, S, A" to "Nút A, B, X, Y",
+    "Q, W" to "Nút L, R",
+    "Enter" to "Start",
+    "Shift phải" to "Select",
+    "Chuột" to "Bút cảm ứng của Nintendo DS",
+    "F1" to "Mở menu trong game",
+    "F2, F4" to "Lưu nhanh, mở bản lưu nhanh",
+    "Esc hai lần" to "Thoát game",
+)
+
+private val IN_APP = listOf(
+    "Mũi tên, Enter" to "Chọn và mở",
+    "Ctrl + 1, 2, 3" to "Chuyển màn",
+    "Ctrl + O" to "Chọn thư mục game",
+    "F5" to "Quét lại game",
+    "F11" to "Toàn màn hình, bấm Esc để thoát",
+)
+
+private val PAD = listOf(
+    "Cần trái, nút hướng" to "Di chuyển khung chọn",
+    "A, B" to "Mở, quay lại",
+    "LB, RB" to "Chuyển màn",
+    "Start + Select" to "Mở menu trong game",
+)
+
+@Composable
+fun KeysScreen() = ScrollPage("Phím bấm") {
+    KeyTable("Trong game", IN_GAME)
+    KeyTable("Trong Monika", IN_APP)
+    KeyTable("Tay cầm kiểu Xbox", PAD)
+}
+
+@Composable
+private fun KeyTable(title: String, rows: List<Pair<String, String>>) = MonikaCard {
+    val c = Monika.colors
+    Text(title, style = Monika.type.cardTitle, color = c.text)
+    rows.forEach { (key, action) ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(
+                key, style = Monika.type.bodyStrong, color = c.chipText, textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(min = 150.dp).background(c.chip, Radius.thumb).padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+            Text(action, style = Monika.type.body, color = c.text, modifier = Modifier.weight(1f))
+        }
+    }
+}

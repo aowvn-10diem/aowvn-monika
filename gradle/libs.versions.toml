@@ -23,6 +23,8 @@ playFeatureDelivery = "2.1.0"
 webkit = "1.12.1"
 junit = "4.13.2"
 robolectric = "4.16.1"
+composeDesktop = "1.7.3" # chỉ Monika PC (pc/): bản cuối chạy với Kotlin 2.0.21, nâng cùng lúc với Kotlin
+jna = "5.15.0" # chỉ Monika PC: gọi hàm Windows (màu thanh tiêu đề, tay cầm); Apache-2.0
 coroutinesTest = "1.9.0" # cùng phiên bản cho test dispatcher và công cụ JVM kiểm gói
 zip4j = "2.11.5" # giải nén .zip (mật khẩu ZipCrypto/AES), Java thuần
 commonsCompress = "1.27.1" # chỉ dùng cho 7z có mật khẩu
@@ -94,6 +96,7 @@ r8 = { module = "com.android.tools:r8", version.ref = "r8" }
 oboe = { module = "com.google.oboe:oboe", version.ref = "oboe" }
 mobile-ffmpeg = { module = "com.github.nikita36078:mobile-ffmpeg", version.ref = "mobileFfmpeg" }
 bcprov = { module = "org.bouncycastle:bcprov-jdk15to18", version.ref = "bouncycastle" }
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 junit = { module = "junit:junit", version.ref = "junit" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutinesTest" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
@@ -103,6 +106,7 @@ compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutinesTest" }
 
 [plugins]
+compose-desktop = { id = "org.jetbrains.compose", version.ref = "composeDesktop" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 # V212 PR 2b: module lõi bản Play (thư mục playcores/), chỉ dựng khi có -Pmonika.playModules=true.
