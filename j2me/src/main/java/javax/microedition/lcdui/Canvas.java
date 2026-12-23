@@ -79,6 +79,7 @@ import javax.microedition.util.ContextHolder;
 
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import ru.playsoftware.j2meloader.AowBackground;
 import ru.playsoftware.j2meloader.AowLandscapePad;
 import ru.playsoftware.j2meloader.R;
 import ru.playsoftware.j2meloader.config.ProfileModel;
@@ -665,6 +666,7 @@ public abstract class Canvas extends Displayable {
 	}
 
 	private void limitFps() {
+		if (Looper.myLooper() != Looper.getMainLooper()) AowBackground.throttleFrame();
 		if (fpsLimit <= 0) return;
 		try {
 			long millis = (1000 / fpsLimit) - (System.currentTimeMillis() - lastFrameTime);
