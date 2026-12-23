@@ -63,11 +63,14 @@ class J2meScreenContractTest {
         assertFalse("setUserHidden bỏ vẽ cả nền bàn phím (lỗi 0.8.9)", src.contains("vk.setUserHidden("))
     }
 
-    /** V184: nút ẩn/hiện nhỏ (<= 40dp) và không đặt alpha mờ. */
+    /** V184: mặt nút ẩn/hiện nhỏ (36dp) trong vùng chạm 48dp, không đặt alpha mờ. */
     @Test fun padButtonIsSmallAndNeverFaded() {
         val root = parse("layout/activity_micro.xml")
         val pad = root.elements("ImageButton").single { it.attr("id") == "@+id/monika_pad_button" }
-        assertEquals("36dp", pad.attr("layout_width"))
+        assertEquals("48dp", pad.attr("layout_width"))
+        assertEquals("48dp", pad.attr("layout_height"))
+        assertEquals("@drawable/bg_monika_pad_button", pad.attr("background"))
+        assertEquals("mặt nút 48 - 2 x 6 = 36dp", "6dp", parse("drawable/bg_monika_pad_button.xml").attr("inset"))
         assertTrue("không đặt alpha mờ", pad.attr("alpha").isBlank())
     }
 

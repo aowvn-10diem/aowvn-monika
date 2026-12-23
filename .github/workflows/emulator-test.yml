@@ -47,8 +47,8 @@ jobs:
         run: |
           set -euo pipefail
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          python3 scripts/ci-emulator-pack.py prepare --out "$RUNNER_TEMP/monika-pack.json"
-          python3 scripts/build-pack.py inject --apk app/build/outputs/apk/github/release/app-github-universal-release.apk --pack "$RUNNER_TEMP/monika-pack.json" --out "$RUNNER_TEMP/chua-ky.apk"
+          python3 scripts/ci-emulator-pack.py prepare --out "$RUNNER_TEMP/monika-pack.json" --patches "$RUNNER_TEMP/va"
+          python3 scripts/build-pack.py inject --apk app/build/outputs/apk/github/release/app-github-universal-release.apk --pack "$RUNNER_TEMP/monika-pack.json" --patches "$RUNNER_TEMP/va" --out "$RUNNER_TEMP/chua-ky.apk"
           "$BT/zipalign" -P 16 -f 4 "$RUNNER_TEMP/chua-ky.apk" "$RUNNER_TEMP/da-can.apk"
           # Gradle đặt khóa debug ở ~/.android hoặc ~/.config/.android tùy máy chạy.
           KS=$(find "${ANDROID_USER_HOME:-$HOME}" "$HOME" -maxdepth 4 -name debug.keystore -print -quit 2>/dev/null)

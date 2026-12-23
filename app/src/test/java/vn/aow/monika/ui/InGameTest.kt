@@ -24,6 +24,7 @@ import vn.aow.monika.runner.AutoHide
 import vn.aow.monika.runner.HEADER_TAG
 import vn.aow.monika.runner.InGameOverlay
 import vn.aow.monika.runner.InGameState
+import vn.aow.monika.runner.PAD_TOGGLE_FACE_TAG
 import vn.aow.monika.runner.PAD_TOGGLE_TAG
 import vn.aow.monika.runner.PadLayout
 import vn.aow.monika.ui.theme.MonikaTheme
@@ -258,7 +259,7 @@ class InGameTest {
         rule.mainClock.advanceTimeBy(AutoHide.HIDE_MS + 1_000) // thanh tên đã tự ẩn, nút vẫn phải còn
         rule.onNodeWithTag(PAD_TOGGLE_TAG).assertIsDisplayed()
         val density = rule.activity.resources.displayMetrics.density
-        val width = rule.onNodeWithTag(PAD_TOGGLE_TAG).fetchSemanticsNode().boundsInRoot.width
+        val width = rule.onNodeWithTag(PAD_TOGGLE_FACE_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.width
         assertTrue("nút phải nhỏ (<= 40dp), rộng ${width}px", width <= 40f * density)
         rule.onNodeWithTag(PAD_TOGGLE_TAG).performClick()
         rule.waitForIdle()
