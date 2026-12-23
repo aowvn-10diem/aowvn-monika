@@ -132,4 +132,35 @@ class ZipExtractorTest {
         assertTrue("ghi hỏng phải ném lỗi: $e", e is java.io.IOException)
         assertEquals("bước cuối phải là bước ghi: $stages", "ghi-ra-dich", stages.last())
     }
+
+    /** zip nén trên Windows tiếng Việt (tên theo Windows-1258, không có cờ UTF-8) từng báo "local file header mismatch". */
+    @Test fun tenTepWindows1258GiaiDuoc() {
+        val zip = File(tmp.newFolder(), "cu.zip")
+        java.util.zip.ZipOutputStream(zip.outputStream(), java.nio.charset.Charset.forName("windows-1258")).use {
+            it.putNextEntry(java.util.zip.ZipEntry("Đô rê/bản đẹp.gba".let { n -> java.text.Normalizer.normalize(n, java.text.Normalizer.Form.NFC) }
+                .replace("ả", "a\u0309").replace("ẹ", "e\u0323")))
+            it.write("rom".toByteArray())
+            it.closeEntry()
+        }
+        val out = tmp.newFolder()
+
+        ZipExtractor.extract(zip, out, emptyList())
+
+        val file = out.walk().single { it.isFile }
+        assertEquals("rom", file.readText())
+        assertEquals("Đô rê/bản đẹp.gba", java.text.Normalizer.normalize(file.relativeTo(out).invariantSeparatorsPath, java.text.Normalizer.Form.NFC))
+    }
+
+    @Test fun khongDuChoThiDungTruocKhiGhiVaNoiRo() {
+        val dir = tmp.newFolder()
+        val full = object : File(dir.path) { override fun getUsableSpace() = 3L }
+        val stages = mutableListOf<String>()
+
+        val e = runCatching { ArchiveExtractor.extract(makeZip(null, null), full, emptyList(), stage = { stages += it }) }.exceptionOrNull()
+
+        assertTrue("$e", e is ArchiveExtractor.NoSpaceException)
+        assertTrue(e!!.message, e.message!!.contains("Máy thiếu chỗ trống"))
+        assertEquals("thieu-cho-trong", stages.last())
+        assertEquals(0, dir.listFiles()!!.size)
+    }
 }

@@ -78,4 +78,53 @@ class RarTest {
             assertTrue(e.message!!.contains("có mật khẩu"))
         }
     }
+
+    private fun res7z(name: String) = File(javaClass.getResource("/7z/$name")!!.toURI())
+
+    /** Bộ `Game.7z.001` từng chỉ ghép lại thành `Game.7z` rồi báo xong: người chơi thấy "Đã thêm" mà không có game. */
+    @Test fun bo7zCatDeuGiaiRaGameChuKhongGhepLaiTepNen() {
+        val out = tmp.newFolder()
+        SevenZipNative.extract(listOf(res7z("split.7z.001"), res7z("split.7z.002")), out, listOf("aowvn.org"))
+        check(out)
+        assertEquals("không được để lại tệp nén ghép", emptyList<File>(), out.walk().filter { it.extension == "7z" }.toList())
+    }
+
+    /** Chỉ có [names] trong một thư mục riêng: 7-Zip tự tìm phần kế bên cạnh nên không được để đủ bộ ở đó. */
+    private fun only(vararg names: File): List<File> {
+        val dir = tmp.newFolder()
+        return names.map { it.copyTo(File(dir, it.name)) }
+    }
+
+    /** Tải mới được 2/3 phần: từng báo "Sai mật khẩu file nén", người chơi đi tìm mật khẩu trong khi chỉ cần tải tiếp. */
+    @Test fun boThieuPhanBaoThieuPhanChuKhongBaoSaiMatKhau() {
+        val parts = only(res("multi.part1.rar"), res("multi.part2.rar"))
+        val e = runCatching { SevenZipNative.extract(parts, tmp.newFolder(), listOf("aowvn.org")) }.exceptionOrNull()
+        assertTrue("$e", e is ArchiveExtractor.MissingPartException)
+    }
+
+    @Test fun bo7zCatDeuThieuPhanCuoiBaoThieuPhan() {
+        val parts = only(res7z("split.7z.001"), res7z("split.7z.002"))
+        // Phần cuối giữ mục lục của tệp nén: cụt phần này thì không mở được.
+        parts[1].writeBytes(parts[1].readBytes().copyOf(1_000))
+        val e = runCatching { SevenZipNative.extract(parts, tmp.newFolder(), listOf("aowvn.org")) }.exceptionOrNull()
+        assertTrue("$e", e is ArchiveExtractor.MissingPartException)
+    }
+
+    /** 7-Zip gộp lỗi ghi đĩa vào "lỗi dữ liệu": phải trả đúng lỗi ghi, không báo tệp hỏng hay sai mật khẩu. */
+    @Test fun khongGhiDuocRaDiaThiGiuNguyenLoiGhi() {
+        for (name in listOf("plain.rar", "pass5.rar")) {
+            val out = tmp.newFolder()
+            File(out, "đọc tôi.txt/chan").mkdirs() // chỗ của tệp đã là một thư mục có nội dung → mở để ghi là lỗi
+            val e = runCatching { SevenZipNative.extract(listOf(res(name)), out, listOf("aowvn.org")) }.exceptionOrNull()
+            assertTrue("$name: $e", e is java.io.FileNotFoundException)
+        }
+    }
+
+    @Test fun khongDuChoThiDungTruocKhiGhi() {
+        val dir = tmp.newFolder()
+        val almostFull = object : File(dir.path) { override fun getUsableSpace() = 100_000L }
+        val e = runCatching { SevenZipNative.extract(listOf(res("plain.rar")), almostFull, emptyList()) }.exceptionOrNull()
+        assertTrue("$e", e is ArchiveExtractor.NoSpaceException)
+        assertEquals(0, dir.listFiles()!!.size)
+    }
 }

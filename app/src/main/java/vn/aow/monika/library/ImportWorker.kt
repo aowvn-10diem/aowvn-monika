@@ -40,6 +40,15 @@ class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         }
         val result = try {
             Importer.importFile(applicationContext, file, deleteSource = true, AppGraph.config.current.archivePasswords, progress)
+        // diag: bỏ qua — Importer đã lập báo cáo op-fail; ở đây chỉ báo cho người chơi (trước đây hỏng ở bước này là im lặng).
+        } catch (e: java.io.IOException) {
+            Notifier.downloadDone(
+                applicationContext, "Chưa thêm được game: ${meta?.title?.ifBlank { null } ?: file.nameWithoutExtension}",
+                vn.aow.monika.ui.UserErrorText.of(e, vn.aow.monika.ui.UserErrorText.Action.ADD_GAME),
+                Intent(applicationContext, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_LIBRARY, true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            )
+            return Result.failure()
         } finally {
             GameTasks.remove(taskId)
             WorkerForeground.clear(applicationContext, NOTIFICATION_ID)
@@ -62,7 +71,7 @@ class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         } else if (result.error == null) {
             Notifier.downloadDone(applicationContext, "Đã tải xong: $name", "Bấm để mở thư viện và chơi", open)
         } else {
-            Notifier.downloadDone(applicationContext, "Chưa giải nén được: $name", "${result.error}\nVào Thư viện → Giải nén để thử lại.", open)
+            Notifier.downloadDone(applicationContext, "Chưa giải nén được: $name", result.extractFailureText("Vào Thư viện → Giải nén để thử lại."), open)
         }
         // Báo xong RỒI mới tải sẵn lõi (worker riêng, có thông báo riêng) → giải nén không bao giờ bị kẹt vì mạng tải lõi.
         if (!result.pending && result.error == null) runCatching {
