@@ -164,7 +164,7 @@ Ghi nhớ [A66]: mọi thứ trong APK đều công khai. Gói patch có thể d
 | Manifest độc (chuỗi quá dài, mảng quá lớn, JSON lồng sâu) | Giới hạn 64 KB, tối đa 16 mục `sources`, chuỗi tối đa 256 ký tự, từ chối trường lạ không biết. |
 | `patchUrl` trỏ ra ngoài | Chỉ `https://`, host phải nằm trong `downloadHosts` của config. Bản Play bỏ qua. |
 | Patch sai hoặc bị đổi | Kiểm `patchSha256` trước khi áp. Áp patch xong vẫn kiểm hash ROM đầu ra nếu manifest có khai báo (mục mở rộng). |
-| Đọc tệp ngoài quyền | Mặc định chỉ quét Thư viện và thư mục/tệp người dùng chọn qua SAF. Bản GitHub được cấp quyền thì quét cả bộ nhớ (chỉ đọc; lọc theo đuôi và cỡ trước khi băm), có giải thích trước khi xin; bản Play không có quyền này. Không đi theo đường dẫn tương đối lạ. |
+| Đọc tệp ngoài quyền | Mặc định chỉ quét Thư viện và thư mục/tệp người dùng chọn qua SAF. Bản GitHub được cấp quyền thì quét cả bộ nhớ trong và thẻ nhớ (chỉ đọc; ngoài thư mục quen chỉ băm tệp đúng đuôi và cỡ), có giải thích trước khi xin; bản Play không có quyền này. Không đi theo đường dẫn tương đối lạ. |
 | Lộ dữ liệu người chơi | ROM không rời máy. Không gửi hash ROM ra ngoài. Không thêm lượt gọi Worker. |
 | Lộ link ROM | Không có link ROM trong gói, manifest, config hay chuỗi. Màn "Cần ROM" chỉ hiện tên gợi ý và hash. |
 

@@ -38,10 +38,10 @@ class GhepEngineImplTest {
 
     private fun engine() = GhepEngineImpl(app, ConfigRepository(app, OkHttpClient(), configPublicKeyHex = ""), OkHttpClient(), allowDownload = false)
 
-    private fun pack(crc: String, game: String = "Game thu"): File {
+    private fun pack(crc: String, game: String = "Game thu", sized: Boolean = true): File {
         val manifest = """{"formatVersion":1,"id":"test-vi","game":"$game","system":"gba","patchFormat":"IPS","patchFile":"patch.ips",
             "patchSha256":"${sha256(ips)}","version":"1.0","outputName":"game.gba",
-            "sources":[{"crc32":"$crc","size":${rom.size},"nameHint":"Game (USA).gba"}]}"""
+            "sources":[{"crc32":"$crc",${if (sized) "\"size\":${rom.size}," else ""}"nameHint":"Game (USA).gba"}]}"""
         val f = File(app.cacheDir, "test.monikapatch")
         ZipOutputStream(f.outputStream()).use { z ->
             z.putNextEntry(ZipEntry("manifest.json")); z.write(manifest.toByteArray()); z.closeEntry()
@@ -142,7 +142,7 @@ class GhepEngineImplTest {
 
     private fun device(downloads: File? = null, storage: File?) = GhepEngineImpl(
         app, ConfigRepository(app, OkHttpClient(), configPublicKeyHex = ""), OkHttpClient(), allowDownload = false,
-        downloads = { downloads }, storage = { storage },
+        downloads = { downloads }, storage = { listOfNotNull(storage) },
     )
 
     private fun fresh(name: String) = File(app.cacheDir, name).apply { deleteRecursively(); mkdirs() }
@@ -158,6 +158,30 @@ class GhepEngineImplTest {
         assertTrue(e.findRoms(info, emptyList()) {}.isEmpty())
         may.put("Zalo/nhan/bat-ky.gba", rom)
         assertEquals("bat-ky.gba", e.findRoms(info, emptyList()) {}.single().name)
+    }
+
+    @Test fun `goi khong ghi co thi quet ca may van khong bam tep nen hay tep la`() = runBlocking {
+        val may = fresh("may-khong-co")
+        may.put("Sao luu/la.zip", zip("la.zip", "anh.png", ByteArray(10)).readBytes())
+        may.put("Phim/phim.mp4", ByteArray(100))
+        may.put("x/khac.gba", ByteArray(8))
+        val cache = File(app.cacheDir, "rom-hash-cache.tsv").apply { delete() }
+        val e = device(storage = may)
+        val info = e.open(Uri.fromFile(pack(crc(rom), sized = false)))
+        assertTrue(e.findRoms(info, emptyList()) {}.isEmpty())
+        val hashed = cache.readText()
+        assertTrue("tệp đúng đuôi vẫn được băm", hashed.contains("khac.gba"))
+        assertTrue("không băm tệp nén, phim", !hashed.contains("la.zip") && !hashed.contains("phim.mp4"))
+    }
+
+    @Test fun `quet ca bo nho trong lan the nho, goc trung nhau chi tinh mot lan`() = runBlocking {
+        val trong = fresh("trong")
+        val the = fresh("the-nho")
+        the.put("roms/nds/tren-the.gba", rom)
+        val e = GhepEngineImpl(app, ConfigRepository(app, OkHttpClient(), configPublicKeyHex = ""), OkHttpClient(), allowDownload = false,
+            downloads = { null }, storage = { listOf(trong, the, the) })
+        val info = e.open(Uri.fromFile(pack(crc(rom))))
+        assertEquals("tren-the.gba", e.findRoms(info, emptyList()) {}.single().name)
     }
 
     @Test fun `dung game sai ban thi bao tung tep, khong ghep, khong dung tep goc`() = runBlocking {
@@ -208,7 +232,7 @@ class GhepEngineImplTest {
                 .body(ips.toResponseBody()).build()
         }.build()
         val e = GhepEngineImpl(app, ConfigRepository(app, OkHttpClient(), configPublicKeyHex = ""), http, allowDownload = true,
-            downloads = { null }, storage = { may })
+            downloads = { null }, storage = { listOf(may) })
         val info = e.openEntry(entry)
         assertTrue("ảnh bìa theo tên game và vùng", info.covers.first().endsWith("/Plants%20vs.%20Zombies%20(USA).png"))
         assertTrue(e.findRoms(info, emptyList()) {}.isEmpty())

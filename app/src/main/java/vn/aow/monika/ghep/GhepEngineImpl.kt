@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -60,8 +61,8 @@ private const val MAX_COPY_BYTES = 2L * 1024 * 1024 * 1024
 private fun publicDownloads(context: Context): File? =
     if (DeviceScanner(context).canScanAll()) Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) else null
 
-private fun wholeStorage(context: Context): File? =
-    if (DeviceScanner(context).canScanAll()) Environment.getExternalStorageDirectory() else null
+private fun wholeStorage(context: Context): List<File> =
+    DeviceScanner(context).let { if (it.canScanAll()) it.roots() else emptyList() }
 
 /** Chỗ không chứa ROM hoặc Android không cho đọc: bỏ qua khi quét cả máy. */
 private val SKIP_ON_DEVICE = listOf("/DCIM", "/Android/data", "/Android/obb")
@@ -87,8 +88,8 @@ class GhepEngineImpl(
     private val allowDownload: Boolean = BuildConfig.APK_DOWNLOAD_ALLOWED,
     /** Thư mục Tải về của máy, chỉ khi app đã được đọc nó (bản Play: luôn null). */
     private val downloads: () -> File? = { publicDownloads(context) },
-    /** Gốc bộ nhớ máy để quét tất cả, chỉ khi có quyền (bản Play: luôn null). */
-    private val storage: () -> File? = { wholeStorage(context) },
+    /** Gốc bộ nhớ trong và thẻ nhớ để quét tất cả, chỉ khi có quyền (bản Play: luôn rỗng). */
+    private val storage: () -> List<File> = { wholeStorage(context) },
 ) : GhepEngine {
 
     private class Loaded(val manifest: PatchManifest, val patch: File, val isZip: Boolean) {
@@ -187,19 +188,20 @@ class GhepEngineImpl(
             }
             // Một lượt đi cây cho cả ba việc: tệp để băm, tệp nén để mở, tệp đúng game nhưng sai bản.
             val near = RomIndex.list(context, roots, check = { ctx.ensureActive() }) { name, size -> accept(name, size) || look.wanted(name, size) }
-            val far = storage()?.let { root ->
-                // Cả bộ nhớ máy: chỉ nhận tệp đúng đuôi (hoặc tệp nén) để không băm ảnh, video.
-                RomIndex.list(context, listOf(Uri.fromFile(root)), skip = ::skipOnDevice, check = { ctx.ensureActive() }, accept = look::wanted)
-            }.orEmpty()
+            // Cả máy (kể cả thẻ nhớ): chỉ nhận tệp đúng đuôi (hoặc tệp nén) để không băm ảnh, video.
+            val far = RomIndex.list(context, storage().map(Uri::fromFile), skip = ::skipOnDevice, check = { ctx.ensureActive() }, accept = look::wanted)
             val files = (near + far).distinctBy { it.uri }
-            var hits = hits(l.manifest, RomIndex.hash(context, files.filter { accept(it.name, it.size) }) { onProgress(it / 2) })
+            // Ngoài các thư mục quen chỉ băm tệp đúng đuôi: gói không ghi cỡ thì bộ lọc cỡ nhận mọi tệp.
+            val toHash = (near.filter { accept(it.name, it.size) } + far.filter { look.isRom(it.name) && accept(it.name, it.size) })
+                .distinctBy { it.uri }
+            var hits = hits(l.manifest, RomIndex.hash(context, toHash) { onProgress(it / 2) })
             val mistakes = mutableListOf<WrongRom>()
             if (hits.isEmpty()) {
                 val nearUris = near.map { it.uri }.toSet()
                 val archives = files.filter { it.size > 0 && ArchiveExtractor.isArchiveName(it.name) && picked.none { p -> p.first == it.uri } }
                     // Thư viện, Tải về, thư mục đã chọn trước; trong mỗi nhóm thì mới nhất trước.
                     .sortedWith(compareBy<RomIndex.Candidate> { it.uri !in nearUris }.thenByDescending { it.mtime })
-                hits = searchArchives(look, picked, archives, mistakes) { onProgress(50 + it / 2) }
+                hits = searchArchives(look, picked, archives, nearUris, mistakes) { onProgress(50 + it / 2) }
             }
             if (hits.isEmpty()) {
                 mistakes.addAll(0, look.wrongAmong(files))
@@ -291,16 +293,18 @@ class GhepEngineImpl(
         look: Look,
         picked: List<Pair<Uri, String>>,
         found: List<RomIndex.Candidate>,
+        nearUris: Set<Uri>,
         mistakes: MutableList<WrongRom>,
         onProgress: (Int) -> Unit,
     ): List<RomInfo> {
         val queue = picked.map { (uri, name) -> Archive(uri, name, null, byPlayer = true) } +
-            found.map { Archive(it.uri, it.name, it.file, byPlayer = false, size = it.size) }
+            found.map { Archive(it.uri, it.name, it.file, byPlayer = false, size = it.size, far = it.uri !in nearUris) }
         var opened = 0
         val budget = CopyBudget(MAX_COPY_FILES, MAX_COPY_BYTES)
         val skipped = mutableListOf<String>()
+        val ctx = currentCoroutineContext()
         for ((index, a) in queue.withIndex()) {
-            currentCoroutineContext().ensureActive()
+            ctx.ensureActive()
             onProgress(index * 100 / queue.size)
             if (!a.byPlayer && opened >= MAX_AUTO_ARCHIVES) break
             if (!a.byPlayer && MultiPart.parse(a.name) != null) { skipped += a.name; continue }
@@ -321,13 +325,16 @@ class GhepEngineImpl(
                         uri = Uri.fromFile(tmp)
                         tmp
                     }
-                    val wanted = RomArchive.mayContain(file, config.current.archivePasswords, look.accept)
+                    // Tệp nén ngoài các thư mục quen: bên trong phải có tệp đúng đuôi mới mở.
+                    val inArchive: (String, Long) -> Boolean =
+                        if (a.far) { name, size -> look.isRom(name) && look.accept(name, size) } else look.accept
+                    val wanted = RomArchive.mayContain(file, config.current.archivePasswords, inArchive)
                     if (wanted == null) skipped += a.name
                     if (wanted == false && look.sameName(a.name)) mistakes += WrongRom(a.name, WrongRom.Reason.ARCHIVE)
                     if (wanted != true) continue
                 }
                 opened++
-                val dir = RomArchive.unpack(context, uri, a.name, work, config.current.archivePasswords) {}
+                val dir = RomArchive.unpack(context, uri, a.name, work, config.current.archivePasswords) { ctx.ensureActive() }
                 val inside = RomIndex.list(context, listOf(Uri.fromFile(dir))) { name, size -> size > 0 && (look.accept(name, size) || look.isRom(name)) }
                 val hits = hits(look.manifest, RomIndex.hash(context, inside.filter { look.accept(it.name, it.size) }))
                 if (hits.isNotEmpty()) return hits
@@ -335,12 +342,16 @@ class GhepEngineImpl(
                 mistakes.addAll(here.ifEmpty { if (look.sameName(a.name)) listOf(WrongRom(a.name, WrongRom.Reason.ARCHIVE)) else emptyList() })
                 work.deleteRecursively()
             } catch (e: GhepException) {
+                // Đã bấm dừng thì bộ giải có thể ném lỗi khác: đừng để nó thành thông báo lỗi.
+                ctx.ensureActive()
                 if (a.byPlayer) throw e
                 skipped += a.name
             } catch (e: IOException) { // diag: bỏ qua — tệp không chép được (hết chỗ, mất tệp, quá lớn): ghi chú, thử tệp kế.
+                ctx.ensureActive()
                 skipped += a.name
             } finally {
                 copy?.delete()
+                if (!ctx.isActive) work.deleteRecursively()
             }
         }
         if (skipped.isNotEmpty()) {
@@ -349,7 +360,9 @@ class GhepEngineImpl(
         return emptyList()
     }
 
-    private class Archive(val uri: Uri, val name: String, val file: File?, val byPlayer: Boolean, val size: Long = 0)
+    private class Archive(
+        val uri: Uri, val name: String, val file: File?, val byPlayer: Boolean, val size: Long = 0, val far: Boolean = false,
+    )
 
     override suspend fun apply(info: PatchInfo, rom: FoundRom): String = withContext(Dispatchers.IO) {
         val l = loaded ?: throw GhepException("Chưa mở gói patch.")
