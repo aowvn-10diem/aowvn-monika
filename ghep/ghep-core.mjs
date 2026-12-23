@@ -46,6 +46,10 @@ export async function sha256Hex(bytes) {
 
 // Phần đầu (header) không thuộc game, giống RomHash của app: NES iNES 16 byte; SNES 512 byte khi size % 1024 == 512.
 const SNES_EXT = new Set(['smc', 'sfc', 'swc', 'fig']);
+const ARCHIVE_EXT = new Set(['zip', 'rar', '7z']);
+export const ROM_REGIONS = ['USA', 'Europe', 'Japan', 'UK'];
+/** Đoán bản nước từ tên tệp kiểu No-Intro/Redump, ví dụ "Game (USA).nds". Không chắc thì để trống. */
+export const guessRegion = (name) => ROM_REGIONS.find((r) => new RegExp(`\\(${r}\\)`, 'i').test(name)) || '';
 export const extOf = (name) => { const i = name.lastIndexOf('.'); return i < 0 ? '' : name.slice(i + 1).toLowerCase(); };
 
 export function headerSkip(name, size, first) {
@@ -644,7 +648,7 @@ export function makeZip(entries) {
  * Tạo gói từ bản vá + ROM gốc. `rom` là kết quả hashRomFile, `romBytes` null khi ROM quá lớn để thử ghép.
  * Trả về { id, manifest, zip, packEntry, warnings }; packEntry = null khi không làm được Monika Pack (lý do trong warnings).
  */
-export async function buildPackage({ patch, rom, romBytes, game, system, version, patchUrl = '' }) {
+export async function buildPackage({ patch, rom, romBytes, game, system, version, patchUrl = '', region = '' }) {
   const title = game.trim();
   if (!title || title.length > 200) fail('Hãy nhập tên game (tối đa 200 ký tự).');
   if (!system) fail('Hãy chọn hệ máy.');
@@ -652,6 +656,8 @@ export async function buildPackage({ patch, rom, romBytes, game, system, version
   if (!ver || ver.length > 32) fail('Hãy nhập phiên bản Việt hóa, ví dụ 1.0.');
   if (/[\u0000-\u001f]/.test(title + ver)) fail('Tên và phiên bản không được có ký tự lạ.');
   if (patch.length > MAX_PATCH_BYTES) fail('Tệp bản vá quá lớn (tối đa 256 MB).');
+  // Chọn nhầm tệp nén thì mã kiểm tra là của tệp nén: gói làm ra không máy nào khớp.
+  if (ARCHIVE_EXT.has(extOf(rom.name))) fail('Tệp game đang là tệp nén. Hãy giải nén rồi chọn đúng tệp game bên trong.');
   const format = detectFormat(patch);
   if (!format) fail('Không nhận ra loại tệp bản vá (cần IPS, BPS, UPS, xdelta, PPF, APS hoặc RUP).');
 
@@ -696,7 +702,7 @@ export async function buildPackage({ patch, rom, romBytes, game, system, version
   if (headerless) {
     warnings.push('Bản vá này làm cho ROM đã bỏ phần đầu (header), Monika Pack chưa hỗ trợ. Muốn làm Pack, hãy dùng ROM không có header.');
   } else if (url) {
-    packEntry = { id, title, system, romCrc32: v.crc32, romSha1: v.sha1 || '', romSize: size, patchUrl: url, patchSha256, version: ver };
+    packEntry = { id, title, system, romCrc32: v.crc32, romSha1: v.sha1 || '', romSize: size, patchUrl: url, patchSha256, version: ver, ...(region ? { romRegion: region } : {}) };
   }
   return { id, manifest, zip, packEntry, warnings };
 }

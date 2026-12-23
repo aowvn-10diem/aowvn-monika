@@ -1,6 +1,6 @@
 // Trang tạo gói: .monikapatch để chia sẻ, và monika-pack.json để làm Monika Pack. Không gửi tệp nào đi.
 import {
-  buildPackage, hashRomFile, extOf, GhepError, MAX_PATCH_BYTES, MAX_ROM_BYTES,
+  buildPackage, hashRomFile, extOf, guessRegion, GhepError, MAX_PATCH_BYTES, MAX_ROM_BYTES,
 } from './ghep-core.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -21,6 +21,7 @@ $('rom').addEventListener('change', () => {
   const file = $('rom').files[0];
   const found = file && systems.find((s) => s.extensions.some((e) => e.toLowerCase() === extOf(file.name)));
   if (found) $('system').value = found.id;
+  if (file) $('region').value = guessRegion(file.name);
 });
 
 function link(text, data, name, type) {
@@ -53,6 +54,7 @@ $('form').addEventListener('submit', async (ev) => {
       system: $('system').value,
       version: $('version').value,
       patchUrl: $('url').value,
+      region: $('region').value,
     });
     box.replaceChildren(el('div', 'Đã tạo gói.', 'msg ok'), ...made.warnings.map((w) => el('div', w, 'msg')));
     box.append(link('Tải gói .monikapatch', made.zip, `${made.id}.monikapatch`, 'application/octet-stream'));
