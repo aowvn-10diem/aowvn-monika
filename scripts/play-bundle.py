@@ -54,6 +54,10 @@ MODULE_TITLES = ROOT / "app/src/play/res/values/playcores.xml"
 MODULE_PREFIX = "playcore_"
 DIST_NS = "http://schemas.android.com/apk/distribution"
 ANDROID_NS = "http://schemas.android.com/apk/res/android"
+# Toàn văn giấy phép đóng trong assets bản Play (Cài đặt → Giấy phép). GPL/MPL đòi kèm toàn văn khi phát bản dựng.
+LICENSE_TEXTS = ROOT / "app/src/play/assets/licenses/spdx"
+# Thành phần ngoài tệp khóa luôn có trong bản Play (danh sách ở app/build.gradle.kts, playLicenses).
+EXTRA_LICENSES = ("GPL-3.0-only", "Apache-2.0", "MIT")
 
 
 def _corebuild():
@@ -133,6 +137,36 @@ def check_modules(play_lock, modules_dir=MODULES_DIR, titles=MODULE_TITLES):
     if errors:
         raise ValueError("Module lõi bản Play chưa đạt:\n- " + "\n- ".join(errors))
     return [MODULE_PREFIX + c for c in sorted(cores)]
+
+
+def spdx_ids(expression):
+    """`MIT OR Apache-2.0` → ["MIT", "Apache-2.0"]; `GPL-2.0-or-later` → ["GPL-2.0"] (cùng quy tắc với PlayLicenses.kt)."""
+    ids = []
+    for part in re.split(r" OR | AND ", expression):
+        part = part.strip().strip("()")
+        for suffix in ("-only", "-or-later"):
+            if part.endswith(suffix):
+                part = part[: -len(suffix)]
+        if part and part not in ids:
+            ids.append(part)
+    return ids
+
+
+def check_license_texts(play_lock, texts_dir=LICENSE_TEXTS):
+    """Mọi giấy phép của lõi, Ruffle và thành phần đi kèm phải có toàn văn trong assets bản Play; thiếu là dừng."""
+    expressions = [(core, d["license"]) for core, d in sorted(play_lock["cores"].items())]
+    expressions.append(("ruffle", play_lock["ruffle"]["license"]))
+    expressions += [("đi kèm", e) for e in EXTRA_LICENSES]
+    missing, found = [], set()
+    for owner, expression in expressions:
+        for spdx in spdx_ids(expression):
+            path = Path(texts_dir) / f"{spdx}.txt"
+            if not path.is_file() or path.stat().st_size < 500:
+                missing.append(f"{owner}: {spdx}")
+            found.add(spdx)
+    if missing:
+        raise ValueError("thiếu toàn văn giấy phép trong app/src/play/assets/licenses/spdx: " + ", ".join(missing))
+    return sorted(found)
 
 
 def plan(play_lock, corebuild=None, sources_lock=SOURCES_LOCK, config=CONFIG):
@@ -480,6 +514,7 @@ def main(argv=None):
         st.add_argument("--" + name, type=Path, required=True)
     st.add_argument("--modules", type=Path, help="đổ mỗi lõi vào thư mục module Play riêng (V212 PR 2b)")
     sub.add_parser("modules")
+    sub.add_parser("licenses")
     sub.add_parser("apk").add_argument("--apk", type=Path, required=True)
     aab = sub.add_parser("aab")
     aab.add_argument("--aab", type=Path, required=True)
@@ -503,7 +538,10 @@ def main(argv=None):
         print(aab_layout(lock, args.aab, args.modules))
     elif args.cmd == "modules":
         print("ĐẠT: " + ", ".join(check_modules(lock)))
+    elif args.cmd == "licenses":
+        print("ĐẠT: toàn văn giấy phép " + ", ".join(check_license_texts(lock)))
     else:
+        check_license_texts(lock)
         if args.modules:
             check_modules(lock)
         rows = stage(lock, args.artifacts, args.jni, args.assets, args.report, modules=args.modules)

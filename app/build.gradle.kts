@@ -46,7 +46,9 @@ val playCoreAbis: Map<String, List<String>> = if (!playModules) emptyMap() else 
 
 // Màn Cài đặt → Giấy phép của bản Play: tên, giấy phép, nguồn ghim của mọi lõi và thành phần đóng trong AAB.
 // Đọc từ hai tệp khóa (luôn, không phụ thuộc cờ module) nên màn này khớp đúng thứ đã đóng gói.
-// Dạng "tên|giấy phép|nguồn|phiên bản;…"; GPL/MPL đòi chỉ cho người nhận chỗ lấy mã nguồn.
+// Dạng "tên|giấy phép SPDX|nguồn|phiên bản|toàn văn;…"; toàn văn "-" = theo mã SPDX (assets/licenses/spdx/<mã>.txt,
+// bỏ hậu tố -only/-or-later), còn lại là đường dẫn trong assets, nhiều tệp nối bằng "+".
+// GPL/MPL đòi chỉ cho người nhận chỗ lấy mã nguồn và kèm toàn văn giấy phép; scripts/play-bundle.py kiểm đủ tệp.
 val playLicenses: String = run {
     val slurper = groovy.json.JsonSlurper()
     @Suppress("UNCHECKED_CAST")
@@ -56,14 +58,18 @@ val playLicenses: String = run {
     @Suppress("UNCHECKED_CAST")
     val cores = (lock["cores"] as Map<String, Map<String, Any?>>).toSortedMap().map { (core, def) ->
         val src = sources[core] ?: error("play-cores.lock.json: lõi $core thiếu nguồn trong sources.lock.json")
-        listOf(core, def["license"], src["repository"], src["commit"])
+        listOf(core, def["license"], src["repository"], src["commit"], "-")
     }
     @Suppress("UNCHECKED_CAST")
     val ruffle = lock["ruffle"] as Map<String, Any?>
-    val rows = cores + listOf(
-        listOf("ruffle", ruffle["license"], "https://www.npmjs.com/package/${ruffle["package"]}", ruffle["version"]),
-        listOf("J2ME Loader", "Apache-2.0", "https://github.com/nikita36078/J2ME-Loader", "assets/licenses/j2me-loader.txt"),
-        listOf("Fluent UI System Icons", "MIT", "https://github.com/microsoft/fluentui-system-icons", "assets/licenses/fluent-system-icons.txt"),
+    val app = "https://github.com/aowvn-10diem/aowvn-monika"
+    val rows = listOf(listOf("Aow Monika", "GPL-3.0-only", app, "mã nguồn app", "-")) + cores + listOf(
+        listOf("ruffle", ruffle["license"], "https://www.npmjs.com/package/${ruffle["package"]}", ruffle["version"], "-"),
+        listOf("libretrodroid", "GPL-3.0-only", "$app (thư mục libretrodroid)", "bản sửa trong kho app", "-"),
+        listOf("rcheevos", "MIT", "https://github.com/RetroAchievements/rcheevos", "bản trong libretrodroid", "licenses/rcheevos.txt"),
+        listOf("J2ME Loader", "Apache-2.0", "https://github.com/nikita36078/J2ME-Loader", "bản sửa trong kho app", "licenses/j2me-loader.txt"),
+        listOf("oboe", "Apache-2.0", "https://github.com/google/oboe", libs.versions.oboe.get(), "-"),
+        listOf("Fluent UI System Icons", "MIT", "https://github.com/microsoft/fluentui-system-icons", "đóng kèm", "licenses/fluent-system-icons.txt+licenses/fluentui-system-icons-LICENSE.txt"),
     )
     rows.joinToString(";") { row ->
         row.joinToString("|") { v -> v.toString().also { require(Regex("[^|;\"\\\\]+").matches(it)) { "Giá trị giấy phép lạ: $it" } } }
