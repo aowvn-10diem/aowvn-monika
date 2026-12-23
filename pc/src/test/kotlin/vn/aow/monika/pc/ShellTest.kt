@@ -102,6 +102,18 @@ class ShellTest {
         }
     }
 
+    /** Trang Phím bấm không có ô nào để chọn: mũi tên và tay cầm phải cuộn được tới cuối. */
+    @Test fun arrowsScrollAPageWithoutButtons() {
+        val shell = Shell(Actions()).apply { page = Page.KEYS }
+        scene(900, 420, content = { App(shell, LibraryState()) }) {
+            fun pixels() = render(time).encodeToData(EncodedImageFormat.PNG)!!.bytes
+            repeat(4) { shell.onPad(Pad.DOWN); settle() } // qua hết ba mục ở thanh trái
+            val before = pixels()
+            repeat(3) { shell.onPad(Pad.DOWN); settle() }
+            assertFalse("trang phải cuộn", before.contentEquals(pixels()))
+        }
+    }
+
     @Test fun shortcutsWork() {
         val actions = Actions()
         val shell = Shell(actions)

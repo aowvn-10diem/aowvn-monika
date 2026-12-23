@@ -98,6 +98,9 @@ class Shell(private val actions: ShellActions) {
     /** Việc sẽ làm khi bấm nút A của tay cầm. */
     internal var focused: Focused? = null
 
+    /** Cuộn trang đang mở; dùng khi trang không còn ô nào để chọn theo hướng đó, vd. trang Phím bấm. */
+    internal var scroll: ((down: Boolean) -> Unit)? = null
+
     internal class Focused(val click: () -> Unit)
 
     /** Phím tắt chạy trước mọi ô trên màn hình. */
@@ -149,7 +152,8 @@ class Shell(private val actions: ShellActions) {
         val manager = focusManager ?: return
         showFocus = true
         // Chưa có ô nào được chọn thì chọn ô đầu tiên.
-        manager.moveFocus(if (hasFocus) direction else FocusDirection.Next)
+        val moved = manager.moveFocus(if (hasFocus) direction else FocusDirection.Next)
+        if (!moved && (direction == FocusDirection.Up || direction == FocusDirection.Down)) scroll?.invoke(direction == FocusDirection.Down)
     }
 
     private fun back() {

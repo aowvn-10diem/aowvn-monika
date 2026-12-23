@@ -4,6 +4,7 @@ import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.defaultScrollbarStyle
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -20,12 +21,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.v2.ScrollbarAdapter
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /* Thành phần giao diện dùng chung của bản PC. Màn hình chỉ ghép từ đây và token Monika.*. */
 
@@ -68,6 +73,14 @@ fun MonikaCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.(
 @Composable
 fun ScrollPage(title: String, content: @Composable ColumnScope.() -> Unit) {
     val scroll = rememberScrollState()
+    val shell = LocalShell.current
+    val scope = rememberCoroutineScope()
+    val step = with(LocalDensity.current) { 160.dp.toPx() }
+    DisposableEffect(shell) {
+        val move = { down: Boolean -> scope.launch { scroll.animateScrollBy(if (down) step else -step) }; Unit }
+        shell.scroll = move
+        onDispose { if (shell.scroll === move) shell.scroll = null }
+    }
     Box(Modifier.fillMaxSize()) {
         Column(
             Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 28.dp, vertical = 24.dp).widthIn(max = 760.dp),
