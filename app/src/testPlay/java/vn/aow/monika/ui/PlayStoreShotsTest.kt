@@ -44,13 +44,11 @@ import org.robolectric.shadows.ShadowDialog
 import vn.aow.monika.AppGraph
 import vn.aow.monika.library.Game
 import vn.aow.monika.library.GameMeta
-import vn.aow.monika.library.GameStorage
 import vn.aow.monika.ui.ghep.FoundRom
 import vn.aow.monika.ui.ghep.GhepScreen
 import vn.aow.monika.ui.ghep.GhepState
 import vn.aow.monika.ui.ghep.PatchInfo
 import vn.aow.monika.ui.screens.FILTER_ALL
-import vn.aow.monika.ui.screens.GameDetailScreen
 import vn.aow.monika.ui.screens.LibraryHome
 import vn.aow.monika.ui.screens.LibraryPlayActions
 import vn.aow.monika.ui.screens.LibraryPlayPage
@@ -63,7 +61,6 @@ import vn.aow.monika.ui.theme.MonikaTheme
 import vn.aow.monika.ui.theme.WindowKindProvider
 import vn.aow.monika.ui.theme.Screen as Page
 import java.io.File
-import java.io.RandomAccessFile
 
 /**
  * Ảnh chụp màn hình đăng Google Play: bản Play, điện thoại dọc 1080 điểm ảnh ngang (Play đòi cạnh dài không quá
@@ -77,30 +74,25 @@ import java.io.RandomAccessFile
 class PlayStoreShotsTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>(StandardTestDispatcher())
 
-    private enum class Screen { LIBRARY, DETAIL, GHEP, SETTINGS }
+    private enum class Screen { LIBRARY, GHEP, SETTINGS }
 
     private val systems get() = AppGraph.config.current.systems
 
-    /** Game có thư mục thật (tệp thưa, không tốn đĩa) để app đo được dung lượng; đường dẫn hiện như trên máy. */
-    private fun game(index: Int, name: String, system: String, file: String, megabytes: Double): Game {
-        val dir = File(ApplicationProvider.getApplicationContext<Application>().cacheDir, "anh-play/$name").apply { mkdirs() }
-        RandomAccessFile(File(dir, file), "rw").use { it.setLength((megabytes * 1024 * 1024).toLong()) }
-        return Game(
-            dir, name, systems.first { it.id == system }, File("/data/user/0/com.aow.monika.play/files/${GameStorage.FOLDER}/Game/$name/$file"),
-            meta = GameMeta(title = name, cover = "$ART$index"),
-        )
+    private fun game(index: Int, name: String, system: String, file: String): Game {
+        val dir = File("/v-home/$name")
+        return Game(dir, name, systems.first { it.id == system }, File(dir, file), meta = GameMeta(title = name, cover = "$ART$index"))
     }
 
     private val sample by lazy {
         listOf(
-            game(1, "Khu vườn đêm", "java", "khu-vuon-dem.jar", 1.2),
-            game(0, "Hành trình nhỏ", "flash", "hanh-trinh-nho.swf", 18.4),
-            game(2, "Đua thuyền lá", "flash", "dua-thuyen-la.swf", 9.7),
-            game(3, "Rừng điểm ảnh", "java", "rung-diem-anh.jar", 0.8),
-            game(4, "Thư gửi mùa thu", "tyrano", "index.html", 146.0),
-            game(5, "Lâu đài cát", "flash", "lau-dai-cat.swf", 12.3),
-            game(6, "Tàu ngầm giấy", "java", "tau-ngam-giay.jar", 0.9),
-            game(7, "Tiệm trà cuối phố", "tyrano", "index.html", 212.0),
+            game(1, "Khu vườn đêm", "java", "khu-vuon-dem.jar"),
+            game(0, "Hành trình nhỏ", "flash", "hanh-trinh-nho.swf"),
+            game(2, "Đua thuyền lá", "flash", "dua-thuyen-la.swf"),
+            game(3, "Rừng điểm ảnh", "java", "rung-diem-anh.jar"),
+            game(4, "Thư gửi mùa thu", "tyrano", "index.html"),
+            game(5, "Lâu đài cát", "flash", "lau-dai-cat.swf"),
+            game(6, "Tàu ngầm giấy", "java", "tau-ngam-giay.jar"),
+            game(7, "Tiệm trà cuối phố", "tyrano", "index.html"),
         )
     }
 
@@ -125,25 +117,23 @@ class PlayStoreShotsTest {
     @Test fun storeScreenshots() {
         show()
         shot("cua-hang-1-thu-vien")
-        go(Screen.DETAIL)
-        shot("cua-hang-2-trang-game")
         go(Screen.GHEP)
-        shot("cua-hang-3-ghep-viet-hoa", dialog = true)
+        shot("cua-hang-2-ghep-viet-hoa", dialog = true)
         go(Screen.SETTINGS)
         rule.onNodeWithText("Tay cầm ảo").performClick()
         settle()
-        shot("cua-hang-4-tay-cam-ao")
+        shot("cua-hang-3-tay-cam-ao")
     }
 
     @Config(qualifiers = "+night")
     @Test fun storeScreenshotsDark() {
         show()
-        shot("cua-hang-5-thu-vien-toi")
+        shot("cua-hang-4-thu-vien-toi")
     }
 
     private fun show() {
         // Game đầu danh sách vừa chơi: khung "Tiếp tục chơi" có bìa và thời gian chơi.
-        AppGraph.prefs.addPlayTime(sample[0].key, 95 * 60_000L)
+        if (AppGraph.prefs.playTime(sample[0].key) == 0L) AppGraph.prefs.addPlayTime(sample[0].key, 95 * 60_000L)
         rule.setContent {
             MonikaTheme {
                 WindowKindProvider(gamepad = false) {
@@ -167,10 +157,9 @@ class PlayStoreShotsTest {
                                 lockedHint = "", lockedAction = "", emptyMessage = "",
                             )
                         } }
-                        Screen.DETAIL -> GameDetailScreen(sample.first(), onPlay = {}, onBack = {})
                         Screen.GHEP -> GhepScreen(
                             GhepState.Ready(
-                                PatchInfo("mau", "Rừng điểm ảnh", "java", version = "1.2", signed = true),
+                                PatchInfo("mau", "Rừng điểm ảnh", "java", version = "1.2"),
                                 FoundRom("content://mau", "rung-diem-anh.jar", 838_861),
                             ),
                             onPickFolder = {}, onRescan = {}, onChoose = {}, onApply = {}, onClose = {},
@@ -190,7 +179,6 @@ class PlayStoreShotsTest {
 
     private fun settle() {
         repeat(4) {
-            Thread.sleep(150) // dung lượng game đo trên luồng IO thật
             rule.mainClock.advanceTimeBy(500)
             rule.runOnUiThread { shadowOf(Looper.getMainLooper()).idle(); Snapshot.sendApplyNotifications() }
         }
