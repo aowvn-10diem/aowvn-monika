@@ -44,6 +44,32 @@ val playCoreAbis: Map<String, List<String>> = if (!playModules) emptyMap() else 
     }.toSortedMap()
 }
 
+// Màn Cài đặt → Giấy phép của bản Play: tên, giấy phép, nguồn ghim của mọi lõi và thành phần đóng trong AAB.
+// Đọc từ hai tệp khóa (luôn, không phụ thuộc cờ module) nên màn này khớp đúng thứ đã đóng gói.
+// Dạng "tên|giấy phép|nguồn|phiên bản;…"; GPL/MPL đòi chỉ cho người nhận chỗ lấy mã nguồn.
+val playLicenses: String = run {
+    val slurper = groovy.json.JsonSlurper()
+    @Suppress("UNCHECKED_CAST")
+    val lock = slurper.parse(rootProject.file("engines/play-cores.lock.json")) as Map<String, Any?>
+    @Suppress("UNCHECKED_CAST")
+    val sources = (slurper.parse(rootProject.file("engines/sources.lock.json")) as Map<String, Any?>)["cores"] as Map<String, Map<String, Any?>>
+    @Suppress("UNCHECKED_CAST")
+    val cores = (lock["cores"] as Map<String, Map<String, Any?>>).toSortedMap().map { (core, def) ->
+        val src = sources[core] ?: error("play-cores.lock.json: lõi $core thiếu nguồn trong sources.lock.json")
+        listOf(core, def["license"], src["repository"], src["commit"])
+    }
+    @Suppress("UNCHECKED_CAST")
+    val ruffle = lock["ruffle"] as Map<String, Any?>
+    val rows = cores + listOf(
+        listOf("ruffle", ruffle["license"], "https://www.npmjs.com/package/${ruffle["package"]}", ruffle["version"]),
+        listOf("J2ME Loader", "Apache-2.0", "https://github.com/nikita36078/J2ME-Loader", "assets/licenses/j2me-loader.txt"),
+        listOf("Fluent UI System Icons", "MIT", "https://github.com/microsoft/fluentui-system-icons", "assets/licenses/fluent-system-icons.txt"),
+    )
+    rows.joinToString(";") { row ->
+        row.joinToString("|") { v -> v.toString().also { require(Regex("[^|;\"\\\\]+").matches(it)) { "Giá trị giấy phép lạ: $it" } } }
+    }
+}
+
 android {
     namespace = "vn.aow.monika"
     // V152: Android 16 (API 36). targetSdk 36 → bắt buộc edge-to-edge, màn lớn bỏ khoá xoay, predictive back mặc định.
@@ -82,6 +108,7 @@ android {
             buildConfigField("String", "REMOTE_CONFIG_URL", "\"\"")
             buildConfigField("boolean", "APK_DOWNLOAD_ALLOWED", "false")
             // V212 PR 2b: "lõi:abi|abi;…" các lõi phát qua module tải khi cần; rỗng = lõi đóng sẵn trong gói chính.
+            buildConfigField("String", "PLAY_LICENSES", "\"" + playLicenses + "\"")
             buildConfigField(
                 "String", "PLAY_CORE_MODULES",
                 "\"" + playCoreAbis.entries.joinToString(";") { (core, abis) -> core + ":" + abis.joinToString("|") } + "\"",
