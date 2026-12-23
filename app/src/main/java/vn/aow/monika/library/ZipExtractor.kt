@@ -4,6 +4,7 @@ import net.lingala.zip4j.ZipFile
 import net.lingala.zip4j.exception.ZipException
 import java.io.File
 import java.io.IOException
+import vn.aow.monika.ui.FlavorText
 import vn.aow.monika.util.SafeZipPath
 
 /** Giải nén .zip bằng zip4j (Java thuần): ZipCrypto + AES-256, tên file tiếng Việt, chặn đường dẫn thoát khỏi thư mục đích. */
@@ -59,8 +60,8 @@ object ZipExtractor {
             }
         }
         throw ArchiveExtractor.PasswordException(
-            if (sawPassword && candidates.size > 1) "Sai mật khẩu file nén. Hãy nhập đúng mật khẩu (thường ghi cuối bài viết)."
-            else "File nén có mật khẩu. Hãy nhập mật khẩu (thường ghi cuối bài viết)."
+            if (sawPassword && candidates.size > 1) "Sai mật khẩu file nén. Hãy nhập đúng mật khẩu${FlavorText.PASSWORD_AT_END}."
+            else "File nén có mật khẩu. Hãy nhập mật khẩu${FlavorText.PASSWORD_AT_END}."
         )
     }
 }

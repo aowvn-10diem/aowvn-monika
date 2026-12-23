@@ -124,6 +124,8 @@ data class MonikaConfig(
     val security: SecurityConfig = SecurityConfig(),
     /** G3 "Ghép bản Việt hóa": kho gợi ý bản vá theo ROM gốc (nhận diện bằng hash, không chứa ROM/link ROM). */
     val patches: List<PatchEntry> = emptyList(),
+    /** Các mục của Trang chủ bản APK. */
+    val home: HomeConfig = HomeConfig(),
 ) {
     fun system(id: String): SystemDef? = systems.firstOrNull { it.id == id }
 

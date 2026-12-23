@@ -26,6 +26,16 @@ FORBIDDEN_TEXT = (
     'ủng hộ', 'Ủng hộ', 'chuyển khoản', 'Chuyển khoản',
     'vietqr', 'VietQR', 'donate', 'Donate', 'DONATE',
 )
+# PM 22/12 (Thư viện là trung tâm, [A65] [A68] [A95]): bản Play chỉ mời thêm game người chơi ĐÃ CÓ trong máy.
+# Cụm chữ mời tải game hay sang web aow.vn chưa từng có trong mã dùng chung → chặn thẳng ở DEX, tài nguyên và catalog.
+# (Không chặn "Tải game"/"aow.vn" trần ở mức APK: mã chung còn tên kênh thông báo và địa chỉ cấu hình mà bản Play
+#  không hiện ra; phần chữ hiện ra được chặn ở mức nguồn bên dưới.)
+DOWNLOAD_INVITE_TEXT = (
+    'Tải thêm game', 'tải thêm game', 'Tải game về', 'tải game về', 'Tải game tại', 'tải game tại',
+    'Tải game trên', 'tải game trên', 'Tải game miễn phí', 'tải game miễn phí', 'Link tải game', 'link tải game',
+    'Vào aow.vn', 'vào aow.vn', 'trên web aow', 'Trang web aow', 'trang web aow', 'Tìm game trên aow', 'tìm game trên aow',
+)
+FORBIDDEN_TEXT = FORBIDDEN_TEXT + DOWNLOAD_INVITE_TEXT
 FORBIDDEN_PERMISSIONS = (
     'REQUEST_INSTALL_PACKAGES', 'MANAGE_EXTERNAL_STORAGE', 'QUERY_ALL_PACKAGES',
     # [A65] :j2me kéo micro, vị trí, Bluetooth và shortcut vào manifest chung — bản Play gỡ hết.
@@ -43,6 +53,10 @@ NETWORK_CODE_TEXT = (
 # lõi, engine, trình chạy và hệ máy. Mục dữ liệu không phải mã (vd. danh sách chặn quảng cáo) do bộ lọc khác xử lý.
 CATALOG_NETWORK_TEXT = ('buildbot.libretro.com', 'releases/download', 'cdn.jsdelivr.net', 'unpkg.com')
 CATALOG_CODE_SECTIONS = ('app', 'cores', 'modules', 'webPlayers', 'systems', 'externalApps', 'downloadHosts')
+# V212 PR 2b: thư viện Play Feature Delivery (chỉ bản Play) có thể khai <queries> để thấy Cửa hàng Google Play trên
+# Android 11+. Chỉ cho đúng gói Play Store và intent gắn với dịch vụ Play Core; mọi truy vấn khác vẫn bị chặn.
+ALLOWED_QUERY_PACKAGES = frozenset({'com.android.vending'})
+ALLOWED_QUERY_ACTION_PREFIX = 'com.google.android.play.core.'
 REQUIRED_ASSETS = (
     'assets/licenses/j2me-loader.txt', 'assets/licenses/fluent-system-icons.txt',
     'assets/rgss/monika-win32api.rb', 'assets/rgss/monika-ruby18.rb',
@@ -58,6 +72,57 @@ def decoded_manifest(apk, raw):
     if not aapt:
         raise ValueError('Cần aapt2 để kiểm manifest nhị phân')
     return subprocess.check_output([aapt, 'dump', 'xmltree', str(apk), '--file', 'AndroidManifest.xml'], text=True)
+
+
+def query_problems(manifest):
+    """Mọi khối <queries> trong manifest (XML hoặc bản `aapt2 dump xmltree`), trả danh sách mục không được phép."""
+    import re
+    import xml.etree.ElementTree as ET
+    problems, blocks = [], 0
+    if manifest.lstrip().startswith('<'):
+        android = '{http://schemas.android.com/apk/res/android}name'
+        try:
+            root = ET.fromstring(manifest)
+        except ET.ParseError:
+            return ['manifest không đọc được'] if '<queries' in manifest else []
+        for queries in root.iter('queries'):
+            blocks += 1
+            if not len(queries):
+                problems.append('queries rỗng')
+            for child in queries:
+                if child.tag == 'package' and child.get(android) in ALLOWED_QUERY_PACKAGES:
+                    continue
+                if child.tag == 'intent' and len(child) and all(
+                        e.tag == 'action' and (e.get(android) or '').startswith(ALLOWED_QUERY_ACTION_PREFIX) for e in child):
+                    continue
+                problems.append('queries/' + child.tag + ' ' + str(child.get(android)))
+        return problems
+    lines = manifest.splitlines()
+    for index, line in enumerate(lines):
+        if line.strip().split(' (')[0] != 'E: queries':
+            continue
+        blocks += 1
+        depth = len(line) - len(line.lstrip())
+        body = []
+        for inner in lines[index + 1:]:
+            if len(inner) - len(inner.lstrip()) <= depth:
+                break
+            body.append(inner.strip())
+        elements = [b.split(' (')[0][3:] for b in body if b.startswith('E: ')]
+        names = re.findall(r':name\(0x01010003\)="([^"]*)"', '\n'.join(body))
+        if not elements:
+            problems.append('queries rỗng')
+        for element in elements:
+            if element not in ('package', 'intent', 'action'):
+                problems.append('queries/' + element)
+        for value in names:
+            if value not in ALLOWED_QUERY_PACKAGES and not value.startswith(ALLOWED_QUERY_ACTION_PREFIX):
+                problems.append('queries ' + value)
+        if elements.count('intent') > elements.count('action'):
+            problems.append('queries/intent không có action')
+    if blocks == 0 and ('<queries' in manifest or 'E: queries ' in manifest):
+        problems.append('queries')
+    return problems
 
 
 def check_no_network_code(archive, dex_files, catalog_raw):
@@ -206,6 +271,99 @@ def check_v212(apk):
     check_no_data_sync(manifest)
 
 
+# --- PM 22/12: chữ trên giao diện bản Play không mời tải game, không dẫn sang web (quét nguồn, khối riêng) -----
+# Quét CHUỖI trong mã (bỏ chú thích) của giao diện bản Play và các màn dùng chung mà Thư viện Play vẽ.
+# So khớp không phân biệt hoa thường. "thư mục Tải xuống" là tên thư mục của Android nên được phép.
+PLAY_UI_SOURCE_DIRS = ('app/src/play/java/vn/aow/monika/ui', 'app/src/play/res')
+SHARED_PLAY_UI_SOURCES = tuple('app/src/main/java/vn/aow/monika/ui/' + name for name in (
+    'screens/LibraryPlayPage.kt', 'screens/LibraryTopBar.kt', 'screens/LibrarySections.kt', 'screens/LibraryFiles.kt',
+    'screens/LibraryTasks.kt', 'screens/LibraryFilter.kt', 'screens/LibraryFolderLabel.kt', 'screens/LibraryGamepad.kt',
+    'screens/GameDetailScreen.kt', 'screens/onboarding', 'ghep', 'screens/StorageSettings.kt',
+)) + tuple('app/src/main/java/vn/aow/monika/' + name for name in (
+    # Câu báo lỗi hiện nguyên văn trên màn Thư viện / Vá Việt hóa.
+    'library/ZipExtractor.kt', 'library/SevenZipExtractor.kt', 'library/SevenZipNative.kt', 'patch/RomPatcher.kt',
+))
+PLAY_UI_BANNED = (
+    'tải game', 'tải về', 'tải thêm game', 'tải miễn phí', 'link tải', 'liên kết tải', 'trang tải', 'nơi tải',
+    'tải từ web', 'tải từ trang', 'tải xuống', 'aow.vn', 'aowvn.org', 'trang web', 'web aow', 'xin game',
+    'tải trước game', 'bài viết',
+)
+PLAY_UI_ALLOWED = ('thư mục tải xuống',)
+
+
+def kotlin_string_literals(text):
+    """Chuỗi trong mã Kotlin (thường và \"\"\"thô\"\"\"), bỏ qua chú thích // và /* */."""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        if text.startswith('//', i):
+            end = text.find('\n', i)
+            i = n if end < 0 else end
+        elif text.startswith('/*', i):
+            end = text.find('*/', i + 2)
+            i = n if end < 0 else end + 2
+        elif text.startswith('"""', i):
+            end = text.find('"""', i + 3)
+            end = n if end < 0 else end
+            out.append(text[i + 3:end])
+            i = end + 3
+        elif text[i] == '"':
+            j, buf = i + 1, []
+            while j < n and text[j] not in '"\n':
+                buf.append(text[j:j + 2] if text[j] == '\\' else text[j])
+                j += 2 if text[j] == '\\' else 1
+            out.append(''.join(buf))
+            i = j + 1
+        elif text[i] == "'" and i + 2 < n:
+            # Ký tự đơn ('"', '\'') không mở chuỗi.
+            j = text.find("'", i + 2 if text[i + 1] == '\\' else i + 1)
+            i = i + 1 if j < 0 or j - i > 8 else j + 1
+        else:
+            i += 1
+    return out
+
+
+def _xml_text(text):
+    import re
+    return [re.sub(r'<!--.*?-->', '', text, flags=re.S)]
+
+
+def download_wording(strings):
+    """Các cụm bị cấm trong danh sách chuỗi (đã bỏ cụm được phép)."""
+    hits = []
+    for value in strings:
+        low = value.casefold()
+        for allowed in PLAY_UI_ALLOWED:
+            low = low.replace(allowed, '')
+        hits += [(word, value) for word in PLAY_UI_BANNED if word in low]
+    return hits
+
+
+def play_ui_download_hits(root, shared=SHARED_PLAY_UI_SOURCES):
+    """'tệp: cụm | chuỗi' cho mọi chuỗi giao diện bản Play có chữ mời tải game / sang web."""
+    root = Path(root)
+    files = []
+    for relative in PLAY_UI_SOURCE_DIRS + tuple(shared):
+        path = root / relative
+        if path.is_file():
+            files.append(path)
+        elif path.is_dir():
+            files += sorted(p for p in path.rglob('*') if p.suffix in ('.kt', '.xml'))
+        elif relative in shared:
+            raise ValueError('Danh sách màn dùng chung của Thư viện Play trỏ tới tệp không còn: ' + relative)
+    hits = []
+    for path in files:
+        text = path.read_text(encoding='utf-8')
+        strings = kotlin_string_literals(text) if path.suffix == '.kt' else _xml_text(text)
+        hits += ['%s: %s | %s' % (path.relative_to(root).as_posix(), word, value[:80]) for word, value in download_wording(strings)]
+    return hits
+
+
+def check_play_ui_sources(root, shared=SHARED_PLAY_UI_SOURCES):
+    hits = play_ui_download_hits(root, shared)
+    if hits:
+        raise ValueError('Giao diện bản Play còn chữ mời tải game hoặc dẫn sang web:\n' + '\n'.join(hits))
+
+
 def check(apk):
     with zipfile.ZipFile(apk) as archive:
         if any(name.endswith('/donate_qr.webp') for name in archive.namelist()):
@@ -216,7 +374,7 @@ def check(apk):
         manifest = decoded_manifest(apk, archive.read('AndroidManifest.xml'))
         if 'com.aow.monika.play' not in manifest:
             raise ValueError('Sai applicationId bản Play')
-        if any(p in manifest for p in FORBIDDEN_PERMISSIONS) or '<queries' in manifest or 'E: queries ' in manifest:
+        if any(p in manifest for p in FORBIDDEN_PERMISSIONS) or query_problems(manifest):
             raise ValueError('Manifest Play còn quyền hoặc queries bị cấm')
         dex_files = [n for n in archive.namelist() if n.startswith('classes') and n.endswith('.dex')]
         if not dex_files:
@@ -266,4 +424,8 @@ if __name__ == '__main__':
     check(args.apk)
     check_v212(args.apk)
     enforce_page_alignment(args.apk, args.page_align)
+    # Chạy từ bản checkout (CI, truoc-khi-push): quét luôn chữ trên giao diện bản Play ở mã nguồn.
+    repo = Path(__file__).resolve().parent.parent
+    if (repo / 'app/src/play').is_dir():
+        check_play_ui_sources(repo)
     print('Play APK: mã, manifest và catalog đạt kiểm tra V150')

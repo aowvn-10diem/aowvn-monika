@@ -3,8 +3,6 @@ package vn.aow.monika.library
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
-import android.os.Build
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
@@ -27,7 +25,7 @@ class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val file = File(inputData.getString(KEY_FILE) ?: return Result.failure())
         if (!file.exists()) return Result.failure()
         // Android 12+ có thể không cho chạy dịch vụ nền từ lúc này; khi đó vẫn giải nén bình thường.
-        runCatching { setForeground(getForegroundInfo()) }
+        runCatching { WorkerForeground.enter(this, getForegroundInfo()) } // diag: bỏ qua không vào được dịch vụ nền thì vẫn giải nén bình thường
 
         // Cập nhật % trên thông báo đang chạy.
         val nm = applicationContext.getSystemService(NotificationManager::class.java)
@@ -44,6 +42,7 @@ class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             Importer.importFile(applicationContext, file, deleteSource = true, AppGraph.config.current.archivePasswords, progress)
         } finally {
             GameTasks.remove(taskId)
+            WorkerForeground.clear(applicationContext, NOTIFICATION_ID)
         }
         meta?.let { m ->
             GameMeta.write(result.dir, m)
@@ -77,11 +76,7 @@ class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
     private fun foregroundInfo(name: String, percent: Int?): ForegroundInfo {
         val notification = Notifier.progress(applicationContext, "Đang giải nén", name, percent)
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            ForegroundInfo(NOTIFICATION_ID, notification)
-        }
+        return WorkerForeground.info(NOTIFICATION_ID, notification)
     }
 
     companion object {

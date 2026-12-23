@@ -1,8 +1,6 @@
 package vn.aow.monika.ui.screens
 
-import vn.aow.monika.ui.theme.MonikaIcon
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import vn.aow.monika.ui.theme.MonikaWordmark
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -10,17 +8,11 @@ import vn.aow.monika.feed.Thumbs
 import vn.aow.monika.community.Community
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.collectAsState
-import androidx.annotation.DrawableRes
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,13 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -44,199 +29,126 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import vn.aow.monika.AppGraph
 import vn.aow.monika.R
 import vn.aow.monika.feed.Post
 import vn.aow.monika.ui.Routes
-import vn.aow.monika.ui.theme.CircleButton
-import vn.aow.monika.ui.theme.EmptyState
-import vn.aow.monika.ui.theme.GradientButton
 import vn.aow.monika.ui.theme.Monika
-import vn.aow.monika.ui.theme.MonikaCard
-import vn.aow.monika.ui.theme.MonikaHeader
 import vn.aow.monika.ui.theme.Radius
 import vn.aow.monika.ui.theme.Screen
-import vn.aow.monika.ui.theme.SectionHeader
-import vn.aow.monika.ui.theme.Spinner
-import vn.aow.monika.ui.theme.Tag
-import vn.aow.monika.ui.theme.artworkScrim
 import vn.aow.monika.ui.theme.pressable
 import vn.aow.monika.ui.theme.primaryGradient
-import vn.aow.monika.ui.theme.secondaryGradient
+import androidx.lifecycle.viewmodel.compose.viewModel
+import vn.aow.monika.library.Game
 
-private data class QuickAction(val title: String, val subtitle: String, @DrawableRes val icon: Int, val brush: Brush, val route: String)
+/** Số bài tải thêm ngoài thẻ lớn và "Mới đăng" để "Hôm nay chơi gì" có bài mà chọn, vẫn trong một lượt gọi. */
+private const val DAILY_POOL = 15
 
 @Composable
 fun HomeScreen(onOpenPost: (Post) -> Unit, onGo: (String) -> Unit) {
-    val c = Monika.colors
     val context = LocalContext.current
-    var refresh by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
     // [A109] bản chính chủ bật sẵn bài viết, bản khác mặc định tắt (V193 G1); bật/tắt ngay trên màn, không cần vào Cài đặt.
     var feedOn by remember { mutableStateOf(AppGraph.feedEnabled) }
     // V212: quyền thông báo xin lúc người chơi bật bài viết, không xin lúc mở app.
     val askNotifications = rememberNotificationAsk()
-    val bottomClearance = vn.aow.monika.ui.theme.dockContentClearance()
-    // [A78] V154: bản bị đóng gói lại bằng khóa khác → cảnh báo đỏ (chỉ cảnh báo, vẫn chạy được).
     val cfg by AppGraph.config.config.collectAsState()
-    // Hiện ngay bản đã lưu (lần trước), rồi tải bản mới ở nền → quay lại Trang chủ không phải chờ.
-    val posts by produceState<Result<List<Post>>?>(AppGraph.feed.cachedList(HOME_KEY)?.let { Result.success(it) }, refresh, feedOn) {
-        if (!feedOn) { value = null; return@produceState }
-        value = AppGraph.feed.cachedList(HOME_KEY)?.let { Result.success(it) }
-        val fresh = runCatching { AppGraph.feed.fetchList(HOME_KEY, max = 12) }
-        if (fresh.isSuccess || value == null) value = fresh
-        vn.aow.monika.ui.Inbox.tick.value++ // Có bài mới → chấm đỏ trên nút Menu.
-        fresh.getOrNull()?.let { prefetchImages(context, it) }
+    val home = cfg.home
+    val prefs = AppGraph.prefs
+
+    // Sống cùng Trang chủ: sang màn khác rồi quay lại không tải lại, chỗ đang cuộn giữ nguyên.
+    val feed: HomeFeed = viewModel { HomeFeed() }
+    val maxAge = home.refreshMinutes * 60_000L
+    val loadHome = {
+        val app = context.applicationContext
+        feed.load(HOME_KEY, null, home.heroCount + home.shelfSize + DAILY_POOL, maxAge) { fresh ->
+            feed.retryFailed() // Mạng đã có lại → các kệ từng hỏng được thử lại.
+            vn.aow.monika.ui.Inbox.tick.value++ // Có bài mới → chấm đỏ trên nút Menu.
+            prefetchImages(app, fresh, home.heroCount, home.shelfSize)
+        }
     }
-    // Game đang chơi dở (quét thư viện ở nền nếu chưa có).
-    val playedTick by AppGraph.prefs.playedTick.collectAsState()
-    val continueGame by produceState(AppGraph.library.lastPlayed(AppGraph.prefs), playedTick) {
-        value = withContext(Dispatchers.IO) { runCatching { AppGraph.library.lastPlayed(AppGraph.prefs, AppGraph.library.list()) }.getOrNull() }
+    LaunchedEffect(Unit) { feed.retryFailed() }
+
+    // Thư viện quét ở nền; chơi xong (playedTick) thì tính lại.
+    val playedTick by prefs.playedTick.collectAsState()
+    val scanned by produceState<List<Game>?>(null, playedTick) {
+        value = withContext(Dispatchers.IO) { runCatching { AppGraph.library.list() }.getOrNull() }
     }
-    val quick = remember {
-        listOf(
-            QuickAction("Game", "Khám phá game", R.drawable.ic_fluent_games_24_regular, primaryGradient(), Routes.GAMES),
-            QuickAction("Thư viện", "Game của bạn", R.drawable.ic_fluent_library_24_regular, Brush.linearGradient(listOf(Color(0xFF9975FF), Color(0xFF638EFF))), Routes.EMULATOR),
-            QuickAction("Tải xuống", "Quản lý file", R.drawable.ic_fluent_arrow_download_24_regular, Brush.linearGradient(listOf(Color(0xFF63D68A), Color(0xFF66CFF3))), Routes.DOWNLOADS),
-        )
+    val games = scanned.orEmpty()
+    val continueGame = remember(scanned, playedTick) {
+        scanned?.let { AppGraph.library.lastPlayed(prefs, it) } ?: AppGraph.library.lastPlayed(prefs)
+    }
+    val sections = remember(home, scanned, playedTick, cfg.systems) { orderSections(home.sections, games, cfg.systems, prefs::playCount) }
+    val unplayed = remember(scanned, playedTick, home) { unplayedGames(games, prefs::playCount, prefs::lastPlayed, home.shelfSize) }
+
+    val latest = feed.list(HOME_KEY)
+    val today = remember { System.currentTimeMillis().let { (it + java.util.TimeZone.getDefault().getOffset(it)) / 86_400_000L } }
+    val shift = feed.dailyShift
+    val daily = remember(latest.posts, shift, home, today) {
+        val posts = latest.posts.orEmpty()
+        val labels = home.sections.filter { it.type == "shelf" }.map { it.label }.toSet()
+        dailyPick(posts, labels, posts.take(home.heroCount + home.shelfSize).map { it.id }.toSet(), today, shift)
     }
 
     val launchGame = rememberGameLaunch { g, result ->
-        if (result == vn.aow.monika.runner.LaunchResult.Started) AppGraph.prefs.markPlayed(g.key)
+        if (result == vn.aow.monika.runner.LaunchResult.Started) prefs.markPlayed(g.key)
         else onGo(Routes.EMULATOR)
     }
 
-    Screen {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomClearance)) {
-            item {
-                // Header gọn: logo Monika bên trái, ủng hộ và avatar bên phải (menu + thông báo nằm ở nút Menu dưới đáy).
-                Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.weight(1f)) { MonikaWordmark(Modifier.height(44.dp)) }
-                    vn.aow.monika.donate.DonationButton()
-                    Spacer(Modifier.width(8.dp))
-                    AvatarButton(onGo)
-                }
+    val ui = HomeUi(
+        sections = sections, feedOn = feedOn, heroCount = home.heroCount, shelfSize = home.shelfSize, maxShelves = home.maxShelves,
+        home = latest, shelf = { feed.list(shelfKey(it)) }, continueGame = continueGame, unplayed = unplayed,
+        daily = daily, channels = cfg.community.shown(),
+    )
+    val actions = HomeActions(
+        openPost = onOpenPost,
+        openShelf = { label -> GamesFilter.request(label); onGo(Routes.GAMES) },
+        openLibrary = { onGo(Routes.EMULATOR) },
+        playGame = { launchGame(it) },
+        openGame = { openGamePage(context, it) },
+        nextDaily = { feed.dailyShift++ },
+        openChannel = { Community.open(context, it.url) },
+        loadHome = loadHome,
+        loadShelf = { label -> feed.load(shelfKey(label), label, home.shelfSize, maxAge) },
+    )
+    val slots = HomeSlots(
+        header = {
+            // Header gọn: logo Monika bên trái, ủng hộ và avatar bên phải (menu + thông báo nằm ở nút Menu dưới đáy).
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) { MonikaWordmark(Modifier.height(44.dp)) }
+                vn.aow.monika.donate.DonationButton()
+                Spacer(Modifier.width(8.dp))
+                AvatarButton(onGo)
             }
-            item { OfficialBuildWarning(vn.aow.monika.security.OfficialCertPin.OFFICIAL_APK_CERT_SHA256, OFFICIAL_BUILD_WARNING) }
-            val list = posts?.getOrNull()
-            when {
-                !feedOn -> item { FeedOff { AppGraph.setFeedEnabled(true); feedOn = true; askNotifications() } }
-                posts == null -> item { FeedStatus(true) { refresh++ } }
-                list.isNullOrEmpty() -> item { FeedStatus(false) { refresh++ } }
-                else -> item { HeroCarousel(list.take(3), onOpenPost) }
-            }
-            continueGame?.let { g ->
-                item { SectionHeader("Đang chơi dở", "Thư viện", { onGo(Routes.EMULATOR) }) }
-                item {
-                    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        ContinueCard(g) {
-                            launchGame(g)
-                        }
-                    }
-                }
-            }
-            item { SupportStrip(Modifier.padding(horizontal = 16.dp)) }
-            item { CheckinStrip() }
-            item { SystemChips { label -> GamesFilter.pending = label; onGo(Routes.GAMES) } }
-            if (!list.isNullOrEmpty() && list.size > 3) {
-                item { SectionHeader("Game nổi bật", "Xem tất cả", { onGo(Routes.GAMES) }) }
-                item {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(list.drop(3), key = { it.id }) { p -> FeaturedCard(p) { onOpenPost(p) } }
-                    }
-                }
-            }
-            item { CommunitySection() }
-            // Một thẻ SupportStrip ở đầu trang; không lặp thẻ Donate ở cuối.
-        }
-    }
-}
+        },
+        // [A78] V154: bản bị đóng gói lại bằng khóa khác → cảnh báo đỏ (chỉ cảnh báo, vẫn chạy được).
+        warning = { OfficialBuildWarning(vn.aow.monika.security.OfficialCertPin.OFFICIAL_APK_CERT_SHA256, OFFICIAL_BUILD_WARNING) },
+        feedNotice = {
+            if (!feedOn) FeedOff { AppGraph.setFeedEnabled(true); feedOn = true; askNotifications() }
+            else FeedStatus(false) { feed.retry(HOME_KEY); feed.retryFailed(); loadHome() }
+        },
+        support = { SupportStrip() },
+        checkin = { CheckinStrip() },
+        chips = { SystemChips { label -> GamesFilter.request(label); onGo(Routes.GAMES) } },
+        notify = { NewPostNotifyCard() },
+    )
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun HeroCarousel(posts: List<Post>, onOpen: (Post) -> Unit) {
-    val pager = rememberPagerState { posts.size }
-    // Tự chuyển slide mỗi 4 giây; đang vuốt tay thì chờ, máy tắt hiệu ứng thì không tự chạy.
-    val motion = Monika.motion
-    val dragging by pager.interactionSource.collectIsDraggedAsState()
-    LaunchedEffect(posts.size, dragging, motion.enabled) {
-        if (posts.size < 2 || dragging || !motion.enabled) return@LaunchedEffect
-        while (true) {
-            kotlinx.coroutines.delay(4_000)
-            val next = (pager.currentPage + 1) % posts.size
-            pager.animateScrollToPage(next, animationSpec = androidx.compose.animation.core.tween(motion.slow * 2, easing = motion.easing))
-        }
-    }
-    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        HorizontalPager(pager, pageSpacing = 12.dp) { i ->
-            val p = posts[i]
-            val interaction = remember { MutableInteractionSource() }
-            Box(Modifier.fillMaxWidth().height(330.dp).clip(Radius.hero).background(Monika.colors.surfaceDark).pressable(interaction, { onOpen(p) }, target = 0.98f)) {
-                AsyncImage(Thumbs.hero(p.thumbnail), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(artworkScrim()))
-                Column(Modifier.align(Alignment.BottomStart).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Tag(if (i == 0) "Mới nhất" else "Nổi bật", accent = true)
-                    Text(p.title, style = Monika.type.sectionTitle, color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Text(p.labels.take(2).joinToString(" · "), style = Monika.type.caption, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
-                    GradientButton("Xem ngay", { onOpen(p) }, height = 48.dp)
-                }
-            }
-        }
-        Row(Modifier.align(Alignment.BottomEnd).padding(24.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(posts.size) { i ->
-                Box(Modifier.size(if (i == pager.currentPage) 8.dp else 6.dp).clip(Radius.pill).background(Color.White.copy(alpha = if (i == pager.currentPage) 1f else 0.5f)))
-            }
-        }
-    }
+    Screen { HomeContent(ui, actions, slots, vn.aow.monika.ui.theme.dockContentClearance()) }
 }
 
 internal const val HOME_KEY = "home"
 
-/** Tải trước ảnh (thẻ lớn + ảnh đầu bài) vào bộ đệm → vuốt thẻ / mở bài hiện ảnh ngay. */
-private fun prefetchImages(context: android.content.Context, posts: List<Post>) {
+/** Tải trước ảnh (thẻ lớn + bìa "Mới đăng") vào bộ đệm → vuốt thẻ / mở bài hiện ảnh ngay. */
+private fun prefetchImages(context: android.content.Context, posts: List<Post>, heroCount: Int, shelfSize: Int) {
     val loader = coil.Coil.imageLoader(context)
-    posts.take(3).forEach { loader.enqueue(coil.request.ImageRequest.Builder(context).data(Thumbs.hero(it.thumbnail)).build()) }
-    posts.drop(3).forEach { loader.enqueue(coil.request.ImageRequest.Builder(context).data(Thumbs.cover(it.thumbnail)).build()) }
-}
-
-@Composable
-private fun QuickActionCard(q: QuickAction, modifier: Modifier, onClick: () -> Unit) {
-    MonikaCard(modifier, dark = true, shape = Radius.large, padding = PaddingValues(12.dp), onClick = onClick) {
-        Box(Modifier.size(44.dp).clip(Radius.thumb).background(q.brush), contentAlignment = Alignment.Center) {
-            MonikaIcon(q.icon, null, Modifier.size(24.dp), tint = Color.White)
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(q.title, style = Monika.type.bodyStrong, color = Color.White, maxLines = 1)
-        Text(q.subtitle, style = Monika.type.caption, color = Monika.colors.textOnDarkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun FeaturedCard(p: Post, onClick: () -> Unit) {
-    val c = Monika.colors
-    val interaction = remember { MutableInteractionSource() }
-    Column(Modifier.width(170.dp).pressable(interaction, onClick, target = 0.97f)) {
-        AsyncImage(
-            Thumbs.cover(p.thumbnail), null, contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth().aspectRatio(0.8f).clip(Radius.medium).background(c.surfaceSoft),
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(p.title, style = Monika.type.bodyStrong, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            p.labels.firstOrNull()?.let { Tag(shortLabel(it)) }
-            Text(formatDate(p.published), style = Monika.type.caption, color = c.textSecondary, maxLines = 1)
-        }
-    }
+    posts.take(heroCount).forEach { loader.enqueue(coil.request.ImageRequest.Builder(context).data(Thumbs.hero(it.thumbnail)).build()) }
+    posts.drop(heroCount).take(shelfSize).forEach { loader.enqueue(coil.request.ImageRequest.Builder(context).data(Thumbs.cover(it.thumbnail)).build()) }
 }
 
 /** "Game NDS Việt Hóa" → "NDS". */
@@ -266,34 +178,4 @@ private fun AvatarButton(onGo: (String) -> Unit) {
         if (photo != null) AsyncImage(photo, session?.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(Radius.pill))
         else androidx.compose.foundation.Image(painterResource(R.drawable.fluent3d_smiling_face), "Đăng nhập", Modifier.size(34.dp))
     }
-}
-
-/** Thẻ kêu gọi ủng hộ AowVN (thay hàng lối tắt cũ) + nút ủng hộ mở bảng chuyển khoản native. */
-@Composable
-private fun DonateBanner() {
-    val cfg by AppGraph.config.config.collectAsState()
-    var donationOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    Box(Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
-        MonikaCard(Modifier.fillMaxWidth(), dark = true, shape = Radius.hero, padding = PaddingValues(18.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                androidx.compose.foundation.Image(painterResource(R.drawable.fluent3d_smiling_face), null, Modifier.size(44.dp))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Monika miễn phí mãi mãi cho bạn yêu 💖", style = Monika.type.cardTitle, color = Monika.colors.textOnDark)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Nhưng chúng mình cũng phải nghĩ tới chi phí duy trì hệ thống và hỗ trợ các team Việt hóa. " +
-                            "Vậy nên đừng quên ủng hộ cho AowVN ngay tại đây nha!",
-                        style = Monika.type.body, color = Monika.colors.textOnDarkSecondary,
-                    )
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            GradientButton(
-                "Ủng hộ AowVN", { donationOpen = true }, Modifier.fillMaxWidth(),
-                icon = R.drawable.ic_fluent_heart_24_filled, height = 52.dp,
-            )
-        }
-    }
-    if (donationOpen) vn.aow.monika.donate.DonationSheet(cfg.account.donate, { donationOpen = false })
 }

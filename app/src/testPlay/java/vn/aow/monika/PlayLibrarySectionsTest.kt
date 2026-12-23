@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -24,6 +25,9 @@ import org.robolectric.annotation.GraphicsMode
 import vn.aow.monika.AppGraph
 import vn.aow.monika.ui.screens.LibraryScreen
 import vn.aow.monika.ui.screens.LibrarySection
+import vn.aow.monika.ui.screens.onboarding.OnboardingGate
+import vn.aow.monika.ui.screens.onboarding.OnboardingRoute
+import vn.aow.monika.ui.screens.onboarding.PLAY_ADD_NOTE
 import vn.aow.monika.ui.theme.MonikaTheme
 import java.io.File
 
@@ -60,7 +64,7 @@ class PlayLibrarySectionsTest {
         rule.onNodeWithText("Đọc").performClick()
         settle("Chưa có tài liệu")
         rule.onNodeWithText("Đọc").assertIsSelected()
-        rule.onNodeWithText("Chưa có game").assertDoesNotExist()
+        rule.onNodeWithText("Thư viện đang trống").assertDoesNotExist()
         assertEquals("read", AppGraph.prefs.librarySection)
 
         rule.onNodeWithText("Tệp").performClick()
@@ -69,7 +73,7 @@ class PlayLibrarySectionsTest {
         assertEquals("files", AppGraph.prefs.librarySection)
 
         rule.onNodeWithText("Chơi").performClick()
-        settle("Chưa có game")
+        settle("Thư viện đang trống")
         rule.onNodeWithText("Chơi").assertIsSelected()
         assertEquals("play", AppGraph.prefs.librarySection)
     }
@@ -79,7 +83,7 @@ class PlayLibrarySectionsTest {
         openLibrary()
         settle("Chưa có tệp nào")
         rule.onNodeWithText("Tệp").assertIsSelected()
-        rule.onNodeWithText("Chưa có game").assertDoesNotExist()
+        rule.onNodeWithText("Thư viện đang trống").assertDoesNotExist()
         // Giá trị lạ vẫn quay về mục Chơi, không làm mất màn.
         assertEquals(LibrarySection.PLAY, LibrarySection.of("khong-co-muc-nay"))
     }
@@ -95,9 +99,27 @@ class PlayLibrarySectionsTest {
         rule.onNodeWithText("Chọn tệp có sẵn trong máy").assertExists()
     }
 
+    /** PM 22/12: lần đầu mở app vẫn qua màn chào (#811) trước, xong vào thẳng Thư viện (trang chủ bản Play). */
+    @Test fun firstLaunchRunsOnboardingThenLandsOnLibrary() {
+        AppGraph.prefs.onboardingDone = false
+        rule.setContent {
+            MonikaTheme {
+                OnboardingGate(skip = false, onboarding = { done -> OnboardingRoute(done) }, hasGames = { false }) {
+                    LibraryScreen(onSettings = {})
+                }
+            }
+        }
+        settle(PLAY_ADD_NOTE)
+        rule.onNodeWithText("Thư viện đang trống").assertDoesNotExist()
+        rule.onNodeWithText("Để sau").performClick()
+        settle("Thư viện đang trống")
+        rule.onNodeWithText("Ghép bản Việt hóa").assertExists()
+        assertTrue(AppGraph.prefs.onboardingDone)
+    }
+
     @Test fun libraryShowsNoDownloadOrDonationEntry() {
         openLibrary()
-        for (text in listOf("Ủng hộ", "VietQR", "Tải xuống", "Tải game", "Cập nhật APK")) {
+        for (text in listOf("Ủng hộ", "VietQR", "Tải xuống", "Tải game", "Tải về", "aow.vn", "Cập nhật APK")) {
             rule.onNodeWithText(text, substring = true).assertDoesNotExist()
         }
     }

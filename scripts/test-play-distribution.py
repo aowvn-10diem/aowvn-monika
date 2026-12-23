@@ -104,6 +104,39 @@ class PlayDistributionTest(unittest.TestCase):
             self.fixture(manifest=('<manifest package="com.aow.monika.play">' + value + '</manifest>').encode())
             with self.assertRaises(ValueError): scanner.check(self.apk)
 
+    def test_only_play_store_queries_from_play_core_are_allowed(self):
+        """V212 PR 2b: Play Feature Delivery được thấy Cửa hàng Google Play; truy vấn khác vẫn bị chặn."""
+        ns = 'xmlns:android="http://schemas.android.com/apk/res/android"'
+        ok = ['<queries><package android:name="com.android.vending"/></queries>',
+              '<queries><intent><action android:name="com.google.android.play.core.install.BIND_INSTALL_SERVICE"/>'
+              '</intent></queries>']
+        bad = ['<queries/>', '<queries><package android:name="com.example.game"/></queries>',
+               '<queries><intent><action android:name="android.intent.action.MAIN"/></intent></queries>',
+               '<queries><intent><action android:name="com.google.android.play.core.x"/>'
+               '<data android:scheme="https"/></intent></queries>',
+               '<queries><provider android:authorities="x"/></queries>', '<queries><intent/></queries>']
+        for value in ok + bad:
+            with self.subTest(value=value):
+                self.fixture(manifest=f'<manifest {ns} package="com.aow.monika.play">{value}</manifest>'.encode())
+                if value in ok:
+                    scanner.check(self.apk)
+                else:
+                    with self.assertRaises(ValueError): scanner.check(self.apk)
+
+    def test_queries_in_aapt_dump_are_checked_the_same_way(self):
+        name = 'A: http://schemas.android.com/apk/res/android:name(0x01010003)="{}" (Raw: "{}")'
+        def dump(*children):
+            return '\n'.join(['N: android=http://schemas.android.com/apk/res/android (line=2)',
+                              '  E: manifest (line=2)', '    E: queries (line=10)', *children,
+                              '    E: application (line=20)', '      E: activity (line=21)'])
+        good = dump('      E: package (line=11)', '        ' + name.format('com.android.vending', 'com.android.vending'))
+        self.assertEqual(scanner.query_problems(good), [])
+        for text in (dump(), dump('      E: package (line=11)', '        ' + name.format('com.other', 'com.other')),
+                     dump('      E: intent (line=11)', '        E: data (line=12)')):
+            with self.subTest(text=text):
+                self.assertTrue(scanner.query_problems(text))
+        self.assertEqual(scanner.query_problems('  E: manifest (line=2)\n    E: application (line=3)'), [])
+
     def test_catalog_turns_off_account_feed_forum_and_auto_send(self):
         self.fixture()
         scanner.check(self.apk)
@@ -114,6 +147,11 @@ class PlayDistributionTest(unittest.TestCase):
         self.assertEqual('', self.cfg['forum']['baseUrl'])
         self.assertFalse(self.cfg['forum']['enabled'])
         self.assertFalse(self.cfg['crash']['autoSend'])
+
+    def test_github_home_block_stays_out_of_the_play_catalog(self):
+        self.assertIn('home', self.source)
+        self.assertNotIn('home', self.cfg)
+        self.assertNotIn('trên aow.vn', json.dumps(self.cfg.get('home', {}), ensure_ascii=False))
 
     def test_restored_account_feed_forum_or_auto_send_is_rejected(self):
         patches = (
@@ -495,6 +533,94 @@ class PlayNoDataSyncTest(unittest.TestCase):
         self.assertEqual([], [k for k, m in cfg.get('modules', {}).items() if m.get('url')])
         for source_set in ('main', 'play'):
             self.assertFalse((ROOT / 'app/src' / source_set / 'assets/engines').exists(), 'Gói engine đóng sẵn làm PackWorker chạy')
+
+
+
+class PlayLibraryDownloadWordingTest(unittest.TestCase):
+    """PM 22/12: Thư viện Play chỉ mời thêm game người chơi đã có; không chữ nào về tải game hay web aow.vn."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+
+    def ui_file(self, body, name='X.kt'):
+        path = self.root / scanner.PLAY_UI_SOURCE_DIRS[0] / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding='utf-8')
+        return path
+
+    def test_current_play_ui_has_no_download_wording(self):
+        self.assertEqual([], scanner.play_ui_download_hits(ROOT))
+        scanner.check_play_ui_sources(ROOT)
+
+    def test_each_banned_phrase_in_play_ui_is_blocked(self):
+        for word in scanner.PLAY_UI_BANNED:
+            with self.subTest(word=word):
+                self.ui_file('@Composable fun A() { Text("Mời bạn %s ngay") }\n' % word.upper())
+                hits = scanner.play_ui_download_hits(self.root, shared=())
+                self.assertTrue(any(word in h for h in hits), hits)
+                with self.assertRaises(ValueError): scanner.check_play_ui_sources(self.root, shared=())
+
+    def test_raw_strings_and_xml_resources_are_scanned(self):
+        self.ui_file('val a = """Tải game ở đây"""\n')
+        self.assertTrue(scanner.play_ui_download_hits(self.root, shared=()))
+        self.ui_file('', 'X.kt')
+        res = self.root / scanner.PLAY_UI_SOURCE_DIRS[1] / 'values/strings.xml'
+        res.parent.mkdir(parents=True)
+        res.write_text('<resources><string name="a">Xem trên aow.vn</string></resources>', encoding='utf-8')
+        self.assertTrue(scanner.play_ui_download_hits(self.root, shared=()))
+
+    def test_comments_folder_name_and_plain_words_are_allowed(self):
+        self.ui_file(
+            '// Không có tải game, không link tải ngoài (aow.vn).\n'
+            '/* "Tải game" chỉ ở bản GitHub */\n'
+            'val a = "Chọn tệp, ví dụ trong thư mục Tải xuống."\n'
+            'val b = "Tải lại danh sách"; val c = "Đã gửi báo lỗi cho AowVN."\n'
+            'val d = "Game, file nén, tài liệu — app tự phân loại, không tải từ mạng."\n'
+            'val e = \'"\'; val f = "Thêm game"\n'
+        )
+        self.assertEqual([], scanner.play_ui_download_hits(self.root, shared=()))
+
+    def test_settings_password_and_preload_wording_cannot_come_back(self):
+        """Ba chỗ lượt duyệt #833 bắt được: Cài đặt dung lượng, câu lỗi mật khẩu/ROM, nhãn tải trước."""
+        main = 'app/src/main/java/vn/aow/monika/'
+        cases = {
+            main + 'ui/screens/StorageSettings.kt': 'Game tải từ aow.vn',
+            main + 'library/ZipExtractor.kt': 'Hãy nhập mật khẩu (thường ghi cuối bài viết).',
+            main + 'library/SevenZipExtractor.kt': 'Hãy nhập đúng mật khẩu (thường ghi trong bài viết).',
+            main + 'library/SevenZipNative.kt': 'Hãy nhập mật khẩu (thường ghi cuối bài viết).',
+            main + 'patch/RomPatcher.kt': 'Hãy dùng đúng ROM gốc (thường ghi trong bài viết).',
+        }
+        for relative, text in cases.items():
+            with self.subTest(file=relative):
+                self.assertIn(relative, scanner.SHARED_PLAY_UI_SOURCES)
+                path = self.root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('val a = "%s"\n' % text, encoding='utf-8')
+                self.assertTrue(scanner.play_ui_download_hits(self.root, shared=(relative,)))
+        self.ui_file('val a = "Tải trước game: Bật"\n')
+        self.assertTrue(scanner.play_ui_download_hits(self.root, shared=()))
+
+    def test_missing_shared_screen_is_reported(self):
+        with self.assertRaises(ValueError):
+            scanner.play_ui_download_hits(self.root, shared=('app/src/main/java/vn/aow/monika/ui/screens/KhongCo.kt',))
+
+    def test_apk_level_invite_phrases_are_absent_from_compiled_sources(self):
+        """Cụm chặn ở mức APK không được có sẵn trong chuỗi mã chung/Play, không thì CI đỏ oan."""
+        hits = []
+        for source_set in ('main', 'play'):
+            for path in (ROOT / 'app/src' / source_set).rglob('*.kt'):
+                for value in scanner.kotlin_string_literals(path.read_text(encoding='utf-8')):
+                    hits += ['%s: %s' % (path.name, t) for t in scanner.DOWNLOAD_INVITE_TEXT if t in value]
+        self.assertEqual([], hits)
+        self.assertTrue(set(scanner.DOWNLOAD_INVITE_TEXT) <= set(scanner.FORBIDDEN_TEXT))
+
+    def test_play_creates_no_download_or_article_notification_channel(self):
+        play = (ROOT / 'app/src/play/java/vn/aow/monika/MonikaApp.kt').read_text(encoding='utf-8')
+        self.assertIn('createChannels(this, webChannels = false)', play)
+        github = (ROOT / 'app/src/github/java/vn/aow/monika/MonikaApp.kt').read_text(encoding='utf-8')
+        self.assertNotIn('webChannels = false', github, 'Bản GitHub giữ kênh Tải game và Bài viết')
 
 
 if __name__ == '__main__': unittest.main()

@@ -6,10 +6,17 @@ Chỉ đọc tệp khóa và artifact đã dựng; không tải gì (Ruffle do w
   plan                     ma trận lõi × ABI bản Play, lấy từ kế hoạch dựng V198 (prepare-core-build.py)
   ruffle-url               in link tarball Ruffle đã ghim (chỉ registry.npmjs.org)
   ruffle --tarball --out   kiểm integrity/SHA-256 tarball và từng tệp, chép vào <out>/<assetDir>/
-  stage --artifacts --jni --assets --report
+  stage --artifacts --jni --assets --report [--modules]
                            kiểm gói lõi đã dựng (SHA256SUMS, manifest, commit, ABI, căn trang 16 KB, SHA khóa),
                            đổ .so vào <jni>/<abi>/lib<core>_libretro_android.so, tệp hệ thống vào
                            <assets>/play-cores/system/<core>.zip, ghi danh sách lõi + giấy phép vào <report>.
+                           Có --modules (V212 PR 2b): mỗi lõi vào thư mục module riêng <modules>/<core>/jni|assets/...
+                           (module Play Feature Delivery :playcore_<core>), gói chính không có lõi nào.
+  modules                  kiểm mỗi lõi trong tệp khóa có module playcores/<core> (tải khi cần, gộp vào APK chung,
+                           không mã) và tên hiện cho người chơi; in danh sách module
+  aab --aab (--modules|--base)
+                           kiểm lõi trong AAB nằm đúng chỗ: mỗi lõi trong module playcore_<core> của nó (--modules)
+                           hoặc trong gói chính (--base), không lẫn hai nơi
   apk --apk                kiểm APK tách từ AAB có đủ lõi, tệp hệ thống, Ruffle như tệp khóa; in bảng hệ có lõi
 """
 import argparse
@@ -41,6 +48,12 @@ SHA256 = re.compile(r"[0-9a-f]{64}")
 # Tệp hệ thống lõi: lấy thư mục nào trong mã nguồn đã ghim, nén dưới tiền tố nào (đúng như SystemFilesCache đọc).
 SYSTEM_FILES = {"ppsspp-system": ("assets/", "PPSSPP/")}
 ZIP_TIME = (2020, 1, 1, 0, 0, 0)
+# V212 PR 2b: module Play Feature Delivery của từng lõi (cấu hình chung ở build.gradle.kts gốc).
+MODULES_DIR = ROOT / "playcores"
+MODULE_TITLES = ROOT / "app/src/play/res/values/playcores.xml"
+MODULE_PREFIX = "playcore_"
+DIST_NS = "http://schemas.android.com/apk/distribution"
+ANDROID_NS = "http://schemas.android.com/apk/res/android"
 
 
 def _corebuild():
@@ -79,6 +92,47 @@ def load_play_lock(path=PLAY_LOCK):
         if core.get("systemFiles") not in (None, *SYSTEM_FILES):
             raise ValueError("Tệp hệ thống lõi chưa hỗ trợ: " + name)
     return lock
+
+
+def check_modules(play_lock, modules_dir=MODULES_DIR, titles=MODULE_TITLES):
+    """Mỗi lõi trong tệp khóa có đúng một module tải khi cần; không có module thừa (lõi đã gỡ khỏi bản Play)."""
+    import xml.etree.ElementTree as ET
+    cores = set(play_lock["cores"])
+    modules_dir, titles = Path(modules_dir), Path(titles)
+    present = {d.name for d in modules_dir.iterdir() if d.is_dir()} if modules_dir.is_dir() else set()
+    errors = [f"thiếu module playcores/{c}" for c in sorted(cores - present)]
+    errors += [f"module thừa playcores/{c} (lõi không còn trong tệp khóa)" for c in sorted(present - cores)]
+    names = {}
+    if titles.is_file():
+        names = {e.get("name"): (e.text or "").strip() for e in ET.parse(titles).getroot().iter("string")}
+    for core in sorted(cores & present):
+        manifest = modules_dir / core / "src/main/AndroidManifest.xml"
+        try:
+            root = ET.parse(manifest).getroot()
+        except (OSError, ET.ParseError) as error:
+            errors.append(f"{core}: manifest hỏng ({error})")
+            continue
+        module = root.find(f"{{{DIST_NS}}}module")
+        title = f"@string/{MODULE_PREFIX}title_{core}"
+        if module is None or module.get(f"{{{DIST_NS}}}title") != title:
+            errors.append(f"{core}: dist:module phải có dist:title=\"{title}\"")
+            continue
+        delivery = module.find(f"{{{DIST_NS}}}delivery")
+        if delivery is None or [c.tag for c in delivery] != [f"{{{DIST_NS}}}on-demand"]:
+            errors.append(f"{core}: chỉ được giao khi cần (dist:on-demand)")
+        fusing = module.find(f"{{{DIST_NS}}}fusing")
+        if fusing is None or fusing.get(f"{{{DIST_NS}}}include") != "true":
+            errors.append(f"{core}: thiếu dist:fusing include=true (APK chung tách từ AAB phải có lõi)")
+        app = root.find("application")
+        if app is None or app.get(f"{{{ANDROID_NS}}}hasCode") != "false" or len(app):
+            errors.append(f"{core}: module lõi không được có mã hay thành phần (application hasCode=false, rỗng)")
+        if any(child.tag not in (f"{{{DIST_NS}}}module", "application") for child in root):
+            errors.append(f"{core}: manifest module chỉ được có dist:module và application")
+        if not names.get(f"{MODULE_PREFIX}title_{core}"):
+            errors.append(f"{core}: thiếu tên module trong {titles.relative_to(ROOT) if titles.is_relative_to(ROOT) else titles}")
+    if errors:
+        raise ValueError("Module lõi bản Play chưa đạt:\n- " + "\n- ".join(errors))
+    return [MODULE_PREFIX + c for c in sorted(cores)]
 
 
 def plan(play_lock, corebuild=None, sources_lock=SOURCES_LOCK, config=CONFIG):
@@ -178,6 +232,22 @@ def check_elf(data, abi):
     return min(load_alignments(data))
 
 
+def empty_library(abi):
+    """Thư viện ELF rỗng (chỉ header và một PT_LOAD căn 16 KB), để module có đủ thư mục ABI."""
+    cls, machine = ABI_MACHINE[abi]
+    ehsize, phentsize = (64, 56) if cls == 2 else (52, 32)
+    size = ehsize + phentsize
+    ident = b"\x7fELF" + bytes((cls, 1, 1)) + bytes(9)
+    if cls == 2:
+        header = ident + struct.pack("<HHIQQQIHHHHHH", 3, machine, 1, 0, ehsize, 0, 0, ehsize, phentsize, 1, 0, 0, 0)
+        segment = struct.pack("<IIQQQQQQ", 1, 4, 0, 0, 0, size, size, PAGE_ALIGN)
+    else:
+        flags = 0x05000000  # ARM EABI5
+        header = ident + struct.pack("<HHIIIIIHHHHHH", 3, machine, 1, 0, ehsize, 0, flags, ehsize, phentsize, 1, 0, 0, 0)
+        segment = struct.pack("<IIIIIIII", 1, 0, 0, 0, size, size, 4, PAGE_ALIGN)
+    return header + segment
+
+
 def read_sums(path):
     sums = {}
     for line in Path(path).read_text(encoding="utf-8").splitlines():
@@ -230,16 +300,22 @@ def system_zip(source_tarball, core_id, kind, target):
     return len(entries)
 
 
-def stage(play_lock, artifacts, jni, assets, report, sources_lock=SOURCES_LOCK):
-    """Kiểm và đổ lõi. Gom mọi lỗi rồi mới báo, để một lượt chạy thấy hết lõi hỏng."""
+def stage(play_lock, artifacts, jni, assets, report, sources_lock=SOURCES_LOCK, modules=None):
+    """Kiểm và đổ lõi. Gom mọi lỗi rồi mới báo, để một lượt chạy thấy hết lõi hỏng.
+
+    [modules] (V212 PR 2b): đổ lõi vào thư mục module riêng thay cho [jni]/[assets] của gói chính.
+    """
     sources = json.loads(Path(sources_lock).read_text(encoding="utf-8"))
     artifacts, jni, assets, report = map(Path, (artifacts, jni, assets, report))
-    for directory in (jni, assets / "play-cores"):
+    modules = Path(modules) if modules else None
+    for directory in (jni, assets / "play-cores", *([modules] if modules else [])):
         if directory.exists() and any(directory.iterdir()):
             raise ValueError(f"{directory} đã có tệp; không ghi đè")
     rows, errors, filled = [], [], json.loads(json.dumps(play_lock))
     for name, core in sorted(play_lock["cores"].items()):
         recipe = sources["cores"][name]
+        core_jni = modules / name / "jni" if modules else jni
+        core_assets = modules / name / "assets" if modules else assets
         for abi in core["abis"]:
             where = artifacts / f"play-core-{name}-{abi}"
             try:
@@ -264,7 +340,7 @@ def stage(play_lock, artifacts, jni, assets, report, sources_lock=SOURCES_LOCK):
                 if pinned and pinned != digest:
                     raise ValueError(f"SHA-256 {digest} khác tệp khóa ({pinned})")
                 filled["cores"][name].setdefault("sha256", {})[abi] = digest
-                out = jni / abi / play_lock["jniName"].format(core=name)
+                out = core_jni / abi / play_lock["jniName"].format(core=name)
                 out.parent.mkdir(parents=True, exist_ok=True)
                 out.write_bytes(data)
                 for rel, content in licenses.items():
@@ -273,7 +349,8 @@ def stage(play_lock, artifacts, jni, assets, report, sources_lock=SOURCES_LOCK):
                         raise ValueError("Đường lạ trong gói lõi: " + rel)
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     dest.write_bytes(content)
-                rows.append({"core": name, "abi": abi, "systems": core["systems"], "repository": recipe["repository"],
+                rows.append({"core": name, "abi": abi, "module": MODULE_PREFIX + name if modules else "",
+                             "systems": core["systems"], "repository": recipe["repository"],
                              "commit": recipe["commit"], "license": recipe["license"], "sha256": digest,
                              "size": len(data), "pAlign": align, "buildId": manifest.get("buildId", ""),
                              "builderCommit": manifest.get("builderCommit", ""),
@@ -288,10 +365,11 @@ def stage(play_lock, artifacts, jni, assets, report, sources_lock=SOURCES_LOCK):
                               if (artifacts / f"play-core-{name}-{abi}" / tarball).is_file()), None)
                 if where is None:
                     raise ValueError("thiếu mã nguồn " + tarball)
-                target = assets / "play-cores" / "system" / f"{name}.zip"
+                target = core_assets / "play-cores" / "system" / f"{name}.zip"
                 target.parent.mkdir(parents=True, exist_ok=True)
                 count = system_zip(verified_file(where, tarball), name, kind, target)
-                rows.append({"core": name, "abi": "(tệp hệ thống)", "systems": core["systems"],
+                rows.append({"core": name, "abi": "(tệp hệ thống)", "module": MODULE_PREFIX + name if modules else "",
+                             "systems": core["systems"],
                              "repository": recipe["repository"], "commit": recipe["commit"],
                              "license": recipe["license"], "sha256": sha256(target.read_bytes()),
                              "size": target.stat().st_size, "pAlign": 0, "buildId": f"{count} tệp",
@@ -300,6 +378,14 @@ def stage(play_lock, artifacts, jni, assets, report, sources_lock=SOURCES_LOCK):
                 errors.append(f"{name}/tệp hệ thống: {error}")
     if errors:
         raise ValueError("Lõi bản Play chưa đạt:\n- " + "\n- ".join(errors))
+    if modules:
+        # bundletool đòi mọi module có thư viện native cùng bộ ABI với gói chính, nên lõi chỉ có một ABI được thêm một
+        # .so rỗng cho ABI còn lại. Tên khác tên lõi và PLAY_CORE_MODULES không ghi ABI đó, nên app không coi là có lõi.
+        for name, core in sorted(play_lock["cores"].items()):
+            for abi in sorted(set(ABI_MACHINE) - set(core["abis"])):
+                target = modules / name / "jni" / abi / f"lib{name}_abi_placeholder.so"
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(empty_library(abi))
     write_report(report, rows, filled)
     return rows
 
@@ -311,12 +397,46 @@ def write_report(report, rows, filled):
         json.dumps(filled, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     lines = ["# Lõi đóng sẵn trong AAB bản Google Play", "",
              "Mỗi lõi dựng từ mã nguồn ghim (engines/sources.lock.json). Mã nguồn tương ứng: kho và commit dưới đây;"
-             " giấy phép từng lõi trong thư mục giay-phep/.", "",
-             "| Lõi | ABI | Hệ | Giấy phép | Nguồn @ commit | SHA-256 | Cỡ | Tệp khóa |", "|---|---|---|---|---|---|---|---|"]
+             " giấy phép từng lõi trong thư mục giay-phep/. Cột Nơi đóng: gói chính, hoặc module Play tải khi cần.", "",
+             "| Lõi | ABI | Hệ | Giấy phép | Nguồn @ commit | SHA-256 | Cỡ | Tệp khóa | Nơi đóng |",
+             "|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         lines.append(f"| {r['core']} | {r['abi']} | {', '.join(r['systems'])} | {r['license']} | "
-                     f"{r['repository']} @ `{r['commit']}` | `{r['sha256']}` | {r['size']} | {r['lockSha256']} |")
+                     f"{r['repository']} @ `{r['commit']}` | `{r['sha256']}` | {r['size']} | {r['lockSha256']} | "
+                     f"{r.get('module') or 'gói chính'} |")
     (report / "LOI-VA-GIAY-PHEP.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def aab_layout(play_lock, aab, modules):
+    """V212 PR 2b: lõi × ABI trong AAB ở đúng module (hoặc base khi tắt module); không lõi nào nằm hai nơi."""
+    with zipfile.ZipFile(aab) as archive:
+        names = set(archive.namelist())
+    problems, lines = [], ["| Lõi | Nơi đóng trong AAB | ABI |", "|---|---|---|"]
+    for name, core in sorted(play_lock["cores"].items()):
+        so = play_lock["jniName"].format(core=name)
+        home = MODULE_PREFIX + name if modules else "base"
+        other = "base" if modules else MODULE_PREFIX + name
+        for abi in core["abis"]:
+            if f"{home}/lib/{abi}/{so}" not in names:
+                problems.append(f"thiếu {home}/lib/{abi}/{so}")
+        if any(n.startswith(f"{other}/lib/") and n.endswith("/" + so) for n in names):
+            problems.append(f"{name} còn nằm ở {other}")
+        if core.get("systemFiles"):
+            asset = f"play-cores/system/{name}.zip"
+            if f"{home}/assets/{asset}" not in names:
+                problems.append(f"thiếu {home}/assets/{asset}")
+            if f"{other}/assets/{asset}" in names:
+                problems.append(f"tệp hệ thống {name} còn nằm ở {other}")
+        if modules and f"{home}/manifest/AndroidManifest.xml" not in names:
+            problems.append(f"thiếu module {home}")
+        lines.append(f"| {name} | {home} | {', '.join(core['abis'])} |")
+    if modules:
+        extra = sorted({n.split("/", 1)[0] for n in names if n.startswith(MODULE_PREFIX)}
+                       - {MODULE_PREFIX + c for c in play_lock["cores"]})
+        problems += [f"module lạ {m} (không có trong tệp khóa)" for m in extra]
+    if problems:
+        raise ValueError("Lõi trong AAB chưa đúng chỗ: " + "; ".join(problems))
+    return "\n".join(lines)
 
 
 def apk_table(play_lock, apk):
@@ -358,7 +478,14 @@ def main(argv=None):
     st = sub.add_parser("stage")
     for name in ("artifacts", "jni", "assets", "report"):
         st.add_argument("--" + name, type=Path, required=True)
+    st.add_argument("--modules", type=Path, help="đổ mỗi lõi vào thư mục module Play riêng (V212 PR 2b)")
+    sub.add_parser("modules")
     sub.add_parser("apk").add_argument("--apk", type=Path, required=True)
+    aab = sub.add_parser("aab")
+    aab.add_argument("--aab", type=Path, required=True)
+    where = aab.add_mutually_exclusive_group(required=True)
+    where.add_argument("--modules", action="store_true")
+    where.add_argument("--base", action="store_true")
     args = parser.parse_args(argv)
     lock = load_play_lock(args.lock)
     if args.cmd == "plan":
@@ -372,8 +499,14 @@ def main(argv=None):
         print("ĐẠT: Ruffle " + lock["ruffle"]["version"] + " — " + ", ".join(names))
     elif args.cmd == "apk":
         print(apk_table(lock, args.apk))
+    elif args.cmd == "aab":
+        print(aab_layout(lock, args.aab, args.modules))
+    elif args.cmd == "modules":
+        print("ĐẠT: " + ", ".join(check_modules(lock)))
     else:
-        rows = stage(lock, args.artifacts, args.jni, args.assets, args.report)
+        if args.modules:
+            check_modules(lock)
+        rows = stage(lock, args.artifacts, args.jni, args.assets, args.report, modules=args.modules)
         print("ĐẠT: " + ", ".join(f"{r['core']}/{r['abi']}" for r in rows))
     return 0
 

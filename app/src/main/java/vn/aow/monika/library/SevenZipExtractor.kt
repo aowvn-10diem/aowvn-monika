@@ -6,6 +6,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.channels.FileChannel
 import java.nio.file.StandardOpenOption
+import vn.aow.monika.ui.FlavorText
 import vn.aow.monika.util.SafeZipPath
 
 /**
@@ -28,9 +29,9 @@ object SevenZipExtractor {
             }
         }
         throw if (candidates.size == 1 || last is org.apache.commons.compress.PasswordRequiredException) {
-            ArchiveExtractor.PasswordException("File 7z có mật khẩu. Hãy nhập đúng mật khẩu (thường ghi trong bài viết).")
+            ArchiveExtractor.PasswordException("File 7z có mật khẩu. Hãy nhập đúng mật khẩu${FlavorText.PASSWORD_IN_POST}.")
         } else {
-            ArchiveExtractor.PasswordException("Sai mật khẩu file 7z. Hãy nhập đúng mật khẩu (thường ghi trong bài viết).")
+            ArchiveExtractor.PasswordException("Sai mật khẩu file 7z. Hãy nhập đúng mật khẩu${FlavorText.PASSWORD_IN_POST}.")
         }
     }
 

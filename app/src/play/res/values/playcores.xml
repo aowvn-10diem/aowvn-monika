@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- V212 PR 2b: tên module lõi bản Play (Play hiện khi xin người chơi đồng ý tải). Mỗi lõi trong
+     engines/play-cores.lock.json phải có một dòng; scripts/test-play-bundle.py kiểm. -->
+<resources>
+    <string name="playcore_title_mgba">Lõi Game Boy Advance (mGBA)</string>
+    <string name="playcore_title_ppsspp">Lõi PSP (PPSSPP)</string>
+    <string name="playcore_title_pcsx_rearmed">Lõi PS1 (PCSX ReARMed)</string>
+    <string name="playcore_title_melondsds">Lõi Nintendo DS (melonDS DS)</string>
+</resources>
