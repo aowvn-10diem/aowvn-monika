@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -51,7 +52,10 @@ class LargeTextTest {
         node.config.getOrNull(SemanticsActions.GetTextLayoutResult)!!.action!!.invoke(layouts)
         // Không dùng hasVisualOverflow: với Text một chuỗi, Compose dựng lại kết quả theo bề ngang tối đa nên cờ này luôn bật.
         val layout = layouts.single()
-        assertFalse("chữ \"$text\" bị cắt", layout.isLineEllipsized(layout.lineCount - 1))
+        val last = layout.lineCount - 1
+        assertFalse("chữ \"$text\" bị cắt thành dấu ba chấm", layout.isLineEllipsized(last))
+        // Một dòng, không có dấu ba chấm: phần chữ thừa xuống dòng rồi mất luôn ("Ủng hộ" chỉ còn "Ủng").
+        assertEquals("chữ hiện thiếu", text.length, layout.getLineEnd(last, visibleEnd = true))
     }
 
     @Test fun newcomerSeesTheMainButtonWithoutScrolling() {
