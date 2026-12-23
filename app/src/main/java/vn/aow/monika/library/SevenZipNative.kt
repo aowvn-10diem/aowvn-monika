@@ -124,7 +124,7 @@ object SevenZipNative {
             val first = volumes.first() ?: return Result.Error(UserFacingIOException("Không mở được file nén. Hãy tải lại file rồi thử."))
             val archive = try {
                 SevenZip.openInArchive(null, first, volumes)
-            } catch (e: SevenZipException) {
+            } catch (e: SevenZipException) { // diag: bỏ qua — lỗi mở tệp trả về trong Result.Error, Importer lập báo cáo.
                 // Mã hóa cả tên file (rar -hp) mà sai/thiếu mật khẩu → không mở được.
                 return when {
                     // Bộ cắt đều thiếu phần cuối thì phần mục lục của tệp nén không có → không mở được.
@@ -143,7 +143,7 @@ object SevenZipNative {
                 stage?.at("ghi-ra-dich")
                 try {
                     a.extract(null, false, cb)
-                } catch (e: SevenZipException) {
+                } catch (e: SevenZipException) { // diag: bỏ qua — lỗi giữ trong cb.failure rồi trả về, Importer lập báo cáo.
                     if (cb.failure == null) cb.failure = UserFacingIOException("Không giải nén được file này. Hãy tải lại file rồi thử.", e)
                 } finally {
                     cb.closeCurrent()
@@ -284,7 +284,7 @@ object SevenZipNative {
 
         private fun <T> writing(block: () -> T): T = try {
             block()
-        } catch (e: IOException) {
+        } catch (e: IOException) { // diag: bỏ qua — lỗi ghi giữ trong writeError rồi trả về, Importer lập báo cáo.
             if (writeError == null) writeError = e
             throw SevenZipException("Không ghi được ra đĩa", e)
         }
