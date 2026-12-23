@@ -1,0 +1,84 @@
+package vn.aow.monika.pc
+
+import vn.aow.monika.library.NdsContent
+import java.io.File
+import java.util.zip.ZipFile
+
+/** Chạy game bằng RetroArch đóng kèm, như một chương trình riêng. */
+class RetroArch(
+    private val home: File = File(System.getProperty("compose.application.resources.dir") ?: "build/kem-theo/windows", "retroarch"),
+    private val data: PcData,
+) {
+    private val exe = File(home, "retroarch.exe")
+
+    /** Cấu hình người chơi tự chỉnh trong RetroArch được giữ ở đây; mục bắt buộc nằm ở tệp ghi đè. */
+    private val userConfig = File(data.dir, "retroarch.cfg")
+    private val forcedConfig = File(data.dir, "retroarch-monika.cfg")
+
+    sealed interface Result {
+        data object Played : Result
+        data class Failed(val message: String) : Result
+    }
+
+    /** Chặn tới khi người chơi thoát game. */
+    fun play(game: PcGame, extraArgs: List<String> = emptyList()): Result {
+        val core = File(home, "cores/${game.system.core}_libretro.dll")
+        if (!exe.isFile || !core.isFile) return Result.Failed("Thiếu tệp của Monika PC. Hãy giải nén lại toàn bộ tệp .zip rồi mở lại.")
+        if (!game.file.isFile) return Result.Failed("Không còn thấy tệp game: ${game.file.name}. Bấm Quét lại.")
+        val rom = runCatching { romFile(game) }.getOrElse { return Result.Failed("Không giải nén được game: ${it.message}") }
+        if (game.system.core == NdsContent.CORE) NdsContent.inspect(rom)?.let { return Result.Failed(it.message) }
+
+        writeConfigs()
+        val out = File(data.logs, "lan-choi-cuoi.txt")
+        val code = runCatching {
+            ProcessBuilder(command(core, rom, extraArgs)).directory(home).redirectErrorStream(true).redirectOutput(out).start().waitFor()
+        }.getOrElse { return Result.Failed("Không mở được RetroArch: ${it.message}") }
+        return if (code == 0) Result.Played else Result.Failed("Game dừng đột ngột (mã $code). Nhật ký: ${out.path}")
+    }
+
+    internal fun command(core: File, rom: File, extraArgs: List<String>) =
+        listOf(exe.path, "--config", userConfig.path, "--appendconfig", forcedConfig.path, "-L", core.path, "--verbose") + extraArgs + rom.path
+
+    /** Game trong .zip: giải nén ra một thư mục tạm riêng để tên save theo đúng tên game. */
+    private fun romFile(game: PcGame): File {
+        val entryName = game.inZip ?: return game.file
+        val temp = File(data.dir, "tam").apply { deleteRecursively(); mkdirs() }
+        // Chỉ lấy tên cuối cùng: tệp nén không thể ghi ra ngoài thư mục tạm.
+        val target = File(temp, entryName.substringAfterLast('/').substringAfterLast('\\'))
+        ZipFile(game.file).use { zip -> zip.getInputStream(zip.getEntry(entryName)).use { input -> target.outputStream().use { input.copyTo(it) } } }
+        return target
+    }
+
+    private fun writeConfigs() {
+        if (!userConfig.isFile) userConfig.writeText(render(DEFAULTS))
+        forcedConfig.writeText(
+            render(
+                mapOf(
+                    "savefile_directory" to data.saves.path,
+                    "savestate_directory" to data.states.path,
+                    "assets_directory" to File(home, "assets").path,
+                    "joypad_autoconfig_dir" to File(home, "autoconfig").path,
+                    "libretro_info_path" to File(home, "info").path,
+                    "libretro_directory" to File(home, "cores").path,
+                ),
+            ),
+        )
+    }
+
+    internal companion object {
+        fun render(values: Map<String, String>) = values.entries.joinToString("\n", postfix = "\n") { (k, v) -> "$k = \"$v\"" }
+
+        val DEFAULTS = mapOf(
+            "user_language" to "15", // tiếng Việt (RETRO_LANGUAGE_VIETNAMESE)
+            "video_driver" to "d3d11",
+            "video_fullscreen" to "true",
+            "video_windowed_fullscreen" to "true",
+            "menu_driver" to "ozone",
+            "autosave_interval" to "10", // ghi save xuống đĩa mỗi 10 giây, phòng mất điện
+            "input_autodetect_enable" to "true",
+            "input_menu_toggle_gamepad_combo" to "4", // Start + Select mở menu
+            "quit_press_twice" to "true",
+            "savestate_thumbnail_enable" to "true",
+        )
+    }
+}

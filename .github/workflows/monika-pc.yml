@@ -1,0 +1,74 @@
+name: Monika PC
+
+# Dựng bản Windows của Monika PC (pc/) rồi TỰ CHẠY THẬT: mở game thử bằng đúng tệp .exe giao cho người dùng,
+# trong thư mục có dấu tiếng Việt, và kiểm màu trên ảnh chụp. Không đụng app Android, không dùng secret.
+on:
+  pull_request:
+    paths:
+      - 'pc/**'
+      - '.github/workflows/monika-pc.yml'
+      - 'config/monika-config.json'
+      - 'app/src/main/java/vn/aow/monika/library/GameMeta.kt'
+      - 'app/src/main/java/vn/aow/monika/library/NdsContent.kt'
+      - 'app/src/main/java/vn/aow/monika/feed/Thumbs.kt'
+      - 'gradle/libs.versions.toml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monika-pc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 21}
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        with: {cache-provider: basic}
+      - uses: actions/cache@v4
+        with:
+          path: pc/build/tai-ve
+          key: retroarch-${{ hashFiles('pc/dong-goi/chuan-bi-retroarch.py') }}
+      - name: Tải RetroArch và lõi đã ghim, tạo game thử
+        run: |
+          python -m pip install --quiet pillow==11.3.0
+          python pc/dong-goi/chuan-bi-retroarch.py
+          python pc/dong-goi/tao-rom-thu.py pc/build/rom-thu
+      - name: Test và đóng gói
+        run: ./gradlew.bat -p pc test createDistributable --console=plain
+      - name: Tự chạy thử bằng tệp .exe
+        shell: pwsh
+        run: |
+          $app = 'D:\Máy tính\Monika thử'
+          Copy-Item pc/build/compose/binaries/main/app/MonikaPC $app -Recurse
+          $env:LOCALAPPDATA = 'D:\Người dùng\Bình Minh'
+          $out = "$PWD\pc\build\tu-kiem"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $p = Start-Process "$app\MonikaPC.exe" -PassThru -ArgumentList '--tu-kiem', "`"$PWD\pc\build\rom-thu`"", "`"$out`""
+          if (-not $p.WaitForExit(180000)) { $p.Kill($true); Write-Host 'Quá 3 phút chưa xong' }
+          Get-ChildItem $env:LOCALAPPDATA -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object FullName
+          Get-Content "$env:LOCALAPPDATA\AowVN Monika PC\nhat-ky\*.txt" -Encoding utf8 -ErrorAction SilentlyContinue | Select-Object -Last 120
+          python pc/dong-goi/kiem-anh.py $out
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: monika-pc-anh-kiem
+          path: |
+            pc/build/tu-kiem
+            pc/build/anh-chup
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MonikaPC-chay-thu
+          path: pc/build/compose/binaries/main/app
+          retention-days: 14
