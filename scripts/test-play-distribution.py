@@ -212,6 +212,17 @@ class PlayBundledCoresTest(unittest.TestCase):
         self.assertEqual('j2me', systems['java']['runner'])
         self.assertTrue({'rpgmv', 'tyrano'} <= set(systems))
 
+    def test_game_boy_and_nes_use_bundled_gpl_cores(self):
+        # Chỉ số 2 (≥ 10 hệ): thêm Game Boy/Game Boy Color (Gambatte) và NES (FCEUmm), cùng là GPL, không kèm BIOS.
+        systems = {s['id']: s for s in self.cfg['systems']}
+        for sid, core in (('gbc', 'gambatte'), ('nes', 'fceumm')):
+            with self.subTest(system=sid):
+                self.assertEqual(core, systems[sid]['core'])
+                self.assertEqual([sid], self.lock['cores'][core]['systems'])
+                self.assertTrue(self.lock['cores'][core]['license'].startswith('GPL-2.0'))
+        self.assertEqual([], systems['nes'].get('altCores', []))
+        self.assertGreaterEqual(len(systems), 10)
+
     def test_only_bundled_libretro_cores_and_no_non_commercial_cores(self):
         bundled = set(self.lock['cores'])
         self.assertEqual(set(self.cfg['cores']), bundled & set(self.source['cores']))

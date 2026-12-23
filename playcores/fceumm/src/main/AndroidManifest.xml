@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- V212 PR 2b: module Play Feature Delivery chỉ chứa lõi fceumm (jniLibs, tệp hệ thống nếu có) do workflow đổ vào.
+     Tải khi người chơi mở hệ đó lần đầu; fusing include để APK chung tách từ AAB vẫn có lõi. Không có mã Java. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:dist="http://schemas.android.com/apk/distribution">
+
+    <dist:module
+        dist:instant="false"
+        dist:title="@string/playcore_title_fceumm">
+        <dist:delivery>
+            <dist:on-demand />
+        </dist:delivery>
+        <dist:fusing dist:include="true" />
+    </dist:module>
+
+    <application android:hasCode="false" />
+</manifest>

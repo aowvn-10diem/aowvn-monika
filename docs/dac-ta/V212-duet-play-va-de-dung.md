@@ -27,6 +27,8 @@ Người chơi cài app từ Google Play là chơi được game tự có trong 
 | Flash | Ruffle (bản ghim, có SHA-256) | MIT / Apache-2.0 | JS + wasm đóng trong `assets/` bản Play, không lấy từ CDN. Chính sách Play cho phép mã chạy trong WebView, nhưng đóng sẵn để không phụ thuộc mạng và không bị coi là tải mã |
 | Java | J2ME Loader có sẵn | Apache-2.0 | chạy `.jar` người dùng tự có |
 | HTML5 | WebView có sẵn | — | chạy tệp người dùng tự có |
+| GB/GBC (thêm 23/12, chỉ số 2) | gambatte (ghim V198) | GPL-2.0 | module lõi tải khi cần, không cần BIOS |
+| NES (thêm 23/12, chỉ số 2) | fceumm (ghim V198) | GPL-2.0+ | module lõi tải khi cần; đĩa FDS cần BIOS người chơi tự chép, không kèm BIOS Nintendo |
 
 Không đóng kèm BIOS, firmware, game hay link tải nào.
 

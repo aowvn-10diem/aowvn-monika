@@ -6,4 +6,6 @@
     <string name="playcore_title_ppsspp">Lõi PSP (PPSSPP)</string>
     <string name="playcore_title_pcsx_rearmed">Lõi PS1 (PCSX ReARMed)</string>
     <string name="playcore_title_melondsds">Lõi Nintendo DS (melonDS DS)</string>
+    <string name="playcore_title_gambatte">Lõi Game Boy, Game Boy Color (Gambatte)</string>
+    <string name="playcore_title_fceumm">Lõi NES (FCEUmm)</string>
 </resources>
