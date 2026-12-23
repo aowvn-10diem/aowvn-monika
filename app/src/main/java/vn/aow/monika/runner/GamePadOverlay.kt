@@ -277,7 +277,8 @@ fun InGameOverlay(
         if (headerAlpha > 0f) {
             GameHeader(
                 system, title, state.menuOpen, onBack, { state.menuOpen = !state.menuOpen }, compact = headerAtBottom,
-                modifier = Modifier.align(edgeAlign).padding(horizontal = grip).testTag(HEADER_TAG).graphicsLayer { alpha = headerAlpha },
+                // Dọc: chừa góc phải cho nút ẩn/hiện phím.
+                modifier = Modifier.align(edgeAlign).padding(start = grip, end = if (landscape) grip else PAD_TOGGLE_TOUCH - 4.dp).testTag(HEADER_TAG).graphicsLayer { alpha = headerAlpha },
             )
         }
         // Thanh đang ẩn: dải mỏng sát mép bắt cú chạm để hiện lại (NDS dọc: mép dưới, ngoài vùng phím; còn lại: mép trên).
@@ -296,15 +297,19 @@ fun InGameOverlay(
         else if (padShown) VirtualPad(layout, state, send, onMotion, Modifier.align(Alignment.BottomCenter),
             chipVisible = headerVisible, bottomReserve = if (headerAtBottom) NDS_BOTTOM_BAR_DP.dp else 0.dp, onFast = onTurbo)
 
-        // V162/V184: nút nhỏ ẩn/hiện phím ảo — luôn hiện, đục, góc trái trên. Ngang mà phím đè lên game thì hai góc
-        // trên là nút vai (L, L2, ZL), nên đặt giữa cạnh trên.
+        // V162/V184: nút nhỏ ẩn/hiện phím ảo, luôn hiện và luôn nằm ngoài hình game (khung game: [GameFrame]).
+        // Dọc: góc phải của dải thanh tên (NDS: thanh sát đáy). Ngang: góc trái dưới, cạnh SELECT; hai góc trên là nút vai.
         if (showPad) {
-            val center = landscape && padShown && grip == 0.dp
+            val corner = when {
+                headerAtBottom -> Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 8.dp, bottom = 2.dp)
+                !landscape -> Modifier.align(Alignment.TopEnd).windowInsetsPadding(SafeTop).padding(top = 10.dp, end = 8.dp)
+                grip > 0.dp -> Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(bottom = 12.dp)
+                // Viền đen quanh hình có thể rất mỏng: nút sát đáy, dịch vào để không bị góc bo của máy cắt.
+                else -> Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp)
+            }
             PadToggle(
-                hidden = !state.padVisible,
-                onClick = { onPadHiddenChange(state.togglePad()) },
-                modifier = Modifier.align(if (center) Alignment.TopCenter else Alignment.TopStart).windowInsetsPadding(SafeTop)
-                    .padding(top = 76.dp, start = if (center) 0.dp else grip + 8.dp),
+                hidden = !state.padVisible, atBottom = landscape && grip == 0.dp,
+                onClick = { onPadHiddenChange(state.togglePad()) }, modifier = corner,
             )
         }
 
@@ -576,7 +581,7 @@ internal fun VirtualPad(layout: PadLayout, state: InGameState, send: (Int, Int) 
             Movable(state, state.faceOffset, { state.faceOffset += it }) { FaceButtons(layout, send, motion) }
         }
         Spacer(Modifier.height(if (compact) 4.dp else 12.dp))
-        SystemRow(send, state.turbo, handheld, onFast)
+        SystemRow(send, state.turbo, handheld, onFast, leftReserve = if (compact && onFast != null) PAD_TOGGLE_TOUCH + 12.dp else 0.dp)
     }
     }
     }
@@ -589,15 +594,17 @@ internal fun VirtualPad(layout: PadLayout, state: InGameState, send: (Int, Int) 
  * dịch sang trái (rồi mới thu hẹp) để vùng chạm không đè lên nút tua.
  */
 @Composable
-private fun SystemRow(send: (Int, Int) -> Unit, turbo: Boolean, handheld: Boolean, onFast: (() -> Unit)?) {
+private fun SystemRow(send: (Int, Int) -> Unit, turbo: Boolean, handheld: Boolean, onFast: (() -> Unit)?,
+    /** Chỗ chừa ở mép trái cho nút ẩn/hiện phím (màn ngang). */
+    leftReserve: Dp = 0.dp) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val grow = LocalControllerOptions.current.size.coerceAtLeast(1f)
         val gap = 8.dp
         val fastWidth = if (onFast == null) 0.dp else (if (handheld) 60.dp else 96.dp) * grow
         val room = maxWidth - fastWidth - (if (onFast == null) 0.dp else 4.dp)
-        val pill = ((if (handheld) 100.dp else 96.dp) * grow).coerceAtMost((room - gap) / 2)
+        val pill = ((if (handheld) 100.dp else 96.dp) * grow).coerceAtMost((room - leftReserve - gap) / 2)
         val pair = pill * 2 + gap
-        val start = ((maxWidth - pair) / 2).coerceAtMost(room - pair).coerceAtLeast(0.dp)
+        val start = ((maxWidth - pair) / 2).coerceAtMost(room - pair).coerceAtLeast(leftReserve)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.width(start))
             PillKey("SELECT", KeyEvent.KEYCODE_BUTTON_SELECT, send, modifier = Modifier.width(pill))
@@ -758,30 +765,42 @@ internal fun PillKey(label: String, key: Int, send: (Int, Int) -> Unit, shape: P
  * đang ẩn phím thì nền gradient cam để người chơi tìm lại được.
  */
 @Composable
-private fun PadToggle(hidden: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun PadToggle(hidden: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, atBottom: Boolean = false) {
+    val click by rememberUpdatedState(onClick)
+    // Vùng chạm 48 dp; mặt nút thấp hơn nhiều để nằm lọt dải trống ngoài hình game.
     Box(
-        modifier.size(PAD_TOGGLE_DP).clip(Radius.pill)
-            .background(if (hidden) primaryGradient() else Brush.linearGradient(listOf(PAD_TOGGLE_BG, PAD_TOGGLE_BG)))
-            .border(1.dp, Color(0x33FFFFFF), Radius.pill)
-            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(); if (awaitRelease()) onClick() } }
+        modifier.size(PAD_TOGGLE_TOUCH)
+            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(); if (awaitRelease()) click() } }
             .testTag(PAD_TOGGLE_TAG),
-        contentAlignment = Alignment.Center,
+        contentAlignment = if (atBottom) Alignment.BottomCenter else Alignment.Center,
     ) {
-        Icon(
-            painterResource(R.drawable.ic_fluent_keyboard_24_regular),
-            if (hidden) "Hiện phím ảo" else "Ẩn phím ảo",
-            Modifier.size(18.dp), tint = Color.White,
-        )
+        Box(
+            Modifier.padding(bottom = if (atBottom) 2.dp else 0.dp).size(PAD_TOGGLE_WIDTH, PAD_TOGGLE_HEIGHT).clip(Radius.pill)
+                .background(if (hidden) primaryGradient() else Brush.linearGradient(listOf(PAD_TOGGLE_BG, PAD_TOGGLE_BG)))
+                .border(1.dp, Color(0x33FFFFFF), Radius.pill)
+                .testTag(PAD_TOGGLE_FACE_TAG),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_fluent_keyboard_24_regular),
+                if (hidden) "Hiện phím ảo" else "Ẩn phím ảo",
+                Modifier.size(18.dp), tint = Color.White,
+            )
+        }
     }
 }
 
-/** Cạnh nút ẩn/hiện phím ảo (dp) — nhỏ, không che game. */
-private val PAD_TOGGLE_DP = 36.dp
+/** Vùng chạm và mặt nút ẩn/hiện phím ảo. Mặt cao 28 dp: vừa dải đen dưới hai màn NDS đặt cạnh nhau trên máy 20:9. */
+internal val PAD_TOGGLE_TOUCH = 48.dp
+private val PAD_TOGGLE_WIDTH = 40.dp
+private val PAD_TOGGLE_HEIGHT = 28.dp
 /** Nền nút khi phím đang hiện: than kính đục vừa, không dùng alpha để nút không bị "mờ dần". */
 private val PAD_TOGGLE_BG = Color(0xCC181719)
 
 /** testTag của nút ẩn/hiện phím ảo (V162, test giao diện). */
 const val PAD_TOGGLE_TAG = "pad-toggle"
+/** testTag của mặt nút (phần nhìn thấy), nhỏ hơn vùng chạm. */
+const val PAD_TOGGLE_FACE_TAG = "pad-toggle-face"
 
 /**
  * Nút mở menu dùng chung cho mọi giả lập không có thanh tiêu đề (Kirikiri, RPG Maker, Ren'Py, game web):

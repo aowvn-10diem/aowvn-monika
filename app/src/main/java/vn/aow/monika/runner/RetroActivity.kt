@@ -561,32 +561,25 @@ class RetroActivity : ComponentActivity() {
         val dm = resources.displayMetrics
         val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         val nat = display?.native?.takeIf { it.size == 2 && it[0] > 0 && it[1] > 0 }
-        val wantInt = style?.integer == true && nat != null
+        val native = nat?.takeIf { style?.integer == true }
         if (!portrait) {
             // Tay cầm hai bên (bộ nút máy cầm tay): thu khung game vào giữa khi đủ chỗ và phím đang hiện.
-            val width = dm.widthPixels
-            val grip = if (ui.padVisible && GripFrame.allows(padLayout))
-                GripFrame.gripPx(width, dm.heightPixels, dm.density, sideCutout(), aspect) else 0
-            ui.gripWidth = grip
-            val avail = width - 2 * grip
-            intScale = if (wantInt) DisplayStyles.integerScale(avail, dm.heightPixels, nat!![0], nat[1]) else 0
-            return if (intScale > 0) FrameLayout.LayoutParams(intScale * nat!![0], intScale * nat[1], Gravity.CENTER)
-            else FrameLayout.LayoutParams(if (grip > 0) avail else MATCH_PARENT, MATCH_PARENT, Gravity.CENTER)
+            val box = GameFrame.landscape(dm.widthPixels, dm.heightPixels, dm.density, sideCutout(), padLayout, aspect, ui.padVisible, native)
+            ui.gripWidth = box.grip
+            intScale = box.scale
+            if (intScale > 0) return FrameLayout.LayoutParams(box.width, box.height, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = box.top }
+            return FrameLayout.LayoutParams(if (box.grip > 0) box.width else MATCH_PARENT,
+                if (box.height < dm.heightPixels) box.height else MATCH_PARENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         }
         ui.gripWidth = 0
         // Khung game nằm dưới header; header đã bị đẩy xuống nếu máy có camera/cutout ở trên.
         val cutoutTop = androidx.core.view.ViewCompat.getRootWindowInsets(root)
             ?.getInsets(WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.statusBars())?.top ?: 0
         // V78a/A30: NDS dọc kiểu DraStic — 2 màn chồng dọc trên cùng, to hết chiều rộng; trên màn không còn gì (thanh tên/menu nằm sát đáy).
-        val ds = padLayout == PadLayout.NDS
-        val top = if (ds) (DsFrame.TOP_GAP_DP * dm.density).toInt() + cutoutTop else (76 * dm.density).toInt() + cutoutTop
-        val padReserveDp = DsFrame.padReserveDp(overlayPad)
-        val maxH = if (ds) DsFrame.portraitHeight(dm.widthPixels, dm.heightPixels, top, (padReserveDp * dm.density).toInt(), aspect)
-            else (dm.heightPixels * 0.58f).toInt()
-        intScale = if (wantInt) DisplayStyles.integerScale(dm.widthPixels, maxH, nat!![0], nat[1]) else 0
-        if (intScale > 0) return FrameLayout.LayoutParams(intScale * nat!![0], intScale * nat[1], Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = top }
-        val h = (dm.widthPixels / aspect).toInt().coerceAtMost(maxH)
-        return FrameLayout.LayoutParams(MATCH_PARENT, h, Gravity.TOP).apply { topMargin = top }
+        val box = GameFrame.portrait(dm.widthPixels, dm.heightPixels, dm.density, cutoutTop, padLayout, aspect, overlayPad, native)
+        intScale = box.scale
+        if (intScale > 0) return FrameLayout.LayoutParams(box.width, box.height, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = box.top }
+        return FrameLayout.LayoutParams(MATCH_PARENT, box.height, Gravity.TOP).apply { topMargin = box.top }
     }
 
     /** Đặt lại vị trí khung game + lưới LCD (cùng LayoutParams để khít nhau từng điểm ảnh). */
