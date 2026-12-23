@@ -13,21 +13,24 @@ class RetroArch(
     /** Cấu hình người chơi tự chỉnh trong RetroArch được giữ ở đây; mục bắt buộc nằm ở tệp ghi đè. */
     private val userConfig = File(data.dir, "retroarch.cfg")
     private val forcedConfig = File(data.dir, "retroarch-monika.cfg")
+    private val slots = SaveSlots(data)
 
     sealed interface Result {
         data object Played : Result
         data class Failed(val message: String) : Result
     }
 
-    /** Chặn tới khi người chơi thoát game. */
-    fun play(game: PcGame, extraArgs: List<String> = emptyList()): Result {
+    /** Chặn tới khi người chơi thoát game. [library] để biết game nào trùng tên tệp với [game]. */
+    fun play(game: PcGame, library: List<PcGame>, extraArgs: List<String> = emptyList()): Result {
         val core = File(home, "cores/${game.system.core}_libretro.dll")
         if (!exe.isFile || !core.isFile) return Result.Failed("Thiếu tệp của Monika PC. Hãy giải nén lại toàn bộ tệp .zip rồi mở lại.")
         if (!game.file.isFile) return Result.Failed("Không còn thấy tệp game: ${game.file.name}. Bấm Quét lại.")
         val rom = runCatching { romFile(game) }.getOrElse { return Result.Failed("Không giải nén được game: ${it.message}") }
         if (game.system.core == NdsContent.CORE) NdsContent.inspect(rom)?.let { return Result.Failed(it.message) }
 
-        writeConfigs()
+        // Không ghi được sổ save thì dừng, không mở game rồi ghi đè save của game khác.
+        val slot = runCatching { slots.slotOf(game, library) }.getOrElse { return Result.Failed("Không chuẩn bị được chỗ lưu save: ${it.message}") }
+        writeConfigs(slot)
         val out = File(data.logs, "lan-choi-cuoi.txt")
         val code = runCatching {
             ProcessBuilder(command(core, rom, extraArgs)).directory(home).redirectErrorStream(true).redirectOutput(out).start().waitFor()
@@ -50,13 +53,13 @@ class RetroArch(
         return target
     }
 
-    private fun writeConfigs() {
+    internal fun writeConfigs(slot: String) {
         if (!userConfig.isFile) userConfig.writeText(render(DEFAULTS))
         forcedConfig.writeText(
             render(
                 mapOf(
-                    "savefile_directory" to data.saves.path,
-                    "savestate_directory" to data.states.path,
+                    "savefile_directory" to File(data.saves, slot).apply { mkdirs() }.path,
+                    "savestate_directory" to File(data.states, slot).apply { mkdirs() }.path,
                     // Mặc định RetroArch ghi mấy thứ này cạnh tệp .exe: thay bản mới là mất.
                     "rgui_config_directory" to own("tuy-chon-loi"),
                     "system_directory" to own("he-thong"),
