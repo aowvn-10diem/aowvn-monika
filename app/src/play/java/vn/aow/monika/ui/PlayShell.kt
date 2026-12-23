@@ -33,7 +33,7 @@ internal fun PlayShell(
     // Trang game cũng có thanh riêng (nút Quay lại). [A65] Bản Play không có mục đọc bài viết của web AowVN.
     val appHeader = shown != "game" && LocalWindowKind.current == WindowKind.PORTRAIT
     // Bản Play mở vào Thư viện (trang chủ của flavor này): cảnh báo đỏ, không tắt được.
-    val warning = shown == "library" && trust == OfficialCert.BuildTrust.FOREIGN
+    val warning = showsOfficialWarning(shown, trust)
     Column(Modifier.fillMaxSize()) {
         if (appHeader) MonikaHeader("Aow Monika")
         if (warning) Box(if (appHeader) Modifier else Modifier.statusBarsPadding()) {
@@ -49,6 +49,10 @@ internal fun PlayShell(
         }
     }
 }
+
+/** Cảnh báo "không phải bản chính thức" chỉ hiện ở Thư viện và chỉ khi chắc chắn lệch chứng thư (không hiện khi `UNKNOWN`). */
+internal fun showsOfficialWarning(page: String, trust: OfficialCert.BuildTrust): Boolean =
+    page == "library" && trust == OfficialCert.BuildTrust.FOREIGN
 
 /** [A78] V154: chứng thư Play App Signing khác bản GitHub; để trống = bỏ kiểm. */
 @Composable
