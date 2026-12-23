@@ -7,7 +7,6 @@ on:
     paths:
       - 'pc/**'
       - '.github/workflows/monika-pc.yml'
-      - 'config/monika-config.json'
       - 'app/src/main/java/vn/aow/monika/library/GameMeta.kt'
       - 'app/src/main/java/vn/aow/monika/library/NdsContent.kt'
       - 'app/src/main/java/vn/aow/monika/feed/Thumbs.kt'

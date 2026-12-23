@@ -2,7 +2,6 @@ package vn.aow.monika.pc
 
 import vn.aow.monika.library.NdsContent
 import java.io.File
-import java.util.zip.ZipFile
 
 /** Chạy game bằng RetroArch đóng kèm, như một chương trình riêng. */
 class RetroArch(
@@ -39,13 +38,15 @@ class RetroArch(
     internal fun command(core: File, rom: File, extraArgs: List<String>) =
         listOf(exe.path, "--config", userConfig.path, "--appendconfig", forcedConfig.path, "-L", core.path, "--verbose") + extraArgs + rom.path
 
-    /** Game trong .zip: giải nén ra một thư mục tạm riêng để tên save theo đúng tên game. */
-    private fun romFile(game: PcGame): File {
+    /**
+     * Game trong .zip: giải nén ra thư mục tạm, đặt theo tên tệp .zip vì RetroArch đặt tên save theo tên ROM.
+     * Lấy tên bên trong thì hai tệp nén cùng chứa game.gba sẽ đè save của nhau.
+     */
+    internal fun romFile(game: PcGame): File {
         val entryName = game.inZip ?: return game.file
         val temp = File(data.dir, "tam").apply { deleteRecursively(); mkdirs() }
-        // Chỉ lấy tên cuối cùng: tệp nén không thể ghi ra ngoài thư mục tạm.
-        val target = File(temp, entryName.substringAfterLast('/').substringAfterLast('\\'))
-        ZipFile(game.file).use { zip -> zip.getInputStream(zip.getEntry(entryName)).use { input -> target.outputStream().use { input.copyTo(it) } } }
+        val target = File(temp, "${game.file.nameWithoutExtension}.${entryName.substringAfterLast('.')}")
+        openZip(game.file).use { zip -> zip.getInputStream(zip.getEntry(entryName)).use { input -> target.outputStream().use { input.copyTo(it) } } }
         return target
     }
 

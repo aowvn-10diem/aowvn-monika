@@ -7,6 +7,13 @@ import java.util.zip.ZipFile
 /** @param inZip tên tệp game nằm trong [file] khi [file] là .zip; null khi [file] chính là tệp game. */
 data class PcGame(val title: String, val system: PcSystem, val file: File, val inZip: String? = null)
 
+/**
+ * Nhiều chương trình nén trên Windows ghi tên tệp bằng bảng mã cũ; đọc theo UTF-8 mặc định thì Java từ chối cả tệp nén.
+ * ISO-8859-1 nhận mọi byte và luôn có trong bộ Java đóng kèm; mục có cờ UTF-8 vẫn được đọc theo UTF-8.
+ * Tên bên trong chỉ dùng để tìm lại đúng mục và xem đuôi tệp, không hiện cho người dùng.
+ */
+internal fun openZip(file: File) = ZipFile(file, Charsets.ISO_8859_1)
+
 object GameScanner {
     private const val MAX_DEPTH = 6
 
@@ -24,7 +31,7 @@ object GameScanner {
         if (ext != "zip") return null
         // Tệp nén hỏng hoặc đang tải dở: bỏ qua, không làm hỏng cả lượt quét.
         val entry = runCatching {
-            ZipFile(file).use { zip ->
+            openZip(file).use { zip ->
                 zip.entries().asSequence().filter { !it.isDirectory }
                     .firstOrNull { PcCatalog.forExtension(it.name.substringAfterLast('.', ""), systems) != null }?.name
             }

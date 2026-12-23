@@ -10,6 +10,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.nio.charset.Charset
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -34,6 +35,23 @@ class PcTest {
         val games = GameScanner.scan(tmp.root)
         assertEquals(listOf("mario kart" to "nds", "Pokemon" to "gba", "Zelda" to "nds"), games.map { it.title to it.system.id })
         assertEquals("thu muc/zelda.nds", games.last().inZip)
+    }
+
+    @Test fun zipWithLegacyEncodedNameIsFoundAndExtracted() {
+        val file = File(tmp.root, "Pokemon.zip")
+        ZipOutputStream(file.outputStream(), Charset.forName("IBM437")).use { it.putNextEntry(ZipEntry("Pokémon Emerald.gba")); it.write(7); it.closeEntry() }
+        val game = GameScanner.scan(tmp.root).single()
+        assertEquals("gba", game.system.id)
+        assertEquals(listOf<Byte>(7), RetroArch(tmp.newFolder("ra"), PcData(tmp.newFolder("d"))).romFile(game).readBytes().toList())
+    }
+
+    @Test fun zipsWithSameInnerNameKeepSeparateSaves() {
+        zip("A.zip", "game.gba")
+        zip("B.zip", "../../game.gba")
+        val retro = RetroArch(tmp.newFolder("ra"), PcData(tmp.newFolder("d")))
+        val roms = GameScanner.scan(tmp.root).map { retro.romFile(it) }
+        assertEquals(listOf("A.gba", "B.gba"), roms.map { it.name })
+        assertEquals(roms[0].parentFile, roms[1].parentFile)
     }
 
     @Test fun remembersVietnameseFolder() {

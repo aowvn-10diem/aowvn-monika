@@ -22,11 +22,6 @@ CORES = ("melondsds", "mgba")
 ROOT = "RetroArch-Win64/"
 # Bỏ cơ sở dữ liệu, bộ lọc hình, khung viền: hơn 350 MB mà bản này chưa dùng.
 FOLDERS = ("assets/ozone", "assets/pkg", "assets/COPYING", "autoconfig")
-LICENSES = {
-    "RetroArch-GPLv3.txt": f"https://raw.githubusercontent.com/libretro/RetroArch/v{VERSION}/COPYING",
-    "melonDS-DS-GPLv3.txt": "https://raw.githubusercontent.com/JesseTG/melonds-ds/main/LICENSE",
-    "mGBA-MPL2.txt": "https://raw.githubusercontent.com/libretro/mgba/master/LICENSE",
-}
 
 pc = Path(__file__).resolve().parent.parent
 cache = Path(sys.argv[1]) if len(sys.argv) > 1 else pc / "build" / "tai-ve"
@@ -66,12 +61,8 @@ for core in CORES:
         sys.exit(f"LỖI: thiếu lõi {core}")
 
 licenses = target.parent / "giay-phep"
-licenses.mkdir(exist_ok=True)
-for name, url in LICENSES.items():
-    with urllib.request.urlopen(url, timeout=60) as r:
-        (licenses / name).write_bytes(r.read())
+shutil.copytree(pc / "dong-goi" / "giay-phep", licenses, dirs_exist_ok=True)
 shutil.copy(pc.parent / "LICENSE", licenses / "AowVN-Monika-GPLv3.txt")
-shutil.copy(pc / "dong-goi" / "GIAY-PHEP.txt", licenses / "DOC-TRUOC.txt")
 
 logo = Image.open(pc.parent / "app/src/main/res/drawable-nodpi/monika_logo.webp").convert("RGBA")
 logo.save(pc / "build" / "monika.ico", sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])
