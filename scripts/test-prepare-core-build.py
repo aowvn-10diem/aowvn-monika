@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Test offline các cổng nguồn/ABI/phụ thuộc và chuẩn bị artifact V198."""
+import contextlib
 import copy
 import importlib.util
+import io
 import json
+import os
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -171,16 +175,110 @@ class CoreBuildTest(unittest.TestCase):
         with patch.object(corebuild, "run", return_value=line), self.assertRaisesRegex(ValueError, "khớp lock"):
             corebuild.verify_gitlinks(source, "", modules, [])
 
-    def test_pull_request_builds_slow_core_only_when_its_lock_entry_changes(self):
+    # Kế hoạch dựng cho PR: repo git tạm có lock + config thật, commit gốc làm nhánh đích.
+    def git(self, *args):
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.org",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.org"}
+        return subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True,
+                              text=True, env=env).stdout.strip()
+
+    def commit(self, files):
+        for path, text in files.items():
+            (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / path).write_text(text, encoding="utf-8")
+        self.git("add", "-A")
+        self.git("-c", "commit.gpgsign=false", "commit", "-qm", "x", "--allow-empty")
+        return self.git("rev-parse", "HEAD")
+
+    def pull_request(self, edit=lambda lock, config: None, files=None):
+        """Dựng nhánh đích rồi một commit PR; trả về tên các lõi vào ma trận."""
+        self.repo = Path(tempfile.mkdtemp(dir=self.root))
         lock = self.load()
-        names = lambda base: {i["core"] for i in corebuild.plan(lock, base)["include"]}
-        self.assertNotIn("citra", names(lock))
-        self.assertIn("mgba", names(lock))
-        for change in (lambda cores: cores.pop("citra"), lambda cores: cores["citra"].update(commit="b" * 40)):
-            base = copy.deepcopy(lock)
-            change(base["cores"])
-            self.assertIn("citra", names(base))
-        self.assertIn("citra", names(None))
+        config = json.loads(self.config.read_text(encoding="utf-8"))
+        self.git("init", "-q")
+        base = self.commit({"engines/sources.lock.json": json.dumps(lock),
+                            "config/monika-config.json": json.dumps(config)})
+        edit(lock, config)
+        self.commit({"engines/sources.lock.json": json.dumps(lock),
+                     "config/monika-config.json": json.dumps(config), **(files or {})})
+        return self.planned(base, lock, config)
+
+    def planned(self, base, lock, config):
+        with contextlib.redirect_stderr(io.StringIO()):
+            only = corebuild.changed_cores(self.repo, base, lock, config)
+        return [(i["core"], i["abi"]) for i in corebuild.plan(lock, only)["include"]]
+
+    def everything(self):
+        return [(i["core"], i["abi"]) for i in corebuild.plan(self.load())["include"]]
+
+    def test_pull_request_that_only_touches_app_or_home_builds_nothing(self):
+        def edit(lock, config):
+            config["configVersion"] += 1
+            config["app"]["changelog"] = "đổi"
+        self.assertEqual([], self.pull_request(edit))
+        self.assertEqual([], self.pull_request(files={"scripts/test-prepare-core-build.py": "# chỉ đổi test\n"}))
+
+    def test_pull_request_builds_only_the_core_whose_lock_entry_changes(self):
+        planned = self.pull_request(lambda lock, config: lock["cores"]["mgba"].update(commit="b" * 40))
+        self.assertEqual([("mgba", "arm64-v8a"), ("mgba", "armeabi-v7a")], planned)
+
+    def test_pull_request_builds_only_the_core_whose_config_entry_changes(self):
+        planned = self.pull_request(lambda lock, config: config["cores"]["citra"].update(version="khác"))
+        self.assertEqual([("citra", "arm64-v8a")], planned)
+        # Lõi chưa có công thức dựng đổi trong config: không kéo lõi nào khác.
+        self.assertEqual([], self.pull_request(lambda lock, config: config["cores"]["snes9x"].update(version="khác")))
+
+    def test_pull_request_builds_a_core_new_to_the_lock(self):
+        self.repo = Path(tempfile.mkdtemp(dir=self.root))
+        lock = self.load()
+        config = json.loads(self.config.read_text(encoding="utf-8"))
+        old = copy.deepcopy(lock)
+        del old["cores"]["gambatte"]
+        self.git("init", "-q")
+        base = self.commit({"engines/sources.lock.json": json.dumps(old),
+                            "config/monika-config.json": json.dumps(config)})
+        self.commit({"engines/sources.lock.json": json.dumps(lock)})
+        self.assertEqual({"gambatte"}, {core for core, _ in self.planned(base, lock, config)})
+
+    def test_pull_request_rebuilds_everything_when_recipe_workflow_or_toolchain_changes(self):
+        for path in corebuild.BUILD_FILES:
+            with self.subTest(path=path):
+                self.assertEqual(self.everything(), self.pull_request(files={path: "# đổi\n"}))
+        planned = self.pull_request(lambda lock, config: lock["toolchain"].update(ndk="0.0.1"))
+        self.assertEqual([core for core, _ in self.everything()], [core for core, _ in planned])
+
+    def test_changes_made_on_the_base_after_branching_are_not_counted(self):
+        self.repo = Path(tempfile.mkdtemp(dir=self.root))
+        lock = self.load()
+        config = json.loads(self.config.read_text(encoding="utf-8"))
+        self.git("init", "-q")
+        fork = self.commit({"engines/sources.lock.json": json.dumps(lock),
+                            "config/monika-config.json": json.dumps(config)})
+        ahead = self.commit({"scripts/prepare-core-build.py": "# nhánh đích đổi công thức\n"})
+        self.git("checkout", "-q", "-b", "pr", fork)
+        self.commit({"docs/x.md": "x"})
+        self.assertEqual([], self.planned(ahead, lock, config))
+
+    def test_unreadable_base_builds_everything(self):
+        self.repo = Path(tempfile.mkdtemp(dir=self.root))
+        lock = self.load()
+        config = json.loads(self.config.read_text(encoding="utf-8"))
+        self.git("init", "-q")
+        empty = self.commit({"README": "chưa có lock"})
+        broken = self.commit({"engines/sources.lock.json": "{hỏng",
+                              "config/monika-config.json": json.dumps(config)})
+        for base in ("0" * 40, empty, broken):
+            with self.subTest(base=base):
+                self.assertEqual(self.everything(), self.planned(base, lock, config))
+
+    def test_manual_run_builds_everything_and_empty_plan_skips_the_build_job(self):
+        self.assertEqual(self.everything(),
+                         [(i["core"], i["abi"]) for i in corebuild.plan(self.load(), None)["include"]])
+        self.assertIn("citra", {core for core, _ in self.everything()})
+        workflow = (corebuild.ROOT / ".github/workflows/build-cores.yml").read_text(encoding="utf-8")
+        self.assertIn("if: needs.plan.outputs.count != '0'", workflow)
+        self.assertIn('--base-rev "$BASE_SHA"', workflow)
+        self.assertIn("fetch-depth: 0", workflow)
 
     def test_citra_toolchain_abi_and_submodules_are_bound_to_recipe(self):
         for change, message in (
