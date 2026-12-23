@@ -55,7 +55,7 @@ Khi bạn đăng nhập, ứng dụng gửi tên người dùng và khóa Web AP
 
 ### Kết nối tới dịch vụ khác
 
-- Ảnh bìa lấy từ thumbnails.libretro.com; mã cheat lấy từ kho libretro-database trên GitHub hoặc jsDelivr. Tên game khớp được nằm trong địa chỉ tải.
+- Ảnh bìa lấy từ kho libretro-thumbnails trên GitHub, dự phòng thumbnails.libretro.com. Danh sách tên game của từng hệ máy lấy từ kho libretro-database trên GitHub, dự phòng jsDelivr và thumbnails.libretro.com. Mã cheat lấy từ kho libretro-database trên GitHub hoặc jsDelivr. Tên game nằm trong địa chỉ tải ảnh bìa và tệp cheat.
 - Màn ủng hộ của bản tải ngoài Google Play kết nối tới vietqr.io để tạo mã QR theo số tiền và lấy danh sách ngân hàng; không gửi mã người dùng.
 - Bản tải ngoài Google Play còn tải cấu hình, bài viết, bản cập nhật, gói chạy game và tệp bạn chọn từ máy chủ AowVN, aow.vn, GitHub, kho của libretro, Pixeldrain và các trang chứa tệp hoặc danh sách chặn quảng cáo.
 - Một số game (ví dụ game Java) có thể tự kết nối mạng.

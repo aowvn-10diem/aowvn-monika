@@ -23,9 +23,8 @@ Tài liệu cho sếp, bấm theo từng bước. **Google giữ khóa ký app.*
 ## Bước 0. Chuẩn bị trước
 
 1. **Trang chính sách quyền riêng tư công khai:** https://monika.aow.vn/chinh-sach-rieng-tu.html (nội dung khớp `chinh-sach-rieng-tu.md` và `privacy-policy.md`). Mở thử link trước khi nộp.
-2. **Cho trang đó mở được từ mọi nước (sếp làm trên Cloudflare).** monika.aow.vn đang chặn ngoài VN/LA/CU, người duyệt của Google ở nước khác sẽ bị 403. Vào Cloudflare → tên miền aow.vn → **Security** → **WAF** → **Custom rules**, sửa luật chặn theo nước (**Edit expression**): đặt toàn bộ biểu thức cũ trong một cặp ngoặc `( ... )`, rồi thêm vào sau nó:
+2. **Cho trang đó mở được từ mọi nước: đã làm 23/12/2026.** Luật chặn theo nước trên Cloudflare đã có ngoại lệ cho trang chính sách và ba tệp giao diện của nó. Sau này đổi luật đó thì giữ ngoại lệ:
    `and not (http.host eq "monika.aow.vn" and http.request.uri.path in {"/chinh-sach-rieng-tu.html" "/chinh-thuc/official.css" "/assets/icon-192.png" "/assets/favicon.png"})`
-   Lưu xong, mở link bằng VPN nước khác để kiểm.
 3. **Email liên hệ** hiện công khai trên trang cửa hàng: Aowvn@proton.me.
 4. **Ảnh** (xem Bước 5): biểu tượng, ảnh bìa, ít nhất 2 ảnh chụp màn hình.
 

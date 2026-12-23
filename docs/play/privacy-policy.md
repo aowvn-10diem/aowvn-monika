@@ -55,7 +55,7 @@ When you sign in, the app sends your username and Web API key directly to retroa
 
 ### Connections to other services
 
-- Box art comes from thumbnails.libretro.com; cheat codes come from the libretro-database repository on GitHub or jsDelivr. The matched game name is part of the download address.
+- Box art comes from the libretro-thumbnails repository on GitHub, with thumbnails.libretro.com as a backup. The list of game names for each system comes from the libretro-database repository on GitHub, with jsDelivr and thumbnails.libretro.com as backups. Cheat codes come from the libretro-database repository on GitHub or jsDelivr. The game name is part of the address used to download box art and cheat files.
 - The donation screen in the version from outside Google Play connects to vietqr.io to create a QR code for the chosen amount and to list banking apps; no user ID is sent.
 - The version from outside Google Play also downloads configuration, articles, updates, engine packs and files you choose from AowVN servers, aow.vn, GitHub, libretro's server, Pixeldrain and file hosting sites or ad-blocking lists.
 - Some games (for example Java games) may connect to the internet on their own.
