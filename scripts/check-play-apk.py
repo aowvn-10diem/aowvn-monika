@@ -427,15 +427,22 @@ NATIVE_LICENSE_OWNERS = {
     'mmapi_common': 'J2ME Loader',
     'gles_utils': 'J2ME Loader',
     'micro3d': 'J2ME Loader',
+    'androidx.graphics.path': 'AndroidX',
 }
 
 
+# Tệp rỗng do bước dựng tự sinh để giữ đủ thư mục ABI (vd. libmelondsds_abi_placeholder.so): không chứa mã, không cần giấy phép.
+PLACEHOLDER_SUFFIX = '_abi_placeholder'
+
+
 def native_license_owner(so_name):
-    """`lib/arm64-v8a/liboboe.so` → 'oboe'; None nếu chưa có dòng giấy phép cho thư viện này."""
+    """`lib/arm64-v8a/liboboe.so` → 'oboe'; '' cho tệp giữ chỗ ABI; None nếu chưa có dòng giấy phép."""
     stem = Path(so_name).name
     if stem.startswith('lib'):
         stem = stem[3:]
     stem = stem[:-3] if stem.endswith('.so') else stem
+    if stem.endswith(PLACEHOLDER_SUFFIX):
+        return ''
     if stem.endswith('_libretro_android'):
         return stem[: -len('_libretro_android')]
     return NATIVE_LICENSE_OWNERS.get(stem)
@@ -451,10 +458,11 @@ def check_native_licenses(apk):
     if unknown:
         raise ValueError('Thư viện native chưa có dòng giấy phép (thêm vào playLicenses và NATIVE_LICENSE_OWNERS): '
                          + ', '.join(unknown))
-    missing = sorted({native_license_owner(n) for n in libs if (native_license_owner(n) + '|').encode() not in dex})
+    owners = {native_license_owner(n) for n in libs} - {''}
+    missing = sorted(o for o in owners if (o + '|').encode() not in dex)
     if missing:
         raise ValueError('Màn Giấy phép thiếu dòng cho: ' + ', '.join(missing))
-    return sorted({native_license_owner(n) for n in libs})
+    return sorted(owners)
 
 
 if __name__ == '__main__':

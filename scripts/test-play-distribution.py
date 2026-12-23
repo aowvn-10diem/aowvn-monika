@@ -648,7 +648,8 @@ class NativeLicenseTest(unittest.TestCase):
 
     def test_known_libraries_and_cores_need_their_row_in_dex(self):
         dex = b'oboe|Apache-2.0|x|1|-;mgba|MPL-2.0|x|y|-;libc++ (LLVM)|Apache-2.0 WITH LLVM-exception|x|y|z'
-        libs = ['lib/arm64-v8a/liboboe.so', 'lib/armeabi-v7a/libmgba_libretro_android.so', 'lib/arm64-v8a/libc++_shared.so']
+        libs = ['lib/arm64-v8a/liboboe.so', 'lib/armeabi-v7a/libmgba_libretro_android.so', 'lib/arm64-v8a/libc++_shared.so',
+                'lib/armeabi-v7a/libmelondsds_abi_placeholder.so']
         self.assertEqual(['libc++ (LLVM)', 'mgba', 'oboe'], scanner.check_native_licenses(self.apk(libs, dex)))
 
     def test_unknown_library_or_missing_row_fails(self):
