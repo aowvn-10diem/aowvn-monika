@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -264,21 +265,48 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                     }
                 }
 
-                // GPL/MPL: chỉ cho người chơi chỗ lấy mã nguồn của app và của từng lõi đóng trong bản này.
+                // GPL/MPL: chỉ cho người chơi chỗ lấy mã nguồn của app và của từng lõi, kèm toàn văn giấy phép đọc offline.
                 val licenses = remember { vn.aow.monika.play.PlayLicenses.parse(BuildConfig.PLAY_LICENSES) }
-                SettingGroup("licenses", open, { open = it }, R.drawable.ic_fluent_document_24_regular, secondaryGradient(), "Giấy phép mã nguồn mở", "App GPLv3 · ${licenses.size} thành phần đi kèm") {
+                var reading by remember { mutableStateOf<vn.aow.monika.play.PlayLicenses.Row?>(null) }
+                SettingGroup("licenses", open, { open = it }, R.drawable.ic_fluent_document_24_regular, secondaryGradient(), "Giấy phép mã nguồn mở", "App GPLv3 · ${licenses.size - 1} thành phần đi kèm") {
                     Text(
-                        "Aow Monika là phần mềm tự do theo giấy phép GPLv3. Mã nguồn của app và cách dựng từng lõi: ${vn.aow.monika.play.PlayLicenses.APP_SOURCE}",
+                        "Aow Monika là phần mềm tự do theo giấy phép GPLv3. Mã nguồn của app và cách dựng từng lõi: ${vn.aow.monika.play.PlayLicenses.APP_SOURCE}. Bấm từng dòng để đọc toàn văn giấy phép.",
                         style = Monika.type.caption, color = c.textSecondary,
                     )
                     licenses.forEach { row ->
-                        Column(Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().clip(Radius.small).clickable { reading = row }.padding(vertical = 4.dp)) {
                             Text("${row.name} · ${row.license}", style = Monika.type.bodyStrong, color = c.text)
                             Text("${row.source} · ${vn.aow.monika.play.PlayLicenses.shortVersion(row.version)}", style = Monika.type.caption, color = c.textSecondary)
                         }
                     }
                 }
+                reading?.let { row -> LicenseTextDialog(row) { reading = null } }
             }
+        }
+    }
+}
+
+/** Toàn văn giấy phép của một thành phần, đọc từ assets (không cần mạng). */
+@Composable
+private fun LicenseTextDialog(row: vn.aow.monika.play.PlayLicenses.Row, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var text by remember(row) { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(row) {
+        text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            vn.aow.monika.diag.Diagnostics.op(context, "doc-giay-phep") { vn.aow.monika.play.PlayLicenses.fullText(context, row) }
+                .getOrElse { "Không đọc được tệp giấy phép trong app. Toàn văn có ở ${row.source}." }
+        }
+    }
+    vn.aow.monika.ui.theme.MonikaDialog(
+        onDismissRequest = onClose,
+        title = "${row.name} · ${row.license}",
+        confirm = {},
+        dismiss = { DarkButton("Đóng", onClose) },
+    ) {
+        val body = text
+        if (body == null) Spinner()
+        else Box(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            Text(body, style = Monika.type.caption, color = Monika.colors.textSecondary)
         }
     }
 }

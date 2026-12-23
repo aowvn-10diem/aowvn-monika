@@ -456,5 +456,25 @@ class ApkTableTest(unittest.TestCase):
                 pb.apk_table(self.lock, self.apk([n for n in self.names if n != drop]))
 
 
+
+class LicenseTextTest(unittest.TestCase):
+    def test_real_lock_has_full_text_for_every_license(self):
+        found = pb.check_license_texts(pb.load_play_lock())
+        self.assertTrue({"GPL-2.0", "GPL-3.0", "MPL-2.0", "MIT", "Apache-2.0"} <= set(found))
+
+    def test_spdx_expressions(self):
+        self.assertEqual(pb.spdx_ids("MIT OR Apache-2.0"), ["MIT", "Apache-2.0"])
+        self.assertEqual(pb.spdx_ids("GPL-2.0-or-later"), ["GPL-2.0"])
+        self.assertEqual(pb.spdx_ids("GPL-2.0-only"), ["GPL-2.0"])
+
+    def test_missing_text_stops_the_build(self):
+        lock = copy.deepcopy(pb.load_play_lock())
+        lock["cores"]["mgba"]["license"] = "Zlib"
+        with self.assertRaisesRegex(ValueError, "mgba: Zlib"):
+            pb.check_license_texts(lock)
+        with tempfile.TemporaryDirectory() as empty:
+            with self.assertRaisesRegex(ValueError, "thiếu toàn văn"):
+                pb.check_license_texts(pb.load_play_lock(), empty)
+
 if __name__ == "__main__":
     unittest.main()
