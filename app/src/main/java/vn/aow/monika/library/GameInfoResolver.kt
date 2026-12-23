@@ -142,9 +142,15 @@ class GameInfoResolver(
         if (posts == null && old?.postId != null) return old
         // Không có bài trên aow.vn → ảnh bìa gốc của game từ kho libretro (như Daijishō).
         val sys = g.system
+        // Chưa lấy được danh sách tên thì chưa phải "đã tra xong" (names() tự chờ rồi mới tải lại).
+        var namesMissing = false
         if (boxArts != null && sys != null) {
             for (repo in boxArts.reposFor(sys.id, sys.thumbnails)) {
-                val names = boxArts.names(repo) ?: continue
+                val names = boxArts.names(repo)
+                if (names == null) {
+                    namesMissing = true
+                    continue
+                }
                 val hit = boxArts.find(repo, candidates, names) ?: continue
                 val junkName = tokens(fromName).none { t -> t.length >= 2 && t.any(Char::isLetter) }
                 return Info(
@@ -160,7 +166,7 @@ class GameInfoResolver(
         // Bài viết tắt (bản Play) là đã tra xong, hẹn lần sau; mất mạng thì lần mở kế tiếp tra lại.
         val off = posts == null && !feed.isEnabled
         return Info(
-            title = title, cover = kept?.cover ?: local?.cover, checkedAt = if (posts != null || off) now else 0, v = VERSION,
+            title = title, cover = kept?.cover ?: local?.cover, checkedAt = if (!namesMissing && (posts != null || off)) now else 0, v = VERSION,
             localTitle = local?.title, localIcon = local?.cover, feedOff = off,
         )
     }

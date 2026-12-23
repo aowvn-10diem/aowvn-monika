@@ -160,6 +160,22 @@ class BoxArtSourceTest {
         assertTrue(asked.isNotEmpty())
     }
 
+    @Test fun coverIsFoundOnceTheNameSourceComesBack() = runBlocking {
+        val rom = File(tmp.root, "Mario Kart DS.nds").apply { writeBytes(ByteArray(16)) }
+        val game = Game(tmp.root, "Mario Kart DS", SystemDef(id = "nds", name = "Nintendo DS", runner = "libretro"), rom, external = true)
+        File(app.filesDir, "post-index.json").delete()
+        File(app.filesDir, "game-info.json").delete()
+        val http = OkHttpClient()
+        val resolver = GameInfoResolver(app, FeedRepository(http, ConfigRepository(app, http), enabled = { false }), { MonikaConfig() }, boxArts())
+        resolver.resolveAll(listOf(game))
+        assertNull(resolver.apply(game).meta?.cover)
+
+        answer = { if (it.startsWith("GET /nointro/")) MockResponse().setBody(dat) else if (it.startsWith("HEAD /")) MockResponse() else MockResponse().setResponseCode(404) }
+        now += 3600_000
+        resolver.resolveAll(listOf(game))
+        assertEquals(at("moi/Nintendo_-_Nintendo_DS/Mario%20Kart%20DS%20(Europe).png"), resolver.apply(game).meta?.cover)
+    }
+
     @Test fun deadSavedLinkLoadsFromTheNextSourceAndFailuresAreRemembered() = runBlocking {
         val png = ByteArrayOutputStream().also { Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         var secondWorks = true
