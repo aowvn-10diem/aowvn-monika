@@ -48,6 +48,8 @@ class LuongChinhRunner : Instrumentation() {
     }
 
     override fun onStart() {
+        // Luồng này chạy song song với Application.onCreate: chờ luồng chính khởi tạo app xong rồi mới dùng AppGraph.
+        runOnMainSync {}
         val cases: List<Pair<String, () -> Unit>> = when (group) {
             "giai-nen" -> extractCases()
             // Đặt game GBA mẫu vào Thư viện và in chỗ của nó để script mở bằng lõi thật trước khi thử save.
@@ -209,9 +211,29 @@ class LuongChinhRunner : Instrumentation() {
         }
     }
 
-    // ---- Hết chỗ: chiếm chỗ thật trên ổ của máy ảo bằng posix_fallocate, chỉ chừa lại đúng phần cần. ----
+    // ---- Hết chỗ: chiếm chỗ thật trên ổ của máy ảo, chỉ chừa lại đúng phần cần. ----
 
     private val ballast get() = File(c.filesDir, "d2-chiem-cho.bin")
+
+    /** Phần chiếm qua bộ nhớ chung: hệ thống ghi hộ app ở đây nên dùng được cả chỗ dự trữ mà [File.getUsableSpace] không tính. */
+    private val sharedBallast get() = File(GameStorage.root(c), "d2-chiem-cho-chung.bin")
+
+    /** Chiếm tới khi ghi thêm là lỗi, kể cả chỗ dự trữ, rồi nhả lại [megabytes]. */
+    private fun leaveReally(megabytes: Long) {
+        leaveFree(8)
+        val chunk = ByteArray(MB.toInt()) { it.toByte() }
+        var written = 0L
+        try {
+            FileOutputStream(sharedBallast).use { out -> while (written < 4_096) { out.write(chunk); out.fd.sync(); written++ } }
+        } catch (_: java.io.IOException) { // diag: bỏ qua — ổ đầy chính là điều đang tạo ra
+        }
+        java.io.RandomAccessFile(sharedBallast, "rw").use { it.setLength(maxOf(0L, sharedBallast.length() - megabytes * MB)) }
+        room = "chiếm thêm $written MB qua bộ nhớ chung, app thấy còn ${c.filesDir.usableSpace / MB} MB"
+    }
+
+    private var room = ""
+
+    private fun freeAll() { ballast.delete(); sharedBallast.delete() }
 
     private fun leaveFree(megabytes: Long) {
         val keep = megabytes * MB
@@ -258,10 +280,10 @@ class LuongChinhRunner : Instrumentation() {
         var filled = false
         val r = try {
             // Đủ chỗ lúc bắt đầu, tới 20% thì app khác ăn hết chỗ.
-            import(big, progress = { p -> if (p >= 20 && !filled) { filled = true; leaveFree(4) } })
-        } finally { ballast.delete() }
+            import(big, progress = { p -> if (p >= 20 && !filled) { filled = true; leaveReally(2) } })
+        } finally { freeAll() }
         check(filled) { "chưa kịp chiếm chỗ" }
-        check("hết chỗ" in r.error.orEmpty()) { "câu báo: ${r.error}" }
+        check("hết chỗ" in r.error.orEmpty()) { "câu báo: ${r.error}; $room; ra ${files(r.dir).mapValues { it.value.length() / MB }}" }
         check(files(r.dir).keys == setOf("to.zip")) { "phải còn đúng tệp nén: ${files(r.dir).keys}" }
         check(Importer.extractInPlace(r.dir, passwords, context = c).error == null)
         r.dir.deleteRecursively(); clean()
@@ -270,9 +292,9 @@ class LuongChinhRunner : Instrumentation() {
     private fun noSpaceCopying() {
         val before = GameStorage.games(c).list().orEmpty().toSet()
         val uri = document(work("to.nds").apply { outputStream().use { o -> repeat(60) { o.write(ByteArray(MB.toInt()) { 1 }) } } })
-        val e = try { withFree(20) { runCatching { Importer.importUri(c, uri, passwords) } }.exceptionOrNull() } finally { c.contentResolver.delete(uri, null, null) }
+        val e = try { leaveReally(20); runCatching { Importer.importUri(c, uri, passwords) }.exceptionOrNull() } finally { freeAll(); c.contentResolver.delete(uri, null, null) }
         val text = UserErrorText.of(e, UserErrorText.Action.ADD_GAME)
-        check(e != null && ArchiveExtractor.isNoSpace(e) && "hết chỗ" in text) { "lỗi=$e câu=$text" }
+        check(e != null && ArchiveExtractor.isNoSpace(e) && "hết chỗ" in text) { "lỗi=$e câu=$text; $room" }
         check(GameStorage.games(c).list().orEmpty().toSet() == before) { "còn game dở trong Thư viện" }
         clean()
     }
