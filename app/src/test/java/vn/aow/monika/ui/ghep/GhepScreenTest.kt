@@ -39,10 +39,10 @@ class GhepScreenTest {
 
     @Test fun `NeedRom hien ten va hash, khong co link`() {
         show(GhepState.NeedRom(info))
-        rule.onNodeWithText(GhepText.NEED_TITLE).assertIsDisplayed()
-        rule.onNodeWithText("Game A (USA).sfc").assertIsDisplayed()
+        rule.onNodeWithText("Bạn cần tìm bản ROM: Game A (USA).sfc").assertIsDisplayed()
+        rule.onNodeWithText(GhepText.HASH_LABEL).assertIsDisplayed()
         rule.onNodeWithText("CRC32 A1B2C3D4", substring = true).assertIsDisplayed()
-        assertFalse(GhepText.NEED_BODY.contains("http", ignoreCase = true))
+        assertFalse(GhepText.needTitle(info.wanted.single()).contains("http", ignoreCase = true))
         assertFalse(GhepText.hashLine(info.wanted.single()).contains("http", ignoreCase = true))
     }
 
@@ -60,7 +60,8 @@ class GhepScreenTest {
         rule.onNodeWithText(DownloadsText.LATER).performClick()
         rule.mainClock.advanceTimeBy(1000)
         assertEquals(0, asked)
-        rule.onNodeWithText("${GhepText.REGION} Mỹ (USA)").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Bạn cần tìm bản ROM: Mỹ (USA)").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(GhepText.PICK_FOLDER).assertDoesNotExist() // chưa quét cả máy thì chưa gợi ý thư mục
         rule.onNodeWithText(DownloadsText.ALLOW).performScrollTo().performClick()
         rule.mainClock.advanceTimeBy(1000)
         assertEquals(1, asked)
@@ -91,7 +92,7 @@ class GhepScreenTest {
         rule.onNodeWithText(GhepText.WRONG_TITLE).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Game A (Europe).sfc").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(GhepText.WRONG_HASH).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText(GhepText.wrongNeed("Mỹ (USA)")).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(GhepText.WRONG_BODY).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(GhepText.APPLY).assertDoesNotExist()
     }
 
@@ -109,10 +110,9 @@ class GhepScreenTest {
         assertEquals("", RomRegion.label("", "Game (Rev 1).nds"))
     }
 
-    @Test fun `NeedRom nhac tep nen va hien ly do tep vua chon khong dung duoc`() {
+    @Test fun `NeedRom hien ly do tep vua chon khong dung duoc`() {
         show(GhepState.NeedRom(info, "Tệp nén hỏng."))
         rule.onNodeWithText("Tệp nén hỏng.").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText(DownloadsText.ARCHIVE_HINT).performScrollTo().assertIsDisplayed()
     }
 
     @Test fun `NeedRom co nut chon thang tep ROM`() {
@@ -126,6 +126,7 @@ class GhepScreenTest {
     @Test fun `NeedRom bam chon thu muc goi callback`() {
         var picked = 0
         show(GhepState.NeedRom(info), onPick = { picked++ })
+        rule.onNodeWithText(GhepText.FOLDER_HINT).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(GhepText.PICK_FOLDER).performScrollTo().performClick()
         assertEquals(1, picked)
     }
