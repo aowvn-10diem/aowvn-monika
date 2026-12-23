@@ -282,7 +282,7 @@ def screen_size():
     return w, h
 
 
-def turn(landscape):
+def lock_rotation(landscape):
     """Khóa chiều màn hình qua dịch vụ cửa sổ; chỉ ghi vào settings thì máy ảo Android 14 không xoay."""
     print(sh('settings put system accelerometer_rotation 0; settings put system user_rotation %d; wm user-rotation lock %d 2>&1' % (landscape, landscape)).strip())
 
@@ -311,7 +311,7 @@ def newcomer(label, way):
     rom.write_bytes(gba_rom())
     adb('push', str(rom), '/sdcard/Download/Game mau D2.gba', check=True)
     sh('settings put system font_scale %s' % ('2.0' if way == 'chu200' else '1.0'))
-    turn(way == 'ngang')
+    lock_rotation(way == 'ngang')
     time.sleep(3)
     pad = Pad() if way == 'taycam' else None
     hand = Hand(pad)
@@ -371,7 +371,7 @@ def run_newcomer(apks):
             ok = newcomer(label, way)
             good = good and (ok or label == 'truoc')
     sh('settings put system font_scale 1.0')
-    turn(False)
+    lock_rotation(False)
     return good
 
 
@@ -429,7 +429,7 @@ FIELDS = (('mo', 'Mở app, ms'), ('cpu', 'CPU đã dùng sau 12 giây, ms'), ('
 
 def run_measure(apks, rounds, profile):
     sh('settings put system font_scale 1.0')
-    turn(False)
+    lock_rotation(False)
     make_library(500)
     data = collections.defaultdict(list)
     for turn in range(2):  # hai lượt xen kẽ để máy ảo nóng/nguội không nghiêng về một bản
