@@ -1,7 +1,7 @@
 # Worker nhận báo lỗi Aow Monika
 
 - Địa chỉ: `https://aowvn-monika-crash.aowvn-system.workers.dev`
-- `POST /report` — app gửi báo lỗi (JSON, tối đa 60.000 byte UTF-8, 20 báo cáo/giờ/IP, chỉ lưu băm IP). Lưu KV `aowvn-monika-crash-reports`, giữ 60 ngày.
+- `POST /report` — app gửi báo lỗi (JSON, tối đa 60.000 byte UTF-8, 20 báo cáo/giờ/IP, chỉ lưu băm IP). Lưu KV `aowvn-monika-crash-reports`, giữ 30 ngày.
 - Ngưỡng chống spam (V153) đổi bằng biến môi trường của Worker: `RATE_LIMIT_MAX` (mặc định `20`, tối đa `100000`) và `RATE_LIMIT_WINDOW_SECONDS` (mặc định `3600`, tối đa `604800`). Quá ngưỡng trả `429` kèm header `Retry-After` = số giây còn lại của cửa sổ. Env sai/thiếu thì dùng mặc định. **V194:** bộ đếm hạn mức nằm trong bộ nhớ của isolate (không ghi KV) và mỗi báo cáo chỉ **1 lần ghi KV** (bản ghi chính) — trước đây là 2 ghi/báo cáo (khoá `rl:` + bản ghi), đốt hạn mức 1000 ghi/ngày của gói miễn phí.
 - `GET /stats`, `GET /reports`, `GET /reports/<id>` — xem báo cáo, cần header `Authorization: Bearer <mã quản trị>`.
 - V186: `/reports` và `/stats` không còn trả `500` trắng khi KV lỗi. Lỗi tạm thời của KV trả `503 {"ok":false,"error":"kv_unavailable"}` (thử lại được); `scripts/crash-insight.py` tự thử lại tối đa 3 lần với 5xx/lỗi mạng, còn 4xx thì dừng ngay.
@@ -41,7 +41,7 @@ Worker ghi báo cáo vào **D1** khi có binding `CRASH_DB`; **chưa gắn bindi
 - **Cursor `/report-index` (nhánh D1)**: `base64url("<last_seen_ms>:<id>")`, trang 100 mục, mới nhất trước (`ORDER BY last_t DESC, id DESC`). Nhánh KV giữ nguyên hợp đồng cũ (503 `incomplete_index` khi trang chưa đủ mà thiếu cursor).
 - `/stats` (D1) giữ nghĩa như nhánh KV: `total` = **số báo cáo** (`SUM(count)`), thêm `groups` = số nhóm fingerprint; `byCoreKindStage: [{ k: "c | k | st", n, groups }]` với `n = SUM(count)`, `groups` = số nhóm trong nhóm đó. `/reports` cũng trả `total` (số báo cáo) + `groups`; nhánh KV không có `groups`.
 - **Cache 5 phút**: `/stats` và trang đầu `/reports` được cache bằng **Cache API của Worker** (`REPORTS_CACHE_TTL_SECONDS = 300`) để không quét bảng mỗi request; `/reports/<id>` không cache. Bản trả client luôn kèm `cache-control: no-store` (dữ liệu quản trị, không cho CDN cache); lỗi 503/404 không vào cache. Khi chưa có Cache API (môi trường test Node) Worker đọc thẳng nguồn.
-- **Hạn lưu 30 ngày**: hàng có `last_t` cũ hơn 30 ngày bị `DELETE` kèm lượt `POST` (tối đa **1 lần/giờ** mỗi isolate, không cần cron; lỗi dọn không làm hỏng báo cáo vừa ghi) và bị loại khỏi `/reports`, `/stats`, `/report-index`. Nhánh KV cũ tự hết hạn sau 60 ngày (`expirationTtl`). Không backfill báo cáo cũ từ KV (thống kê tính từ mốc bật D1).
+- **Hạn lưu 30 ngày**: hàng có `last_t` cũ hơn 30 ngày bị `DELETE` kèm lượt `POST` (tối đa **1 lần/giờ** mỗi isolate, không cần cron; lỗi dọn không làm hỏng báo cáo vừa ghi) và bị loại khỏi `/reports`, `/stats`, `/report-index`. Nhánh KV dự phòng tự hết hạn sau 30 ngày (`expirationTtl`); báo cáo ghi trước lượt deploy bản này vẫn giữ hạn 60 ngày cũ. Không backfill báo cáo cũ từ KV (thống kê tính từ mốc bật D1).
 - **Lỗi D1**: nếu **bảng chưa tạo** (`no such table` — deploy trước khi chạy `d1-schema.sql`) thì request đó **tự lùi về KV**, không trả 503. Lỗi D1 khác (sập/timeout) vẫn trả `503 storage_unavailable` cho `/reports`, `/reports/<id>`, `/stats`, `/report-index`, không ném 500 thô.
 
 **Áp dụng — đúng thứ tự** (sai thứ tự vẫn chạy nhờ lùi KV, nhưng báo cáo sẽ nằm ở KV):
@@ -70,7 +70,7 @@ Rồi gắn binding `CRASH_DB` (trỏ database vừa tạo) cho Worker trong `wr
 
 V101 giữ snapshot phiên theo PID ở app, cập nhật cùng stage; PID hoặc thời điểm không khớp thì không gán phiên khác. `unknown` nghĩa thiếu bằng chứng, không tạo Session/PID/game giả. `core/system/stage` bổ sung cho báo cáo ANR/lowmem mới và metadata danh sách; JSON của loại lỗi khác giữ nguyên. Báo cáo cũ trong KV không bị viết lại. Worker thay đổi ở đây là mã chuẩn bị; Sol không deploy, server đang chạy có thể vẫn bỏ ba field mới cho đến khi người có quyền triển khai. Không tuyên bố sửa lại 78 báo cáo lịch sử hay xác nhận ANR/RAM trên máy thật.
 
-Các chuỗi/danh sách tùy chọn sai loại được thay bằng rỗng. `seen`/`sent` là cờ UI cục bộ, không lưu ở Worker. Trường lạ bỏ qua. KV giữ 60 ngày; metadata danh sách gồm `component`, `fp`, `count` để lọc lỗi. GET chi tiết trả cùng JSON đã lưu, không cắt thêm. Kho cũ giữ nguyên; báo cáo cũ có thể thiếu trường mới.
+Các chuỗi/danh sách tùy chọn sai loại được thay bằng rỗng. `seen`/`sent` là cờ UI cục bộ, không lưu ở Worker. Trường lạ bỏ qua. KV giữ 30 ngày; metadata danh sách gồm `component`, `fp`, `count` để lọc lỗi. GET chi tiết trả cùng JSON đã lưu, không cắt thêm. Kho cũ giữ nguyên; báo cáo cũ có thể thiếu trường mới.
 
 Kiểm: `node --test cloudflare/crash-worker/worker.test.js` (KV giả trong bộ nhớ, không mạng). Hai fixture giả nằm ở resources công khai của app — `app/src/test/resources/app-report.json` và `app/src/test/resources/user-image.jpg` — dùng chung cho `CrashContractTest` (Kotlin) và test Worker, không còn bản sao trong `cloudflare/`; Build chạy cả hai. Test Worker phủ gửi → lưu → danh sách → đọc, app cũ, loại sai, byte UTF-8, quyền đọc và giới hạn spam.
 

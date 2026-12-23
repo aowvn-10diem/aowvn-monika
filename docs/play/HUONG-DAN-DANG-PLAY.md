@@ -22,9 +22,11 @@ Tài liệu cho sếp, bấm theo từng bước. **Google giữ khóa ký app.*
 
 ## Bước 0. Chuẩn bị trước
 
-1. **Trang chính sách quyền riêng tư công khai.** Play bắt buộc một link mở được không cần đăng nhập. Nội dung lấy từ `docs/play/chinh-sach-rieng-tu.md` và `docs/play/privacy-policy.md`, đăng lên trang web monika.aow.vn (nhánh `trang-web`), ví dụ `https://monika.aow.vn/chinh-sach-rieng-tu/`. [CHƯA KIỂM: kiểm lại 23/12/2026, nhánh `trang-web` vẫn chưa có trang này; cần PM/đội web đăng trước khi nộp]
-2. **Email liên hệ** hiện công khai trên trang cửa hàng. [chờ sếp]
-3. **Điền các ô [chờ sếp] trong `chinh-sach-rieng-tu.md`**: ngày hiệu lực, thời hạn lưu báo lỗi, kênh xin xóa dữ liệu.
+1. **Trang chính sách quyền riêng tư công khai:** https://monika.aow.vn/chinh-sach-rieng-tu.html (nội dung khớp `chinh-sach-rieng-tu.md` và `privacy-policy.md`). Mở thử link trước khi nộp.
+2. **Cho trang đó mở được từ mọi nước (sếp làm trên Cloudflare).** monika.aow.vn đang chặn ngoài VN/LA/CU, người duyệt của Google ở nước khác sẽ bị 403. Vào Cloudflare → tên miền aow.vn → **Security** → **WAF** → **Custom rules**, sửa luật chặn theo nước, thêm vào cuối biểu thức:
+   `and not (http.host eq "monika.aow.vn" and http.request.uri.path in {"/chinh-sach-rieng-tu.html" "/chinh-thuc/official.css" "/assets/icon-192.png" "/assets/favicon.png"})`
+   Lưu xong, mở link bằng VPN nước khác để kiểm.
+3. **Email liên hệ** hiện công khai trên trang cửa hàng: Aowvn@proton.me.
 4. **Ảnh** (xem Bước 5): biểu tượng, ảnh bìa, ít nhất 2 ảnh chụp màn hình.
 
 ## Bước 1. Lấy tệp AAB đã ký
@@ -79,7 +81,7 @@ Khóa tải lên bị mất hay lộ thì xin Google đặt lại trong trang Ap
 Mở **Dashboard** → khối **Set up your app** (Thiết lập ứng dụng). Làm lần lượt từng mục:
 
 ### 4.1 Privacy policy (Chính sách quyền riêng tư)
-Dán link trang công khai ở Bước 0. Bấm **Save**.
+Dán `https://monika.aow.vn/chinh-sach-rieng-tu.html`. Bấm **Save**.
 
 ### 4.2 App access (Quyền truy cập ứng dụng)
 Chọn **All functionality is available without special access** (mọi tính năng dùng được không cần đăng nhập). Bản Play không có đăng nhập.
@@ -88,7 +90,7 @@ Chọn **All functionality is available without special access** (mọi tính n�
 Chọn **No, my app does not contain ads**. App không có SDK quảng cáo.
 
 ### 4.4 Content rating (Phân loại nội dung, IARC)
-1. **Start questionnaire**. Email: email liên hệ.
+1. **Start questionnaire**. Email: Aowvn@proton.me.
 2. **Category**: chọn nhóm ứng dụng không phải game, gần nhất là **Entertainment** hoặc **All other app types**. [chờ sếp chọn; app là trình chạy tệp người dùng tự có, không chứa nội dung game]
 3. Trả lời theo đúng nội dung **có trong app** (không tính game người dùng tự thêm):
    - Bạo lực, tình dục, ngôn ngữ thô tục, chất cấm, cờ bạc: **Không**.
@@ -107,13 +109,14 @@ Chọn **No, my app does not contain ads**. App không có SDK quảng cáo.
 Lấy câu trả lời từ `docs/play/data-safety.md`. Khi điền, lưu ý bản Play khác bản GitHub:
 - **Không có đăng nhập** ở bản Play: dòng "Email, tên, ảnh, mã người dùng" chọn **Không thu thập**. (Đã đối chiếu 23/12/2026: `data-safety.md` ghi đúng "Không (bản Play)", bản Play tắt đăng nhập AowVN.)
 - **Báo lỗi** (thông tin thiết bị, nhật ký): bản Play **không tự gửi**, chỉ gửi khi người dùng bấm. Khai: thu thập **Có**, **Tùy chọn**, mục đích **App functionality / Analytics (chẩn đoán lỗi)**, chia sẻ **Không**.
-- **Ảnh khung màn hình khi dịch**: chỉ khi người dùng tự bật và tự chọn nhà cung cấp. [CHƯA KIỂM: cách khai đúng theo biểu mẫu hiện hành]
+- **Dịch chữ trên màn hình**: ảnh khung màn hình (**Photos**) và chữ (**Other user-generated content**): thu thập **Có**, **Tùy chọn**, chia sẻ **Không** (người dùng chủ động gửi).
+- **ML Kit của Google**: **Device or other IDs** và **App info and performance**: thu thập **Có**, **Tùy chọn**, chia sẻ **Không**.
 - **Mã hóa khi truyền**: **Có**. Đã kiểm 23/12/2026: mã app và catalog bản Play không có địa chỉ `http://`; RetroAchievements mặc định `https://`; app nhắm Android 16 và không bật lưu lượng không mã hóa, nên Android chặn mọi kết nối `http://`.
-- **Người dùng xin xóa dữ liệu**: điền kênh sếp chốt ở Bước 0.
+- **Người dùng xin xóa dữ liệu**: **Có**; link `https://monika.aow.vn/chinh-sach-rieng-tu.html#xoa`.
 
 ### 4.8 Store settings
 - **App category**: **Entertainment** (Giải trí). [chờ sếp]
-- **Contact details**: email ở Bước 0. Website: `https://monika.aow.vn`.
+- **Contact details**: Aowvn@proton.me. Website: `https://monika.aow.vn`.
 
 ## Bước 5. Hồ sơ cửa hàng (Main store listing)
 
@@ -192,7 +195,7 @@ Nếu bị từ chối:
 ## Kiểm tra cuối trước khi bấm gửi
 - [ ] AAB lấy từ lượt chạy workflow quét **ĐẠT**, đúng tệp `-da-ky.aab`, SHA-256 khớp.
 - [ ] Tên gói `com.aow.monika.play`, targetSdk 36.
-- [ ] Link chính sách quyền riêng tư mở được không cần đăng nhập.
+- [ ] Link chính sách quyền riêng tư mở được không cần đăng nhập, kể cả từ nước ngoài.
 - [ ] Data safety khớp bản Play (không đăng nhập, báo lỗi tùy chọn).
 - [ ] Mô tả chỉ ghi hệ máy có thật trong AAB; không có tên/ảnh game thương mại, không có chữ tải game hay ủng hộ.
 - [ ] Ảnh chụp đúng cỡ, không game thương mại.

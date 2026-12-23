@@ -50,7 +50,7 @@ test("JSON app → POST → KV → GET giữ đủ thông tin chẩn đoán", as
   const expected = structuredClone(fixture); delete expected.seen; delete expected.sent;
   const got = await (await c.read(`/reports/${encodeURIComponent(entry.id)}`)).json();
   assert.deepEqual(got, expected);
-  assert.equal(c.data.get(entry.id).options.expirationTtl, 60 * 86400);
+  assert.equal(c.data.get(entry.id).options.expirationTtl, 30 * 86400);
   assert.deepEqual(JSON.parse(c.data.get(entry.id).value), expected);
 });
 
