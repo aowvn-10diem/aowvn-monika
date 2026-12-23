@@ -140,6 +140,21 @@ class GhepEngineImplTest {
         assertTrue(e.findRoms(info, emptyList()) {}.isEmpty())
     }
 
+    @Test fun `tep va kem trong APK Pack dung duoc khong can mang va van phai khop ma`() = runBlocking {
+        val entry = vn.aow.monika.config.PatchEntry(id = "a", title = "Game thu", system = "gba", romCrc32 = crc(rom), patchSha256 = sha256(ips))
+        fun engine(packed: ByteArray) = GhepEngineImpl(
+            app, ConfigRepository(app, OkHttpClient(), configPublicKeyHex = ""), OkHttpClient(), allowDownload = false,
+            downloads = { null }, packedPatch = { if (it == sha256(ips)) packed.inputStream() else null },
+        )
+        assertEquals("Game thu", engine(ips).openEntry(entry).game)
+        val bad = runCatching { engine("PATCHsai".toByteArray()).openEntry(entry) }.exceptionOrNull()
+        assertTrue(bad?.message.orEmpty(), bad?.message.orEmpty().contains("trong gói không khớp"))
+    }
+
+    @Test fun `ma nguon app co tep danh dau de buoc dung goi nhet tep va`() {
+        assertTrue(runCatching { app.assets.open("monika-patch/ho-tro.txt").close() }.isSuccess)
+    }
+
     private fun device(downloads: File? = null, storage: File?) = GhepEngineImpl(
         app, ConfigRepository(app, OkHttpClient(), configPublicKeyHex = ""), OkHttpClient(), allowDownload = false,
         downloads = { downloads }, storage = { listOfNotNull(storage) },

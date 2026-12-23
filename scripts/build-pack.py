@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Monika Pack (G4b): kiểm nội dung gói, rồi nhét assets/monika-pack.json vào APK chính thức.
+"""Monika Pack (G4b): kiểm nội dung gói, rồi nhét assets/monika-pack.json (kèm tệp vá) vào APK chính thức.
 
-`prepare` nhận đầu vào ở biến môi trường GOI: nội dung monika-pack.json, hoặc id một mục trong
-`patches` của config, hoặc URL tệp monika-pack.json. `inject` tạo APK CHƯA ký (workflow ký sau).
+`prepare` nhận đầu vào ở biến môi trường GOI hoặc tệp sự kiện workflow (--event): nội dung monika-pack.json,
+hoặc id một mục trong `patches` của config, hoặc URL tệp monika-pack.json. Với `--patches DIR` nó tải tệp vá,
+kiểm SHA-256 và định dạng rồi cất vào DIR. `inject` tạo APK CHƯA ký (workflow ký sau): APK đọc được tệp vá
+trong gói (có MARKER) thì nhét luôn tệp vá và bỏ mọi link; APK cũ thì mọi link phải là link app tải được.
 Không đụng khóa ký, không phát hành gì. Luật kiểm phải giống app (PackFile.kt, PatchEntry.safePatchUrl).
 """
 from __future__ import annotations
@@ -16,15 +18,22 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
 
 ASSET = "assets/monika-pack.json"
+PATCH_DIR = "assets/monika-patch/"
+MARKER = PATCH_DIR + "ho-tro.txt"  # app đọc được tệp vá nằm trong APK thì có tệp này
 CONFIG = Path(__file__).resolve().parents[1] / "config/monika-config.json"
 MAX_PACK_BYTES = 64 * 1024
 MAX_PATCH_BYTES = 256 * 1024 * 1024
+MAX_TOTAL_PATCH_BYTES = 512 * 1024 * 1024
+MAX_PATCH_SECONDS = 600
+# Đầu tệp của các định dạng app áp được (PatchFormats.detect). Tệp khác, gồm ROM và trang web, bị từ chối.
+PATCH_MAGICS = (b"PATCH", b"BPS1", b"UPS1", b"\xd6\xc3\xc4", b"PPF10", b"PPF20", b"PPF30", b"APS1", b"NINJA2")
 MAX_ENTRIES = 16
 MAX_TEXT = 256
 
@@ -74,6 +83,26 @@ def url_problem(url: str) -> str | None:
     return None
 
 
+def link_problem(url: str) -> str | None:
+    """None nếu bước dựng gói được phép tải URL này: https bất kỳ, vì người chơi không bao giờ thấy link."""
+    if not isinstance(url, str) or len(url) > 2048 or re.search(r"""[\x00-\x20\x7f\[\]<>"{}|\\^`]""", url):
+        return "URL rỗng, quá dài hoặc có ký tự lạ"
+    try:
+        u = urllib.parse.urlsplit(url)
+        u.port
+    except ValueError:
+        return "URL không hợp lệ"
+    if u.scheme != "https" or "@" in u.netloc or not u.hostname:
+        return "URL phải là https://, không kèm tài khoản"
+    return None
+
+
+def direct_link(url: str) -> str:
+    """Trang xem tệp của Pixeldrain → link tải thẳng."""
+    found = re.fullmatch(r"https://pixeldrain\.com/u/([A-Za-z0-9]+)", url)
+    return f"https://pixeldrain.com/api/file/{found[1]}" if found else url
+
+
 def system_ids(config: dict) -> set[str]:
     return {s["id"] for s in config.get("systems", [])}
 
@@ -106,7 +135,7 @@ def check_entry(entry: object, systems: set[str]) -> dict:
     size = entry.get("romSize", 0)
     if not isinstance(size, int) or isinstance(size, bool) or not 0 <= size < 2 ** 63:
         raise PackError("romSize phải là số nguyên không âm")
-    problem = url_problem(text("patchUrl", True, 2048))
+    problem = link_problem(text("patchUrl", True, 2048))
     if problem:
         raise PackError(f"patchUrl: {problem}")
     if not re.fullmatch(r"[0-9a-fA-F]{64}", text("patchSha256", True)):
@@ -132,6 +161,35 @@ def check_pack(pack: object, config: dict) -> dict:
     return {"formatVersion": 1, "patches": entries}
 
 
+class _HttpsRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if link_problem(newurl):
+            raise PackError("link tệp vá chuyển hướng sang địa chỉ không phải https")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def fetch_patch(url: str, limit: int, sink) -> None:
+    """Tải tệp vá: chỉ https, có trần dung lượng và tổng thời gian. Lỗi chỉ nêu tên máy chủ, không nêu link."""
+    host = urllib.parse.urlsplit(url).hostname
+    deadline = time.monotonic() + MAX_PATCH_SECONDS
+    total = 0
+    try:
+        opener = urllib.request.build_opener(_HttpsRedirect)
+        with opener.open(urllib.request.Request(url, headers={"User-Agent": "monika-build-pack"}), timeout=60) as res:
+            while block := res.read1(65536):
+                total += len(block)
+                if total > limit:
+                    raise PackError(f"tệp vá quá lớn (tối đa {limit // (1024 * 1024)} MB)")
+                if time.monotonic() > deadline:
+                    raise PackError(f"tải tệp vá từ {host} quá {MAX_PATCH_SECONDS} giây")
+                sink(block)
+    except PackError:
+        raise
+    except Exception as error:  # http.client và urllib hay chép cả URL vào lỗi
+        reason = f"HTTP {error.code}" if hasattr(error, "code") else type(error).__name__
+        raise PackError(f"không tải được tệp vá từ {host}: {reason}") from None
+
+
 class _SafeRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         u = urllib.parse.urlsplit(newurl)
@@ -152,7 +210,7 @@ def fetch(url: str, limit: int, sink) -> None:
                     raise PackError("tệp tải về quá lớn")
                 sink(block)
     except OSError as error:
-        raise PackError(f"không tải được {url}: {error}") from None
+        raise PackError(f"không tải được tệp gói: {type(error).__name__}") from None
 
 
 def resolve(value: str, config: dict, fetcher=fetch) -> dict:
@@ -182,33 +240,94 @@ def resolve(value: str, config: dict, fetcher=fetch) -> dict:
         raise PackError("nội dung không phải JSON hợp lệ") from None
 
 
-def prepare(value: str, config: dict, fetcher=fetch) -> bytes:
+def prepare(value: str, config: dict, fetcher=fetch, patch_fetcher=fetch_patch, patches: Path | None = None,
+            mask=lambda url: None) -> bytes:
+    """Kiểm gói và tải từng tệp vá. Kết quả chỉ giữ patchUrl là link công khai app tải được; link khác bị bỏ."""
     pack = check_pack(resolve(value, config, fetcher), config)
     for entry in pack["patches"]:
+        mask(entry["patchUrl"])
+        mask(direct_link(entry["patchUrl"]))
+    out = patches
+    if out is not None:
+        out.mkdir(parents=True, exist_ok=True)
+    total = 0
+    for entry in pack["patches"]:
         digest = hashlib.sha256()
-        fetcher(entry["patchUrl"], MAX_PATCH_BYTES, digest.update)
-        if digest.hexdigest() != entry["patchSha256"].lower():
+        head = bytearray()
+        wanted = entry["patchSha256"].lower()
+        part = None if out is None else out / (wanted + ".part")
+        size = 0
+        with open(os.devnull if part is None else part, "wb") as sink:
+            def take(block: bytes) -> None:
+                nonlocal size
+                size += len(block)
+                digest.update(block)
+                head.extend(block[:8 - len(head)])
+                sink.write(block)
+
+            patch_fetcher(direct_link(entry["patchUrl"]), MAX_PATCH_BYTES, take)
+        total += size
+        if total > MAX_TOTAL_PATCH_BYTES:
+            raise PackError(f"tổng các tệp vá quá lớn (tối đa {MAX_TOTAL_PATCH_BYTES // (1024 * 1024)} MB)")
+        if digest.hexdigest() != wanted:
             raise PackError(f"{entry['id']}: tệp tại patchUrl không khớp patchSha256")
-    data = json.dumps(pack, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        if not bytes(head).startswith(PATCH_MAGICS):
+            raise PackError(f"{entry['id']}: tệp tại patchUrl không phải bản vá IPS/BPS/UPS/xdelta/PPF/APS/RUP")
+        if part is not None:
+            part.replace(out / wanted)
+    public = [{k: v for k, v in e.items() if k != "patchUrl" or url_problem(v) is None} for e in pack["patches"]]
+    return pack_bytes(public)
+
+
+def pack_bytes(entries: list[dict]) -> bytes:
+    data = json.dumps({"formatVersion": 1, "patches": entries}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if len(data) > MAX_PACK_BYTES:
         raise PackError("monika-pack.json vượt 64 KB")
     return data
 
 
-def inject(apk: Path, pack: Path, out: Path) -> None:
-    """Chép APK và thêm assets/monika-pack.json. `zip` bỏ khối chữ ký cũ; workflow zipalign và ký lại."""
+def inject(apk: Path, pack: Path, out: Path, patches: Path | None = None) -> bytes:
+    """Chép APK, thêm assets/monika-pack.json và tệp vá nếu APK đọc được. `zip` bỏ khối chữ ký cũ.
+
+    Trả về nội dung monika-pack.json đã ghi vào APK.
+    """
     with zipfile.ZipFile(apk) as z:
-        if ASSET in z.namelist():
-            raise PackError("APK gốc đã có sẵn monika-pack.json")
+        names = set(z.namelist())
+    if ASSET in names:
+        raise PackError("APK gốc đã có sẵn monika-pack.json")
+    entries = json.loads(pack.read_bytes())["patches"]
+    embed = patches is not None and MARKER in names
+    if not embed:
+        missing = [e["id"] for e in entries if url_problem(e.get("patchUrl", ""))]
+        if missing:
+            raise PackError(f"{', '.join(missing)}: bản app chính thức mới nhất chưa đọc được tệp vá trong gói. "
+                            "Đăng tệp vá lên GitHub của aowvn-10diem hoặc aow.vn, hoặc chờ bản app mới")
+    data = pack.read_bytes()
+    if embed:
+        data = pack_bytes([{k: v for k, v in e.items() if k != "patchUrl"} for e in entries])
+    added = [ASSET]
     out = out.resolve()
     shutil.copyfile(apk, out)
     staging = out.parent / (out.name + ".staging")
-    (staging / "assets").mkdir(parents=True)
+    (staging / PATCH_DIR).mkdir(parents=True)
     try:
-        shutil.copyfile(pack, staging / ASSET)
-        subprocess.run(["zip", "-q", "-X", str(out), ASSET], cwd=staging, check=True)
+        (staging / ASSET).write_bytes(data)
+        for sha in sorted({e["patchSha256"].lower() for e in entries}) if embed else ():
+            source = patches / sha
+            if not source.is_file() or hashlib.sha256(source.read_bytes()).hexdigest() != sha:
+                raise PackError("thiếu tệp vá đã kiểm hoặc tệp vá bị đổi")
+            shutil.copyfile(source, staging / PATCH_DIR / sha)
+            added.append(PATCH_DIR + sha)
+        subprocess.run(["zip", "-q", "-X", str(out), *added], cwd=staging, check=True)
     finally:
         shutil.rmtree(staging)
+    return data
+
+
+def mask_in_log(url: str) -> None:
+    """Che link trong log GitHub Actions (URL đã qua link_problem nên không chứa xuống dòng)."""
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        print("::add-mask::" + url.replace("%", "%25"))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -216,20 +335,30 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("prepare")
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--patches", type=Path)
+    p.add_argument("--event", type=Path, help="tệp sự kiện workflow_dispatch, đọc inputs.goi")
     i = sub.add_parser("inject")
     i.add_argument("--apk", type=Path, required=True)
     i.add_argument("--pack", type=Path, required=True)
     i.add_argument("--out", type=Path, required=True)
+    i.add_argument("--patches", type=Path)
+    i.add_argument("--pack-out", type=Path, help="ghi lại monika-pack.json đúng như trong APK")
     args = parser.parse_args(argv)
     try:
         if args.command == "prepare":
             config = json.loads(CONFIG.read_text(encoding="utf-8"))
-            data = prepare(os.environ.get("GOI", ""), config)
+            value = os.environ.get("GOI", "")
+            if args.event:
+                value = json.loads(args.event.read_text(encoding="utf-8"))["inputs"]["goi"]
+            data = prepare(value, config, patches=args.patches, mask=mask_in_log)
+            args.out.parent.mkdir(parents=True, exist_ok=True)
             args.out.write_bytes(data)
             ids = [e["id"] for e in json.loads(data)["patches"]]
             print("Gói hợp lệ: " + ", ".join(ids))
         else:
-            inject(args.apk, args.pack, args.out)
+            data = inject(args.apk, args.pack, args.out, args.patches)
+            if args.pack_out:
+                args.pack_out.write_bytes(data)
     except (PackError, OSError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
         # Thông báo có thể chứa dữ liệu nhập: bỏ xuống dòng để không sinh thêm lệnh ::workflow::.
         print("::error::" + str(error).replace("\r", " ").replace("\n", " ").replace("%", "%25"))

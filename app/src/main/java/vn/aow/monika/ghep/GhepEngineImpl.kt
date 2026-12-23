@@ -49,6 +49,7 @@ import vn.aow.monika.ui.ghep.WrongRom
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.security.MessageDigest
 
 private const val MAX_NAME_BYTES = 180
@@ -77,7 +78,8 @@ private const val MAX_BANNER_CHECKS = 100
  * - Quét ROM trong Thư viện + thư mục người chơi chọn; không gửi hash ra ngoài, không gọi Worker.
  * - Quét cả bộ nhớ máy khi đã có quyền (lọc theo đuôi và cỡ trước khi băm). Không thấy ROM rời thì tự mở zip/rar/7z ([RomArchive]).
  * - Vẫn không thấy thì báo tệp đúng game nhưng sai bản; chỉ đọc, không ghép.
- * - Tải patch chỉ cho mục đã qua [PatchEntry.safePatchUrl] (bản Play không tải).
+ * - Tệp vá nằm sẵn trong APK (Monika Pack, `assets/monika-patch/<sha256>`) thì dùng luôn, không cần mạng.
+ *   Còn lại chỉ tải cho mục đã qua [PatchEntry.safePatchUrl] (bản Play không tải).
  * - Ghi tệp MỚI trong thư mục game mới; ROM gốc không bị đụng.
  * Chỉ một lượt mở tại một thời điểm (điều khiển bởi GhepController) nên trạng thái giữ trong [loaded].
  */
@@ -90,6 +92,8 @@ class GhepEngineImpl(
     private val downloads: () -> File? = { publicDownloads(context) },
     /** Gốc bộ nhớ trong và thẻ nhớ để quét tất cả, chỉ khi có quyền (bản Play: luôn rỗng). */
     private val storage: () -> List<File> = { wholeStorage(context) },
+    /** Tệp vá kèm trong APK theo SHA-256; không có thì null. */
+    private val packedPatch: (String) -> InputStream? = { sha -> runCatching { context.assets.open("monika-patch/$sha") }.getOrNull() },
 ) : GhepEngine {
 
     private class Loaded(val manifest: PatchManifest, val patch: File, val isZip: Boolean) {
@@ -135,19 +139,26 @@ class GhepEngineImpl(
 
     override suspend fun openEntry(entry: PatchEntry): PatchInfo = withContext(Dispatchers.IO) {
         clear()
-        val url = entry.safePatchUrl(allowDownload)
+        val sha = entry.patchSha256.lowercase()
+        val hasSha = Regex("[0-9a-f]{64}").matches(sha)
+        val packed = if (hasSha) packedPatch(sha) else null
+        val url = if (packed != null) null else entry.safePatchUrl(allowDownload)
             ?: throw GhepException(
                 if (!allowDownload) "Bản ứng dụng này không tự tải bản vá. Hãy mở tệp bản vá bạn đã có."
                 else "Bản vá này chưa có đường tải hợp lệ.",
             )
         // Đặc tả G0: patchSha256 BẮT BUỘC. Thiếu thì không tải, không ghép.
-        if (!Regex("[0-9a-fA-F]{64}").matches(entry.patchSha256)) throw GhepException("Bản vá này thiếu mã kiểm tra toàn vẹn nên Monika không dùng.")
+        if (!hasSha) throw GhepException("Bản vá này thiếu mã kiểm tra toàn vẹn nên Monika không dùng.")
         val patch = File(workDir(), "tai-ve.patch")
         try {
-            download(url, patch, PatchPack.MAX_PATCH_BYTES)
-            if (sha256(patch) != entry.patchSha256.lowercase()) {
+            if (packed != null) packed.use { copyLimited(it, patch, PatchPack.MAX_PATCH_BYTES) }
+            else download(url!!, patch, PatchPack.MAX_PATCH_BYTES)
+            if (sha256(patch) != sha) {
                 patch.delete()
-                throw GhepException("Tệp bản vá tải về không khớp mã kiểm tra. Hãy thử lại sau.")
+                throw GhepException(
+                    if (url == null) "Tệp bản vá trong gói không khớp mã kiểm tra. Hãy tải lại gói."
+                    else "Tệp bản vá tải về không khớp mã kiểm tra. Hãy thử lại sau.",
+                )
             }
             val head = PatchFormats.readHead(patch)
             val format = PatchFormats.detect(head) ?: throw GhepException(PatchFormats.unsupportedMessage(head))
@@ -458,17 +469,19 @@ class GhepEngineImpl(
 
     private fun copyBounded(src: Uri, dest: File, max: Long) {
         val input = context.contentResolver.openInputStream(src) ?: throw GhepException("Không mở được tệp.")
-        input.use { i ->
-            dest.outputStream().use { o ->
-                val buf = ByteArray(64 * 1024)
-                var total = 0L
-                while (true) {
-                    val n = i.read(buf)
-                    if (n < 0) break
-                    total += n
-                    if (total > max) { dest.delete(); throw GhepException("Tệp quá lớn.") }
-                    o.write(buf, 0, n)
-                }
+        input.use { copyLimited(it, dest, max) }
+    }
+
+    private fun copyLimited(input: InputStream, dest: File, max: Long) {
+        dest.outputStream().use { o ->
+            val buf = ByteArray(64 * 1024)
+            var total = 0L
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > max) { dest.delete(); throw GhepException("Tệp quá lớn.") }
+                o.write(buf, 0, n)
             }
         }
     }

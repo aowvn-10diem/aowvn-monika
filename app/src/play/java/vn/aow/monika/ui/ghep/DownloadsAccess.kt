@@ -2,11 +2,9 @@ package vn.aow.monika.ui.ghep
 
 import androidx.compose.runtime.Composable
 
-/** Chữ riêng theo bản app: bản Play chỉ mở được tệp nén .zip. */
+/** Chữ xin quyền bộ nhớ chỉ có ở bản GitHub; bản Play để trống. */
 internal object DownloadsText {
-    const val ARCHIVE_HINT = "Không cần giải nén: để nguyên tệp .zip cũng được."
     const val ALLOW = ""
-    const val HINT = ""
     const val DIALOG_TITLE = ""
     const val DIALOG_BODY = ""
     const val ALLOW_SHORT = ""

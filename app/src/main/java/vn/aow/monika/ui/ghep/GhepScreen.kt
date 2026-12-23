@@ -49,7 +49,6 @@ import vn.aow.monika.ui.theme.MonikaCard
 import vn.aow.monika.ui.theme.MonikaDialog
 import vn.aow.monika.ui.theme.Radius
 import vn.aow.monika.ui.theme.Screen
-import vn.aow.monika.ui.theme.SectionHeader
 import vn.aow.monika.ui.theme.SoftPillButton
 import vn.aow.monika.ui.theme.Spinner
 import vn.aow.monika.ui.theme.Tag
@@ -60,16 +59,13 @@ object GhepText {
     const val TITLE = "Ghép bản Việt hóa"
     const val READING = "Đang đọc gói patch…"
     const val SCANNING = "Đang tìm ROM đúng bản trong máy…"
-    const val NEED_TITLE = "Cần ROM gốc đúng bản"
-    const val NEED_BODY = "Monika chưa thấy ROM khớp trong máy. Bản Việt hóa chỉ ghép được với đúng bản ROM có mã hash dưới đây. Bạn tự tìm ROM hợp pháp, rồi quay lại quét."
-    const val REGION = "Cần ROM bản:"
     const val PICK_FILE = "Chọn tệp ROM"
     const val PICK_FOLDER = "Chọn thư mục để quét"
     const val RESCAN = "Quét lại"
     const val CHOOSE_TITLE = "Có nhiều ROM trùng khớp"
     const val CHOOSE_BODY = "Chọn một tệp để ghép. ROM gốc luôn được giữ nguyên."
-    const val READY_TITLE = "Đã thấy ROM đúng bản"
-    const val READY_BODY = "Bản Việt hóa sẽ được lưu thành game mới trong Thư viện, ROM gốc giữ nguyên."
+    const val READY_TITLE = "Đã tìm thấy ROM tương thích"
+    const val READY_BODY = "Monika sẽ tự lưu game đã ghép Việt hóa trong Thư viện."
     const val APPLY = "Ghép ngay"
     const val PATCHING = "Đang ghép bản Việt hóa…"
     const val DONE_TITLE = "Xong rồi"
@@ -77,13 +73,12 @@ object GhepText {
     const val INVALID_TITLE = "Không mở được gói patch"
     const val RETRY = "Thử lại"
     const val CLOSE = "Đóng"
-    const val WANTED = "ROM cần có"
     const val STOP_SCAN = "Dừng quét"
-    const val WRONG_TITLE = "Thấy game này nhưng sai bản"
+    const val WRONG_TITLE = "Chưa phải bản này rồi, vui lòng tìm lại bản game đúng quốc gia và Hash"
     const val WRONG_HASH = "Sai mã hash: khác bản nước hoặc tệp đã bị sửa."
     const val WRONG_SIZE = "Khác dung lượng: khác bản, bị cắt gọn hoặc đã bị sửa."
     const val WRONG_ARCHIVE = "Bên trong không có tệp ROM đúng bản."
-    const val WRONG_KEEP = "Monika không ghép và không đụng vào các tệp này."
+    const val WRONG_BODY = "Không đúng phiên bản, Monika không thể ghép Việt hóa cho bạn được."
     private const val MAX_WRONG_SHOWN = 3
 
     fun wrongReason(r: WrongRom.Reason): String = when (r) {
@@ -92,10 +87,6 @@ object GhepText {
         WrongRom.Reason.ARCHIVE -> WRONG_ARCHIVE
     }
 
-    /** "Cần bản Mỹ (USA)." — gói không ghi nước thì chỉ vào mã hash. */
-    fun wrongNeed(region: String): String =
-        (if (region.isBlank()) "Cần đúng bản có mã hash ở dưới. " else "Cần bản $region. ") + WRONG_KEEP
-
     fun wrongShown(all: List<WrongRom>): List<WrongRom> = all.take(MAX_WRONG_SHOWN)
 
     fun wrongMore(all: List<WrongRom>): String? = (all.size - MAX_WRONG_SHOWN).takeIf { it > 0 }?.let { "và $it tệp khác." }
@@ -103,10 +94,18 @@ object GhepText {
     const val SIGNED = "Gói do AowVN ký"
     const val UNSIGNED = "Gói không do AowVN ký. Chỉ dùng nếu bạn tin nơi gửi."
 
+    const val HASH_LABEL = "Mã hash"
+    const val FOLDER_HINT = "Chưa tìm thấy game. Chuyển tệp game vào một thư mục riêng, rồi chọn thư mục đó để quét."
+
+    /** "Bạn cần tìm bản ROM: Mỹ (USA)" — gói không ghi nước thì dùng tên gợi ý. */
+    fun needTitle(w: WantedRom): String {
+        val ban = w.region.ifBlank { w.nameHint }
+        return if (ban.isBlank()) "Bạn cần tìm bản ROM đúng mã hash" else "Bạn cần tìm bản ROM: $ban"
+    }
+
     fun hashLine(w: WantedRom): String = buildList {
         w.crc32?.takeIf { it.isNotBlank() }?.let { add("CRC32 ${it.uppercase()}") }
         w.sha1?.takeIf { it.isNotBlank() }?.let { add("SHA-1 ${it.uppercase()}") }
-        w.size?.takeIf { it > 0 }?.let { add("$it byte") }
     }.joinToString(" · ")
 }
 
@@ -197,18 +196,17 @@ internal fun GhepPage(
                 is GhepState.Patching -> { Header(state.info); Busy(GhepText.PATCHING, null, null) }
                 is GhepState.NeedRom -> {
                     Header(state.info)
-                    if (state.wrong.isNotEmpty()) Wrong(state.wrong, state.info.wanted.firstOrNull()?.region.orEmpty())
-                    Message(GhepText.NEED_TITLE, GhepText.NEED_BODY)
+                    if (state.wrong.isNotEmpty()) Wrong(state.wrong)
                     state.note?.let { Text(it, style = Monika.type.body, color = c.danger) }
                     Wanted(state.info.wanted)
-                    Text(DownloadsText.ARCHIVE_HINT, style = Monika.type.caption, color = c.textSecondary)
-                    if (onAllowStorage != null) {
-                        Text(DownloadsText.HINT, style = Monika.type.caption, color = c.textSecondary)
-                        GradientButton(DownloadsText.ALLOW, onAllowStorage, Modifier.fillMaxWidth())
-                    }
+                    if (onAllowStorage != null) GradientButton(DownloadsText.ALLOW, onAllowStorage, Modifier.fillMaxWidth())
                     // Android 11+ không cho chọn cả thư mục Tải về, nên người mới cần chọn thẳng được tệp.
                     GradientButton(GhepText.PICK_FILE, onPickFile, Modifier.fillMaxWidth())
-                    DarkButton(GhepText.PICK_FOLDER, onPickFolder, Modifier.fillMaxWidth())
+                    // Chỉ gợi ý chọn thư mục sau khi đã quét được cả máy mà không thấy (bản Play không quét cả máy được).
+                    if (onAllowStorage == null) {
+                        Text(GhepText.FOLDER_HINT, style = Monika.type.body, color = c.textSecondary)
+                        DarkButton(GhepText.PICK_FOLDER, onPickFolder, Modifier.fillMaxWidth())
+                    }
                     SoftPillButton(GhepText.RESCAN, onRescan)
                 }
                 is GhepState.Choose -> {
@@ -323,7 +321,7 @@ private fun GameIcon(info: PatchInfo) {
 
 /** Cảnh báo "đúng game nhưng sai bản": chỉ để người chơi biết vì sao, không có nút ghép. */
 @Composable
-private fun Wrong(wrong: List<WrongRom>, region: String) {
+private fun Wrong(wrong: List<WrongRom>) {
     val c = Monika.colors
     MonikaCard(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -335,7 +333,7 @@ private fun Wrong(wrong: List<WrongRom>, region: String) {
                 }
             }
             GhepText.wrongMore(wrong)?.let { Text(it, style = Monika.type.caption, color = c.textSecondary) }
-            Text(GhepText.wrongNeed(region), style = Monika.type.body, color = c.text)
+            Text(GhepText.WRONG_BODY, style = Monika.type.body, color = c.text)
         }
     }
 }
@@ -366,12 +364,11 @@ private fun Message(title: String, body: String, error: Boolean = false) {
 private fun Wanted(list: List<WantedRom>) {
     val c = Monika.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionHeader(GhepText.WANTED, modifier = Modifier.padding(horizontal = 0.dp))
         list.forEach { w ->
             MonikaCard(Modifier.fillMaxWidth()) {
-                if (w.region.isNotBlank()) Text("${GhepText.REGION} ${w.region}", style = Monika.type.sectionTitle, color = c.text)
-                if (w.nameHint.isNotBlank()) Text(w.nameHint, style = Monika.type.bodyStrong, color = c.text)
+                Text(GhepText.needTitle(w), style = Monika.type.sectionTitle, color = c.text)
                 if (list.size > 1) Text("Đĩa ${w.disc}", style = Monika.type.caption, color = c.textSecondary)
+                Text(GhepText.HASH_LABEL, style = Monika.type.bodyStrong, color = c.text)
                 Text(GhepText.hashLine(w), style = Monika.type.caption, color = c.textSecondary)
             }
         }
