@@ -28,4 +28,57 @@ class SramWriterTest {
         assertFalse(SramWriter.writeAtomic(file, byteArrayOf(1)))
         assertEquals(listOf<Byte>(7, 7, 7), file.readBytes().toList())
     }
+
+    private val old = byteArrayOf(5, 6, 7)
+    private fun save(dir: String) = File(tmp.newFolder(dir), "game.srm").apply { writeBytes(old) }
+    private fun names(file: File) = file.parentFile!!.listFiles()!!.map { it.name }.sorted()
+
+    /** Mở game mà không đọc được `.srm`: lõi chạy với save trống, thoát ra từng ghi đè mất save thật. */
+    @Test fun khongDocDuocSaveCuThiSaveTrongKhongGhiDe() {
+        val file = save("trong")
+        val sink = SramFile(file).apply { unread = true }
+
+        assertTrue(sink.write(ByteArray(8) { -1 }))
+        assertTrue(sink.write(ByteArray(8)))
+
+        assertEquals(old.toList(), file.readBytes().toList())
+        assertEquals(listOf("game.srm"), names(file))
+    }
+
+    @Test fun khongDocDuocSaveCuThiDoiSangTenKhacDungMotLan() {
+        val file = save("moi")
+        val sink = SramFile(file).apply { unread = true }
+
+        assertTrue(sink.write(byteArrayOf(1, 2)))
+        assertTrue(sink.write(byteArrayOf(3, 4)))
+
+        assertEquals(listOf<Byte>(3, 4), file.readBytes().toList())
+        assertEquals(listOf("game.srm", "game.srm.giu-lai"), names(file))
+        assertEquals(old.toList(), File(file.path + ".giu-lai").readBytes().toList())
+    }
+
+    @Test fun banGiuLaiTruocDoKhongBiDe() {
+        val file = save("nhieu-lan")
+        File(file.path + ".giu-lai").writeBytes(byteArrayOf(9))
+        assertTrue(SramFile(file).apply { unread = true }.write(byteArrayOf(1, 2)))
+        assertEquals(listOf("game.srm", "game.srm.giu-lai", "game.srm.giu-lai-2"), names(file))
+        assertEquals(listOf<Byte>(9), File(file.path + ".giu-lai").readBytes().toList())
+    }
+
+    @Test fun phienBinhThuongGhiDeNhuCu() {
+        val file = save("thuong")
+        assertTrue(SramFile(file).write(ByteArray(3)))
+        assertEquals(listOf<Byte>(0, 0, 0), file.readBytes().toList())
+    }
+
+    @Test fun oStateHongKhiGhiThiGiuOCuVaNoiDungNguyenNhan() {
+        val file = File(tmp.newFolder("state"), "game.state").apply { writeBytes(old) }
+        assertEquals(StateWrite.UNSUPPORTED, StateWrite.store(file, ByteArray(0)))
+        File(file.path + ".tmp").mkdirs() // không mở được tệp tạm, như lúc máy hết chỗ
+        assertEquals(StateWrite.NOT_WRITTEN, StateWrite.store(file, byteArrayOf(1)))
+        assertEquals(old.toList(), file.readBytes().toList())
+        File(file.path + ".tmp").delete()
+        assertEquals(StateWrite.SAVED, StateWrite.store(file, byteArrayOf(1)))
+        assertEquals(listOf<Byte>(1), file.readBytes().toList())
+    }
 }
