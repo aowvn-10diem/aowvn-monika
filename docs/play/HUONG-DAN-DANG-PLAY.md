@@ -201,6 +201,25 @@ Nếu bị từ chối:
 - [ ] Ảnh chụp đúng cỡ, không game thương mại.
 - [ ] Đủ 12 người thử × 14 ngày liền (tài khoản cá nhân).
 
+## Khi có người xin xóa dữ liệu (hạn 24 giờ)
+
+Thư đến Aowvn@proton.me. Trang chính sách hứa xóa trong 24 giờ kể từ khi nhận. Worker không có lệnh xóa, phải làm tay. Tên menu có thể khác theo giao diện hiện hành.
+
+**Báo lỗi** (Cloudflare → **Storage & Databases** → **D1** → database gắn với Worker `aowvn-monika-crash` → **Console**):
+
+```sql
+SELECT id, g, datetime(last_t/1000,'unixepoch','+7 hours') AS luc
+FROM reports WHERE detail LIKE '%<model máy>%' ORDER BY last_t DESC;
+
+DELETE FROM reports WHERE id = '<id khớp thời điểm và tên game>';
+```
+
+Không thấy thì xem thêm kho dự phòng KV `aowvn-monika-crash-reports` (báo cáo cũ), tìm theo thời điểm hoặc tên game rồi xóa khóa đó.
+
+**Tài khoản AowVN** (Firebase Console): tìm người dùng theo email ở **Authentication** → **Users** để lấy UID, rồi xóa trong **Realtime Database** nhánh `users/<UID>` và các `post_reviews/<bài>/<UID>`. Tài khoản này dùng chung với web aow.vn, nên chỉ xóa đúng phần người gửi yêu cầu, và chỉ khi thư gửi từ chính email đăng nhập.
+
+Xong thì trả lời thư báo đã xóa. Không tìm thấy báo cáo khớp thì cũng trả lời, nói rõ là không tìm thấy.
+
 ## Phụ lục. Tự tạo khóa tải lên riêng bằng Cloud Shell
 
 Chỉ làm khi sếp không muốn dùng khóa GitHub làm khóa tải lên, và **trước** lần tải AAB đầu tiên. [Cloud Shell](https://shell.cloud.google.com) chạy trong trình duyệt, có sẵn JDK 17 ([tài liệu Google](https://docs.cloud.google.com/shell/docs/how-cloud-shell-works)).
