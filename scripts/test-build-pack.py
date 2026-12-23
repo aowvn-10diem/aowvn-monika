@@ -123,6 +123,17 @@ class BuildPackTest(unittest.TestCase):
             with self.assertRaisesRegex(bp.PackError, "bị đổi"):
                 bp.inject(new, pack, tmp / "c.apk", patches)
 
+    def test_pc_app_gets_pack_and_patch_without_links(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            app, patches, pack = tmp / "MonikaPC", tmp / "va", tmp / "p.json"
+            app.mkdir()
+            pack.write_bytes(bp.prepare(text(entry()), CONFIG, patch_fetcher=fake, patches=patches))
+            bp.add_to_pc(pack, patches, app)
+            written = (app / "monika-pack.json").read_bytes()
+            self.assertNotIn(b"patchUrl", written)
+            self.assertEqual((app / "monika-patch" / hashlib.sha256(PATCH).hexdigest()).read_bytes(), PATCH)
+
     def test_redirect_outside_allowlist_is_refused(self):
         handler = bp._SafeRedirect()
         with self.assertRaises(bp.PackError):

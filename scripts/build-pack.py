@@ -286,6 +286,32 @@ def pack_bytes(entries: list[dict]) -> bytes:
     return data
 
 
+def public_pack(entries: list[dict]) -> bytes:
+    """monika-pack.json đi kèm tệp vá: không còn link nào."""
+    return pack_bytes([{k: v for k, v in e.items() if k != "patchUrl"} for e in entries])
+
+
+def copy_patches(entries: list[dict], patches: Path, folder: Path) -> list[str]:
+    """Chép tệp vá đã kiểm vào [folder]/monika-patch/, kiểm lại SHA-256. Trả về tên tệp đã chép."""
+    names = sorted({e["patchSha256"].lower() for e in entries})
+    (folder / "monika-patch").mkdir(parents=True, exist_ok=True)
+    for sha in names:
+        source = patches / sha
+        if not source.is_file() or hashlib.sha256(source.read_bytes()).hexdigest() != sha:
+            raise PackError("thiếu tệp vá đã kiểm hoặc tệp vá bị đổi")
+        shutil.copyfile(source, folder / "monika-patch" / sha)
+    return names
+
+
+def add_to_pc(pack: Path, patches: Path, app: Path) -> None:
+    """Đặt gói cạnh MonikaPC.exe: monika-pack.json và monika-patch/<sha256>."""
+    if not app.is_dir():
+        raise PackError(f"không thấy thư mục app {app.name}")
+    entries = json.loads(pack.read_bytes())["patches"]
+    copy_patches(entries, patches, app)
+    (app / "monika-pack.json").write_bytes(public_pack(entries))
+
+
 def inject(apk: Path, pack: Path, out: Path, patches: Path | None = None) -> bytes:
     """Chép APK, thêm assets/monika-pack.json và tệp vá nếu APK đọc được. `zip` bỏ khối chữ ký cũ.
 
@@ -302,9 +328,7 @@ def inject(apk: Path, pack: Path, out: Path, patches: Path | None = None) -> byt
         if missing:
             raise PackError(f"{', '.join(missing)}: bản app chính thức mới nhất chưa đọc được tệp vá trong gói. "
                             "Đăng tệp vá lên GitHub của aowvn-10diem hoặc aow.vn, hoặc chờ bản app mới")
-    data = pack.read_bytes()
-    if embed:
-        data = pack_bytes([{k: v for k, v in e.items() if k != "patchUrl"} for e in entries])
+    data = public_pack(entries) if embed else pack.read_bytes()
     added = [ASSET]
     out = out.resolve()
     shutil.copyfile(apk, out)
@@ -312,12 +336,8 @@ def inject(apk: Path, pack: Path, out: Path, patches: Path | None = None) -> byt
     (staging / PATCH_DIR).mkdir(parents=True)
     try:
         (staging / ASSET).write_bytes(data)
-        for sha in sorted({e["patchSha256"].lower() for e in entries}) if embed else ():
-            source = patches / sha
-            if not source.is_file() or hashlib.sha256(source.read_bytes()).hexdigest() != sha:
-                raise PackError("thiếu tệp vá đã kiểm hoặc tệp vá bị đổi")
-            shutil.copyfile(source, staging / PATCH_DIR / sha)
-            added.append(PATCH_DIR + sha)
+        if embed:
+            added += [PATCH_DIR + sha for sha in copy_patches(entries, patches, staging / "assets")]
         subprocess.run(["zip", "-q", "-X", str(out), *added], cwd=staging, check=True)
     finally:
         shutil.rmtree(staging)
@@ -343,6 +363,10 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("--out", type=Path, required=True)
     i.add_argument("--patches", type=Path)
     i.add_argument("--pack-out", type=Path, help="ghi lại monika-pack.json đúng như trong APK")
+    c = sub.add_parser("pc")
+    c.add_argument("--pack", type=Path, required=True)
+    c.add_argument("--patches", type=Path, required=True)
+    c.add_argument("--app", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "prepare":
@@ -355,6 +379,8 @@ def main(argv: list[str] | None = None) -> int:
             args.out.write_bytes(data)
             ids = [e["id"] for e in json.loads(data)["patches"]]
             print("Gói hợp lệ: " + ", ".join(ids))
+        elif args.command == "pc":
+            add_to_pc(args.pack, args.patches, args.app)
         else:
             data = inject(args.apk, args.pack, args.out, args.patches)
             if args.pack_out:
