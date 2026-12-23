@@ -2,6 +2,17 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
+## [v0.8.27](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.27) (Bản thử)
+<!-- bien-tap: v0.8.27 -->
+> Phát hành ngày 23/12/2026 (UTC) dạng bản thử.
+
+- **Mới:** Màn cài Việt hóa làm lại, có ảnh bìa và icon của game; đang quét thì bấm "Dừng quét" được. ([#873](https://github.com/aowvn-10diem/aowvn-monika/pull/873))
+- **Mới:** Cho phép quyền bộ nhớ một lần là Monika tự tìm game trong cả máy và thẻ nhớ. ([#873](https://github.com/aowvn-10diem/aowvn-monika/pull/873))
+- **Mới:** Có game nhưng sai bản (ví dụ khác nước) thì app nói rõ, để bạn tìm đúng bản. ([#873](https://github.com/aowvn-10diem/aowvn-monika/pull/873))
+- **Mới:** Gói Việt hóa có nhãn chính chủ "Gói do AowVN ký"; gói không do AowVN ký thì app nhắc bạn. ([#847](https://github.com/aowvn-10diem/aowvn-monika/pull/847))
+- **Sửa lỗi:** Ảnh bìa trong Thư viện hiện lại. ([#877](https://github.com/aowvn-10diem/aowvn-monika/pull/877))
+- Nội bộ: thử nghiệm Monika PC trên Windows ([#872](https://github.com/aowvn-10diem/aowvn-monika/pull/872)); chuẩn bị bản Google Play ([#867](https://github.com/aowvn-10diem/aowvn-monika/pull/867), [#870](https://github.com/aowvn-10diem/aowvn-monika/pull/870), [#871](https://github.com/aowvn-10diem/aowvn-monika/pull/871), [#875](https://github.com/aowvn-10diem/aowvn-monika/pull/875)).
+
 ## [v0.8.26](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.26) (Bản ổn định)
 <!-- bien-tap: v0.8.26 -->
 > Phát hành ngày 23/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 23/12/2026 (UTC).
