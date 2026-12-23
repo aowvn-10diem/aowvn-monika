@@ -41,6 +41,8 @@ jobs:
             17
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with: {cache-provider: basic}
+      - name: Tải Gradle (thử lại tối đa 3 lần)
+        run: bash scripts/ci-tai-gradle.sh
       - name: Cài NDK cho J2ME Loader
         run: bash scripts/ci-install-j2me-ndk.sh
       - name: Kiểm bản giả Win32API (Ruby)
@@ -111,6 +113,8 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with: {cache-provider: basic}
+      - name: Tải Gradle (thử lại tối đa 3 lần)
+        run: bash scripts/ci-tai-gradle.sh
       - name: Cài NDK cho J2ME Loader
         run: bash scripts/ci-install-j2me-ndk.sh
       - name: lintVital bản GitHub và bản Play
