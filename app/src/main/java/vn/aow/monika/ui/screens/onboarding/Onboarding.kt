@@ -196,7 +196,7 @@ fun OnboardingScreen(
 private fun ColumnScope.OnboardingIntro(startTip: String, compact: Boolean, points: Boolean) {
     val c = Monika.colors
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Illustration(R.drawable.fluent3d_video_game, Modifier.size(if (compact) 48.dp else 72.dp))
+        Illustration(R.drawable.monika_logo, Modifier.size(if (compact) 48.dp else 72.dp))
         Column(Modifier.weight(1f)) {
             Text("Chào bạn đến với Aow Monika", style = if (compact) Monika.type.cardTitle else Monika.type.pageTitle, color = c.text)
             Text("Chơi game của bạn ngay trên điện thoại.", style = Monika.type.body, color = c.textSecondary)
