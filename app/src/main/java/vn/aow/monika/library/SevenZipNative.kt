@@ -122,6 +122,7 @@ object SevenZipNative {
         val volumes = VolumeCallback(parts, password)
         try {
             val first = volumes.first() ?: return Result.Error(UserFacingIOException("Không mở được file nén. Hãy tải lại file rồi thử."))
+            if (volumes.zipEndMissing()) return Result.Error(ArchiveExtractor.MissingPartException())
             val archive = try {
                 SevenZip.openInArchive(null, first, volumes)
             } catch (e: SevenZipException) { // diag: bỏ qua — lỗi mở tệp trả về trong Result.Error, Importer lập báo cáo.
@@ -179,7 +180,8 @@ object SevenZipNative {
         var missingPart = false
             private set
 
-        val joined = parts.size > 1 && numbered.containsMatchIn(parts.first().name)
+        /** Kể cả khi mới có phần 1: mở riêng tệp `.001` thì 7-Zip chỉ chép lại nửa tệp nén rồi coi là giải xong. */
+        val joined = numbered.containsMatchIn(parts.first().name)
 
         /**
          * Luồng để mở. Bộ cắt đều kiểu `Game.7z.001` không phải định dạng nén riêng: mở từng phần thì 7-Zip chỉ
@@ -189,6 +191,21 @@ object SevenZipNative {
             if (!joined) return getStream(parts.first().name)
             current = parts.first().name.substringBeforeLast('.')
             return JoinedInStream(parts.map { f -> opened.getOrPut(f.name) { RandomAccessFile(f, "r") } })
+        }
+
+        /**
+         * Zip cắt đều chưa có phần cuối. Mục lục của zip nằm ở cuối tệp, nhưng thiếu nó 7-Zip vẫn mở được và giải những gì
+         * thấy: cắt đúng ranh giới hai tệp thì mất hẳn tệp sau mà không báo lỗi nào.
+         */
+        fun zipEndMissing(): Boolean {
+            if (!joined || !parts.first().name.contains(".zip.", ignoreCase = true)) return false
+            val size = parts.sumOf { it.length() }
+            val tail = ByteArray(minOf(size, ZIP_END_MAX).toInt())
+            JoinedInStream(parts.map { f -> opened.getOrPut(f.name) { RandomAccessFile(f, "r") } }).apply {
+                seek(size - tail.size, IInStream.SEEK_SET)
+                read(tail)
+            }
+            return (0..tail.size - ZIP_END.size).none { at -> ZIP_END.indices.all { tail[at + it] == ZIP_END[it] } }
         }
 
         override fun getProperty(propID: PropID): Any? = if (propID == PropID.NAME) current else null
@@ -215,7 +232,10 @@ object SevenZipNative {
         fun close() = opened.values.forEach { runCatching { it.close() } }
 
         private companion object {
-            val numbered = Regex("""\.\d{3}$""")
+            /** Khối kết thúc zip: 22 byte cộng ghi chú tối đa 65535 byte. */
+            const val ZIP_END_MAX = 22L + 65_535
+            val ZIP_END = byteArrayOf(0x50, 0x4B, 0x05, 0x06)
+            val numbered = Regex("""(?i)\.(?:7z|zip|rar)\.\d{3}$""")
         }
     }
 
