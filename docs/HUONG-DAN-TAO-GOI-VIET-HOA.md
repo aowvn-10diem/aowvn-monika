@@ -7,7 +7,7 @@ Có hai loại gói:
 | Loại | Người chơi làm gì | Cần gì thêm |
 |---|---|---|
 | Tệp `.monikapatch` | Mở bằng app Monika, hoặc ở monika.aow.vn/ghep/ | Không |
-| Monika Pack (APK) | Cài APK, mở app là vào thẳng màn cài Việt hóa | Chỗ đăng tệp bản vá |
+| Monika Pack (APK) | Cài APK, mở app là vào thẳng màn cài Việt hóa | Một đường dẫn https tải được tệp bản vá |
 
 ## A. Gói `.monikapatch`
 1. Mở `https://monika.aow.vn/ghep/tao-goi.html`.
@@ -17,21 +17,24 @@ Có hai loại gói:
 5. Thử mở gói ở monika.aow.vn/ghep/ hoặc trong app trước khi chia sẻ.
 
 ## B. Monika Pack
-1. Đăng tệp bản vá lên một nơi app tải được: **Release công khai** của `aowvn-10diem` trên GitHub, hoặc `aow.vn`. Lấy đường dẫn tải thẳng tệp. Pixeldrain và Google Drive không dùng được.
-2. Ở trang tạo gói, làm như mục A và dán đường dẫn đó vào ô **Đường dẫn tải tệp bản vá**.
+1. Để tệp bản vá ở chỗ tải thẳng được bằng https. Lượt chạy tải tệp về, kiểm mã rồi **nhét luôn vào APK**, nên người chơi không cần mạng và không thấy link.
+   - Bản app chính thức có tính năng này: dùng link bất kỳ, kể cả Pixeldrain.
+   - Bản app cũ hơn: chỉ Release công khai của `aowvn-10diem` trên GitHub hoặc `aow.vn`. Lượt chạy sẽ báo nếu cần.
+   - Google Drive không dùng được (link không tải thẳng).
+2. Ở trang tạo gói, làm như mục A, dán đường dẫn đó vào ô **Đường dẫn tải tệp bản vá** và chọn **Bản nước của game gốc**.
 3. Bấm **Tạo gói**, rồi **Sao chép nội dung Pack**.
-   Muốn màn cài ghi rõ cần game bản nước nào, thêm vào mục đó trường `"romRegion": "USA"` (hoặc `Europe`, `Japan`, `UK`).
+   Trang tạo gói còn báo đường dẫn không hợp lệ (ví dụ Pixeldrain) thì dán đường dẫn `https://aow.vn/tam` vào ô đó, rồi thay `patchUrl` trong nội dung đã sao chép bằng đường dẫn thật.
 4. Trên GitHub, vào kho `aowvn-monika` → **Actions** → **Tạo Monika Pack** → **Run workflow** (nhánh `main`), dán vào ô rồi chạy.
 5. Lượt chạy xanh thì tải `monika-pack` ở cuối trang. Trong đó có APK và mã SHA-256.
 6. Cài thử APK lên máy, ghép thử và chơi thử, rồi mới gửi cho người chơi.
 
-Lượt chạy đỏ thì dòng lỗi đầu tiên nói rõ lý do, thường là đường dẫn sai hoặc tệp đã đăng khác tệp đã chọn.
+Lượt chạy đỏ thì dòng lỗi đầu tiên nói rõ lý do, thường là đường dẫn sai hoặc tệp đã đăng khác tệp đã chọn. Tệp vá tối đa 256 MB mỗi tệp, 512 MB cả gói.
 
 ## Người chơi thấy gì
-Cài APK (kể cả chưa từng có Monika), mở app là vào màn **Ghép bản Việt hóa** của game. Máy cần có mạng để tải bản vá và có sẵn game gốc: app tự tìm rồi người chơi bấm **Ghép ngay**. Game để nguyên tệp `.zip`, `.rar`, `.7z` cũng được. Game nằm trong thư mục **Tải về** thì bấm **Cho Monika tìm trong Tải về** một lần, hoặc bấm **Chọn tệp ROM** để chỉ thẳng tệp. Chưa ghép xong thì lần mở sau app lại vào màn này.
+Cài APK (kể cả chưa từng có Monika), mở app là vào màn **Ghép bản Việt hóa** của game và bấm **Ghép ngay**. Cần có sẵn game gốc trong máy: bấm **Tự động tìm game** để app tự tìm, game để nguyên tệp `.zip`, `.rar`, `.7z` cũng được, hoặc chọn thẳng tệp. Chưa ghép xong thì lần mở sau app lại vào màn này.
 
 ## Lưu ý
-- APK trong Pack là **bản chính thức mới nhất**, ký cùng khóa, nên cài đè được lên app đang có. Bản 0.8.19 trở về trước ghép từ Pack ra tệp đuôi `.rom` không mở được, nên đợi bản phát hành sau đó. Màn cài tự mở chỉ có từ bản chính thức đầu tiên chứa thay đổi này.
+- APK trong Pack là **bản chính thức mới nhất**, ký cùng khóa, nên cài đè được lên app đang có.
 - Khi app tự cập nhật, người chơi nhận bản thường (không còn Pack). Game đã ghép vẫn còn trong Thư viện.
-- Kho là công khai: ai đăng nhập GitHub cũng tải được tệp của lượt chạy trong 14 ngày.
+- Kho là công khai: ai đăng nhập GitHub cũng tải được tệp của lượt chạy trong 14 ngày, gồm APK có sẵn tệp bản vá.
 - Đừng đăng game hay link game ở bất cứ bước nào.
