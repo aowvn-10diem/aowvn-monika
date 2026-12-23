@@ -119,7 +119,7 @@ object AppGraph {
         vn.aow.monika.download.BrowserDownloads(app, browserHttp, prefs, { officialBuild }, { config.current.downloadHosts })
     }
     val gameInfo by lazy {
-        vn.aow.monika.library.GameInfoResolver(app, feed, boxArts = vn.aow.monika.library.BoxArts(http, java.io.File(app.filesDir, "boxarts")))
+        vn.aow.monika.library.GameInfoResolver(app, feed, boxArts = vn.aow.monika.library.BoxArts(http, java.io.File(app.filesDir, "boxarts"), { config.current.boxArt }))
     }
     val library by lazy { GameLibrary(app, config, gameInfo) }
     val launcher by lazy { GameLauncher(config) }

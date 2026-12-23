@@ -70,6 +70,9 @@ class FeedRepository(
     private val cache = android.util.LruCache<String, Post>(CACHE_POSTS)
 
     /** Chốt duy nhất trước mọi request feed; tắt là không có request nào rời máy. */
+    /** false = bài viết đang tắt (khác mất mạng). */
+    val isEnabled: Boolean get() = enabled()
+
     private fun requireEnabled() {
         check(enabled()) { "Bài viết đang tắt" }
     }

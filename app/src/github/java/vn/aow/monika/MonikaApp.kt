@@ -20,6 +20,7 @@ import vn.aow.monika.notify.Notifier
 open class MonikaApp : Application(), coil.ImageLoaderFactory {
     /** Ảnh toàn app: hiện dần (crossfade), bộ đệm RAM 20% + đĩa 250 MB → quay lại màn cũ ảnh có ngay. */
     override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
+        .components { add(vn.aow.monika.library.BoxArtInterceptor({ AppGraph.config.current.boxArt.imageSources })) }
         .crossfade(280)
         .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(0.20).build() }
         .diskCache { coil.disk.DiskCache.Builder().directory(cacheDir.resolve("images")).maxSizeBytes(250L * 1024 * 1024).build() }

@@ -1,6 +1,6 @@
 package vn.aow.monika.ghep
 
-import android.net.Uri
+import vn.aow.monika.library.BoxArts
 import vn.aow.monika.library.GameInfoResolver
 
 /**
@@ -34,20 +34,12 @@ internal object GameArt {
 
     /**
      * Địa chỉ ảnh bìa để thử lần lượt. Kho đặt tên ảnh theo tên No-Intro "Game (Vùng).png".
-     * [romNames]: tên tệp ROM gói gợi ý; gói không ghi thì ghép từ tên game + mã vùng.
+     * [sources]: nguồn ảnh trong config `boxArt`; [romNames]: tên tệp ROM gói gợi ý, gói không ghi thì
+     * ghép từ tên game + mã vùng.
      */
-    fun coverUrls(repos: List<String>, game: String, romNames: List<String>, region: String): List<String> {
+    fun coverUrls(sources: List<String>, repos: List<String>, game: String, romNames: List<String>, region: String): List<String> {
         val hinted = romNames.map(::stem).filter { "(" in it }
         val names = hinted.ifEmpty { listOf("$game (${region.ifBlank { "USA" }})") }
-        return names.distinct().take(2).flatMap { raw ->
-            val file = Uri.encode(raw.replace(Regex("""[&*/:`<>?\\|"]"""), "_")) + ".png"
-            repos.flatMap { repo ->
-                // GitHub trước: máy chủ ảnh của libretro đang trả 404 (12/2026).
-                listOf(
-                    "https://raw.githubusercontent.com/libretro-thumbnails/${repo.replace(' ', '_')}/master/Named_Boxarts/$file",
-                    "https://thumbnails.libretro.com/${Uri.encode(repo)}/Named_Boxarts/$file",
-                )
-            }
-        }
+        return names.distinct().take(2).flatMap { name -> repos.flatMap { repo -> BoxArts.imageUrls(sources, repo, name) } }
     }
 }

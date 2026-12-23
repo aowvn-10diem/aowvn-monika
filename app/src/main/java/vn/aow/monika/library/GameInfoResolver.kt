@@ -45,6 +45,8 @@ class GameInfoResolver(
         /** Tên / icon đọc trong file game (giữ riêng để lần tra sau không phải đọc lại). */
         val localTitle: String? = null,
         val localIcon: String? = null,
+        /** Tra lúc bài viết đang tắt: bật lại thì khớp bài ngay, không chờ [RETRY_MS]. */
+        val feedOff: Boolean = false,
     )
 
     private val file = File(context.filesDir, "game-info.json")
@@ -91,7 +93,7 @@ class GameInfoResolver(
         if (g.system == null || g.locked || g.evicted || g.entry == null) return false
         if (g.meta?.cover != null) return false
         val info = synchronized(map) { map[g.key] } ?: return true
-        if (info.v < VERSION) return true
+        if (info.v < VERSION || (info.feedOff && feed.isEnabled)) return true
         return info.postId == null && now - info.checkedAt > RETRY_MS
     }
 
@@ -137,24 +139,36 @@ class GameInfoResolver(
                 localTitle = local?.title, localIcon = local?.cover,
             )
         }
+        // Mất mạng khi tra lại: giữ nguyên bài đã khớp lần trước.
+        if (posts == null && old?.postId != null) return old
         // Không có bài trên aow.vn → ảnh bìa gốc của game từ kho libretro (như Daijishō).
         val sys = g.system
+        // Chưa lấy được danh sách tên thì chưa phải "đã tra xong" (names() tự chờ rồi mới tải lại).
+        var namesMissing = false
         if (boxArts != null && sys != null) {
             for (repo in boxArts.reposFor(sys.id, sys.thumbnails)) {
-                val names = boxArts.names(repo) ?: continue
-                val hit = BoxArts.best(candidates, names) ?: continue
+                val names = boxArts.names(repo)
+                if (names == null) {
+                    namesMissing = true
+                    continue
+                }
+                val hit = boxArts.find(repo, candidates, names) ?: continue
                 val junkName = tokens(fromName).none { t -> t.length >= 2 && t.any(Char::isLetter) }
                 return Info(
                     title = if (g.meta?.title.isNullOrBlank() && (junkName || local?.title != null)) cleanName(hit) else null,
                     cover = boxArts.url(repo, hit), checkedAt = now, v = VERSION,
-                    localTitle = local?.title, localIcon = local?.cover,
+                    localTitle = local?.title, localIcon = local?.cover, feedOff = posts == null && !feed.isEnabled,
                 )
             }
         }
-        val title = local?.title?.takeIf { g.external || g.meta == null }?.let(::pretty)
+        // Nguồn ảnh bìa đang hỏng: giữ ảnh đã tìm được lần trước.
+        val kept = old?.takeIf { o -> o.cover?.let { BoxArts.alternatives(config().boxArt.imageSources, it) } != null }
+        val title = kept?.title ?: local?.title?.takeIf { g.external || g.meta == null }?.let(::pretty)
+        // Bài viết tắt (bản Play) là đã tra xong, hẹn lần sau; mất mạng thì lần mở kế tiếp tra lại.
+        val off = posts == null && !feed.isEnabled
         return Info(
-            title = title, cover = local?.cover, checkedAt = if (posts != null) now else 0, v = VERSION,
-            localTitle = local?.title, localIcon = local?.cover,
+            title = title, cover = kept?.cover ?: local?.cover, checkedAt = if (!namesMissing && (posts != null || off)) now else 0, v = VERSION,
+            localTitle = local?.title, localIcon = local?.cover, feedOff = off,
         )
     }
 
@@ -212,7 +226,7 @@ class GameInfoResolver(
         private const val RETRY_MS = 3L * 24 * 3600 * 1000
         private const val INDEX_TTL_MS = 24L * 3600 * 1000
         /** Tăng khi đổi cách khớp → tra lại mọi game. */
-        const val VERSION = 3
+        const val VERSION = 4
         private const val MAX_PER_RUN = 40
         private const val MIN_SCORE = 0.6
 

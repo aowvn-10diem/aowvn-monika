@@ -415,6 +415,7 @@ class GhepEngineImpl(
             WantedRom(it.nameHint, it.crc32, it.sha1, it.size, it.disc, RomRegion.label(it.region, it.nameHint))
         },
         covers = GameArt.coverUrls(
+            sources = config.current.boxArt.imageSources,
             // Chỉ lấy tên kho ảnh của hệ máy (không tải danh sách, không ghi đĩa).
             repos = BoxArts(http, File(context.filesDir, "boxarts"))
                 .reposFor(m.system, config.current.systems.firstOrNull { it.id == m.system }?.thumbnails.orEmpty()),
