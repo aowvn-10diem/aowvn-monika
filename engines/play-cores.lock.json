@@ -34,6 +34,22 @@
       "license": "GPL-3.0-or-later",
       "_ghi_chu": "Firmware/BIOS thay thế (freebios) dựng sẵn trong lõi; không kèm BIOS Nintendo. Máy armv7 chưa có lõi NDS ở bản Play.",
       "sha256": {}
+    },
+    "gambatte": {
+      "systems": ["gbc"],
+      "abis": ["arm64-v8a", "armeabi-v7a"],
+      "source": "engines/sources.lock.json#cores.gambatte",
+      "license": "GPL-2.0-only",
+      "_ghi_chu": "Game Boy và Game Boy Color (.gb, .gbc). Lõi chạy không cần BIOS; không kèm BIOS Nintendo.",
+      "sha256": {}
+    },
+    "fceumm": {
+      "systems": ["nes"],
+      "abis": ["arm64-v8a", "armeabi-v7a"],
+      "source": "engines/sources.lock.json#cores.fceumm",
+      "license": "GPL-2.0-or-later",
+      "_ghi_chu": "NES (.nes, .unf). Đĩa Famicom Disk System (.fds) cần BIOS disksys.rom do người chơi tự chép; không kèm BIOS Nintendo.",
+      "sha256": {}
     }
   },
   "ruffle": {

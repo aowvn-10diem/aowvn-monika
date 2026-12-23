@@ -67,7 +67,9 @@ class PlayLockTest(unittest.TestCase):
     def test_real_lock_plans_required_cores_from_v198_recipes(self):
         matrix, cmake = pb.plan(pb.load_play_lock())
         pairs = [(i["core"], i["abi"]) for i in matrix["include"]]
-        self.assertEqual(pairs, [("melondsds", "arm64-v8a"), ("mgba", "arm64-v8a"), ("mgba", "armeabi-v7a"),
+        self.assertEqual(pairs, [("fceumm", "arm64-v8a"), ("fceumm", "armeabi-v7a"),
+                                 ("gambatte", "arm64-v8a"), ("gambatte", "armeabi-v7a"),
+                                 ("melondsds", "arm64-v8a"), ("mgba", "arm64-v8a"), ("mgba", "armeabi-v7a"),
                                  ("pcsx_rearmed", "arm64-v8a"), ("pcsx_rearmed", "armeabi-v7a"),
                                  ("ppsspp", "arm64-v8a"), ("ppsspp", "armeabi-v7a")])
         for item in matrix["include"]:
@@ -341,8 +343,8 @@ class ModuleManifestTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, pattern):
                     self.check()
         lock = copy.deepcopy(self.lock)
-        lock["cores"]["gambatte"] = lock["cores"]["mgba"]
-        with self.assertRaisesRegex(ValueError, "thiếu module playcores/gambatte"):
+        lock["cores"]["vba_next"] = lock["cores"]["mgba"]
+        with self.assertRaisesRegex(ValueError, "thiếu module playcores/vba_next"):
             pb.check_modules(lock, self.dir, self.titles)
 
     def test_gradle_reads_the_same_lock_and_module_name(self):
