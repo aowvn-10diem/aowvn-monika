@@ -2,8 +2,9 @@ name: Dựng AAB bản Google Play (V212, chạy tay, không đăng)
 
 # Chạy tay trên main. Dựng lõi bản Play từ nguồn ghim, lấy Ruffle bản ghim, chạy Android Lint bộ chính sách,
 # đóng AAB và tách APK chung để quét chính sách. Kết quả CHỈ nằm trong artifact của lượt chạy:
-# không tạo release, tag, không đăng lên Google Play hay nơi nào khác. Không đọc khóa ký: AAB xuất ra CHƯA KÝ,
-# sếp tự ký trên máy mình (docs/play/HUONG-DAN-DANG-PLAY.md).
+# không tạo release, tag, không đăng lên Google Play hay nơi nào khác. AAB dựng ra CHƯA KÝ.
+# Bật `ky` thì job `ky` riêng ký AAB bằng khóa GitHub sẵn có, dùng làm khóa TẢI LÊN (Google giữ khóa ký app).
+# Tắt `ky` (mặc định) thì không job nào đọc khóa (docs/play/HUONG-DAN-DANG-PLAY.md).
 on:
   workflow_dispatch:
     inputs:
@@ -15,6 +16,10 @@ on:
         description: "Mỗi lõi một module Google Play tải khi cần (tắt = lõi nằm trong gói chính)"
         type: boolean
         default: true
+      ky:
+        description: "Ký AAB bằng khóa tải lên (khóa GitHub sẵn có). Tắt = chỉ xuất AAB chưa ký"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -193,7 +198,7 @@ jobs:
           # V212 PR 2b: lõi nằm đúng module của nó (hoặc đúng gói chính khi tắt module), không lẫn hai nơi.
           AAB_MODE=--base; if [ "$PLAY_MODULES" = true ]; then AAB_MODE=--modules; fi
           python3 scripts/play-bundle.py aab --aab "$AAB" "$AAB_MODE" | tee -a "$GITHUB_STEP_SUMMARY"
-          # Gradle ký bằng khóa debug khi không có khóa phát hành; gỡ để AAB để trống chữ ký (sếp tự ký).
+          # Gradle ký bằng khóa debug khi không có khóa phát hành; gỡ để AAB để trống chữ ký (ký ở job `ky` hoặc tự ký).
           zip -q -d "$AAB" 'META-INF/*'
           VERIFY=$(jarsigner -verify "$AAB" 2>&1 || true)
           grep -q 'jar is unsigned' <<<"$VERIFY" || { echo "::error::AAB vẫn còn chữ ký"; exit 1; }
@@ -230,5 +235,64 @@ jobs:
         with:
           name: aab-play-${{ needs.chuan-bi.outputs.sha }}
           path: ${{ runner.temp }}/ra/
+          retention-days: 14
+          if-no-files-found: error
+
+  # Job ký tách riêng: runner sạch, không checkout, không Gradle, không chạy mã trong repo khi cầm khóa.
+  ky:
+    needs: [chuan-bi, aab]
+    if: github.repository == 'aowvn-10diem/aowvn-monika' && github.ref == 'refs/heads/main' && inputs.ky
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: google-play-aab
+    env:
+      SELECTED_SHA: ${{ needs.chuan-bi.outputs.sha }}
+      # Vân tay chứng thư (công khai), phải trùng security.officialCertSha256; test-workflow-security.py kiểm.
+      CERT_CHUAN: c46902e97029a96593f43c38abd9871170a7519d90992a0b5466c752d45ab20c
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: aab-play-${{ needs.chuan-bi.outputs.sha }}
+          path: ${{ runner.temp }}/chua-ky
+      - name: Ký AAB bằng khóa tải lên
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MONIKA_KEYSTORE_BASE64 }}
+          MONIKA_KEYSTORE_PASSWORD: ${{ secrets.MONIKA_KEYSTORE_PASSWORD }}
+          MONIKA_KEY_ALIAS: ${{ secrets.MONIKA_KEY_ALIAS }}
+          MONIKA_KEY_PASSWORD: ${{ secrets.MONIKA_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for name in KEYSTORE_BASE64 MONIKA_KEYSTORE_PASSWORD MONIKA_KEY_ALIAS MONIKA_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then echo "::error::Thiếu cấu hình ký: $name"; exit 1; fi
+          done
+          SHORT=${SELECTED_SHA:0:7}
+          VAO="$RUNNER_TEMP/chua-ky/aowvn-monika-play-$SHORT-chua-ky.aab"
+          test -s "$VAO" || { echo "::error::Không thấy AAB chưa ký"; exit 1; }
+          mkdir "$RUNNER_TEMP/da-ky"
+          KHOA="$RUNNER_TEMP/monika-tai-len.jks"
+          trap 'rm -f "$KHOA"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KHOA"
+          # -sigfile: tên tệp chữ ký trong AAB không lấy theo bí danh khóa.
+          jarsigner -keystore "$KHOA" -storepass:env MONIKA_KEYSTORE_PASSWORD -keypass:env MONIKA_KEY_PASSWORD \
+            -sigfile MONIKA -signedjar "$RUNNER_TEMP/da-ky/aowvn-monika-play-$SHORT-da-ky.aab" "$VAO" "$MONIKA_KEY_ALIAS" \
+            > /dev/null 2>&1 || { echo "::error::jarsigner không ký được; kiểm lại 4 secret ký"; exit 1; }
+      - name: Kiểm chữ ký, chứng thư và ghi SHA-256
+        run: |
+          set -euo pipefail
+          AAB="aowvn-monika-play-${SELECTED_SHA:0:7}-da-ky.aab"
+          cd "$RUNNER_TEMP/da-ky"
+          VERIFY=$(jarsigner -J-Duser.language=en -verify "$AAB" 2>&1) || { echo "::error::jarsigner -verify lỗi"; exit 1; }
+          grep -q 'jar verified' <<<"$VERIFY" || { echo "::error::AAB chưa được ký"; exit 1; }
+          if grep -q 'unsigned entries' <<<"$VERIFY"; then echo "::error::AAB còn tệp chưa ký"; exit 1; fi
+          CERT=$(keytool -J-Duser.language=en -printcert -jarfile "$AAB" \
+            | sed -n 's/^[[:space:]]*SHA256:[[:space:]]*//p' | tr -d ':' | tr 'A-F' 'a-f' | sort -u)
+          [ "$CERT" = "$CERT_CHUAN" ] || { echo "::error::Chứng thư AAB không khớp officialCertSha256"; exit 1; }
+          sha256sum "$AAB" > SHA256SUMS
+          { echo '### AAB đã ký bằng khóa tải lên'; echo '```text'; cat SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: aab-ky-${{ needs.chuan-bi.outputs.sha }}
+          path: ${{ runner.temp }}/da-ky/
           retention-days: 14
           if-no-files-found: error
