@@ -73,7 +73,7 @@ th{color:var(--orange);font-weight:800}
 <p>Bản tải ngoài Google Play tự gửi báo lỗi theo mặc định. Bạn tắt ở Cài đặt, mục "Tự gửi báo lỗi game". Bản Google Play không tự gửi.</p>
 
 <h3>Tài khoản AowVN (chỉ bản tải ngoài Google Play)</h3>
-<p>Nếu bạn đăng nhập bằng Google qua trang aow.vn, ứng dụng lưu trên máy mã người dùng, tên, email, ảnh đại diện và mã đăng nhập. Cơ sở dữ liệu Firebase của Google lưu điểm tích lũy, chuỗi điểm danh, tên, email và các đánh giá bản dịch bạn viết. <strong>Đánh giá là công khai</strong>: người khác thấy tên, ảnh đại diện, nội dung và thời điểm. Bạn sửa đánh giá ngay trong ứng dụng; muốn xóa đánh giá thì gửi email như ở mục "Yêu cầu xóa dữ liệu". Nút Đăng xuất xóa thông tin đăng nhập khỏi máy.</p>
+<p>Nếu bạn đăng nhập bằng Google qua trang aow.vn, ứng dụng lưu trên máy mã người dùng, tên, email, ảnh đại diện và mã đăng nhập. Cơ sở dữ liệu Firebase của Google lưu điểm tích lũy, chuỗi điểm danh, tên, email và các đánh giá bản dịch bạn viết. <strong>Đánh giá là công khai</strong>: người khác thấy tên, ảnh đại diện, nội dung và thời điểm. Nếu tài khoản Google không có tên, phần trước dấu @ của email được dùng làm tên hiển thị. Bạn sửa đánh giá ngay trong ứng dụng; muốn xóa đánh giá thì gửi email như ở mục "Yêu cầu xóa dữ liệu". Nút Đăng xuất xóa thông tin đăng nhập khỏi máy.</p>
 
 <h3>Dịch chữ trên màn hình (tùy chọn)</h3>
 <p>Việc nhận diện chữ dùng thư viện ML Kit của Google, chạy ngay trên máy: ảnh và chữ không gửi tới Google để nhận diện. ML Kit có thể gửi cho Google thông tin kỹ thuật như loại máy, phiên bản ứng dụng, mã định danh của lần cài đặt và số đo hiệu năng để chẩn đoán và thống kê (<a class="in" href="https://developers.google.com/ml-kit/android-data-disclosure">Google công bố chi tiết tại đây</a>).</p>
@@ -84,7 +84,8 @@ th{color:var(--orange);font-weight:800}
 
 <h3>Kết nối tới dịch vụ khác</h3>
 <ul>
-<li>Ảnh bìa lấy từ thumbnails.libretro.com; mã cheat lấy từ kho libretro-database trên GitHub hoặc jsDelivr.</li>
+<li>Ảnh bìa lấy từ thumbnails.libretro.com; mã cheat lấy từ kho libretro-database trên GitHub hoặc jsDelivr. Tên game khớp được nằm trong địa chỉ tải.</li>
+<li>Màn ủng hộ của bản tải ngoài Google Play kết nối tới vietqr.io để tạo mã QR theo số tiền và lấy danh sách ngân hàng; không gửi mã người dùng.</li>
 <li>Bản tải ngoài Google Play còn tải cấu hình, bài viết, bản cập nhật, gói chạy game và tệp bạn chọn từ máy chủ AowVN, aow.vn, GitHub, kho của libretro, Pixeldrain và các trang chứa tệp hoặc danh sách chặn quảng cáo.</li>
 <li>Một số game (ví dụ game Java) có thể tự kết nối mạng.</li>
 <li>Liên kết tới Facebook, Discord và trang web khác mở theo chính sách của các dịch vụ đó.</li>
@@ -113,7 +114,7 @@ th{color:var(--orange);font-weight:800}
 <ul>
 <li><strong>Trên máy:</strong> mất khi bạn gỡ ứng dụng hoặc xóa dữ liệu ứng dụng. Tệp bạn để trong bộ nhớ chung của máy vẫn còn.</li>
 <li><strong>Báo lỗi trên máy chủ:</strong> xóa sau 30 ngày kể từ lần gần nhất lỗi đó được báo. Ngoại lệ: một số ít báo cáo cũ, hoặc báo cáo phải lưu ở kho dự phòng khi máy chủ gặp sự cố, được giữ tối đa 60 ngày.</li>
-<li><strong>Tóm tắt kỹ thuật công khai:</strong> để theo dõi việc sửa lỗi, chúng tôi có thể đăng lên GitHub bản tóm tắt ẩn danh (loại lỗi, phiên bản, thời điểm, phần gây lỗi). Bản tóm tắt không có tên game, thông tin máy hay ảnh, và được giữ lâu hơn 30 ngày.</li>
+<li><strong>Tóm tắt kỹ thuật công khai:</strong> để theo dõi việc sửa lỗi, chúng tôi có thể đăng lên GitHub bản tóm tắt ẩn danh (loại lỗi, phiên bản, thời điểm, phần gây lỗi). Bản tóm tắt không có tên game, model máy hay ảnh; có thể có loại phần cứng đồ họa, dung lượng trống và đoạn mã kỹ thuật nơi xảy ra lỗi. Một số bản tóm tắt được giữ lâu hơn 30 ngày.</li>
 <li><strong>Dữ liệu tài khoản AowVN:</strong> giữ tới khi bạn yêu cầu xóa.</li>
 </ul>
 
@@ -166,7 +167,7 @@ th{color:var(--orange);font-weight:800}
 <p>The version from outside Google Play sends error reports automatically by default. You can turn this off in Settings. The Google Play version never sends them automatically.</p>
 
 <h3>AowVN account (only outside Google Play)</h3>
-<p>If you sign in with Google through aow.vn, the app stores your user ID, name, email, profile picture and sign-in token on your device. Google Firebase stores your points, check-in streak, name, email and the translation reviews you write. <strong>Reviews are public</strong>: others can see your name, picture, text and time. You can edit your review inside the app; to delete it, email us as described under "Requesting deletion". The sign-out button removes the sign-in data from your device.</p>
+<p>If you sign in with Google through aow.vn, the app stores your user ID, name, email, profile picture and sign-in token on your device. Google Firebase stores your points, check-in streak, name, email and the translation reviews you write. <strong>Reviews are public</strong>: others can see your name, picture, text and time. If your Google account has no name, the part of your email before @ is shown as your name. You can edit your review inside the app; to delete it, email us as described under "Requesting deletion". The sign-out button removes the sign-in data from your device.</p>
 
 <h3>On-screen text translation (optional)</h3>
 <p>Text recognition uses Google ML Kit and runs on your device: images and text are not sent to Google for recognition. ML Kit may send Google technical information such as device type, app version, per-installation identifiers and performance metrics for diagnostics and usage analytics (<a class="in" href="https://developers.google.com/ml-kit/android-data-disclosure">Google's disclosure</a>).</p>
@@ -177,7 +178,8 @@ th{color:var(--orange);font-weight:800}
 
 <h3>Connections to other services</h3>
 <ul>
-<li>Box art comes from thumbnails.libretro.com; cheat codes come from the libretro-database repository on GitHub or jsDelivr.</li>
+<li>Box art comes from thumbnails.libretro.com; cheat codes come from the libretro-database repository on GitHub or jsDelivr. The matched game name is part of the download address.</li>
+<li>The donation screen in the version from outside Google Play connects to vietqr.io to create a QR code for the chosen amount and to list banking apps; no user ID is sent.</li>
 <li>The version from outside Google Play also downloads configuration, articles, updates, engine packs and files you choose from AowVN servers, aow.vn, GitHub, libretro's server, Pixeldrain and file hosting sites or ad-blocking lists.</li>
 <li>Some games (for example Java games) may connect to the internet on their own.</li>
 <li>Links to Facebook, Discord and other sites follow the policies of those services.</li>
@@ -206,7 +208,7 @@ th{color:var(--orange);font-weight:800}
 <ul>
 <li><strong>On your device:</strong> removed when you uninstall the app or clear its data. Files you put in shared storage remain.</li>
 <li><strong>Error reports on the server:</strong> deleted 30 days after the same error was last reported. Exception: a small number of older reports, or reports held in a backup store during a server fault, are kept for up to 60 days.</li>
-<li><strong>Public technical summaries:</strong> to track fixes, we may post an anonymous summary on GitHub (error type, version, time, failing component). It contains no game name, device details or images, and is kept longer than 30 days.</li>
+<li><strong>Public technical summaries:</strong> to track fixes, we may post an anonymous summary on GitHub (error type, version, time, failing component). It contains no game name, device model or images; it may include graphics hardware, free storage space and the technical code location of the error. Some summaries are kept longer than 30 days.</li>
 <li><strong>AowVN account data:</strong> kept until you ask us to delete it.</li>
 </ul>
 
