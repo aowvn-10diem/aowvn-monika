@@ -56,6 +56,13 @@ class RetroArch(
                 mapOf(
                     "savefile_directory" to data.saves.path,
                     "savestate_directory" to data.states.path,
+                    // Mặc định RetroArch ghi mấy thứ này cạnh tệp .exe: thay bản mới là mất.
+                    "rgui_config_directory" to own("tuy-chon-loi"),
+                    "system_directory" to own("he-thong"),
+                    "playlist_directory" to own("lich-su"),
+                    "runtime_log_directory" to own("lich-su/thoi-gian-choi"),
+                    "screenshot_directory" to own("anh-chup"),
+                    "cache_directory" to own("tam-retroarch"),
                     "assets_directory" to File(home, "assets").path,
                     "joypad_autoconfig_dir" to File(home, "autoconfig").path,
                     "libretro_info_path" to File(home, "info").path,
@@ -64,6 +71,8 @@ class RetroArch(
             ),
         )
     }
+
+    private fun own(name: String): String = File(data.dir, name).apply { mkdirs() }.path
 
     internal companion object {
         fun render(values: Map<String, String>) = values.entries.joinToString("\n", postfix = "\n") { (k, v) -> "$k = \"$v\"" }
