@@ -6,7 +6,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
+import java.io.Writer
 import java.nio.charset.Charset
+import java.util.Properties
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -63,5 +66,17 @@ class PcTest {
         val game = PcGame("A", PcCatalog.systems.first(), File(tmp.root, "a.nds"))
         val result = RetroArch(tmp.newFolder("trong"), PcData(tmp.newFolder("d"))).play(game)
         assertTrue((result as RetroArch.Result.Failed).message.contains("giải nén lại"))
+    }
+
+    /** Ghi hỏng giữa chừng (tắt máy, đầy ổ) không được làm mất thư mục game đã chọn. */
+    @Test fun failedWriteKeepsOldSettings() {
+        val file = File(tmp.root, "cai-dat.properties").apply { writeText("thuMucGame=D:/Game") }
+        val broken = object : Properties() {
+            override fun store(writer: Writer, comments: String?) { writer.write("thu"); throw IOException("đầy ổ") }
+        }
+        assertTrue(runCatching { broken.storeSafely(file) }.isFailure)
+        assertEquals("thuMucGame=D:/Game", file.readText())
+        Properties().apply { setProperty("a", "1") }.storeSafely(file)
+        assertTrue("a=1" in file.readText())
     }
 }

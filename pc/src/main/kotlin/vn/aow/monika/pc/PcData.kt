@@ -1,6 +1,8 @@
 package vn.aow.monika.pc
 
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.Properties
 
 /** Nơi lưu cài đặt, save và cấu hình RetroArch. Nằm ngoài thư mục app nên thay bản mới không mất save. */
@@ -30,7 +32,7 @@ class PcData(val dir: File = defaultDir()) {
     private fun set(key: String, value: String?) {
         val p = load()
         if (value == null) p.remove(key) else p.setProperty(key, value)
-        settings.writer(Charsets.UTF_8).use { p.store(it, null) }
+        p.storeSafely(settings)
     }
 
     private fun load() = Properties().apply {
@@ -41,4 +43,11 @@ class PcData(val dir: File = defaultDir()) {
         fun defaultDir(): File =
             File(System.getenv("LOCALAPPDATA") ?: File(System.getProperty("user.home"), ".local/share").path, "AowVN Monika PC")
     }
+}
+
+/** Ghi ra tệp tạm rồi đổi tên: tắt máy giữa chừng thì tệp cũ vẫn còn nguyên. */
+internal fun Properties.storeSafely(file: File) {
+    val temp = File(file.parentFile, "${file.name}.tam")
+    temp.writer(Charsets.UTF_8).use { store(it, null) }
+    Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
 }
