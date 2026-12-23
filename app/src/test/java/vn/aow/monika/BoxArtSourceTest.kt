@@ -133,6 +133,33 @@ class BoxArtSourceTest {
         assertEquals("Mario Kart DS (USA)", boxArts().find(repo, listOf("Mario Kart DS"), names))
     }
 
+    @Test fun textReplyIsNotAnImage() {
+        answer = { if (it.contains("USA")) MockResponse().setHeader("Content-Type", "text/plain") else MockResponse().setHeader("Content-Type", "image/png") }
+        assertEquals("Mario Kart DS (Europe)", boxArts().find(repo, listOf("Mario Kart DS"), listOf("Mario Kart DS (USA)", "Mario Kart DS (Europe)")))
+    }
+
+    @Test fun unmatchedGameIsNotAskedAgainWhileThePostsAreOff() = runBlocking {
+        answer = { if (it.startsWith("GET /nointro/")) MockResponse().setBody(dat) else MockResponse().setResponseCode(404) }
+        val rom = File(tmp.root, "Mario Kart DS.nds").apply { writeBytes(ByteArray(16)) }
+        val game = Game(tmp.root, "Mario Kart DS", SystemDef(id = "nds", name = "Nintendo DS", runner = "libretro"), rom, external = true)
+        File(app.filesDir, "post-index.json").delete()
+        File(app.filesDir, "game-info.json").delete()
+        val http = OkHttpClient()
+        var feedOn = false
+        val feed = FeedRepository(http, ConfigRepository(app, http), enabled = { feedOn })
+        val resolver = GameInfoResolver(app, feed, { MonikaConfig() }, boxArts())
+        resolver.resolveAll(listOf(game))
+        asked.clear()
+        resolver.resolveAll(listOf(game))
+        assertEquals(emptyList<String>(), asked)
+
+        // Bật bài viết lại: tra ngay, không chờ ba ngày.
+        feedOn = true
+        File(app.filesDir, "post-index.json").writeText("[]")
+        resolver.resolveAll(listOf(game))
+        assertTrue(asked.isNotEmpty())
+    }
+
     @Test fun deadSavedLinkLoadsFromTheNextSourceAndFailuresAreRemembered() = runBlocking {
         val png = ByteArrayOutputStream().also { Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         var secondWorks = true

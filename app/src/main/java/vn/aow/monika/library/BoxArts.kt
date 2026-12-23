@@ -32,6 +32,7 @@ class BoxArts(
         if (cached != null && now() - f.lastModified() < TTL_MS) return cached
         if (failedAt[repo]?.let { now() - it < RETRY_MS } == true) return cached
         val fresh = config().nameSources.ifEmpty { BoxArtConfig().nameSources }.firstNotNullOfOrNull { fetchNames(fill(it, repo, "")) }
+        // diag: bỏ qua không ghi được bản lưu thì lần sau tải lại danh sách
         if (fresh == null) failedAt[repo] = now() else runCatching { dir.mkdirs(); f.writeText(fresh.joinToString("\n")) }
         return fresh ?: cached
     }
@@ -60,9 +61,14 @@ class BoxArts(
     private fun exists(repo: String, name: String): Boolean? {
         var unknown = false
         for (url in imageUrls(config().imageSources, repo, name)) {
-            val code = runCatching { http.newCall(Request.Builder().url(url).head().build()).execute().use { it.code } }.getOrNull()
-            if (code != null && code in 200..299) return true
-            if (code != 404) unknown = true
+            // diag: bỏ qua hỏi không được (mất mạng) là chuyện thường, kết quả "chưa biết"
+            val reply = runCatching {
+                http.newCall(Request.Builder().url(url).head().build()).execute().use { it.code to it.header("Content-Type") }
+            }.getOrNull()
+            // 200 mà là chữ (tệp liên kết trong kho git) thì không phải ảnh.
+            if (reply != null && reply.first in 200..299) {
+                if (reply.second?.startsWith("text/") != true) return true
+            } else if (reply?.first != 404) unknown = true
         }
         return if (unknown) null else false
     }

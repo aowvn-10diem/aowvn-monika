@@ -44,6 +44,8 @@ class GameInfoResolver(
         /** Tên / icon đọc trong file game (giữ riêng để lần tra sau không phải đọc lại). */
         val localTitle: String? = null,
         val localIcon: String? = null,
+        /** Tra lúc bài viết đang tắt: bật lại thì khớp bài ngay, không chờ [RETRY_MS]. */
+        val feedOff: Boolean = false,
     )
 
     private val file = File(context.filesDir, "game-info.json")
@@ -90,7 +92,7 @@ class GameInfoResolver(
         if (g.system == null || g.locked || g.evicted || g.entry == null) return false
         if (g.meta?.cover != null) return false
         val info = synchronized(map) { map[g.key] } ?: return true
-        if (info.v < VERSION) return true
+        if (info.v < VERSION || (info.feedOff && feed.isEnabled)) return true
         return info.postId == null && now - info.checkedAt > RETRY_MS
     }
 
@@ -148,16 +150,18 @@ class GameInfoResolver(
                 return Info(
                     title = if (g.meta?.title.isNullOrBlank() && (junkName || local?.title != null)) cleanName(hit) else null,
                     cover = boxArts.url(repo, hit), checkedAt = now, v = VERSION,
-                    localTitle = local?.title, localIcon = local?.cover,
+                    localTitle = local?.title, localIcon = local?.cover, feedOff = posts == null && !feed.isEnabled,
                 )
             }
         }
         // Nguồn ảnh bìa đang hỏng: giữ ảnh đã tìm được lần trước.
         val kept = old?.takeIf { o -> o.cover?.let { BoxArts.alternatives(config().boxArt.imageSources, it) } != null }
         val title = kept?.title ?: local?.title?.takeIf { g.external || g.meta == null }?.let(::pretty)
+        // Bài viết tắt (bản Play) là đã tra xong, hẹn lần sau; mất mạng thì lần mở kế tiếp tra lại.
+        val off = posts == null && !feed.isEnabled
         return Info(
-            title = title, cover = kept?.cover ?: local?.cover, checkedAt = if (posts != null) now else 0, v = VERSION,
-            localTitle = local?.title, localIcon = local?.cover,
+            title = title, cover = kept?.cover ?: local?.cover, checkedAt = if (posts != null || off) now else 0, v = VERSION,
+            localTitle = local?.title, localIcon = local?.cover, feedOff = off,
         )
     }
 
