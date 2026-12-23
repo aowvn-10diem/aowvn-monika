@@ -1,6 +1,6 @@
 # Hướng dẫn sếp đăng Aow Monika lên Google Play
 
-Tài liệu cho sếp, bấm theo từng bước. Việc **chỉ sếp làm**: ký, PEPK, mọi thao tác trong Play Console. Không ai khác cầm khóa ký hay mật khẩu. Tài liệu này **không chứa** khóa, mật khẩu hay token nào.
+Tài liệu cho sếp, bấm theo từng bước. **Google giữ khóa ký app.** AAB được GitHub Actions ký sẵn bằng khóa tải lên, sếp chỉ tải tệp về và kéo vào Play Console. Việc **chỉ sếp làm**: mọi thao tác trong Play Console. Tài liệu này **không chứa** khóa, mật khẩu hay token nào.
 
 - Tên gói: `com.aow.monika.play` (cài song song bản GitHub `com.aow.monika`).
 - targetSdk 36, minSdk 26 (Android 8.0).
@@ -12,9 +12,9 @@ Tài liệu cho sếp, bấm theo từng bước. Việc **chỉ sếp làm**: k
 | Bước | Việc | Ai | Ước lượng |
 |---|---|---|---|
 | 0 | Chuẩn bị: trang chính sách công khai, email liên hệ, ảnh | Sếp + đội | 1 buổi |
-| 1 | Lấy AAB từ GitHub Actions | Sếp | 15 phút |
+| 1 | Lấy AAB đã ký từ GitHub Actions | Sếp | 30 phút, phần lớn là chờ |
 | 2 | Tạo app trong Play Console | Sếp | 10 phút |
-| 3 | Chọn khóa ký: 3A còn tệp khóa bản GitHub (PEPK) hoặc 3B để Google tạo khóa | Sếp | 30 phút |
+| 3 | Để Google tạo khóa ký app, gửi SHA-256 cho PM | Sếp | 5 phút |
 | 4 | Khai báo trong "Set up your app" (chính sách, Data safety, phân loại…) | Sếp | 1–2 giờ |
 | 5 | Hồ sơ cửa hàng (mô tả, ảnh) | Sếp | 1 giờ |
 | 6 | Thử kín (closed testing) đủ người, đủ ngày | Sếp + người thử | ≥ 14 ngày |
@@ -27,32 +27,19 @@ Tài liệu cho sếp, bấm theo từng bước. Việc **chỉ sếp làm**: k
 3. **Điền các ô [chờ sếp] trong `chinh-sach-rieng-tu.md`**: ngày hiệu lực, thời hạn lưu báo lỗi, kênh xin xóa dữ liệu.
 4. **Ảnh** (xem Bước 5): biểu tượng, ảnh bìa, ít nhất 2 ảnh chụp màn hình.
 
-## Bước 1. Lấy tệp AAB
+## Bước 1. Lấy tệp AAB đã ký
 
-AAB dựng bằng workflow `bundle-play.yml` (chạy tay, đã có trên `main`). AAB workflow tạo ra **chưa ký** và không được đăng lên Play: sếp tự ký trên máy mình (mục ngay dưới) rồi mới tải lên.
+AAB dựng bằng workflow `bundle-play.yml` (chạy tay trên `main`). Bật ô **ky** thì một job riêng, trên máy sạch, ký AAB bằng khóa GitHub sẵn có và dùng khóa đó làm **khóa tải lên** (upload key). Sếp không phải cài gì trên máy mình. PM chặn gửi Google Play tới khi bản Play kèm đủ toàn văn giấy phép; luôn dùng lượt mới nhất có dấu xanh sau khi PM báo hết chặn.
 
-Lượt đã chạy xanh gần nhất (23/12/2026): lượt `51219633291`, commit `7e0a232` (bản 0.8.24, 10 hệ: thêm Game Boy/GBC và NES), artifact `aab-play-7e0a2320798e715dc4dff42530bf553bd9815153`, GitHub giữ tới 06/01/2027. Chưa nộp lượt này: PM chặn gửi Google Play tới khi bản Play kèm toàn văn giấy phép (phần chính đã vào main, phần bổ sung đang duyệt). Luôn dùng lượt mới nhất có dấu xanh sau khi PM báo hết chặn.
+1. Mở [workflow dựng AAB](https://github.com/aowvn-10diem/aowvn-monika/actions/workflows/bundle-play.yml).
+2. Bấm **Run workflow** → nhánh `main`. Ô **ref** để trống; ô **module_loi** để bật; **bật ô ky**. → **Run workflow**.
+3. Chờ chạy xong (dấu xanh, khoảng 20 phút). Bấm vào lượt chạy.
+4. Mục **Artifacts**, tải `aab-ky-<commit>`. Giải nén ra:
+   - `aowvn-monika-play-<7 ký tự commit>-da-ky.aab`: **tệp để nộp**,
+   - `SHA256SUMS` (đối chiếu nếu muốn: `sha256sum -c SHA256SUMS` phải in `OK`).
+5. Đọc tóm tắt lượt chạy: các dòng kiểm Ruffle, lõi, R8 và "Play APK: mã, manifest và catalog đạt kiểm tra" phải **ĐẠT/OK**. Không đạt thì dừng, báo PM.
 
-1. Mở repo trên GitHub → tab **Actions**.
-2. Cột trái chọn workflow **Dựng AAB bản Google Play (V212, chạy tay, không đăng)**.
-3. Bấm **Run workflow** → nhánh `main`. Ô **ref** để trống (dựng commit mới nhất của main); ô **module_loi** để bật (mỗi lõi một module tải khi cần). → **Run workflow**.
-4. Chờ chạy xong (dấu xanh, lượt 23/12 mất khoảng 20 phút). Bấm vào lượt chạy.
-5. Kéo xuống mục **Artifacts**, tải tệp `aab-play-<commit>`. Giải nén ra:
-   - `aowvn-monika-play-<7 ký tự commit>-chua-ky.aab`: tệp để ký và nộp,
-   - `mapping-play-<commit>.txt`: tệp giải mã báo lỗi, tải lên Play Console ở mục **App bundle explorer** → **Downloads** (không bắt buộc),
-   - `aowvn-monika-play-<commit>-thu-may-debug.apk`: bản thử cài trên máy, không nộp,
-   - `SHA256SUMS`. Đối chiếu: trong thư mục giải nén chạy `sha256sum -c SHA256SUMS`, mọi dòng phải `OK`.
-6. Đọc tóm tắt lượt chạy: các dòng kiểm Ruffle, lõi, R8 và "Play APK: mã, manifest và catalog đạt kiểm tra" phải **ĐẠT/OK**. Không đạt thì dừng, báo PM.
-
-### Ký AAB bằng khóa tải lên (upload key)
-Play chỉ nhận AAB đã ký bằng khóa tải lên. AAB từ workflow luôn chưa ký, nên bước này luôn phải làm. Khóa tải lên là tệp `.jks` bản GitHub (Bước 3A) hoặc tệp `aowvn-play-upload.jks` sếp tự tạo (Bước 3B). Làm trên máy sếp, không làm trên máy người khác hay trên CI:
-
-```
-jarsigner -keystore <tệp-khóa-tải-lên>.jks -signedjar aowvn-monika-play-da-ky.aab aowvn-monika-play-<commit>-chua-ky.aab <bí-danh>
-jarsigner -verify aowvn-monika-play-da-ky.aab
-```
-
-Lệnh đầu hỏi mật khẩu; sếp gõ, không lưu vào tệp hay ghi chú nào. Lệnh sau phải in `jar verified` (kèm cảnh báo chứng thư tự ký là bình thường). Tệp `aowvn-monika-play-da-ky.aab` là bản để nộp.
+Cùng lượt còn artifact `aab-play-<commit>`: AAB chưa ký, APK thử (ký debug, không nộp) và `mapping-play-<commit>.txt` để giải mã báo lỗi (tải lên Play Console ở **App bundle explorer** → **Downloads**, không bắt buộc).
 
 ## Bước 2. Tạo app
 
@@ -68,44 +55,24 @@ Lệnh đầu hỏi mật khẩu; sếp gõ, không lưu vào tệp hay ghi chú
 
 Tên gói `com.aow.monika.play` gắn vào app ở lần tải AAB đầu tiên (Bước 6) và **không đổi được** sau đó.
 
-## Bước 3. Chọn khóa ký (Play App Signing)
+## Bước 3. Khóa ký (Play App Signing)
 
-Google luôn giữ **khóa ký ứng dụng** (app signing key) và ký bản phát cho người chơi. Sếp chỉ ký AAB bằng **khóa tải lên** (upload key) trước khi tải lên. Có hai đường; chọn **trước** lần tải AAB đầu tiên, vì sau khi người chơi đã cài thì khóa ký ứng dụng gần như cố định. Google có cho nâng khóa (key upgrade), mỗi năm tối đa một lần, nhưng khóa mới chỉ áp cho máy cài mới; máy đã cài vẫn nhận bản ký bằng khóa cũ ([trợ giúp Google](https://support.google.com/googleplay/android-developer/answer/9842756)).
+Có hai khóa:
 
-Kiểm trước: trên máy sếp, `keytool -list -v -keystore <tệp-khóa>.jks` (cần JDK 17). Ra dòng **SHA256** khớp chứng thư bản GitHub (`C4:69:02:E9:70:29:A9:65:93:F4:3C:38:AB:D9:87:11:70:A7:51:9D:90:99:2A:0B:54:66:C7:52:D4:5A:B2:0C`, cũng là `officialCertSha256` trong `config/monika-config.json`) → đi **3A**. Không còn tệp `.jks`, quên mật khẩu, hoặc SHA256 khác → đi **3B**. Không gửi tệp khóa hay mật khẩu cho ai, kể cả vào chat.
+| Khóa | Ai giữ | Dùng để |
+|---|---|---|
+| Khóa ký app (app signing key) | **Google tạo và giữ** | ký bản phát cho người chơi |
+| Khóa tải lên (upload key) | GitHub secrets (khóa bản GitHub) | Google nhận ra AAB do sếp nộp |
 
-### 3A. Còn tệp khóa bản GitHub: tải khóa đó lên (PEPK)
-Bản Play và bản GitHub cùng chứng thư. Làm theo trang **App signing**:
+1. Ở lần tạo bản phát hành đầu tiên (Bước 6), Play hỏi khóa ký: để mặc định **Google tạo và quản lý khóa** (Google-generated key). Khóa tải lên được ghi nhận từ chính AAB đầu tiên, không phải làm gì thêm.
+2. Sau khi tải AAB lên, mở **Test and release** → **Setup** → **App signing** (hoặc **Protected with Play → Play Store distribution → Play app signing**). [CHƯA KIỂM: đường menu theo giao diện 12/2026]
+3. Chép vân tay **SHA-256 của khóa ký app** (app signing key certificate, không phải bí mật) gửi PM. PM điền vào dòng `PLAY_OFFICIAL_CERT_SHA256` trong `scripts/play-config.py` rồi dựng lại AAB. Chưa điền thì bản Play bỏ qua tự kiểm, không báo nhầm.
 
-1. Trong app vừa tạo: **Test and release** → **Setup** → **App signing** (hoặc **Protected with Play → Play Store distribution → Play app signing**). [CHƯA KIỂM: đường menu theo giao diện 12/2026]
-2. Chọn **Use a different key** / **Export and upload a key from Java keystore**.
-3. Tải về `pepk.jar` và `encryption_public_key.pem` mà trang đưa.
-4. Trên máy sếp chạy lệnh trang hiện ra (dạng dưới, tự thay `<...>`), mật khẩu gõ tay khi được hỏi:
+Bản Play có chứng thư riêng, khác bản GitHub. Hai bản vẫn cài song song được vì khác tên gói; save không tự chuyển giữa hai bản (chuyển bằng Xuất/Nhập save).
 
-   ```
-   java -jar pepk.jar --keystore=<tệp-khóa> --alias=<bí-danh> --output=khoa-ky-ma-hoa.zip --include-cert --rsa-aes-encryption --encryption-key-path=encryption_public_key.pem
-   ```
+Khóa tải lên bị mất hay lộ thì xin Google đặt lại trong trang App signing; người chơi bản Play không bị ảnh hưởng vì họ nhận bản ký bằng khóa của Google ([trợ giúp Google](https://support.google.com/googleplay/android-developer/answer/9842756)).
 
-5. Tải `khoa-ky-ma-hoa.zip` lên, bấm **Save**, rồi xóa tệp zip này khỏi máy.
-6. Khóa tải lên: dùng luôn tệp `.jks` đó để ký AAB (mục "Ký AAB" ở Bước 1).
-
-### 3B. Không còn tệp khóa: để Google tạo khóa ký ứng dụng
-Bản Play có chứng thư riêng, khác bản GitHub. Hai bản vẫn cài song song được vì khác tên gói; save không tự chuyển giữa hai bản (đã vậy từ trước, chuyển bằng Xuất/Nhập save).
-
-1. Ở lần tạo bản phát hành đầu tiên (Bước 6), Play hỏi khóa ký: để mặc định **Google tạo và quản lý khóa** (Google-generated key).
-2. Tạo khóa tải lên riêng trên máy sếp (chỉ sếp giữ; mất khóa tải lên thì xin Google đặt lại được, khác khóa ký ứng dụng):
-
-   ```
-   keytool -genkeypair -v -keystore aowvn-play-upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000
-   ```
-
-   Lệnh hỏi mật khẩu và vài thông tin tên; sếp gõ tay. Cất tệp `aowvn-play-upload.jks` và mật khẩu ở hai chỗ an toàn khác nhau.
-3. Ký AAB bằng tệp này (mục "Ký AAB" ở Bước 1). Lần tải AAB đầu tiên, Play ghi nhận nó là khóa tải lên.
-
-### Sau cả hai đường
-Trang **App signing** hiện vân tay **SHA-256 của khóa ký ứng dụng**. Gửi số này (không phải bí mật) cho PM. PM điền nó vào dòng `PLAY_OFFICIAL_CERT_SHA256` trong `scripts/play-config.py` (ô chứng thư riêng của bản Play, tách khỏi bản GitHub) rồi dựng lại AAB. Chưa điền thì bản Play bỏ qua tự kiểm, không báo nhầm; đã điền thì bản cài từ nguồn khác bị cảnh báo ở Thư viện. Đi 3B thì điền. Đi 3A thì số này trùng bản GitHub, `scripts/test-play-distribution.py` đang chặn trùng: báo PM sửa test trước khi điền.
-
-Quy tắc của đội (CLAUDE.md): Claude và các phiên khác không tạo, không giữ khóa ký. Khóa tải lên ở 3B do sếp tự tạo trên máy mình.
+**Lưu ý trước khi chọn:** ở đường này khóa tải lên **chính là khóa ký bản GitHub**. Nếu khóa đó lộ, kẻ giữ nó ký được bản cập nhật giả cho người đang dùng bản GitHub, và Google đặt lại khóa tải lên không cứu được bản GitHub. Muốn tách hai khóa: dùng khóa tải lên riêng theo Phụ lục.
 
 ## Bước 4. Khai báo trong "Set up your app"
 
@@ -223,10 +190,33 @@ Nếu bị từ chối:
 4. Sửa xong: nộp bản mới, hoặc trả lời qua **Policy status** → **Appeal** (khiếu nại) kèm câu giải thích ở bảng trên nếu sếp thấy người duyệt hiểu nhầm.
 
 ## Kiểm tra cuối trước khi bấm gửi
-- [ ] AAB lấy từ lượt chạy workflow quét **ĐẠT**, SHA-256 khớp, sếp đã tự ký bằng khóa tải lên.
+- [ ] AAB lấy từ lượt chạy workflow quét **ĐẠT**, đúng tệp `-da-ky.aab`, SHA-256 khớp.
 - [ ] Tên gói `com.aow.monika.play`, targetSdk 36.
 - [ ] Link chính sách quyền riêng tư mở được không cần đăng nhập.
 - [ ] Data safety khớp bản Play (không đăng nhập, báo lỗi tùy chọn).
 - [ ] Mô tả chỉ ghi hệ máy có thật trong AAB; không có tên/ảnh game thương mại, không có chữ tải game hay ủng hộ.
 - [ ] Ảnh chụp đúng cỡ, không game thương mại.
 - [ ] Đủ 12 người thử × 14 ngày liền (tài khoản cá nhân).
+
+## Phụ lục. Tự tạo khóa tải lên riêng bằng Cloud Shell
+
+Chỉ làm khi sếp không muốn dùng khóa GitHub làm khóa tải lên, và **trước** lần tải AAB đầu tiên. [Cloud Shell](https://shell.cloud.google.com) chạy trong trình duyệt, có sẵn JDK 17 ([tài liệu Google](https://docs.cloud.google.com/shell/docs/how-cloud-shell-works)).
+
+1. Chạy workflow ở Bước 1 với ô **ky tắt**, tải `aab-play-<commit>`, giải nén lấy tệp `-chua-ky.aab`.
+2. Mở Cloud Shell, bấm **⋮** → **Upload**, chọn tệp `-chua-ky.aab`.
+3. Tạo khóa (lệnh hỏi mật khẩu và tên, sếp gõ tay):
+
+   ```
+   keytool -genkeypair -v -keystore aowvn-play-upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000
+   ```
+
+4. Ký và kiểm (lệnh sau phải in `jar verified`; cảnh báo chứng thư tự ký là bình thường):
+
+   ```
+   jarsigner -keystore aowvn-play-upload.jks -signedjar aowvn-monika-play-da-ky.aab aowvn-monika-play-<commit>-chua-ky.aab upload
+   jarsigner -verify aowvn-monika-play-da-ky.aab
+   ```
+
+5. **⋮** → **Download**: tải `aowvn-monika-play-da-ky.aab` để nộp, và `aowvn-play-upload.jks` để cất ở hai chỗ an toàn. Xóa tệp khóa khỏi Cloud Shell: `rm aowvn-play-upload.jks`.
+
+Không gửi tệp khóa hay mật khẩu cho ai, kể cả vào chat.

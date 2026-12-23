@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """A85: kiểm tĩnh bảo mật toàn bộ workflow GitHub Actions (cần PyYAML để kiểm cấu trúc)."""
 from pathlib import Path
+import hashlib
+import json
 import re
 import sys
 import unittest
@@ -22,6 +24,9 @@ APP_GRADLE = Path(__file__).resolve().parents[1] / "app/build.gradle.kts"
 # (xem `test_workflow_floor_never_below_main_baseline`).
 MIN_WORKFLOWS = 48
 MIN_WORKFLOWS_FLOOR = 40
+
+# SHA-256 đoạn lệnh bước ký AAB trong bundle-play.yml (bước duy nhất cầm khóa).
+BUNDLE_PLAY_SIGNING_SHA256 = "989f449b078a97edf398a1e9cf29814be398be18cc71175b09569a3d4e633ed6"
 
 # A85/V196: allowlist tải của bản phát hành phải RỖNG, biến môi trường chỉ được dùng cho bản debug.
 ENV_EXTRA_HOSTS = 'System.getenv("MONIKA_EXTRA_DOWNLOAD_HOSTS")'
@@ -493,14 +498,15 @@ class WorkflowSecurityTest(unittest.TestCase):
         self.assertNotIn("scripts/", signing["run"])
 
     def test_bundle_play_is_manual_read_only_and_never_publishes(self):
-        """V212: dựng AAB bản Play chỉ chạy tay trên main, chỉ đọc, không đăng, không đọc bí mật nào (AAB chưa ký, sếp tự ký)."""
+        """V212: dựng AAB bản Play chỉ chạy tay trên main, chỉ đọc, không đăng; bí mật ký chỉ ở job `ky` (mặc định tắt)."""
         path = WORKFLOWS_DIR / "bundle-play.yml"
         text = path.read_text(encoding="utf-8")
         document = yaml.safe_load(text)
         on = document.get("on", document.get(True))
         self.assertEqual(workflow_triggers(document), {"workflow_dispatch"})
         inputs = on["workflow_dispatch"]["inputs"]
-        self.assertEqual(set(inputs), {"ref", "module_loi"})
+        self.assertEqual(set(inputs), {"ref", "module_loi", "ky"})
+        self.assertEqual((inputs["ky"]["type"], inputs["ky"]["default"]), ("boolean", False), "ký phải tắt sẵn")
         # V212 PR 2b: mặc định mỗi lõi một module Play tải khi cần; cờ là boolean, kiểm lại true/false trước khi dùng.
         self.assertEqual((inputs["module_loi"]["type"], inputs["module_loi"]["default"]), ("boolean", True))
         self.assertEqual(document.get("permissions"), {"contents": "read"})
@@ -517,11 +523,16 @@ class WorkflowSecurityTest(unittest.TestCase):
         self.assertEqual(guard["env"]["REQUESTED_REF"], "${{ inputs.ref }}")
         for check in ("^[0-9a-f]{40}$", "merge-base --is-ancestor", "refs/heads/main"):
             self.assertIn(check, guard["run"])
-        # Duyệt #815: việc ký là của sếp, workflow không được đọc bí mật nào.
-        self.assertNotIn("secrets.", text, "bundle-play.yml không được đọc bí mật")
-        for name in ("MONIKA_KEYSTORE", "MONIKA_KEY_", ".jks", "keystore"):
-            self.assertNotIn(name, text, f"bundle-play.yml không được đụng khóa ký: {name}")
-        self.assertIn("jar is unsigned", text, "AAB xuất ra phải chưa ký")
+        # Duyệt #815, đổi 23/12 (Google giữ khóa ký app, khóa GitHub làm khóa tải lên): mọi job dựng vẫn không đụng khóa.
+        for name, job in document["jobs"].items():
+            if name == "ky":
+                continue
+            dumped = yaml.safe_dump(job)
+            for banned in ("secrets", "MONIKA_KEYSTORE", "MONIKA_KEY_", ".jks", "keystore"):
+                self.assertNotIn(banned, dumped, f"job `{name}` không được đụng khóa ký: {banned}")
+        self.assertNotIn("secrets", yaml.safe_dump(document.get("env")))
+        self.assertIn("jar is unsigned", text, "job dựng phải xuất AAB chưa ký")
+        self._check_bundle_play_signing_job(document, text)
         # Artifact không chứa thư mục làm việc hay khóa; kết quả giữ 14 ngày.
         uploads = [s for s in iter_steps(document) if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
         for step in uploads:
@@ -550,6 +561,48 @@ class WorkflowSecurityTest(unittest.TestCase):
         self.assertIn('play-bundle.py aab --aab "$AAB" "$AAB_MODE"', text)
         self.assertIn("python3 scripts/play-bundle.py modules", text)
         self.assertIn("--proto '=https'", text)
+
+    def _check_bundle_play_signing_job(self, document, text):
+        """Job ký AAB: chỉ khi bật `ky`, runner sạch, không chạy mã trong repo, bí mật ở đúng một bước."""
+        job = document["jobs"]["ky"]
+        self.assertEqual(job["needs"], ["chuan-bi", "aab"])
+        self.assertTrue(job["if"].endswith("&& inputs.ky"), "job ký phải bị chặn bởi input `ky`")
+        self.assertNotIn("||", job["if"])
+        self.assertEqual(job.get("environment"), "google-play-aab", "giữ chỗ sếp đặt người duyệt")
+        uses = [str(s["uses"]).split("@")[0] for s in job["steps"] if "uses" in s]
+        self.assertEqual(uses, ["actions/download-artifact", "actions/upload-artifact"], "job ký không checkout")
+        runs = "\n".join(str(s.get("run", "")) for s in job["steps"])
+        for banned in ("gradle", "scripts/", "git ", "python", "curl", "wget", "./"):
+            self.assertNotIn(banned, runs, f"job ký không được chạy: {banned}")
+        with_secrets = [s for s in job["steps"] if "secrets." in yaml.safe_dump(s)]
+        self.assertEqual(len(with_secrets), 1, "bí mật ký chỉ được đưa vào đúng 1 bước")
+        signing = with_secrets[0]
+        self.assertNotIn("uses", signing)
+        # Cả workflow chỉ nhắc `secrets` ở env của bước ký, đúng dạng secrets.MONIKA_* (chặn toJSON, secrets['…']).
+        self.assertEqual(yaml.safe_dump(document).lower().count("secrets"), len(signing["env"]))
+        release = (WORKFLOWS_DIR / "release.yml").read_text(encoding="utf-8")
+        for value in signing["env"].values():
+            match = re.fullmatch(r"\$\{\{ secrets\.(MONIKA_\w+) \}\}", value)
+            self.assertIsNotNone(match, value)
+            self.assertIn(f"secrets.{match.group(1)}", release, "chỉ dùng bí mật ký sẵn có của release.yml")
+        for needed in ("trap 'rm -f \"$KHOA\"' EXIT", "-storepass:env MONIKA_KEYSTORE_PASSWORD",
+                       "-keypass:env MONIKA_KEY_PASSWORD", "-sigfile MONIKA"):
+            self.assertIn(needed, signing["run"])
+        # Tệp khóa chỉ được: đặt đường dẫn, trap xóa, ghi ra, đưa cho jarsigner.
+        self.assertEqual(signing["run"].count("KHOA"), 4, "không thêm chỗ dùng tệp khóa")
+        # Ghim cả bước cầm khóa: sửa một chữ cũng phải sửa test này, người duyệt thấy.
+        self.assertEqual(hashlib.sha256(signing["run"].encode("utf-8")).hexdigest(), BUNDLE_PLAY_SIGNING_SHA256,
+                         "bước ký đã đổi: soi kỹ rồi cập nhật BUNDLE_PLAY_SIGNING_SHA256")
+        for step in job["steps"]:
+            if "run" in step:
+                self.assertIn("grep -v / <<<\"$TEN\"", step["run"], "cả hai bước phải kiểm tệp là AAB")
+                self.assertIn("grep -qxF base/manifest/AndroidManifest.xml <<<\"$TEN\"", step["run"])
+        config = json.loads((WORKFLOWS_DIR.parent.parent / "config" / "monika-config.json").read_text(encoding="utf-8"))
+        self.assertEqual(job["env"]["CERT_CHUAN"], config["security"]["officialCertSha256"])
+        self.assertIn("jar verified", runs)
+        self.assertIn('[ "$CERT" = "$CERT_CHUAN" ]', runs)
+        upload = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@"))
+        self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/da-ky/", "chỉ xuất AAB đã ký và SHA256SUMS")
 
     def test_play_policy_lint_block_is_minimal_and_strict(self):
         """V212: khối lint chỉ chạy mã chính sách đã biết ở AGP 8.7, dừng khi lỗi, không chen vào dựng release."""
