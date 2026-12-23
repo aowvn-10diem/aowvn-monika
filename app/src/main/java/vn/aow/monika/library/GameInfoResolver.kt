@@ -100,20 +100,26 @@ class GameInfoResolver(
     /** Tra thông tin cho các game còn thiếu (chạy nền, tuần tự, bỏ qua nếu đang chạy). */
     suspend fun resolveAll(games: List<Game>) {
         if (!lock.tryLock()) return
+        var changed = 0
         try {
             val now = System.currentTimeMillis()
-            var changed = 0
+            var shown = now
             for (g in games.filter { needs(it, now) }.take(MAX_PER_RUN)) {
                 val old = synchronized(map) { map[g.key] }
                 val info = runCatching { resolve(g, old) }.getOrNull() ?: continue
                 synchronized(map) { map[g.key] = info }
                 if (info != old) changed++
-                if (changed > 0 && changed % 4 == 0) { save(); updated.value++ }
+                // Hiện dần mỗi giây một lần: ghi tệp và vẽ lại sau từng vài game làm thư viện lớn bị giật.
+                if (changed > 0 && System.currentTimeMillis() - shown >= SHOW_EVERY_MS) {
+                    save(); updated.value++; shown = System.currentTimeMillis()
+                }
             }
-            if (changed > 0) { save(); updated.value++ }
+            if (changed > 0) save()
         } finally {
             lock.unlock()
         }
+        // Báo sau khi nhả khóa: màn Thư viện nhận tin này là gọi tra tiếp [MAX_PER_RUN] game sau ngay.
+        if (changed > 0) updated.value++
     }
 
     private suspend fun resolve(g: Game, old: Info?): Info {
@@ -228,6 +234,7 @@ class GameInfoResolver(
         /** Tăng khi đổi cách khớp → tra lại mọi game. */
         const val VERSION = 4
         private const val MAX_PER_RUN = 40
+        private const val SHOW_EVERY_MS = 1_000L
         private const val MIN_SCORE = 0.6
 
         /** Ảnh là icon nhỏ đọc từ file game (vẽ giữa ô, giữ nét pixel) chứ không phải ảnh bìa. */

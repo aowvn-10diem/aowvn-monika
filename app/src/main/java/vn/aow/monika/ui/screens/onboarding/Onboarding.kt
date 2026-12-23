@@ -91,7 +91,7 @@ fun OnboardingGate(
     onboarding: @Composable (onDone: (openLibrary: Boolean) -> Unit) -> Unit,
     onOpenLibrary: () -> Unit = {},
     /** Máy đã có game chưa (đọc trên luồng IO). Mặc định hỏi Thư viện; test truyền giá trị cố định. */
-    hasGames: () -> Boolean = { AppGraph.library.list().isNotEmpty() },
+    hasGames: () -> Boolean = { AppGraph.library.listShared().isNotEmpty() },
     content: @Composable () -> Unit,
 ) {
     val prefs = AppGraph.prefs

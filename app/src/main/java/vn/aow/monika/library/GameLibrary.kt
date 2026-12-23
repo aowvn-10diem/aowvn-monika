@@ -48,12 +48,33 @@ class GameLibrary(
 
     val scanner = DeviceScanner(context)
 
+    /** Lần quét gần nhất, trước khi gắn tên/ảnh ([refreshInfo] dựng lại danh sách từ đây). */
+    @Volatile private var scanned: List<Game>? = null
+
+    /** Quét lại từ đĩa: đọc từng thư mục game, tốn công khi thư viện lớn. */
     fun list(): List<Game> {
         val internal = internalContents()
         cachedDocuments = internal.documents
-        return (internal.games + externalGames()).map { g -> info?.apply(g) ?: g }
-            .also { cached = it; prefetchFor(it) }
+        val found = internal.games + externalGames()
+        scanned = found
+        return found.map(::withInfo).also { cached = it; prefetchFor(it) }
     }
+
+    private val shared = SharedRun(::list)
+
+    /**
+     * Như [list] nhưng dùng chung lượt quét đang chạy. Dành cho lúc mở app (Trang chủ, Thư viện, màn chào, quét sẵn cùng hỏi
+     * một lúc). Vừa thêm hay đổi game thì gọi [list], vì lượt đang chạy có thể đã đi qua thư mục đó.
+     */
+    fun listShared(): List<Game> = shared.get()
+
+    /** Vừa tra thêm được tên/ảnh ([GameInfoResolver.updated]): gắn vào danh sách đã có, không đọc lại đĩa. Null = chưa quét lần nào. */
+    fun refreshInfo(): List<Game>? {
+        val keep = cached?.mapTo(HashSet()) { it.key } ?: return null // game vừa xóa/ẩn đã rời [cached], không cho hiện lại
+        return scanned?.filter { it.key in keep }?.map(::withInfo)?.also { cached = it }
+    }
+
+    private fun withInfo(g: Game): Game = info?.apply(g) ?: g
 
     private val prefetched = HashSet<String>()
 

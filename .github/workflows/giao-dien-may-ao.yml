@@ -9,6 +9,8 @@ on:
   pull_request:
     paths:
       - 'app/src/*/java/vn/aow/monika/ui/screens/onboarding/**'
+      - 'app/src/main/java/vn/aow/monika/library/GameLibrary.kt'
+      - 'app/src/main/java/vn/aow/monika/library/GameInfoResolver.kt'
       - 'scripts/ci-giao-dien.py'
       - '.github/workflows/giao-dien-may-ao.yml'
 
