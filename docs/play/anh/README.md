@@ -6,7 +6,7 @@
 | `anh-bia-1024x500.png` | **Main store listing** → Feature graphic | 1024×500, PNG không trong suốt |
 | `cua-hang-1` … `cua-hang-4` `.png` | **Main store listing** → Phone screenshots, đúng thứ tự số | 1080×1920, PNG không trong suốt |
 
-Dựng lại icon và ảnh bìa: `python3 scripts/tao-anh-cua-hang.py` (cần Pillow). Nguồn: các tệp `nguon-*.webp` (cáo kính lỏng, chữ Monika, ảnh nền của logo "Cáo sau tay cầm"), phông Manrope của app. Ảnh không có tên, ảnh hay nhân vật của game nào, và không ghi tên hệ máy có nhãn hiệu (Nintendo, Sony…).
+Dựng lại icon và ảnh bìa: `python3 scripts/tao-anh-cua-hang.py` (cần Pillow). Nguồn: các tệp `nguon-*.webp` (cáo kính lỏng, chữ Monika, ảnh nền của logo "Mặt cáo là tay cầm"), phông Manrope của app. Ảnh không có tên, ảnh hay nhân vật của game nào, và không ghi tên hệ máy có nhãn hiệu (Nintendo, Sony…).
 
 ## Ảnh chụp màn hình
 | Tệp | Màn |

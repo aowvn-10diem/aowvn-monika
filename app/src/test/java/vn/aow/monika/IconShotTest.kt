@@ -13,7 +13,7 @@ import org.robolectric.annotation.GraphicsMode
 import vn.aow.monika.ui.TestApp
 import java.io.File
 
-/** Vẽ icon app (nền + cáo sau tay cầm) ra PNG để soát bằng mắt: app/build/screenshots/icon-*.png. */
+/** Vẽ icon app (nền + mặt cáo là tay cầm) ra PNG để soát bằng mắt: app/build/screenshots/icon-*.png. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = TestApp::class, sdk = [34])
@@ -34,13 +34,13 @@ class IconShotTest {
         File(dir, "icon-splash.png").outputStream().use { splash.compress(Bitmap.CompressFormat.PNG, 100, it) }
         val stat = draw(R.drawable.ic_stat_monika)
         File(dir, "icon-stat.png").outputStream().use { stat.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        // Tọa độ gốc 512, tâm (256,262), co 0.118 về 108dp rồi vẽ ở 432px (x4).
-        fun at(x: Int, y: Int) = android.graphics.Color.alpha(mono.getPixel((x - 256).times(0.472).plus(216).toInt(), (y - 262).times(0.472).plus(216).toInt()))
-        assertTrue("trán cáo có nét", at(256, 160) > 200)
-        assertTrue("mắt cáo trống", at(178, 256) < 40)
-        assertTrue("khe giữa cáo và tay cầm trống", at(256, 313) < 40)
-        assertTrue("thân tay cầm có nét", at(256, 370) > 200)
-        assertTrue("nút điều hướng trống", at(154, 370) < 40)
+        // Tọa độ gốc 512, tâm (256,250), co 0.1148 về 108dp rồi vẽ ở 432px (x4).
+        fun at(x: Int, y: Int) = android.graphics.Color.alpha(mono.getPixel((x - 256).times(0.4592).plus(216).toInt(), (y - 250).times(0.4592).plus(216).toInt()))
+        assertTrue("trán cáo có nét", at(256, 200) > 200)
+        assertTrue("hai cán cầm có nét", at(436, 380) > 200 && at(76, 380) > 200)
+        assertTrue("phím mũi tên trống", at(162, 262) < 40)
+        assertTrue("nút bấm trống", at(350, 229) < 40)
+        assertTrue("mũi trống", at(256, 330) < 40)
         // Không nét nào ra ngoài vòng 36dp mà máy cắt tròn vẫn cho nhìn thấy.
         for (y in 0 until size step 4) for (x in 0 until size step 4) {
             val dx = x - 216.0; val dy = y - 216.0

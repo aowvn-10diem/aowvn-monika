@@ -392,7 +392,7 @@ fun MonikaHeader(
     }
 }
 
-/** Logo chữ "Monika" kèm cáo tay cầm, tự đổi bản sáng/tối theo giao diện. */
+/** Logo chữ "Monika" kèm mặt cáo tay cầm, tự đổi bản sáng/tối theo giao diện. */
 @Composable
 fun MonikaWordmark(modifier: Modifier = Modifier) {
     val res = if (androidx.compose.foundation.isSystemInDarkTheme()) vn.aow.monika.R.drawable.monika_wordmark_on_dark else vn.aow.monika.R.drawable.monika_wordmark_on_light
