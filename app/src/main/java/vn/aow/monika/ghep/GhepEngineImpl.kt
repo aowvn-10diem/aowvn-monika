@@ -1,5 +1,9 @@
 package vn.aow.monika.ghep
 
+import vn.aow.monika.ui.ghep.GhepText
+import vn.aow.monika.patch.safeFileName
+import vn.aow.monika.patch.packManifest
+import vn.aow.monika.config.safePatchUrl
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -52,7 +56,6 @@ import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 
-private const val MAX_NAME_BYTES = 180
 /** Số tệp nén tự tìm thấy được giải tối đa mỗi lượt quét. */
 private const val MAX_AUTO_ARCHIVES = 8
 /** Trần chép mỗi lượt quét cho tệp nén trong thư mục chọn qua trình chọn tệp ([CopyBudget]). */
@@ -156,19 +159,13 @@ class GhepEngineImpl(
             if (sha256(patch) != sha) {
                 patch.delete()
                 throw GhepException(
-                    if (url == null) "Tệp bản vá trong gói không khớp mã kiểm tra. Hãy tải lại gói."
+                    if (url == null) GhepText.PACKED_MISMATCH
                     else "Tệp bản vá tải về không khớp mã kiểm tra. Hãy thử lại sau.",
                 )
             }
             val head = PatchFormats.readHead(patch)
             val format = PatchFormats.detect(head) ?: throw GhepException(PatchFormats.unsupportedMessage(head))
-            val manifest = PatchManifest(
-                formatVersion = 1, id = entry.id, game = entry.title, system = entry.system,
-                patchFormat = format, patchFile = patch.name, patchSha256 = entry.patchSha256.lowercase(),
-                version = entry.version, outputName = safeName(entry.title), patchUrl = url,
-                sources = listOf(RomSource(crc32 = entry.romCrc32.lowercase().padStart(8, '0'), sha1 = entry.romSha1.lowercase().ifEmpty { null },
-                    size = entry.romSize.takeIf { it > 0 }, headerless = false, region = entry.romRegion)),
-            )
+            val manifest = entry.packManifest(format, patch.name, url)
             loaded = Loaded(manifest, patch, isZip = false)
             info(manifest)
         } catch (e: GhepException) {
@@ -380,9 +377,9 @@ class GhepEngineImpl(
         val source = l.matches[rom.uri] ?: throw GhepException("ROM này không khớp bản vá.")
         val m = l.manifest
         val games = GameStorage.games(context)
-        var dir = File(games, "${safeName(m.game)} (Việt hóa)")
+        var dir = File(games, "${safeFileName(m.game)} (Việt hóa)")
         var n = 2
-        while (dir.exists()) dir = File(games, "${safeName(m.game)} (Việt hóa $n)").also { n++ }
+        while (dir.exists()) dir = File(games, "${safeFileName(m.game)} (Việt hóa $n)").also { n++ }
         if (!dir.mkdirs()) throw GhepException("Không tạo được thư mục cho bản đã ghép.")
         // Mục config/Pack không khai tên tệp đầu ra: giữ đuôi của ROM gốc, không thì Thư viện không nhận ra hệ máy.
         val outputName = if (l.isZip) m.outputName else outputNameFor(m.game, rom.name)
@@ -441,21 +438,7 @@ class GhepEngineImpl(
 
     private fun outputNameFor(game: String, romName: String): String {
         val ext = romName.substringAfterLast('.', "")
-        return if (ext.isEmpty()) safeName(game) else "${safeName(game)}.$ext"
-    }
-
-    /** Bỏ ký tự cấm và cắt theo byte UTF-8: tên tệp/thư mục tối đa 255 byte, còn phải chừa " (Việt hóa)", đuôi và ".part". */
-    private fun safeName(s: String): String {
-        val clean = s.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim()
-        var used = 0
-        var end = 0
-        while (end < clean.length) {
-            val next = end + Character.charCount(clean.codePointAt(end))
-            used += clean.substring(end, next).toByteArray(Charsets.UTF_8).size
-            if (used > MAX_NAME_BYTES) break
-            end = next
-        }
-        return clean.substring(0, end).trim().ifBlank { "game" }
+        return if (ext.isEmpty()) safeFileName(game) else "${safeFileName(game)}.$ext"
     }
 
     private fun openSource(uri: Uri): SeekableSource = when (uri.scheme) {

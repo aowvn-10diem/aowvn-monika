@@ -1,0 +1,181 @@
+package vn.aow.monika.pc
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import vn.aow.monika.config.PatchEntry
+import vn.aow.monika.ghep.PackFile
+import vn.aow.monika.patch.PatchApplier
+import vn.aow.monika.patch.PatchFormats
+import vn.aow.monika.patch.PatchManifest
+import vn.aow.monika.patch.PatchMatcher
+import vn.aow.monika.patch.RomHash
+import vn.aow.monika.patch.RomInfo
+import vn.aow.monika.patch.SeekableSource
+import vn.aow.monika.patch.packManifest
+import vn.aow.monika.patch.safeFileName
+import vn.aow.monika.ui.ghep.GhepException
+import vn.aow.monika.ui.ghep.GhepText
+import vn.aow.monika.ui.ghep.RomRegion
+import vn.aow.monika.ui.ghep.WantedRom
+import vn.aow.monika.ui.ghep.WrongRom
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
+/** Tệp ROM khớp gói. @param inZip tên tệp game nằm trong [file] khi [file] là .zip. */
+data class PcRom(val file: File, val inZip: String? = null) {
+    val name: String get() = if (inZip == null) file.name else "${inZip.substringAfterLast('/')} (trong ${file.name})"
+}
+
+data class PackScan(val found: List<PcRom> = emptyList(), val wrong: List<WrongRom> = emptyList())
+
+/**
+ * Monika Pack trên PC: cạnh MonikaPC.exe có `monika-pack.json` và `monika-patch/<sha256>`. Gói không chứa game.
+ * Bản ghép là tệp mới; tệp game của người chơi chỉ được đọc.
+ */
+class PcPack internal constructor(
+    val entry: PatchEntry,
+    private val manifest: PatchManifest,
+    private val patch: File,
+    internal val extensions: Set<String>,
+) {
+    val wanted: List<WantedRom> = manifest.sources.map {
+        WantedRom(it.nameHint, it.crc32, it.sha1, it.size, it.disc, RomRegion.label(it.region, it.nameHint))
+    }
+
+    private val accepts = PatchMatcher.accepts(manifest)
+
+    /** Người chơi chọn thẳng một tệp: đúng bản thì có trong `found`, không thì nói vì sao. */
+    fun check(file: File): PackScan {
+        if (file.extension.equals("zip", ignoreCase = true)) {
+            val found = inZip(file)
+            return if (found != null) PackScan(found = listOf(found))
+            else PackScan(wrong = listOf(WrongRom(file.name, WrongRom.Reason.ARCHIVE)))
+        }
+        if (!accepts(file.name, file.length())) return PackScan(wrong = listOf(WrongRom(file.name, WrongRom.Reason.SIZE)))
+        val info = runCatching { file.inputStream().use { RomHash.hash(it, file.length(), file.name, file.path) } }
+            .getOrElse { throw GhepException("Không mở được ROM.") }
+        return if (matches(info)) PackScan(found = listOf(PcRom(file)))
+        else PackScan(wrong = listOf(WrongRom(file.name, WrongRom.Reason.HASH)))
+    }
+
+    /** Tìm trong các thư mục [roots]. Chỉ băm tệp đúng đuôi (hoặc .zip) và đúng cỡ. [stop] = người chơi bấm dừng. */
+    fun find(roots: List<File>, stop: () -> Boolean = { false }): PackScan {
+        val found = mutableListOf<PcRom>()
+        val wrong = mutableListOf<WrongRom>()
+        val files = roots.asSequence().filter { it.isDirectory }.flatMap { root ->
+            root.walkTopDown().maxDepth(MAX_DEPTH).onEnter { !it.isHidden || it == root }.filter { it.isFile }
+        }.distinctBy { it.absolutePath }
+        for (file in files) {
+            if (stop()) break
+            val ext = file.extension.lowercase()
+            if (ext != "zip" && ext !in extensions) continue
+            val result = runCatching {
+                if (ext == "zip") PackScan(found = listOfNotNull(inZip(file)))
+                else if (accepts(file.name, file.length())) check(file) else PackScan()
+            }.getOrNull() ?: continue
+            found += result.found
+            wrong += result.wrong
+        }
+        return PackScan(found, if (found.isEmpty()) wrong.distinct() else emptyList())
+    }
+
+    private fun matches(info: RomInfo) = manifest.sources.any { PatchMatcher.matches(it, info) }
+
+    private fun inZip(file: File): PcRom? = runCatching {
+        openZip(file).use { zip ->
+            zip.entries().asSequence()
+                .filter { !it.isDirectory && it.name.substringAfterLast('.', "").lowercase() in extensions && accepts(it.name, it.size) }
+                .firstOrNull { e -> matches(zip.getInputStream(e).use { RomHash.hash(it, e.size, e.name, file.path) }) }
+                ?.let { PcRom(file, it.name) }
+        }
+    }.getOrNull()
+
+    /** Ghép [rom] thành tệp mới trong một thư mục mới dưới [games]. */
+    fun apply(rom: PcRom, games: File, onProgress: (Int) -> Unit = {}): File {
+        var dir = File(games, "${safeFileName(entry.title)} (Việt hóa)")
+        var n = 2
+        while (dir.exists()) dir = File(games, "${safeFileName(entry.title)} (Việt hóa $n)").also { n++ }
+        if (!dir.mkdirs()) throw GhepException("Không tạo được thư mục cho bản đã ghép.")
+        val ext = (rom.inZip ?: rom.file.name).substringAfterLast('.', "")
+        val out = File(dir, safeFileName(entry.title) + if (ext.isEmpty()) "" else ".$ext")
+        val unpacked = rom.inZip?.let { File(dir, "goc.tam") }
+        var ok = false
+        try {
+            if (unpacked != null) unzip(rom, unpacked)
+            SeekableSource.of(unpacked ?: rom.file).use { PatchApplier.apply(it, patch, out, manifest.patchFormat, onProgress) }
+            ok = true
+            return out
+        } catch (e: vn.aow.monika.patch.PatchException) {
+            throw GhepException(e.message ?: "Ghép không thành công.")
+        } catch (e: IOException) {
+            throw GhepException("Không ghép được: lỗi đọc hoặc ghi tệp. Kiểm tra dung lượng trống rồi thử lại.")
+        } finally {
+            unpacked?.delete()
+            if (!ok) dir.deleteRecursively()
+        }
+    }
+
+    private fun unzip(rom: PcRom, to: File) = openZip(rom.file).use { zip: ZipFile ->
+        val e = zip.getEntry(rom.inZip) ?: throw IOException("Mục trong tệp nén đã mất.")
+        zip.getInputStream(e).use { input -> to.outputStream().use { input.copyTo(it) } }
+    }
+
+    /** Ghép xong thì lần mở sau vào thẳng Thư viện. */
+    fun isDone(data: PcData): Boolean = doneFile(data).let { it.isFile && key in it.readLines() }
+
+    fun markDone(data: PcData) {
+        if (!isDone(data)) doneFile(data).appendText("$key\n")
+    }
+
+    private val key get() = "${entry.id}@${entry.version}"
+    private fun doneFile(data: PcData) = File(data.dir, "goi-da-ghep.txt")
+
+    @Serializable
+    private data class Systems(val systems: List<PcSystem> = emptyList())
+
+    companion object {
+        private const val MAX_DEPTH = 4
+
+        /** Thư mục chứa MonikaPC.exe (jpackage đặt `jpackage.app-path`); chạy từ Gradle thì là thư mục làm việc. */
+        fun appDir(): File = System.getProperty("jpackage.app-path")?.let { File(it).parentFile }
+            ?: File(System.getProperty("user.dir"))
+
+        private fun extensionsOf(system: String): Set<String> {
+            val text = PcPack::class.java.getResourceAsStream("/monika-config.json")?.use { it.readBytes().toString(Charsets.UTF_8) }
+                ?: return emptySet()
+            return Json { ignoreUnknownKeys = true }.decodeFromString(Systems.serializer(), text).systems
+                .firstOrNull { it.id == system }?.extensions.orEmpty().map { it.lowercase() }.filter { it != "zip" }.toSet()
+        }
+
+        /** null khi [dir] không phải Monika Pack. Gói hỏng thì ném [GhepException] với lời để hiện cho người chơi. */
+        fun load(dir: File): PcPack? {
+            val json = File(dir, PackFile.ASSET).takeIf { it.isFile } ?: return null
+            val entry = PackFile.parse(json.takeIf { it.length() <= PackFile.MAX_BYTES }?.readText()).firstOrNull()
+                ?: throw GhepException("Gói Việt hóa hỏng. Hãy tải lại gói.")
+            val sha = entry.patchSha256.lowercase()
+            if (!Regex("[0-9a-f]{64}").matches(sha)) throw GhepException("Bản vá này thiếu mã kiểm tra toàn vẹn nên Monika không dùng.")
+            val patch = File(dir, "monika-patch/$sha")
+            if (!patch.isFile || patch.length() > MAX_PATCH_BYTES || sha256(patch) != sha) throw GhepException(GhepText.PACKED_MISMATCH)
+            val head = patch.inputStream().use { it.readNBytes(16) }
+            val format = PatchFormats.detect(head) ?: throw GhepException(PatchFormats.unsupportedMessage(head))
+            return PcPack(entry, entry.packManifest(format, patch.name), patch, extensionsOf(entry.system))
+        }
+
+        private const val MAX_PATCH_BYTES = 256L * 1024 * 1024
+
+        private fun sha256(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    digest.update(buf, 0, n)
+                }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+    }
+}

@@ -59,11 +59,13 @@ internal object RomHash {
             name = name,
             size = pos,
             crc32 = crcHex(crc.value),
-            sha1 = PatchPack.toHex(sha.digest()),
+            sha1 = hex(sha.digest()),
             headerlessCrc32 = if (hasHeader) crcHex(hCrc.value) else null,
-            headerlessSha1 = if (hasHeader) PatchPack.toHex(hSha.digest()) else null,
+            headerlessSha1 = if (hasHeader) hex(hSha.digest()) else null,
         )
     }
+
+    private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
 
     fun crcHex(v: Long): String = "%08x".format(v and 0xFFFFFFFFL)
 }

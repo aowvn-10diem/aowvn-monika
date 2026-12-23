@@ -1,5 +1,6 @@
 package vn.aow.monika.patch
 
+import vn.aow.monika.config.safePatchUrl
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
