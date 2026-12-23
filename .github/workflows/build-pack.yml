@@ -1,7 +1,8 @@
 name: Tạo Monika Pack
 
-# Chạy tay. Lấy APK bản CHÍNH THỨC mới nhất, thêm assets/monika-pack.json, ký lại bằng khóa phát hành sẵn có.
+# Chạy tay. Lấy APK bản CHÍNH THỨC mới nhất, thêm assets/monika-pack.json và tệp vá, ký lại bằng khóa phát hành sẵn có.
 # Không tạo release, tag hay đăng đi đâu: APK chỉ nằm trong artifact của lượt chạy.
+# Tải tệp vá ở job `va` (không secret, chỉ đọc), tách khỏi job ký. Đầu vào đọc từ tệp sự kiện nên link không vào log.
 on:
   workflow_dispatch:
     inputs:
@@ -17,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  pack:
+  va:
     if: github.repository == 'aowvn-10diem/aowvn-monika' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -25,10 +26,26 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Kiểm thông tin gói và tệp bản vá
-        env:
-          GOI: ${{ inputs.goi }}
-        run: python3 scripts/build-pack.py prepare --out "$RUNNER_TEMP/monika-pack.json"
+      - name: Kiểm thông tin gói, tải và kiểm tệp bản vá
+        run: python3 scripts/build-pack.py prepare --event "$GITHUB_EVENT_PATH" --out "$RUNNER_TEMP/vao/monika-pack.json" --patches "$RUNNER_TEMP/vao/va"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: monika-pack-vao
+          path: ${{ runner.temp }}/vao/
+          if-no-files-found: error
+          retention-days: 1
+  pack:
+    needs: va
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: monika-pack-vao
+          path: ${{ runner.temp }}/vao
       - name: Lấy APK bản chính thức mới nhất và kiểm chứng thư
         env:
           GH_TOKEN: ${{ github.token }}
@@ -45,9 +62,10 @@ jobs:
           APK=$(ls "$RUNNER_TEMP"/goc/AowVN-Monika-v*.apk)
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           echo "BT=$BT" >> "$GITHUB_ENV"
-          mkdir "$RUNNER_TEMP/ra"
+          mkdir -p "$RUNNER_TEMP/ra"
           echo "OUT=$RUNNER_TEMP/ra/$(basename "$APK" .apk)-pack.apk" >> "$GITHUB_ENV"
-          python3 scripts/build-pack.py inject --apk "$APK" --pack "$RUNNER_TEMP/monika-pack.json" --out "$RUNNER_TEMP/chua-ky.apk"
+          python3 scripts/build-pack.py inject --apk "$APK" --pack "$RUNNER_TEMP/vao/monika-pack.json" --patches "$RUNNER_TEMP/vao/va" \
+            --pack-out "$RUNNER_TEMP/monika-pack.json" --out "$RUNNER_TEMP/chua-ky.apk"
           "$BT/zipalign" -P 16 -f 4 "$RUNNER_TEMP/chua-ky.apk" "$RUNNER_TEMP/da-can.apk"
       - name: Ký bằng khóa phát hành sẵn có
         env:
