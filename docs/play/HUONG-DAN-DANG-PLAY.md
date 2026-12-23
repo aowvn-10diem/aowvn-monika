@@ -103,7 +103,7 @@ Bản Play có chứng thư riêng, khác bản GitHub. Hai bản vẫn cài son
 3. Ký AAB bằng tệp này (mục "Ký AAB" ở Bước 1). Lần tải AAB đầu tiên, Play ghi nhận nó là khóa tải lên.
 
 ### Sau cả hai đường
-Trang **App signing** hiện vân tay **SHA-256 của khóa ký ứng dụng**. Gửi số này (không phải bí mật) cho PM. PM điền nó vào dòng `PLAY_OFFICIAL_CERT_SHA256` trong `scripts/play-config.py` (ô chứng thư riêng của bản Play, tách khỏi bản GitHub) rồi dựng lại AAB. Chưa điền thì bản Play bỏ qua tự kiểm, không báo nhầm; đã điền thì bản cài từ nguồn khác bị cảnh báo ở Thư viện. Đi 3A hay 3B đều phải điền, vì số này do Google Play cấp.
+Trang **App signing** hiện vân tay **SHA-256 của khóa ký ứng dụng**. Gửi số này (không phải bí mật) cho PM. PM điền nó vào dòng `PLAY_OFFICIAL_CERT_SHA256` trong `scripts/play-config.py` (ô chứng thư riêng của bản Play, tách khỏi bản GitHub) rồi dựng lại AAB. Chưa điền thì bản Play bỏ qua tự kiểm, không báo nhầm; đã điền thì bản cài từ nguồn khác bị cảnh báo ở Thư viện. Đi 3B thì điền. Đi 3A thì số này trùng bản GitHub, `scripts/test-play-distribution.py` đang chặn trùng: báo PM sửa test trước khi điền.
 
 Quy tắc của đội (CLAUDE.md): Claude và các phiên khác không tạo, không giữ khóa ký. Khóa tải lên ở 3B do sếp tự tạo trên máy mình.
 
