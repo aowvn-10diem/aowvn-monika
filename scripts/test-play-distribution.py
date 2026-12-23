@@ -582,6 +582,26 @@ class PlayLibraryDownloadWordingTest(unittest.TestCase):
         )
         self.assertEqual([], scanner.play_ui_download_hits(self.root, shared=()))
 
+    def test_settings_password_and_preload_wording_cannot_come_back(self):
+        """Ba chỗ lượt duyệt #833 bắt được: Cài đặt dung lượng, câu lỗi mật khẩu/ROM, nhãn tải trước."""
+        main = 'app/src/main/java/vn/aow/monika/'
+        cases = {
+            main + 'ui/screens/StorageSettings.kt': 'Game tải từ aow.vn',
+            main + 'library/ZipExtractor.kt': 'Hãy nhập mật khẩu (thường ghi cuối bài viết).',
+            main + 'library/SevenZipExtractor.kt': 'Hãy nhập đúng mật khẩu (thường ghi trong bài viết).',
+            main + 'library/SevenZipNative.kt': 'Hãy nhập mật khẩu (thường ghi cuối bài viết).',
+            main + 'patch/RomPatcher.kt': 'Hãy dùng đúng ROM gốc (thường ghi trong bài viết).',
+        }
+        for relative, text in cases.items():
+            with self.subTest(file=relative):
+                self.assertIn(relative, scanner.SHARED_PLAY_UI_SOURCES)
+                path = self.root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('val a = "%s"\n' % text, encoding='utf-8')
+                self.assertTrue(scanner.play_ui_download_hits(self.root, shared=(relative,)))
+        self.ui_file('val a = "Tải trước game: Bật"\n')
+        self.assertTrue(scanner.play_ui_download_hits(self.root, shared=()))
+
     def test_missing_shared_screen_is_reported(self):
         with self.assertRaises(ValueError):
             scanner.play_ui_download_hits(self.root, shared=('app/src/main/java/vn/aow/monika/ui/screens/KhongCo.kt',))

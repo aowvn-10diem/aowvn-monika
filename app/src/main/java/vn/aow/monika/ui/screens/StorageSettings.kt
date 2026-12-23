@@ -42,6 +42,7 @@ import kotlinx.coroutines.withContext
 import vn.aow.monika.AppGraph
 import vn.aow.monika.R
 import vn.aow.monika.library.StorageCleaner
+import vn.aow.monika.ui.FlavorText
 import vn.aow.monika.ui.theme.DarkButton
 import vn.aow.monika.ui.theme.GradientButton
 import vn.aow.monika.ui.theme.GradientProgress
@@ -100,12 +101,12 @@ fun StorageSettingsContent() {
                 style = Monika.type.cardTitle, color = c.text,
             )
             if (limit > 0) GradientProgress(u.total.toFloat() / limit)
-            UsageLine(c.accentOrange, "Game tải từ aow.vn", u.games)
+            FlavorText.downloadedGames?.let { UsageLine(c.accentOrange, it, u.games) }
             UsageLine(c.accentPurple, "Lõi giả lập", u.cores)
-            UsageLine(c.accentCyan, "Ảnh & bài viết", u.media)
+            UsageLine(c.accentCyan, FlavorText.MEDIA, u.media)
         }
         Text(
-            "Dọn tự động chỉ xóa ảnh, bài viết và lõi. Game tải từ aow.vn chỉ bị dọn khi bạn bấm Dọn ngay bên dưới. Save game và game bạn tự thêm từ máy KHÔNG bao giờ bị xóa.",
+            FlavorText.STORAGE_NOTE,
             style = Monika.type.caption, color = c.textSecondary,
         )
 
@@ -114,11 +115,11 @@ fun StorageSettingsContent() {
         AutoDeleteRow(R.drawable.ic_fluent_layer_24_regular, Brush.linearGradient(listOf(Color(0xFF8076FF), Color(0xFF628DF4))), "Lõi giả lập", coreDays) {
             coreDays = it; prefs.autoDeleteCoreDays = it
         }
-        AutoDeleteRow(R.drawable.ic_fluent_globe_24_regular, Brush.linearGradient(listOf(Color(0xFF63D68A), Color(0xFF66CFF3))), "Ảnh & bài viết", mediaDays) {
+        AutoDeleteRow(R.drawable.ic_fluent_globe_24_regular, Brush.linearGradient(listOf(Color(0xFF63D68A), Color(0xFF66CFF3))), FlavorText.MEDIA, mediaDays) {
             mediaDays = it; prefs.autoDeleteMediaDays = it
         }
         Text(
-            "Ảnh, bài viết và lõi không được mở trong khoảng thời gian này sẽ bị dọn tự động. Game được giữ nguyên.",
+            FlavorText.AUTO_DELETE_NOTE,
             style = Monika.type.caption, color = c.textSecondary,
         )
 
@@ -147,13 +148,15 @@ fun StorageSettingsContent() {
             ),
         )
         Text(
-            "Dọn tự động áp dụng giới hạn cho ảnh, bài viết và lõi. Bấm Dọn ngay mới tính cả game và dọn game lâu không chơi sau cùng.",
+            FlavorText.LIMIT_NOTE,
             style = Monika.type.caption, color = c.textSecondary,
         )
 
-        Text("Dọn game khi bấm Dọn ngay", style = Monika.type.bodyStrong, color = c.accentCoral)
-        AutoDeleteRow(R.drawable.ic_fluent_games_24_regular, Brush.linearGradient(listOf(Color(0xFFFFB052), Color(0xFFE95CC8))), "Game tải từ aow.vn", gameDays) {
-            gameDays = it; prefs.autoDeleteGameDays = it
+        FlavorText.downloadedGames?.let { label ->
+            Text("Dọn game khi bấm Dọn ngay", style = Monika.type.bodyStrong, color = c.accentCoral)
+            AutoDeleteRow(R.drawable.ic_fluent_games_24_regular, Brush.linearGradient(listOf(Color(0xFFFFB052), Color(0xFFE95CC8))), label, gameDays) {
+                gameDays = it; prefs.autoDeleteGameDays = it
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GradientButton("Dọn ngay", { runClean(false, allowGameEviction = true) }, Modifier.weight(1f), icon = R.drawable.ic_fluent_delete_24_regular, enabled = !busy, height = 48.dp)

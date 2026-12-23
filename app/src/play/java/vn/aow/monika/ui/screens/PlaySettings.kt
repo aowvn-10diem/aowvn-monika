@@ -172,7 +172,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                     }
                 }
 
-                SettingGroup("emu", open, { open = it }, R.drawable.ic_fluent_top_speed_24_regular, primaryGradient(), "Hiệu năng giả lập", "Mức chất lượng theo sức máy · tải trước game") {
+                SettingGroup("emu", open, { open = it }, R.drawable.ic_fluent_top_speed_24_regular, primaryGradient(), "Hiệu năng giả lập", "Mức chất lượng theo sức máy · nạp sẵn game") {
                     val tiers = listOf("auto", "lite", "mid", "full")
                     val tierLabel = mapOf("auto" to "Tự động", "lite" to "Tiết kiệm", "mid" to "Cân bằng", "full" to "Mạnh")
                     var emuPerf by remember { mutableStateOf(AppGraph.prefs.emuPerf) }
@@ -182,7 +182,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                         style = Monika.type.caption, color = c.textSecondary,
                     )
                     var preload by remember { mutableStateOf(AppGraph.prefs.preloadGame) }
-                    ChipBar(listOf(true, false), preload, { if (it) "Tải trước game: Bật" else "Tải trước game: Tắt" }, { preload = it; AppGraph.prefs.preloadGame = it }, accent = true, contentPadding = PaddingValues(0.dp))
+                    ChipBar(listOf(true, false), preload, { if (it) "Nạp sẵn game: Bật" else "Nạp sẵn game: Tắt" }, { preload = it; AppGraph.prefs.preloadGame = it }, accent = true, contentPadding = PaddingValues(0.dp))
                     Text(
                         "Bật: khi sắp chơi (vd. mở Thư viện có game \"Tiếp tục chơi\"), Monika đọc sẵn file game và dựng sẵn trình chạy ở nền để vào game nhanh hơn.",
                         style = Monika.type.caption, color = c.textSecondary,

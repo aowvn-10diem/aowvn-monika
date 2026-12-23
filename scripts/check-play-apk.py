@@ -278,11 +278,15 @@ PLAY_UI_SOURCE_DIRS = ('app/src/play/java/vn/aow/monika/ui', 'app/src/play/res')
 SHARED_PLAY_UI_SOURCES = tuple('app/src/main/java/vn/aow/monika/ui/' + name for name in (
     'screens/LibraryPlayPage.kt', 'screens/LibraryTopBar.kt', 'screens/LibrarySections.kt', 'screens/LibraryFiles.kt',
     'screens/LibraryTasks.kt', 'screens/LibraryFilter.kt', 'screens/LibraryFolderLabel.kt', 'screens/LibraryGamepad.kt',
-    'screens/GameDetailScreen.kt', 'screens/onboarding', 'ghep',
+    'screens/GameDetailScreen.kt', 'screens/onboarding', 'ghep', 'screens/StorageSettings.kt',
+)) + tuple('app/src/main/java/vn/aow/monika/' + name for name in (
+    # Câu báo lỗi hiện nguyên văn trên màn Thư viện / Vá Việt hóa.
+    'library/ZipExtractor.kt', 'library/SevenZipExtractor.kt', 'library/SevenZipNative.kt', 'patch/RomPatcher.kt',
 ))
 PLAY_UI_BANNED = (
     'tải game', 'tải về', 'tải thêm game', 'tải miễn phí', 'link tải', 'liên kết tải', 'trang tải', 'nơi tải',
     'tải từ web', 'tải từ trang', 'tải xuống', 'aow.vn', 'aowvn.org', 'trang web', 'web aow', 'xin game',
+    'tải trước game', 'bài viết',
 )
 PLAY_UI_ALLOWED = ('thư mục tải xuống',)
 

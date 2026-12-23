@@ -2,6 +2,7 @@ package vn.aow.monika.patch
 
 import java.io.IOException
 import java.util.zip.CRC32
+import vn.aow.monika.ui.FlavorText
 
 /** Lỗi khi vá: thông điệp tiếng Việt, hiển thị thẳng cho người chơi. */
 class PatchException(message: String) : IOException(message)
@@ -68,7 +69,7 @@ object RomPatcher {
         val srcSize = r.varint(); val dstSize = r.varint(); val metaSize = r.varint()
         r.skip(metaSize.toInt())
         if (srcSize != rom.size.toLong() || crc(rom, 0, rom.size) != srcCrc)
-            throw PatchException("ROM không đúng bản mà bản Việt hóa này yêu cầu (sai kích thước hoặc CRC32). Hãy dùng đúng ROM gốc (thường ghi trong bài viết).")
+            throw PatchException("ROM không đúng bản mà bản Việt hóa này yêu cầu (sai kích thước hoặc CRC32). Hãy dùng đúng ROM gốc${FlavorText.ROM_SOURCE}.")
         if (dstSize > Int.MAX_VALUE) throw PatchException("Kết quả quá lớn.")
         val out = ByteArray(dstSize.toInt())
         var o = 0; var srcRel = 0L; var dstRel = 0L
@@ -104,7 +105,7 @@ object RomPatcher {
         val r = Reader(p, 4, footer)
         val inSize = r.varint(); val outSize = r.varint()
         if (inSize != rom.size.toLong() || crc(rom, 0, rom.size) != srcCrc)
-            throw PatchException("ROM không đúng bản mà bản Việt hóa này yêu cầu (sai kích thước hoặc CRC32). Hãy dùng đúng ROM gốc (thường ghi trong bài viết).")
+            throw PatchException("ROM không đúng bản mà bản Việt hóa này yêu cầu (sai kích thước hoặc CRC32). Hãy dùng đúng ROM gốc${FlavorText.ROM_SOURCE}.")
         if (outSize > Int.MAX_VALUE) throw PatchException("Kết quả quá lớn.")
         val out = rom.copyOf(outSize.toInt())
         var pos = 0L

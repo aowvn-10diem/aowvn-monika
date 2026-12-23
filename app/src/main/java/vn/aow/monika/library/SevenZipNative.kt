@@ -16,6 +16,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
+import vn.aow.monika.ui.FlavorText
 
 /**
  * Giải nén bằng 7-Zip (thư viện native, 7-Zip-JBinding 16.02): RAR/RAR5 **có mật khẩu** (kể cả mã hóa tên file),
@@ -77,8 +78,8 @@ object SevenZipNative {
             }
         }
         throw ArchiveExtractor.PasswordException(
-            if (sawPassword && candidates.size > 1) "Sai mật khẩu file nén. Hãy nhập đúng mật khẩu (thường ghi cuối bài viết)."
-            else "File nén có mật khẩu. Hãy nhập mật khẩu (thường ghi cuối bài viết)."
+            if (sawPassword && candidates.size > 1) "Sai mật khẩu file nén. Hãy nhập đúng mật khẩu${FlavorText.PASSWORD_AT_END}."
+            else "File nén có mật khẩu. Hãy nhập mật khẩu${FlavorText.PASSWORD_AT_END}."
         )
     }
 
