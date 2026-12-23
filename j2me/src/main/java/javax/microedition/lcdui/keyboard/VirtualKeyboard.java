@@ -641,6 +641,19 @@ public class VirtualKeyboard implements Overlay, Runnable {
 		return new RectF(slot.left, slot.top, slot.right, slot.bottom);
 	}
 
+	/**
+	 * Ô trống trên mặt máy cho nút ẩn/hiện phím ảo, theo toạ độ của lớp phủ (pixel). Vẫn trả ô khi các phím đang
+	 * bị giấu, để nút không nhảy chỗ. null = không phải bàn phím Monika, máy ngang, hoặc ô bị phím khác chiếm.
+	 */
+	public RectF getMonikaPadSlot() {
+		if (layoutVariant != TYPE_MONIKA || !monikaLaidOut || monikaLandscape || screen == null) return null;
+		AowMonikaKeypad.Box slot = AowMonikaKeypad.belowMenu(
+				boxOf(keypad[KEY_MENU].rect),
+				new AowMonikaKeypad.Box(screen.left, screen.top, screen.right, screen.bottom),
+				visibleBoxes());
+		return slot == null ? null : new RectF(slot.left, slot.top, slot.right, slot.bottom);
+	}
+
 	private static AowMonikaKeypad.Box boxOf(RectF rect) {
 		return new AowMonikaKeypad.Box(rect.left, rect.top, rect.right, rect.bottom);
 	}
