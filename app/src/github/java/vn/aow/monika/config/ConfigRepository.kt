@@ -150,11 +150,14 @@ class ConfigRepository(
             return fetchText(plainUrl)
         }
         // diag: bỏ qua lỗi tải bản đã ký, ngay sau đây quyết định theo chính sách
-        val payload = runCatching { fetchText(signedUrl) }
-            .getOrNull()
+        val signed = runCatching { fetchText(signedUrl) }
+        val payload = signed.getOrNull()
             ?.let { ConfigSignature.verifyAndExtract(it, configPublicKeyHex) }
         if (payload != null) return payload
         if (mandatory) {
+            // Chưa tải được gì (mất mạng, máy chủ lỗi) thì ném đúng lỗi tải. Từng gộp thành "không có chữ ký hợp lệ" nên
+            // mỗi lần mở app lúc mất mạng lại gửi một báo cáo lỗi giả. Vẫn không rơi về bản chưa ký.
+            signed.exceptionOrNull()?.let { throw it }
             // Bản chính thức: không có chữ ký hợp lệ thì KHÔNG rơi về config.json chưa ký (fail-closed);
             // ném lỗi để tầng gọi thử nguồn dự phòng khác, cuối cùng giữ cấu hình đang chạy.
             Diagnostics.crumb(context, "config", "config.signed.json không hợp lệ, từ chối bản chưa ký")
