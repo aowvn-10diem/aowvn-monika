@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#161412">
+<title>Tải bản Việt hóa · AowVN Monika</title>
+<link rel="icon" href="../assets/favicon.png">
+<link rel="stylesheet" href="./ghep.css">
+</head>
+<body>
+<a class="brand" href="../"><img src="../assets/icon-192.png" width="34" height="34" alt="">AowVN Monika</a>
+<h1 id="title">Bản Việt hóa</h1>
+<p class="intro">Bạn cần có sẵn tệp game gốc <strong id="romName"></strong> trên máy. Trang này không cung cấp game.</p>
+<div id="status" role="status" aria-live="polite"></div>
+
+<div id="android" hidden>
+  <section>
+    <label>Máy chưa có Monika</label>
+    <p class="muted">Tải và cài app rồi mở lên. App tự tìm game, kể cả tệp nén .zip, .rar, .7z. Game nằm trong thư mục Tải về thì bấm “Cho Monika tìm trong Tải về”, rồi bấm “Ghép ngay”. Lần đầu cần có mạng.</p>
+    <a id="apk" class="button">Tải app kèm bản Việt hóa</a>
+  </section>
+  <section>
+    <label>Máy đã có Monika</label>
+    <p class="muted">Tải tệp bản vá rồi chạm vào tệp để mở bằng Monika.</p>
+    <a id="pack" class="button" download>Tải tệp bản vá</a>
+  </section>
+  <p class="muted"><a href="#" data-view="pc">Tôi muốn ghép ngay trên trình duyệt</a></p>
+</div>
+
+<div id="ios" hidden>
+  <div class="msg">Chưa hỗ trợ iPhone và iPad. Hãy mở đường dẫn này bằng điện thoại Android hoặc máy tính.</div>
+</div>
+
+<div id="pc" hidden>
+  <section>
+    <label for="rom">1. Chọn tệp game gốc trên máy</label>
+    <input id="rom" type="file">
+    <div id="romInfo" role="status" aria-live="polite"></div>
+  </section>
+  <section>
+    <label>2. Ghép bản Việt hóa</label>
+    <p class="muted">Mọi việc làm ngay trên máy bạn, tệp game không được gửi đi. Ghép xong, mở bằng trình giả lập bạn đang dùng.</p>
+    <button id="apply" type="button" disabled>Ghép bản Việt hóa</button>
+    <div id="result" role="status" aria-live="polite"></div>
+  </section>
+  <p class="muted"><a href="#" data-view="android">Tôi dùng điện thoại Android</a></p>
+</div>
+
+<script type="module" src="./tai.mjs"></script>
+</body>
+</html>
