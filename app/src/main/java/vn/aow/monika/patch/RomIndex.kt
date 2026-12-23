@@ -20,7 +20,19 @@ object RomIndex {
     const val MAX_DEPTH = 8
     private const val CACHE_FILE = "rom-hash-cache.tsv"
 
-    private data class Candidate(val uri: Uri, val name: String, val size: Long, val mtime: Long, val file: File?)
+    internal data class Candidate(val uri: Uri, val name: String, val size: Long, val mtime: Long, val file: File?)
+
+    /** Liệt kê (không băm) các tệp [accept] nhận trong [roots]; dùng để tìm tệp nén cần mở. */
+    internal fun list(context: Context, roots: List<Uri>, accept: (name: String, size: Long) -> Boolean): List<Candidate> {
+        val out = LinkedHashMap<String, Candidate>()
+        for (root in roots.distinct()) {
+            when (root.scheme) {
+                "file" -> root.path?.let { walkFiles(File(it), out, accept) }
+                "content" -> walkDocuments(context, root, out, accept)
+            }
+        }
+        return out.values.toList()
+    }
 
     /**
      * Quét [roots], băm các tệp được [accept] nhận (mặc định: mọi tệp khác rỗng; bộ nối nên truyền

@@ -15,6 +15,8 @@ data class RomSource(
     val disc: Int = 1,
     /** Chỉ để hiển thị gợi ý tên tệp, không dùng để khớp. */
     val nameHint: String = "",
+    /** Nước phát hành của ROM (vd "USA"), chỉ để hiển thị; lấy từ mục `patches.romRegion`. */
+    val region: String = "",
 )
 
 data class PatchManifest(

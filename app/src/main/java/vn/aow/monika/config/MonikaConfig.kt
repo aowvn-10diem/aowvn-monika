@@ -499,6 +499,8 @@ data class PatchEntry(
     val version: String = "",
     /** Lời nhắn ngắn cho người chơi (không chứa link ROM). */
     val note: String = "",
+    /** Nước phát hành của ROM gốc cần dùng, vd "USA", "Europe", "Japan", "UK"; rỗng = không ghi. */
+    val romRegion: String = "",
 ) {
     /**
      * URL tải patch đã qua kiểm: bản Play ([allowDownload] = false) và URL rỗng/sai → null. Chỉ `https://` và

@@ -46,9 +46,9 @@ fun GhepHost(downloadHttp: okhttp3.OkHttpClient) {
         }
     }
 
-    // Tệp đơn đi chung đường quét với thư mục (RomIndex nhận cả hai).
+    // Tệp đơn: ROM hoặc tệp nén zip/rar/7z chứa ROM.
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) controller.addFolderAndRescan(uri)
+        if (uri != null) controller.addFileAndRescan(uri)
     }
 
     GhepScreen(
@@ -60,5 +60,6 @@ fun GhepHost(downloadHttp: okhttp3.OkHttpClient) {
         onClose = controller::close,
         onRetry = controller::retry,
         onPickFile = { pickFile.launch(arrayOf("*/*")) },
+        onAllowDownloads = rememberDownloadsAccessRequest(controller::rescan),
     )
 }

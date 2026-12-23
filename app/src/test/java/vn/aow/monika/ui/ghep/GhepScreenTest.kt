@@ -51,6 +51,30 @@ class GhepScreenTest {
         rule.onNodeWithText(GhepText.UNSIGNED).assertIsDisplayed()
     }
 
+    @Test fun `NeedRom ghi ro ban nuoc nao va co nut cho tim trong Tai ve`() {
+        org.junit.Assume.assumeTrue(vn.aow.monika.BuildConfig.APK_DOWNLOAD_ALLOWED)
+        var asked = 0
+        val vung = info.copy(wanted = listOf(WantedRom("Game A (USA).sfc", crc32 = "a1b2c3d4", region = "Mỹ (USA)")))
+        rule.setContent { MonikaTheme { GhepScreen(GhepState.NeedRom(vung), {}, {}, {}, {}, {}, onAllowDownloads = { asked++ }) } }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.onNodeWithText("${GhepText.REGION} Mỹ (USA)").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(DownloadsText.ALLOW).performScrollTo().performClick()
+        rule.mainClock.advanceTimeBy(1000)
+        assertEquals(1, asked)
+    }
+
+    @Test fun `ten nuoc doc duoc tu ten tep kieu No-Intro`() {
+        assertEquals("Mỹ (USA), Châu Âu (Europe)", RomRegion.label("", "Game (USA, Europe) (Rev 1).nds"))
+        assertEquals("Nhật (Japan)", RomRegion.label("Japan", ""))
+        assertEquals("", RomRegion.label("", "Game (Rev 1).nds"))
+    }
+
+    @Test fun `NeedRom nhac tep nen va hien ly do tep vua chon khong dung duoc`() {
+        show(GhepState.NeedRom(info, "Tệp nén hỏng."))
+        rule.onNodeWithText("Tệp nén hỏng.").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(DownloadsText.ARCHIVE_HINT).performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun `NeedRom co nut chon thang tep ROM`() {
         var picked = 0
         rule.setContent { MonikaTheme { GhepScreen(GhepState.NeedRom(info), {}, {}, {}, {}, {}, onPickFile = { picked++ }) } }

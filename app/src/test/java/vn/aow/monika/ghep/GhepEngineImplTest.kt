@@ -72,6 +72,96 @@ class GhepEngineImplTest {
         org.junit.Assert.assertNull(GhepRequests.pending.value)
     }
 
+    private fun zip(name: String, entry: String, bytes: ByteArray): File {
+        val f = File(app.cacheDir, name)
+        ZipOutputStream(f.outputStream()).use { z -> z.putNextEntry(ZipEntry(entry)); z.write(bytes); z.closeEntry() }
+        return f
+    }
+
+    @Test fun `chon tep zip chua ROM thi giai nen tam roi ghep, tep zip giu nguyen`() = runBlocking {
+        val picked = zip("goc.zip", "Thu muc/Game (USA).gba", rom)
+        val before = picked.readBytes()
+        val e = engine()
+        val info = e.open(Uri.fromFile(pack(crc(rom))))
+        val percents = mutableListOf<Int>()
+        val found = e.findRoms(info, listOf(Uri.fromFile(picked))) { percents += it }
+        assertEquals("Game (USA).gba", found.single().name)
+        assertEquals(percents.toString(), percents.sorted(), percents)
+        assertTrue(e.apply(info, found.single()).contains("Đã ghép"))
+        val expected = rom.copyOf().also { it[4] = 0xAA.toByte(); it[5] = 0xBB.toByte() }
+        assertArrayEquals(expected, File(GameStorage.games(app), "Game thu (Việt hóa)/game.gba").readBytes())
+        assertArrayEquals(before, picked.readBytes())
+        assertTrue("ROM giải nén tạm phải được xóa", !File(app.cacheDir, "ghep/nen").exists())
+    }
+
+    @Test fun `tep nen chon qua trinh chon tep (content) cung doc duoc`() = runBlocking {
+        FakeFiles.file = zip("goc2.zip", "goc.gba", rom)
+        org.robolectric.Robolectric.setupContentProvider(FakeFiles::class.java, "thu.tep")
+        val e = engine()
+        val info = e.open(Uri.fromFile(pack(crc(rom))))
+        val found = e.findRoms(info, listOf(Uri.parse("content://thu.tep/1"))) {}
+        assertEquals("goc.gba", found.single().name)
+    }
+
+    @Test fun `tep nen khong co ROM dung thi rong, tep nen nhieu phan thi bao cach lam`() = runBlocking {
+        val e = engine()
+        val info = e.open(Uri.fromFile(pack(crc(rom))))
+        val wrong = zip("sai.zip", "sai.gba", ByteArray(64) { 9 })
+        assertTrue(e.findRoms(info, listOf(Uri.fromFile(wrong))) {}.isEmpty())
+        val part = zip("game.part1.rar", "x.gba", rom)
+        try { e.findRoms(info, listOf(Uri.fromFile(part))) {}; fail("phải báo lỗi") } catch (x: GhepException) { assertTrue(x.message!!.contains("nhiều phần")) }
+    }
+
+    @Test fun `tu quet Tai ve va tu mo tep nen chua ROM, bo qua tep khong lien quan`() = runBlocking {
+        val tai = File(app.cacheDir, "Download").apply { deleteRecursively(); mkdirs() }
+        zip("khac.zip", "anh.png", ByteArray(10)).copyTo(File(tai, "khac.zip"))
+        zip("rom.zip", "Game (USA).gba", rom).copyTo(File(File(tai, "Zalo").apply { mkdirs() }, "rom.zip"))
+        File(tai, "hong.zip").writeText("khong phai zip")
+        val e = GhepEngineImpl(app, ConfigRepository(app, OkHttpClient(), configPublicKeyHex = ""), OkHttpClient(), allowDownload = false, downloads = { tai })
+        val info = e.open(Uri.fromFile(pack(crc(rom))))
+        val found = e.findRoms(info, emptyList()) {}
+        assertEquals("Game (USA).gba", found.single().name)
+        assertTrue(e.apply(info, found.single()).contains("Đã ghép"))
+        assertTrue("tệp người chơi giữ nguyên", File(tai, "Zalo/rom.zip").isFile && File(tai, "hong.zip").isFile)
+    }
+
+    @Test fun `khong co quyen Tai ve thi khong quet, muc goi ghi ro nuoc phat hanh`() = runBlocking {
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                .body(ips.toResponseBody()).build()
+        }.build()
+        val e = GhepEngineImpl(app, ConfigRepository(app, OkHttpClient(), configPublicKeyHex = ""), http, allowDownload = true, downloads = { null })
+        val info = e.openEntry(
+            vn.aow.monika.config.PatchEntry(id = "a", title = "Game thu", system = "gba", romCrc32 = crc(rom), romRegion = "USA",
+                patchUrl = "https://github.com/aowvn-10diem/x/a.ips", patchSha256 = sha256(ips)),
+        )
+        assertEquals("Mỹ (USA)", info.wanted.single().region)
+        assertTrue(e.findRoms(info, emptyList()) {}.isEmpty())
+    }
+
+    @Test fun `chep tep nen de xem co tran so tep va tong byte`() {
+        val budget = CopyBudget(files = 3, bytes = 100)
+        fun copy(n: Int, size: Long = n.toLong()) = budget.copy(ByteArray(n).inputStream(), java.io.ByteArrayOutputStream(), size)
+        assertTrue(copy(60))
+        assertTrue("khai cỡ quá phần còn lại thì không chép", !copy(50))
+        assertTrue("cỡ không biết mà vượt trần thì dừng", !copy(50, size = -1))
+        assertTrue("đã hết byte", !copy(1))
+    }
+
+    /** Nhà cung cấp tệp giả như trình chọn tệp của Android: chỉ trả tên hiển thị và nội dung. */
+    class FakeFiles : android.content.ContentProvider() {
+        companion object { var file: File? = null }
+        override fun onCreate() = true
+        override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?) =
+            android.database.MatrixCursor(arrayOf(android.provider.OpenableColumns.DISPLAY_NAME)).apply { addRow(arrayOf(file!!.name)) }
+        override fun openFile(uri: Uri, mode: String): android.os.ParcelFileDescriptor =
+            android.os.ParcelFileDescriptor.open(file!!, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: android.content.ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
+        override fun update(uri: Uri, values: android.content.ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
+    }
+
     @Test fun `khong co ROM dung hash thi findRoms rong`() = runBlocking {
         File(GameStorage.games(app), "Khac").apply { mkdirs() }.let { File(it, "khac.gba") }.writeBytes(ByteArray(64) { 9 })
         val e = engine()

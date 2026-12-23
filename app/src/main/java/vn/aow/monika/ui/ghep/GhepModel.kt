@@ -17,6 +17,8 @@ data class WantedRom(
     val size: Long? = null,
     /** Số thứ tự đĩa (game nhiều đĩa); 1 = mặc định. */
     val disc: Int = 1,
+    /** Nước phát hành cần dùng, đã viết cho người đọc (vd "Mỹ (USA)"); rỗng = gói không ghi. */
+    val region: String = "",
 )
 
 /** Thông tin gói patch đã đọc xong, đủ để hiển thị. */
@@ -54,6 +56,9 @@ interface GhepEngine {
      */
     suspend fun findRoms(info: PatchInfo, extraRoots: List<Uri>, onProgress: (Int) -> Unit): List<FoundRom>
 
+    /** Vì sao lượt quét vừa rồi có thể bỏ sót (tệp nén chưa mở được…), hoặc null. */
+    fun scanNote(): String? = null
+
     /** Ghép, ghi tệp mới cạnh ROM gốc (không đụng ROM gốc), thêm vào Thư viện. Trả lời nhắn cho người chơi. */
     suspend fun apply(info: PatchInfo, rom: FoundRom): String
 }
@@ -65,8 +70,8 @@ sealed interface GhepState {
     /** Gói hỏng/không hỗ trợ. [retry]: mở từ lời mời (gói Pack) thì cho thử lại, vì thường chỉ do mất mạng. */
     data class Invalid(val message: String, val retry: Boolean = false) : GhepState
     data class Scanning(val info: PatchInfo, val percent: Int = 0) : GhepState
-    /** Không thấy ROM đúng hash: hiện tên + hash, nút "Chọn thư mục để quét lại". */
-    data class NeedRom(val info: PatchInfo) : GhepState
+    /** Không thấy ROM đúng hash: hiện tên + hash, nút chọn tệp/thư mục. [note]: vì sao tệp vừa chọn không dùng được. */
+    data class NeedRom(val info: PatchInfo, val note: String? = null) : GhepState
     /** Nhiều ROM trùng hash: người chơi chọn 1. */
     data class Choose(val info: PatchInfo, val candidates: List<FoundRom>) : GhepState
     /** Đã có đúng 1 ROM, chờ người chơi bấm Ghép (tránh tự ghi tệp khi chưa xác nhận). */

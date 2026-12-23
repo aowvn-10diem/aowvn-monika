@@ -75,6 +75,21 @@ class GhepControllerTest {
         assertEquals("a1b2c3d4", s.info.wanted.single().crc32)
     }
 
+    @Test fun `chon tep khong khop hoac hong thi o lai NeedRom kem ly do, khong giu tep do`() = kotlinx.coroutines.test.runTest(StandardTestDispatcher()) {
+        val bad = Uri.parse("content://rom/nen.zip")
+        val f = Fake({ info }, { emptyList() })
+        val c = ctl(f)
+        c.open(src); advanceUntilIdle()
+        c.addFileAndRescan(bad); advanceUntilIdle()
+        assertEquals(GhepState.NeedRom(info, GhepController.PICKED_NOT_MATCH), c.state.value)
+        f.find = { roots -> if (bad in roots) throw GhepException("Tệp nén hỏng.") else emptyList() }
+        c.addFileAndRescan(bad); advanceUntilIdle()
+        assertEquals(GhepState.NeedRom(info, "Tệp nén hỏng."), c.state.value)
+        c.rescan(); advanceUntilIdle()
+        assertEquals(GhepState.NeedRom(info), c.state.value)
+        assertTrue(f.rootsSeen.last().isEmpty())
+    }
+
     @Test fun `nhieu ROM trung hash thi Choose roi chon sang Ready`() = kotlinx.coroutines.test.runTest(StandardTestDispatcher()) {
         val c = ctl(Fake({ info }, { listOf(romA, romB) }))
         c.open(src); advanceUntilIdle()

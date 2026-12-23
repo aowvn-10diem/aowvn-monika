@@ -42,7 +42,7 @@ PATH_PREFIXES = {
     "cdn.jsdelivr.net": "/npm/@ruffle-rs/ruffle",
 }
 
-ENTRY_KEYS = {"id", "title", "system", "romCrc32", "romSha1", "romSize", "patchUrl", "patchSha256", "version", "note"}
+ENTRY_KEYS = {"id", "title", "system", "romCrc32", "romSha1", "romSize", "patchUrl", "patchSha256", "version", "note", "romRegion"}
 ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 
 
@@ -113,6 +113,7 @@ def check_entry(entry: object, systems: set[str]) -> dict:
         raise PackError("patchSha256 phải đúng 64 ký tự hex")
     text("version")
     text("note")
+    text("romRegion")
     return entry
 
 
