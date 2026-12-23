@@ -25,7 +25,10 @@ ROM = (b"AOW-PACK-TEST-ROM\n" * 300)[:4096]
 PATCH = Path(__file__).resolve().parent / "emulator-pack/thu.ips"
 
 
-def prepare(out: Path) -> None:
+def prepare(out: Path, patches: Path | None = None) -> None:
+    if patches is not None:  # build-pack inject nhét tệp này vào APK, máy ảo ghép bằng tệp trong gói
+        patches.mkdir(parents=True, exist_ok=True)
+        (patches / hashlib.sha256(PATCH.read_bytes()).hexdigest()).write_bytes(PATCH.read_bytes())
     sha = os.environ["GITHUB_SHA"]
     repo = os.environ["GITHUB_REPOSITORY"]
     entry = {
@@ -180,13 +183,15 @@ def run(apk: str, out: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("prepare").add_argument("--out", type=Path, required=True)
+    p = sub.add_parser("prepare")
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--patches", type=Path)
     r = sub.add_parser("run")
     r.add_argument("--apk", required=True)
     r.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if args.command == "prepare":
-        prepare(args.out)
+        prepare(args.out, args.patches)
     else:
         run(args.apk, args.out)
     return 0

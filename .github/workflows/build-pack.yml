@@ -36,6 +36,7 @@ jobs:
           retention-days: 1
   pack:
     needs: va
+    if: github.repository == 'aowvn-10diem/aowvn-monika' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
