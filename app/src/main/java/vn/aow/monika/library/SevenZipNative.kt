@@ -17,6 +17,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
 import vn.aow.monika.ui.FlavorText
+import vn.aow.monika.ui.UserFacingIOException
 
 /**
  * Giải nén bằng 7-Zip (thư viện native, 7-Zip-JBinding 16.02): RAR/RAR5 **có mật khẩu** (kể cả mã hóa tên file),
@@ -73,7 +74,7 @@ object SevenZipNative {
                 }
                 is Result.Error -> {
                     ArchiveExtractor.clearExtractTarget(target, stage)
-                    throw IOException(r.message)
+                    throw r.error
                 }
             }
         }
@@ -109,7 +110,7 @@ object SevenZipNative {
     private sealed class Result {
         object OK : Result()
         object NEED_PASSWORD : Result()
-        class Error(val message: String) : Result()
+        class Error(val error: IOException) : Result()
     }
 
     private fun tryOnce(parts: List<File>, target: File, password: String?, progress: ExtractProgress?, stage: ExtractStage?): Result {
@@ -120,27 +121,41 @@ object SevenZipNative {
         val root = target.canonicalPath + File.separator
         val volumes = VolumeCallback(parts, password)
         try {
-            val first = volumes.getStream(parts.first().name) ?: return Result.Error("Không mở được file nén")
+            val first = volumes.first() ?: return Result.Error(UserFacingIOException("Không mở được file nén. Hãy tải lại file rồi thử."))
+            if (volumes.zipEndMissing()) return Result.Error(ArchiveExtractor.MissingPartException())
             val archive = try {
                 SevenZip.openInArchive(null, first, volumes)
-            } catch (e: SevenZipException) {
+            } catch (e: SevenZipException) { // diag: bỏ qua — lỗi mở tệp trả về trong Result.Error, Importer lập báo cáo.
                 // Mã hóa cả tên file (rar -hp) mà sai/thiếu mật khẩu → không mở được.
-                return if (volumes.askedPassword) Result.NEED_PASSWORD else Result.Error("Không đọc được file nén: ${e.message}")
+                return when {
+                    volumes.askedPassword -> Result.NEED_PASSWORD
+                    // Bộ cắt đều thiếu phần cuối thì phần mục lục của tệp nén không có → không mở được.
+                    volumes.missingPart || volumes.joined -> Result.Error(ArchiveExtractor.MissingPartException(e))
+                    else -> Result.Error(UserFacingIOException("Không đọc được file nén (tệp hỏng hoặc chưa tải xong). Hãy tải lại file rồi thử.", e))
+                }
             }
             archive.use { a ->
                 stage?.at("doc-danh-sach")
+                val need = (0 until a.numberOfItems).filter { a.getProperty(it, PropID.IS_FOLDER) != true }
+                    .sumOf { a.getProperty(it, PropID.SIZE) as? Long ?: 0L }
+                // Có tệp còn nối sang phần kế mà phần đó không có: chắc chắn thiếu, thử mật khẩu nào cũng vô ích.
+                if (volumes.missingPart && (0 until a.numberOfItems).any { a.getProperty(it, PropID.SPLIT_AFTER) == true })
+                    return Result.Error(ArchiveExtractor.MissingPartException())
+                ArchiveExtractor.requireSpace(target, need, stage)
                 val tracker = ArchiveExtractor.Tracker(progress)
                 val cb = ExtractCallback(a, target, root, password, tracker)
                 stage?.at("ghi-ra-dich")
                 try {
                     a.extract(null, false, cb)
-                } catch (e: SevenZipException) {
-                    if (cb.failure == null) cb.failure = e.message ?: "Lỗi giải nén"
+                } catch (e: SevenZipException) { // diag: bỏ qua — lỗi giữ trong cb.failure rồi trả về, Importer lập báo cáo.
+                    if (cb.failure == null) cb.failure = UserFacingIOException("Không giải nén được file này. Hãy tải lại file rồi thử.", e)
                 } finally {
                     cb.closeCurrent()
                 }
+                // Ghi ra đĩa hỏng thì 7-Zip cũng báo lỗi dữ liệu, giống hệt sai mật khẩu → xét trước.
+                cb.writeError?.let { return Result.Error(it) }
                 if (cb.wrongPassword) return Result.NEED_PASSWORD
-                cb.failure?.let { return Result.Error(it) }
+                cb.failure?.let { return Result.Error(if (volumes.missingPart) ArchiveExtractor.MissingPartException(it) else it) }
                 tracker.set(100)
                 return Result.OK
             }
@@ -150,7 +165,7 @@ object SevenZipNative {
     }
 
     /** Mở các phần tiếp theo (part2.rar…) khi 7-Zip yêu cầu, và đưa mật khẩu khi mở file mã hóa tên. */
-    private class VolumeCallback(parts: List<File>, private val password: String?) :
+    private class VolumeCallback(private val parts: List<File>, private val password: String?) :
         IArchiveOpenVolumeCallback, IArchiveOpenCallback, ICryptoGetTextPassword {
         private val dir = parts.first().parentFile
         private val byName = parts.associateBy { it.name }
@@ -158,10 +173,48 @@ object SevenZipNative {
         private var current: String? = null
         var askedPassword = false
 
+        /**
+         * 7-Zip hỏi một phần không có trên máy. Chưa chắc là bộ thiếu: bộ RAR cũ không có khối kết thúc thì 7-Zip
+         * luôn hỏi thêm một phần sau phần cuối, nên chỉ kết luận thiếu khi còn dấu hiệu khác (tệp nối tiếp, giải lỗi).
+         */
+        var missingPart = false
+            private set
+
+        /** Kể cả khi mới có phần 1: mở riêng tệp `.001` thì 7-Zip chỉ chép lại nửa tệp nén rồi coi là giải xong. */
+        val joined = numbered.containsMatchIn(parts.first().name)
+
+        /**
+         * Luồng để mở. Bộ cắt đều kiểu `Game.7z.001` không phải định dạng nén riêng: mở từng phần thì 7-Zip chỉ
+         * ghép ra lại `Game.7z` chứ không giải ra game, nên nối các phần thành một luồng rồi mở như một tệp.
+         */
+        fun first(): IInStream? {
+            if (!joined) return getStream(parts.first().name)
+            current = parts.first().name.substringBeforeLast('.')
+            return JoinedInStream(parts.map { f -> opened.getOrPut(f.name) { RandomAccessFile(f, "r") } })
+        }
+
+        /**
+         * Zip cắt đều chưa có phần cuối. Mục lục của zip nằm ở cuối tệp, nhưng thiếu nó 7-Zip vẫn mở được và giải những gì
+         * thấy: cắt đúng ranh giới hai tệp thì mất hẳn tệp sau mà không báo lỗi nào.
+         */
+        fun zipEndMissing(): Boolean {
+            if (!joined || !parts.first().name.contains(".zip.", ignoreCase = true)) return false
+            val size = parts.sumOf { it.length() }
+            val tail = ByteArray(minOf(size, ZIP_END_MAX).toInt())
+            JoinedInStream(parts.map { f -> opened.getOrPut(f.name) { RandomAccessFile(f, "r") } }).apply {
+                seek(size - tail.size, IInStream.SEEK_SET)
+                read(tail)
+            }
+            return (0..tail.size - ZIP_END.size).none { at -> ZIP_END.indices.all { tail[at + it] == ZIP_END[it] } }
+        }
+
         override fun getProperty(propID: PropID): Any? = if (propID == PropID.NAME) current else null
 
         override fun getStream(filename: String): IInStream? {
-            val f = byName[filename] ?: File(dir, File(filename).name).takeIf { it.exists() } ?: return null
+            val f = byName[filename] ?: File(dir, File(filename).name).takeIf { it.exists() } ?: run {
+                missingPart = true
+                return null
+            }
             current = f.name
             val raf = opened.getOrPut(f.name) { RandomAccessFile(f, "r") }
             raf.seek(0)
@@ -177,6 +230,47 @@ object SevenZipNative {
         }
 
         fun close() = opened.values.forEach { runCatching { it.close() } }
+
+        private companion object {
+            /** Khối kết thúc zip: 22 byte cộng ghi chú tối đa 65535 byte. */
+            const val ZIP_END_MAX = 22L + 65_535
+            val ZIP_END = byteArrayOf(0x50, 0x4B, 0x05, 0x06)
+            val numbered = Regex("""(?i)\.(?:7z|zip|rar)\.\d{3}$""")
+        }
+    }
+
+    /** Nối các phần cắt đều thành một luồng liền; không chép ra đĩa nên không tốn thêm chỗ trống. */
+    private class JoinedInStream(private val files: List<RandomAccessFile>) : IInStream {
+        private val starts = files.runningFold(0L) { sum, f -> sum + f.length() }
+        private var position = 0L
+
+        override fun seek(offset: Long, seekOrigin: Int): Long {
+            val base = when (seekOrigin) {
+                IInStream.SEEK_SET -> 0L
+                IInStream.SEEK_CUR -> position
+                IInStream.SEEK_END -> starts.last()
+                else -> throw SevenZipException("seekOrigin không hợp lệ: $seekOrigin")
+            }
+            if (base + offset < 0) throw SevenZipException("Vị trí đọc âm")
+            position = base + offset
+            return position
+        }
+
+        override fun read(data: ByteArray): Int {
+            var filled = 0
+            while (filled < data.size && position < starts.last()) {
+                val i = starts.indexOfLast { it <= position }.coerceAtMost(files.lastIndex)
+                files[i].seek(position - starts[i])
+                val n = files[i].read(data, filled, data.size - filled)
+                if (n <= 0) break
+                filled += n
+                position += n
+            }
+            return filled
+        }
+
+        // Nơi mở ([VolumeCallback]) giữ và đóng các tệp.
+        override fun close() {}
     }
 
     private class ExtractCallback(
@@ -189,7 +283,11 @@ object SevenZipNative {
         private var out: FileOutputStream? = null
         private var total = 1L
         var wrongPassword = false
-        var failure: String? = null
+        var failure: IOException? = null
+
+        /** Lỗi ghi ra đĩa (hết chỗ, mất quyền): giữ nguyên ngoại lệ gốc vì 7-Zip chỉ trả về "lỗi dữ liệu". */
+        var writeError: IOException? = null
+            private set
 
         override fun setTotal(total: Long) { this.total = total.coerceAtLeast(1) }
         override fun setCompleted(complete: Long) { tracker.set(complete * 100 / total) }
@@ -205,8 +303,15 @@ object SevenZipNative {
             if (!file.path.startsWith(root)) throw SevenZipException("File nén không hợp lệ: $path")
             if (archive.getProperty(index, PropID.IS_FOLDER) == true) { file.mkdirs(); return null }
             file.parentFile?.mkdirs()
-            val stream = FileOutputStream(file).also { out = it }
-            return ISequentialOutStream { data -> stream.write(data); data.size }
+            val stream = writing { FileOutputStream(file) }.also { out = it }
+            return ISequentialOutStream { data -> writing { stream.write(data) }; data.size }
+        }
+
+        private fun <T> writing(block: () -> T): T = try {
+            block()
+        } catch (e: IOException) { // diag: bỏ qua — lỗi ghi giữ trong writeError rồi trả về, Importer lập báo cáo.
+            if (writeError == null) writeError = e
+            throw SevenZipException("Không ghi được ra đĩa", e)
         }
 
         override fun prepareOperation(mode: ExtractAskMode) {}
@@ -216,8 +321,12 @@ object SevenZipNative {
             when (result) {
                 ExtractOperationResult.OK -> {}
                 ExtractOperationResult.WRONG_PASSWORD, ExtractOperationResult.CRCERROR,
-                ExtractOperationResult.DATAERROR -> if (isEncrypted()) wrongPassword = true else if (failure == null) failure = "File nén bị hỏng ($result)"
-                else -> if (failure == null) failure = "Không giải nén được ($result)"
+                ExtractOperationResult.DATAERROR -> if (isEncrypted()) wrongPassword = true else if (failure == null) {
+                    failure = UserFacingIOException("File nén bị hỏng. Hãy tải lại file rồi thử.", SevenZipException(result.name))
+                }
+                else -> if (failure == null) {
+                    failure = UserFacingIOException("File nén dùng kiểu nén chưa hỗ trợ. Hãy giải nén trên máy tính rồi thêm lại game.", SevenZipException(result.name))
+                }
             }
         }
 
