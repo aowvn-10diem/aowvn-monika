@@ -32,7 +32,7 @@ function Chup($ten) {
 function Mo($tiLe) {
   $env:LOCALAPPDATA = $DuLieu
   $env:JAVA_TOOL_OPTIONS = "-Dsun.java2d.uiScale=$tiLe"
-  $p = Start-Process "$App\MonikaPC.exe" -PassThru
+  $p = Start-Process "$App\MonikaPC.exe" -PassThru -RedirectStandardError "$Ra\loi-java.txt" -RedirectStandardOutput "$Ra\in-ra.txt"
   Remove-Item Env:JAVA_TOOL_OPTIONS
   for ($i = 0; $i -lt 60; $i++) {
     Start-Sleep -Milliseconds 500
@@ -40,6 +40,13 @@ function Mo($tiLe) {
     if ($p.HasExited) { throw "App tự tắt, mã $($p.ExitCode)" }
     if ($p.MainWindowTitle -eq 'AowVN Monika') { Start-Sleep 6; $p.Refresh(); return $p }
   }
+  # Không mở được: ghi đủ dấu vết để biết app đang kẹt ở đâu.
+  [void](Chup "khong-mo-duoc-$tiLe")
+  Get-Process | Where-Object MainWindowTitle | ForEach-Object { Write-Host "Cửa sổ đang mở: $($_.ProcessName): $($_.MainWindowTitle)" }
+  Get-Content "$Ra\loi-java.txt", "$Ra\in-ra.txt" -TotalCount 60 | Write-Host
+  $java = Get-Process MonikaPC | Sort-Object WorkingSet64 | Select-Object -Last 1
+  & "$env:JAVA_HOME\bin\jstack.exe" $java.Id | Select-String -Pattern '^"(main|AWT-EventQueue|DefaultDispatcher)' -Context 0, 25 | Select-Object -First 4 | Out-Host
+  $p.Kill($true)
   throw 'Không thấy cửa sổ của app sau 30 giây'
 }
 function Dong($p) { [void]$p.CloseMainWindow(); if (-not $p.WaitForExit(10000)) { $p.Kill($true); $script:loi += 'bấm nút đóng mà app không tắt' } }
