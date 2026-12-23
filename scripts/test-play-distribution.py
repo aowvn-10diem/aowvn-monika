@@ -82,7 +82,8 @@ class PlayDistributionTest(unittest.TestCase):
 
     def test_official_apk_sources_are_removed_and_cannot_be_restored(self):
         self.assertNotIn('official', self.cfg)
-        self.assertEqual('', self.cfg['security']['officialCertSha256'])
+        # Rỗng (chưa có chứng thư Play App Signing) hoặc đúng giá trị riêng bản Play trong play-config.py.
+        self.assertEqual(policy.PLAY_OFFICIAL_CERT_SHA256, self.cfg['security']['officialCertSha256'])
         injected = copy.deepcopy(self.cfg)
         injected['official'] = self.source['official']
         self.fixture(cfg=injected)
