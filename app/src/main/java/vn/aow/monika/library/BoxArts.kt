@@ -14,7 +14,7 @@ import java.io.File
 class BoxArts(private val http: OkHttpClient, private val dir: File) {
 
     /** Tên kho libretro theo hệ máy của Monika (config `systems[].thumbnails` ghi đè được). */
-    fun reposFor(systemId: String, override: List<String>): List<String> = override.ifEmpty { defaultRepos(systemId) }
+    fun reposFor(systemId: String, override: List<String>): List<String> = override.ifEmpty { DEFAULT[systemId].orEmpty() }
 
     /** Danh sách tên ảnh bìa của 1 kho (đã bỏ đuôi .png). Null = lỗi mạng và chưa có bản lưu. */
     fun names(repo: String): List<String>? {
@@ -38,9 +38,6 @@ class BoxArts(private val http: OkHttpClient, private val dir: File) {
         private const val BASE = "https://thumbnails.libretro.com/"
         private const val TTL_MS = 30L * 24 * 3600 * 1000
         private val HREF = Regex("""href="([^"/?]+)\.png"""")
-        /** Kho mặc định theo id hệ máy (config `systems[].thumbnails` trống). */
-        fun defaultRepos(systemId: String): List<String> = DEFAULT[systemId].orEmpty()
-
         private val DEFAULT = mapOf(
             "nds" to listOf("Nintendo - Nintendo DS"),
             "gba" to listOf("Nintendo - Game Boy Advance"),
