@@ -51,16 +51,56 @@ class GhepScreenTest {
         rule.onNodeWithText(GhepText.UNSIGNED).assertIsDisplayed()
     }
 
-    @Test fun `NeedRom ghi ro ban nuoc nao va co nut cho tim trong Tai ve`() {
+    @Test fun `NeedRom ghi ro ban nuoc nao va co nut cho quet ca may`() {
         org.junit.Assume.assumeTrue(vn.aow.monika.BuildConfig.APK_DOWNLOAD_ALLOWED)
         var asked = 0
         val vung = info.copy(wanted = listOf(WantedRom("Game A (USA).sfc", crc32 = "a1b2c3d4", region = "Mỹ (USA)")))
-        rule.setContent { MonikaTheme { GhepScreen(GhepState.NeedRom(vung), {}, {}, {}, {}, {}, onAllowDownloads = { asked++ }) } }
+        rule.setContent { MonikaTheme { GhepScreen(GhepState.NeedRom(vung), {}, {}, {}, {}, {}, onAllowStorage = { asked++ }) } }
         rule.mainClock.advanceTimeBy(1000)
+        rule.onNodeWithText(DownloadsText.LATER).performClick()
+        rule.mainClock.advanceTimeBy(1000)
+        assertEquals(0, asked)
         rule.onNodeWithText("${GhepText.REGION} Mỹ (USA)").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(DownloadsText.ALLOW).performScrollTo().performClick()
         rule.mainClock.advanceTimeBy(1000)
         assertEquals(1, asked)
+    }
+
+    @Test fun `mo man cai chua co quyen thi giai thich roi moi xin`() {
+        org.junit.Assume.assumeTrue(vn.aow.monika.BuildConfig.APK_DOWNLOAD_ALLOWED)
+        var asked = 0
+        rule.setContent { MonikaTheme { GhepScreen(GhepState.Scanning(info, 10), {}, {}, {}, {}, {}, onAllowStorage = { asked++ }) } }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.onNodeWithText(DownloadsText.DIALOG_BODY).assertIsDisplayed()
+        assertEquals("chưa bấm thì chưa mở trang cấp quyền", 0, asked)
+        rule.onNodeWithText(DownloadsText.ALLOW_SHORT).performClick()
+        rule.mainClock.advanceTimeBy(1000)
+        assertEquals(1, asked)
+        rule.onNodeWithText(DownloadsText.DIALOG_TITLE).assertDoesNotExist()
+    }
+
+    @Test fun `da co quyen hoac ban Play thi khong hoi`() {
+        show(GhepState.NeedRom(info))
+        rule.onNodeWithText(DownloadsText.DIALOG_TITLE.ifEmpty { "Cho Monika quét cả máy?" }).assertDoesNotExist()
+    }
+
+    @Test fun `dung game sai ban thi neu ten tep, ban can dung va khong co nut ghep`() {
+        val vung = info.copy(wanted = listOf(WantedRom("Game A (USA).sfc", crc32 = "a1b2c3d4", region = "Mỹ (USA)")))
+        val wrong = listOf(WrongRom("Game A (Europe).sfc", WrongRom.Reason.HASH), WrongRom("Game A.zip", WrongRom.Reason.ARCHIVE))
+        show(GhepState.NeedRom(vung, wrong = wrong))
+        rule.onNodeWithText(GhepText.WRONG_TITLE).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Game A (Europe).sfc").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(GhepText.WRONG_HASH).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(GhepText.wrongNeed("Mỹ (USA)")).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(GhepText.APPLY).assertDoesNotExist()
+    }
+
+    @Test fun `dang quet thi dung duoc`() {
+        var stopped = 0
+        rule.setContent { MonikaTheme { GhepScreen(GhepState.Scanning(info, 10), {}, {}, {}, {}, {}, onStopScan = { stopped++ }) } }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.onNodeWithText(GhepText.STOP_SCAN).performScrollTo().performClick()
+        assertEquals(1, stopped)
     }
 
     @Test fun `ten nuoc doc duoc tu ten tep kieu No-Intro`() {
