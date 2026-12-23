@@ -53,6 +53,8 @@ class ConfigSignatureTest {
         clearFiles()
         previousSender = Diagnostics.opSender
         Diagnostics.opSender = null
+        // Cùng lỗi trong 10 phút chỉ gửi một lần: test khác chạy trước (cùng tiến trình) không được che báo cáo ở đây.
+        Diagnostics.resetOpThrottle()
     }
 
     @After fun restore() {
