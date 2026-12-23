@@ -31,7 +31,7 @@ Tài liệu cho sếp, bấm theo từng bước. Việc **chỉ sếp làm**: k
 
 AAB dựng bằng workflow `bundle-play.yml` (chạy tay, đã có trên `main`). AAB workflow tạo ra **chưa ký** và không được đăng lên Play: sếp tự ký trên máy mình (mục ngay dưới) rồi mới tải lên.
 
-Lượt đã chạy xanh gần nhất (23/12/2026): lượt `51219633291`, commit `7e0a232` (bản 0.8.24, 10 hệ: thêm Game Boy/GBC và NES), artifact `aab-play-7e0a2320798e715dc4dff42530bf553bd9815153`, GitHub giữ tới 06/01/2027. Chưa nộp lượt này: PM chặn gửi Google Play tới khi bản Play kèm toàn văn giấy phép của các lõi (đang làm). Luôn dùng lượt mới nhất có dấu xanh sau khi PM báo hết chặn.
+Lượt đã chạy xanh gần nhất (23/12/2026): lượt `51219633291`, commit `7e0a232` (bản 0.8.24, 10 hệ: thêm Game Boy/GBC và NES), artifact `aab-play-7e0a2320798e715dc4dff42530bf553bd9815153`, GitHub giữ tới 06/01/2027. Chưa nộp lượt này: PM chặn gửi Google Play tới khi bản Play kèm toàn văn giấy phép (phần chính đã vào main, phần bổ sung đang duyệt). Luôn dùng lượt mới nhất có dấu xanh sau khi PM báo hết chặn.
 
 1. Mở repo trên GitHub → tab **Actions**.
 2. Cột trái chọn workflow **Dựng AAB bản Google Play (V212, chạy tay, không đăng)**.
@@ -70,7 +70,7 @@ Tên gói `com.aow.monika.play` gắn vào app ở lần tải AAB đầu tiên 
 
 ## Bước 3. Chọn khóa ký (Play App Signing)
 
-Google luôn giữ **khóa ký ứng dụng** (app signing key) và ký bản phát cho người chơi. Sếp chỉ ký AAB bằng **khóa tải lên** (upload key) trước khi tải lên. Có hai đường; chọn **trước** lần tải AAB đầu tiên, vì sau khi người chơi đã cài thì không đổi khóa ký ứng dụng được nữa (Google chỉ cho nâng khóa một lần, và chỉ áp cho máy cài mới).
+Google luôn giữ **khóa ký ứng dụng** (app signing key) và ký bản phát cho người chơi. Sếp chỉ ký AAB bằng **khóa tải lên** (upload key) trước khi tải lên. Có hai đường; chọn **trước** lần tải AAB đầu tiên, vì sau khi người chơi đã cài thì khóa ký ứng dụng gần như cố định. Google có cho nâng khóa (key upgrade), mỗi năm tối đa một lần, nhưng khóa mới chỉ áp cho máy cài mới; máy đã cài vẫn nhận bản ký bằng khóa cũ ([trợ giúp Google](https://support.google.com/googleplay/android-developer/answer/9842756)).
 
 Kiểm trước: trên máy sếp, `keytool -list -v -keystore <tệp-khóa>.jks` (cần JDK 17). Ra dòng **SHA256** khớp chứng thư bản GitHub (`C4:69:02:E9:70:29:A9:65:93:F4:3C:38:AB:D9:87:11:70:A7:51:9D:90:99:2A:0B:54:66:C7:52:D4:5A:B2:0C`, cũng là `officialCertSha256` trong `config/monika-config.json`) → đi **3A**. Không còn tệp `.jks`, quên mật khẩu, hoặc SHA256 khác → đi **3B**. Không gửi tệp khóa hay mật khẩu cho ai, kể cả vào chat.
 
@@ -103,7 +103,7 @@ Bản Play có chứng thư riêng, khác bản GitHub. Hai bản vẫn cài son
 3. Ký AAB bằng tệp này (mục "Ký AAB" ở Bước 1). Lần tải AAB đầu tiên, Play ghi nhận nó là khóa tải lên.
 
 ### Sau cả hai đường
-Trang **App signing** hiện vân tay **SHA-256 của khóa ký ứng dụng**. Gửi số này (không phải bí mật) cho PM: catalog bản Play có ô `security.officialCertSha256` để app tự kiểm mình là bản chính thức. Đi 3B thì số này khác bản GitHub, PM phải đổi ô đó trong catalog bản Play trước khi phát cho người thử, không thì app báo nhầm là bản không chính thức.
+Trang **App signing** hiện vân tay **SHA-256 của khóa ký ứng dụng**. Gửi số này (không phải bí mật) cho PM. PM điền nó vào dòng `PLAY_OFFICIAL_CERT_SHA256` trong `scripts/play-config.py` (ô chứng thư riêng của bản Play, tách khỏi bản GitHub) rồi dựng lại AAB. Chưa điền thì bản Play bỏ qua tự kiểm, không báo nhầm; đã điền thì bản cài từ nguồn khác bị cảnh báo ở Thư viện. Đi 3A hay 3B đều phải điền, vì số này do Google Play cấp.
 
 Quy tắc của đội (CLAUDE.md): Claude và các phiên khác không tạo, không giữ khóa ký. Khóa tải lên ở 3B do sếp tự tạo trên máy mình.
 
