@@ -1,14 +1,14 @@
-v1:12cbb99aef47f4f045d12630211ca81823b8a0c3f538eb4190a1961ca63b098b601244cad242ef4672d8eb88b6a78619d8ef6e129014a2522b1c17728fc5570f
+v1:754d95a8d61c6462a2a1ba06de5c67c3e905af93da84553d333492b38e2ce6701d74d187d2bc4d4c2adc74ec18556ddc4efbf2f149c58866162f10e7ca34ba01
 {
   "documentExtensions": ["pdf", "doc", "docx", "txt", "epub"],
-  "configVersion": 77,
+  "configVersion": 78,
   "_huong_dan": "Sửa file này rồi push lên nhánh main là app tự cập nhật (không cần phát hành APK mới). Chi tiết: docs/CAP-NHAT.md",
   "app": {
-    "latestVersionCode": 69,
-    "latestVersionName": "0.8.24",
+    "latestVersionCode": 70,
+    "latestVersionName": "0.8.25",
     "minVersionCode": 1,
-    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.24/AowVN-Monika-v0.8.24.apk",
-    "changelog": "Bản 0.8.24: App nhẹ máy hơn, không còn chạy việc nặng ở nền khi bạn không mở app."
+    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.25/AowVN-Monika-v0.8.25.apk",
+    "changelog": "Bản 0.8.25: Logo mới, chú cáo sau tay cầm."
   },
   "security": {
     "officialCertSha256": "c46902e97029a96593f43c38abd9871170a7519d90992a0b5466c752d45ab20c"
