@@ -6,6 +6,7 @@ import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import vn.aow.monika.ghep.RomArchive
 import vn.aow.monika.library.ArchiveExtractor
 import vn.aow.monika.library.SevenZipNative
 import java.io.File
@@ -56,6 +57,17 @@ class RarTest {
             assertTrue(e.message, e.message!!.contains("mật khẩu"))
         }
         assertEquals(0, out.listFiles()!!.size)
+    }
+
+    /** Màn Ghép xem danh sách trước khi giải: đúng cỡ thì mới giải; không đọc được thì null. */
+    @Test fun ghepXemTruocTepNen() {
+        val nds = { _: String, size: Long -> size == 220000L }
+        for (f in listOf(res("plain.rar"), File(javaClass.getResource("/7z/plain.7z")!!.toURI()))) {
+            assertEquals(f.name, true, RomArchive.mayContain(f, emptyList(), nds))
+            assertEquals(f.name, false, RomArchive.mayContain(f, emptyList()) { _, size -> size == 1L })
+        }
+        assertEquals(null, RomArchive.mayContain(res("header.rar"), emptyList(), nds))
+        assertEquals(true, RomArchive.mayContain(res("header.rar"), listOf("aowvn.org"), nds))
     }
 
     @Test fun headerWithoutPassword() {

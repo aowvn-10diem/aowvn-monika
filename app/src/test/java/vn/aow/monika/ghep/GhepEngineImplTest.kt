@@ -139,6 +139,15 @@ class GhepEngineImplTest {
         assertTrue(e.findRoms(info, emptyList()) {}.isEmpty())
     }
 
+    @Test fun `chep tep nen de xem co tran so tep va tong byte`() {
+        val budget = CopyBudget(files = 3, bytes = 100)
+        fun copy(n: Int, size: Long = n.toLong()) = budget.copy(ByteArray(n).inputStream(), java.io.ByteArrayOutputStream(), size)
+        assertTrue(copy(60))
+        assertTrue("khai cỡ quá phần còn lại thì không chép", !copy(50))
+        assertTrue("cỡ không biết mà vượt trần thì dừng", !copy(50, size = -1))
+        assertTrue("đã hết byte", !copy(1))
+    }
+
     /** Nhà cung cấp tệp giả như trình chọn tệp của Android: chỉ trả tên hiển thị và nội dung. */
     class FakeFiles : android.content.ContentProvider() {
         companion object { var file: File? = null }

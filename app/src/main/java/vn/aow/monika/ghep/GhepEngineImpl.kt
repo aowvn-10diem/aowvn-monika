@@ -47,7 +47,8 @@ import java.security.MessageDigest
 private const val MAX_NAME_BYTES = 180
 /** Số tệp nén tự tìm thấy được giải tối đa mỗi lượt quét. */
 private const val MAX_AUTO_ARCHIVES = 8
-/** Tệp nén trong thư mục chọn qua trình chọn tệp: quá cỡ này thì không chép ra để xem. */
+/** Trần chép mỗi lượt quét cho tệp nén trong thư mục chọn qua trình chọn tệp ([CopyBudget]). */
+private const val MAX_COPY_FILES = 24
 private const val MAX_COPY_BYTES = 2L * 1024 * 1024 * 1024
 
 private fun publicDownloads(context: Context): File? =
@@ -193,6 +194,7 @@ class GhepEngineImpl(
         val queue = picked.map { (uri, name) -> Archive(uri, name, null, byPlayer = true) } +
             found.map { Archive(it.uri, it.name, it.file, byPlayer = false, size = it.size) }
         var opened = 0
+        val budget = CopyBudget(MAX_COPY_FILES, MAX_COPY_BYTES)
         val skipped = mutableListOf<String>()
         for ((index, a) in queue.withIndex()) {
             currentCoroutineContext().ensureActive()
@@ -206,10 +208,13 @@ class GhepEngineImpl(
                 if (!a.byPlayer) {
                     // Thư mục chọn qua trình chọn tệp: chép ra bộ nhớ tạm mới đọc được danh sách; tệp quá lớn thì bỏ qua.
                     val file = a.file ?: run {
-                        if (a.size > MAX_COPY_BYTES) throw IOException("Tệp nén quá lớn để chép ra xem")
-                        val tmp = File(workDir(), "xem.${a.name.substringAfterLast('.').lowercase()}").also { copy = it }
+                        val ext = a.name.substringAfterLast('.').lowercase()
+                        // Bản Play không mở được rar/7z: đừng chép ra cho tốn.
+                        if (ArchiveExtractor.isPlayBuild && ext != "zip") throw IOException("Bản này chỉ mở được .zip")
+                        val tmp = File(workDir(), "xem.$ext").also { copy = it }
                         val input = context.contentResolver.openInputStream(a.uri) ?: throw IOException("Không mở được tệp")
-                        input.use { i -> tmp.outputStream().use { i.copyTo(it) } }
+                        val whole = input.use { i -> tmp.outputStream().use { budget.copy(i, it, a.size) } }
+                        if (!whole) throw IOException("Vượt trần chép tệp nén để xem")
                         uri = Uri.fromFile(tmp)
                         tmp
                     }

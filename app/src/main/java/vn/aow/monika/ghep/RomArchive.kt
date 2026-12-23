@@ -6,6 +6,7 @@ import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import kotlinx.coroutines.CancellationException
 import net.lingala.zip4j.ZipFile
+import net.sf.sevenzipjbinding.SevenZipNativeInitializationException
 import vn.aow.monika.diag.Diagnostics
 import vn.aow.monika.library.ArchiveExtractor
 import vn.aow.monika.library.ExtractProgress
@@ -14,6 +15,8 @@ import vn.aow.monika.library.SevenZipNative
 import vn.aow.monika.ui.ghep.GhepException
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 
 /**
  * ROM nén (zip/rar/7z) cho luồng ghép: xem trong tệp nén có tệp đúng cỡ không, rồi giải ra thư mục tạm để
@@ -40,6 +43,8 @@ internal object RomArchive {
         } else {
             SevenZipNative.entries(file, passwords)?.any { (name, size) -> accept(name, size) }
         }
+    } catch (e: SevenZipNativeInitializationException) { // diag: bỏ qua — máy không khởi tạo được 7-Zip, như dưới.
+        null
     } catch (e: IOException) { // diag: bỏ qua — null để nơi gọi tự quyết (giải thử hoặc bỏ qua kèm ghi chú).
         null
     } catch (e: UnsatisfiedLinkError) { // diag: bỏ qua — máy không nạp được 7-Zip, như trên.
@@ -72,7 +77,7 @@ internal object RomArchive {
             throw e
         } catch (e: ArchiveExtractor.PasswordException) {
             work.deleteRecursively()
-            throw GhepException(e.message ?: "Tệp nén có mật khẩu chưa mở được.")
+            throw GhepException("Tệp nén có mật khẩu Monika chưa biết. Hãy thêm tệp vào Thư viện để nhập mật khẩu và giải nén, rồi bấm Quét lại.")
         } catch (e: ArchiveExtractor.NeedsExtractorPackException) {
             work.deleteRecursively()
             throw GhepException(e.message ?: "Chưa giải nén được tệp này.")
@@ -90,4 +95,24 @@ internal object RomArchive {
             if (c.moveToFirst()) c.getString(0) else null
         }
     }.getOrNull()
+}
+
+/**
+ * Trần chép tệp nén của thư mục chọn qua trình chọn tệp (phải chép ra mới đọc được danh sách): mỗi lượt quét
+ * tối đa [files] tệp và tổng [bytes] byte, để thư mục đầy game nén không bị chép hết.
+ */
+internal class CopyBudget(private var files: Int, private var bytes: Long) {
+    /** Chép [input] sang [out]. False = vượt trần (tệp đích dở dang, nơi gọi xóa). [size] là cỡ khai báo, -1 = không biết. */
+    fun copy(input: InputStream, out: OutputStream, size: Long): Boolean {
+        if (files <= 0 || size > bytes) return false
+        files--
+        val buf = ByteArray(64 * 1024)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) return true
+            if (n > bytes) { bytes = 0; return false }
+            bytes -= n
+            out.write(buf, 0, n)
+        }
+    }
 }
