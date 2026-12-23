@@ -15,6 +15,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import vn.aow.monika.library.GameSaveGate
 import vn.aow.monika.library.SaveImportFailedException
 import vn.aow.monika.library.SaveTransferException
 import vn.aow.monika.library.SaveVault
@@ -176,5 +177,21 @@ class SaveVaultTest {
         shadowOf(manager).setProcesses(listOf(ActivityManager.RunningAppProcessInfo().apply { processName = c.packageName + ":midlet" }))
         assertThrows(SaveTransferException::class.java) { import(FakeWeb(), zipOf("j2me/Bounce/record.rsh" to "h")) }
         assertFalse(File(java, "Bounce/record.rsh").exists())
+    }
+
+    /** Game còn mở ở nền ghi save trong bộ nhớ ra lúc thoát: nhập lúc đó là mất save vừa nhập. */
+    @Test fun importIsRefusedWhileAGameIsOpenAndChangesNothing() {
+        put(own("saves/a.srm"), "đang chơi")
+        val src = zipOf("saves/a.srm" to "nhập vào")
+        GameSaveGate.acquire(c.filesDir).use {
+            val e = assertThrows(SaveTransferException::class.java) { import(FakeWeb(), src) }
+            assertTrue(e.message!!, e.message!!.contains("thoát"))
+        }
+        assertEquals("đang chơi", own("saves/a.srm").readText())
+        assertTrue(own("save-backups").listFiles().orEmpty().isEmpty())
+
+        assertEquals(1, import(FakeWeb(), src).files)
+        assertEquals("nhập vào", own("saves/a.srm").readText())
+        assertEquals("không để lại tệp tạm", listOf("a.srm"), own("saves").list()!!.toList())
     }
 }

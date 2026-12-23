@@ -56,6 +56,7 @@ class RetroActivity : ComponentActivity() {
     private lateinit var sramFile: File
     /** #714: có tệp .srm nhưng đọc không được → báo người chơi sau khi game đã lên khung hình đầu. */
     private var sramWarning = false
+    private val sramSink by lazy { SramFile(sramFile) }
     private lateinit var stateFile: File
     private lateinit var root: FrameLayout
     private val ui = InGameState()
@@ -424,6 +425,7 @@ class RetroActivity : ComponentActivity() {
                     is SramLoad.Outcome.Unreadable -> {
                         Diagnostics.crumb(this@RetroActivity, "sram-read", "bước=doc-sram · " + sram.reason)
                         sramWarning = true
+                        sramSink.unread = true
                     }
                 }
                 // Bộ lọc hình + âm thanh độ trễ thấp theo config (hệ điểm ảnh dùng "sharp" cho nét, không nhòe).
@@ -686,8 +688,7 @@ class RetroActivity : ComponentActivity() {
         val view = retroView ?: run { showToast("Game chưa chạy xong"); return }
         lifecycleScope.launch {
             val saved = withContext(Dispatchers.IO) {
-                // diag: bỏ qua lỗi lưu state — trả false để UI báo "chưa lưu được", không tạo báo cáo op-fail.
-                runCatching { view.serializeState().also { if (it.isNotEmpty()) slotFile(0).writeBytes(it) }.isNotEmpty() }.getOrDefault(false)
+                StateWrite.store(slotFile(0), captureState(view)) == StateWrite.SAVED
             }
             refreshSlots()
             if (saved) showToast("Đã tự lưu game")
@@ -732,14 +733,16 @@ class RetroActivity : ComponentActivity() {
         val slot = ui.slot
         ui.menuOpen = false
         lifecycleScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                // diag: bỏ qua lỗi lưu state — trả false để UI báo chưa lưu được, không tạo báo cáo op-fail.
-                runCatching { view.serializeState().also { if (it.isNotEmpty()) slotFile(slot).writeBytes(it) }.isNotEmpty() }.getOrDefault(false)
-            }
+            val result = withContext(Dispatchers.IO) { StateWrite.store(slotFile(slot), captureState(view)) }
             refreshSlots()
-            showToast(if (ok) "Đã lưu vào ô $slot" else "Lõi này chưa hỗ trợ lưu trạng thái")
+            showToast(result.text(slot))
         }
     }
+
+    /** Rỗng = lõi không cho chụp state. */
+    private fun captureState(view: GLRetroView): ByteArray =
+        // diag: bỏ qua lỗi chụp state — coi như lõi không hỗ trợ, màn chơi báo cho người chơi, không tạo báo cáo op-fail.
+        runCatching { view.serializeState() }.getOrDefault(ByteArray(0))
 
     private fun loadState() {
         val view = retroView ?: return
@@ -989,7 +992,7 @@ class RetroActivity : ComponentActivity() {
         sramJob?.cancel()
         sramJob = lifecycleScope.launch(Dispatchers.IO) {
             withContext(NonCancellable) {
-                if (!SramWriter.writeAtomic(sramFile, bytes)) {
+                if (!sramSink.write(bytes)) {
                     Diagnostics.recordHandled(this@RetroActivity, "app:save", "không ghi được SRAM", java.io.IOException("SramWriter"))
                 }
             }
