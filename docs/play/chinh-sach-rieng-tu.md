@@ -41,7 +41,7 @@ Bản tải ngoài Google Play tự gửi báo lỗi theo mặc định. Bạn t
 
 ### Tài khoản AowVN (chỉ bản tải ngoài Google Play)
 
-Nếu bạn đăng nhập bằng Google qua trang aow.vn, ứng dụng lưu trên máy mã người dùng, tên, email, ảnh đại diện và mã đăng nhập. Cơ sở dữ liệu Firebase của Google lưu điểm tích lũy, chuỗi điểm danh, tên, email và các đánh giá bản dịch bạn viết. **Đánh giá là công khai**: người khác thấy tên, ảnh đại diện, nội dung và thời điểm. Bạn sửa đánh giá ngay trong ứng dụng; muốn xóa đánh giá thì gửi email như ở mục "Yêu cầu xóa dữ liệu". Nút Đăng xuất xóa thông tin đăng nhập khỏi máy.
+Nếu bạn đăng nhập bằng Google qua trang aow.vn, ứng dụng lưu trên máy mã người dùng, tên, email, ảnh đại diện và mã đăng nhập. Cơ sở dữ liệu Firebase của Google lưu điểm tích lũy, chuỗi điểm danh, tên, email và các đánh giá bản dịch bạn viết. **Đánh giá là công khai**: người khác thấy tên, ảnh đại diện, nội dung và thời điểm. Nếu tài khoản Google không có tên, phần trước dấu @ của email được dùng làm tên hiển thị. Bạn sửa đánh giá ngay trong ứng dụng; muốn xóa đánh giá thì gửi email như ở mục "Yêu cầu xóa dữ liệu". Nút Đăng xuất xóa thông tin đăng nhập khỏi máy.
 
 ### Dịch chữ trên màn hình (tùy chọn)
 
@@ -55,7 +55,8 @@ Khi bạn đăng nhập, ứng dụng gửi tên người dùng và khóa Web AP
 
 ### Kết nối tới dịch vụ khác
 
-- Ảnh bìa lấy từ thumbnails.libretro.com; mã cheat lấy từ kho libretro-database trên GitHub hoặc jsDelivr.
+- Ảnh bìa lấy từ thumbnails.libretro.com; mã cheat lấy từ kho libretro-database trên GitHub hoặc jsDelivr. Tên game khớp được nằm trong địa chỉ tải.
+- Màn ủng hộ của bản tải ngoài Google Play kết nối tới vietqr.io để tạo mã QR theo số tiền và lấy danh sách ngân hàng; không gửi mã người dùng.
 - Bản tải ngoài Google Play còn tải cấu hình, bài viết, bản cập nhật, gói chạy game và tệp bạn chọn từ máy chủ AowVN, aow.vn, GitHub, kho của libretro, Pixeldrain và các trang chứa tệp hoặc danh sách chặn quảng cáo.
 - Một số game (ví dụ game Java) có thể tự kết nối mạng.
 - Liên kết tới Facebook, Discord và trang web khác mở theo chính sách của các dịch vụ đó.
@@ -83,7 +84,7 @@ Như mọi kết nối internet, máy chủ nhận được địa chỉ IP củ
 
 - **Trên máy:** mất khi bạn gỡ ứng dụng hoặc xóa dữ liệu ứng dụng. Tệp bạn để trong bộ nhớ chung của máy vẫn còn.
 - **Báo lỗi trên máy chủ:** xóa sau 30 ngày kể từ lần gần nhất lỗi đó được báo. Ngoại lệ: một số ít báo cáo cũ, hoặc báo cáo phải lưu ở kho dự phòng khi máy chủ gặp sự cố, được giữ tối đa 60 ngày.
-- **Tóm tắt kỹ thuật công khai:** để theo dõi việc sửa lỗi, chúng tôi có thể đăng lên GitHub bản tóm tắt ẩn danh (loại lỗi, phiên bản, thời điểm, phần gây lỗi). Bản tóm tắt không có tên game, thông tin máy hay ảnh, và được giữ lâu hơn 30 ngày.
+- **Tóm tắt kỹ thuật công khai:** để theo dõi việc sửa lỗi, chúng tôi có thể đăng lên GitHub bản tóm tắt ẩn danh (loại lỗi, phiên bản, thời điểm, phần gây lỗi). Bản tóm tắt không có tên game, model máy hay ảnh; có thể có loại phần cứng đồ họa, dung lượng trống và đoạn mã kỹ thuật nơi xảy ra lỗi. Một số bản tóm tắt được giữ lâu hơn 30 ngày.
 - **Dữ liệu tài khoản AowVN:** giữ tới khi bạn yêu cầu xóa.
 
 ## Yêu cầu xóa dữ liệu

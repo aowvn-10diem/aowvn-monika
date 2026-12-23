@@ -41,7 +41,7 @@ The version from outside Google Play sends error reports automatically by defaul
 
 ### AowVN account (only outside Google Play)
 
-If you sign in with Google through aow.vn, the app stores your user ID, name, email, profile picture and sign-in token on your device. Google Firebase stores your points, check-in streak, name, email and the translation reviews you write. **Reviews are public**: others can see your name, picture, text and time. You can edit your review inside the app; to delete it, email us as described under "Requesting deletion". The sign-out button removes the sign-in data from your device.
+If you sign in with Google through aow.vn, the app stores your user ID, name, email, profile picture and sign-in token on your device. Google Firebase stores your points, check-in streak, name, email and the translation reviews you write. **Reviews are public**: others can see your name, picture, text and time. If your Google account has no name, the part of your email before @ is shown as your name. You can edit your review inside the app; to delete it, email us as described under "Requesting deletion". The sign-out button removes the sign-in data from your device.
 
 ### On-screen text translation (optional)
 
@@ -55,7 +55,8 @@ When you sign in, the app sends your username and Web API key directly to retroa
 
 ### Connections to other services
 
-- Box art comes from thumbnails.libretro.com; cheat codes come from the libretro-database repository on GitHub or jsDelivr.
+- Box art comes from thumbnails.libretro.com; cheat codes come from the libretro-database repository on GitHub or jsDelivr. The matched game name is part of the download address.
+- The donation screen in the version from outside Google Play connects to vietqr.io to create a QR code for the chosen amount and to list banking apps; no user ID is sent.
 - The version from outside Google Play also downloads configuration, articles, updates, engine packs and files you choose from AowVN servers, aow.vn, GitHub, libretro's server, Pixeldrain and file hosting sites or ad-blocking lists.
 - Some games (for example Java games) may connect to the internet on their own.
 - Links to Facebook, Discord and other sites follow the policies of those services.
@@ -83,7 +84,7 @@ As with any internet connection, servers receive your IP address. The error repo
 
 - **On your device:** removed when you uninstall the app or clear its data. Files you put in shared storage remain.
 - **Error reports on the server:** deleted 30 days after the same error was last reported. Exception: a small number of older reports, or reports held in a backup store during a server fault, are kept for up to 60 days.
-- **Public technical summaries:** to track fixes, we may post an anonymous summary on GitHub (error type, version, time, failing component). It contains no game name, device details or images, and is kept longer than 30 days.
+- **Public technical summaries:** to track fixes, we may post an anonymous summary on GitHub (error type, version, time, failing component). It contains no game name, device model or images; it may include graphics hardware, free storage space and the technical code location of the error. Some summaries are kept longer than 30 days.
 - **AowVN account data:** kept until you ask us to delete it.
 
 ## Requesting deletion
