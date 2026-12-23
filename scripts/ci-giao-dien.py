@@ -210,6 +210,7 @@ class Hand:
     def __init__(self, pad=None):
         self.pad, self.taps, self.moves = pad, 0, 0
         self.steps = []
+        self.touched = ''
 
     def press(self, pattern, what, seconds=30):
         node = wait(pattern, seconds)
@@ -230,6 +231,29 @@ class Hand:
         self.taps += 1
         self.steps.append(what)
         time.sleep(1.5)
+
+    def press_system(self, pattern, what):
+        """Trang của Android, app không sửa được: tay cầm không tới thì ghi rõ, chạm màn hình rồi đi tiếp để còn soi phần của app."""
+        try:
+            self.press(pattern, what)
+        except Stuck:
+            if not self.pad:
+                raise
+            print('--- trang của Android, tay cầm không tới được ---\n' + '\n'.join(
+                f'{n.box} focusable={n.a.get("focusable")} clickable={n.a.get("clickable")} focused={n.a.get("focused")} {n.a.get("class")} {n.label}'
+                for n in dump().walk() if n.label or n.a.get('focusable') == 'true'))
+            for key in ('DPAD_DOWN', 'TAB', 'TAB', 'DPAD_DOWN'):  # bàn phím thật có tới được không: phân biệt lỗi tay cầm ảo với giới hạn của trang
+                sh(f'input keyevent KEYCODE_{key}')
+                time.sleep(0.5)
+                print(key, [n.words for n in dump().walk() if n.a.get('focused') == 'true'])
+            node = find(dump(), pattern)
+            if not node:
+                raise
+            sh('input tap %d %d' % node.center)
+            self.touched = what
+            self.taps += 1
+            self.steps.append(f'{what} (chạm màn hình)')
+            time.sleep(1.5)
 
     def _pad_to(self, pattern, what):
         order = [Pad.DOWN] * 12 + [Pad.RIGHT] * 2 + [Pad.DOWN] * 6 + [Pad.UP] * 12
@@ -258,6 +282,11 @@ def screen_size():
     return w, h
 
 
+def turn(landscape):
+    """Khóa chiều màn hình qua dịch vụ cửa sổ; chỉ ghi vào settings thì máy ảo Android 14 không xoay."""
+    print(sh('settings put system accelerometer_rotation 0; settings put system user_rotation %d; wm user-rotation lock %d 2>&1' % (landscape, landscape)).strip())
+
+
 def in_game(seconds=180):
     end = time.time() + seconds
     while time.time() < end:
@@ -281,8 +310,8 @@ def newcomer(label, way):
     rom = Path('mau-d2.gba')
     rom.write_bytes(gba_rom())
     adb('push', str(rom), '/sdcard/Download/Game mau D2.gba', check=True)
-    sh('settings put system accelerometer_rotation 0; settings put system user_rotation %d; settings put system font_scale %s'
-       % (way == 'ngang', '2.0' if way == 'chu200' else '1.0'))
+    sh('settings put system font_scale %s' % ('2.0' if way == 'chu200' else '1.0'))
+    turn(way == 'ngang')
     time.sleep(3)
     pad = Pad() if way == 'taycam' else None
     hand = Hand(pad)
@@ -294,9 +323,12 @@ def newcomer(label, way):
             raise Stuck('không thấy màn chào')
         time.sleep(1)
         shot(f'{name}-1-chao')
+        w, h = screen_size()
+        if (w > h) != (way == 'ngang'):
+            raise Stuck(f'máy ảo không xoay đúng chiều, màn {w}x{h}')
         hand.press('^Tìm game trong máy$', 'Tìm game trong máy')
         shot(f'{name}-2-quyen')
-        hand.press('Allow access|Cho phép', 'bật công tắc cho phép')
+        hand.press_system('Allow access|Cho phép', 'bật công tắc cho phép')
         hand.back('quay lại')
         if not wait('game sẵn sàng', 60):
             raise Stuck('không thấy danh sách game sau khi quét')
@@ -313,7 +345,7 @@ def newcomer(label, way):
         print('--- chữ trên màn lúc kẹt ---\n' + '\n'.join(
             f'{n.box} {"*" if n.a.get("focused") == "true" else " "} {n.label}' for n in dump().walk() if n.label or n.a.get('focused') == 'true'))
     # Chụp thêm các màn hay dùng để soi chữ tràn, nút khuất; không tính vào số chạm.
-    sh(f'am force-stop {PKG}')
+    sh(f'am force-stop com.android.settings; am force-stop {PKG}')
     sh(f'am start -W -n {MAIN} --ez open_library true')
     time.sleep(6)
     shot(f'{name}-5-thu-vien')
@@ -324,7 +356,7 @@ def newcomer(label, way):
     if pad:
         pad.close()
     ok = not problem and hand.taps <= MAX_TAPS
-    note(f'| {label} | {WAYS[way]} | {hand.taps if not problem else "-"} | {hand.moves} | {"Đạt" if ok else "HỎNG: " + (problem or "quá số chạm")} | {" → ".join(hand.steps)} |')
+    note(f'| {label} | {WAYS[way]} | {hand.taps if not problem else "-"} | {hand.moves} | {("Đạt" + (", riêng trang quyền của Android phải chạm màn hình" if hand.touched else "")) if ok else "HỎNG: " + (problem or "quá số chạm")} | {" → ".join(hand.steps)} |')
     return ok
 
 
@@ -338,7 +370,8 @@ def run_newcomer(apks):
         for way in WAYS:
             ok = newcomer(label, way)
             good = good and (ok or label == 'truoc')
-    sh('settings put system font_scale 1.0; settings put system user_rotation 0')
+    sh('settings put system font_scale 1.0')
+    turn(False)
     return good
 
 
@@ -395,7 +428,8 @@ FIELDS = (('mo', 'Mở app, ms'), ('cpu', 'CPU đã dùng sau 12 giây, ms'), ('
 
 
 def run_measure(apks, rounds, profile):
-    sh('settings put system font_scale 1.0; settings put system user_rotation 0')
+    sh('settings put system font_scale 1.0')
+    turn(False)
     make_library(500)
     data = collections.defaultdict(list)
     for turn in range(2):  # hai lượt xen kẽ để máy ảo nóng/nguội không nghiêng về một bản

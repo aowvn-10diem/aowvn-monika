@@ -155,6 +155,55 @@ public class AowMonikaKeypadTest {
 				AowMonikaKeypad.leftOfDown(down2, screen, new AowMonikaKeypad.Box[]{blocker}));
 	}
 
+	// ---------- Nút ẩn/hiện phím ảo không đè hình game ----------
+
+	/** Máy dọc: ô dưới phím Menu nằm trọn trên mặt máy, ngoài khung game; nút ở góc trái trên thì đè khung. */
+	@Test
+	public void padButtonSlotStaysOffTheGameInPortrait() {
+		int[][] phones = {{360, 640}, {360, 800}, {393, 851}, {600, 800}, {700, 700}};
+		for (int[] p : phones) {
+			float w = p[0], h = p[1];
+			float keyW = (w - 2 * AowLandscapePad.EDGE_DP) / AowLandscapePad.PHONE_COLUMNS;
+			float keyH = keyW * AowLandscapePad.ROW_SCALE_Y;
+			float right = w - AowLandscapePad.EDGE_DP;
+			float bottom = h - AowLandscapePad.EDGE_DP;
+			AowMonikaKeypad.Box menu = new AowMonikaKeypad.Box(right - keyW, bottom - 2 * keyH, right, bottom - keyH);
+			AowMonikaKeypad.Box screen = new AowMonikaKeypad.Box(0, 0, w, h);
+			AowMonikaKeypad.Box slot = AowMonikaKeypad.belowMenu(menu, screen, new AowMonikaKeypad.Box[]{menu});
+			assertNotNull(p[0] + "x" + p[1] + " phải có ô dưới phím Menu", slot);
+
+			int[] f = AowLandscapePad.portraitFrame(w, h, 1, 0, AowLandscapePad.monikaKeyboardHeight(w, h, 1));
+			AowMonikaKeypad.Box game = new AowMonikaKeypad.Box(f[0], f[1], f[0] + f[2], f[1] + f[3]);
+			assertFalse("nút không được đè hình game", slot.overlaps(game));
+			assertTrue("góc trái trên là chỗ đè hình (lỗi cũ)", new AowMonikaKeypad.Box(10, 10, 46, 46).overlaps(game));
+		}
+	}
+
+	/** Máy ngang: phím Menu đã sát đáy nên không có ô; nút ở góc trái trên nằm ngoài khung game và trên phím 1. */
+	@Test
+	public void padButtonKeepsTheCornerInLandscape() {
+		int[][] phones = {{640, 360}, {780, 360}, {851, 393}, {800, 600}};
+		for (int[] p : phones) {
+			float w = p[0], h = p[1];
+			float key = AowLandscapePad.keySize(w, h, 1);
+			float bottom = h - AowLandscapePad.EDGE_DP;
+			AowMonikaKeypad.Box menu = new AowMonikaKeypad.Box(w - 10 - key, bottom - key * .78f, w - 10, bottom);
+			assertNull(AowMonikaKeypad.belowMenu(menu, new AowMonikaKeypad.Box(0, 0, w, h), null));
+			float[] band = AowLandscapePad.band(w, h, 1);
+			AowMonikaKeypad.Box touch = new AowMonikaKeypad.Box(4, 4, 52, 52);
+			assertFalse("nút không được đè hình game", touch.overlaps(new AowMonikaKeypad.Box(band[0], band[1], band[2], band[3])));
+			assertTrue("nút không được đè phím 1", touch.bottom <= bottom - 4 * key * .78f);
+		}
+	}
+
+	/** Ô bị phím người chơi dời tới thì bỏ, không để nút nằm trên phím. */
+	@Test
+	public void padButtonSlotIsNullWhenBlocked() {
+		AowMonikaKeypad.Box menu = new AowMonikaKeypad.Box(200, 400, 300, 480);
+		AowMonikaKeypad.Box blocker = new AowMonikaKeypad.Box(250, 500, 350, 580);
+		assertNull(AowMonikaKeypad.belowMenu(menu, new AowMonikaKeypad.Box(0, 0, 400, 700), new AowMonikaKeypad.Box[]{blocker}));
+	}
+
 	// ---------- Trạng thái giữ phím (chống phím kẹt) ----------
 
 	/** Huỷ cử chỉ phải nhả HẾT phím đang giữ, để MIDlet nhận keyReleased và bấm lại được. */
