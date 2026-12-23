@@ -21,7 +21,7 @@ BG_TOP = (48, 45, 45)
 BG_BOTTOM = (30, 30, 32)
 TEXT = (236, 232, 228)
 TEXT_DIM = (176, 170, 166)
-TAGLINE = "Chơi game bạn có, mọi hệ máy trong một app"
+TAGLINE = "Chơi game bạn có, nhiều hệ máy trong một app"
 # Không ghi tên hệ máy có nhãn hiệu (Nintendo, Sony…) lên ảnh cửa hàng: dễ bị Play coi là dùng nhãn hiệu người khác.
 SYSTEMS = "Máy cầm tay · Máy nhà · Điện thoại đời cũ · Game web"
 
