@@ -9,7 +9,11 @@ on:
       - 'scripts/test-ci-nds-frame.py'
       - '.github/workflows/nds-flow.yml'
 permissions: {contents: read}
-concurrency: {group: 'v106-${{ github.ref }}', cancel-in-progress: true}
+# Head mới của PR hủy lượt cũ. Lượt ngoài PR (main, chạy tay, lịch) có nhóm riêng nên không bao giờ bị hủy:
+# phát hành cần xanh đúng SHA.
+concurrency:
+  group: v106-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   nds:
     runs-on: ubuntu-latest
