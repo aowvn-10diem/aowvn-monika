@@ -41,6 +41,7 @@ object GhepText {
     const val SCANNING = "Đang tìm ROM đúng bản trong máy…"
     const val NEED_TITLE = "Cần ROM gốc đúng bản"
     const val NEED_BODY = "Monika chưa thấy ROM khớp trong máy. Bản Việt hóa chỉ ghép được với đúng bản ROM có mã hash dưới đây. Bạn tự tìm ROM hợp pháp, rồi quay lại quét."
+    const val REGION = "Cần ROM bản:"
     const val PICK_FILE = "Chọn tệp ROM"
     const val PICK_FOLDER = "Chọn thư mục để quét"
     const val RESCAN = "Quét lại"
@@ -80,6 +81,8 @@ fun GhepScreen(
     onClose: () -> Unit,
     onPickFile: () -> Unit = {},
     onRetry: () -> Unit = {},
+    /** Null khi đã có quyền đọc Tải về, hoặc bản app không xin quyền này. */
+    onAllowDownloads: (() -> Unit)? = null,
 ) {
     if (state is GhepState.Idle) return
     val c = Monika.colors
@@ -107,7 +110,13 @@ fun GhepScreen(
                     is GhepState.NeedRom -> {
                         Header(state.info)
                         Message(GhepText.NEED_TITLE, GhepText.NEED_BODY)
+                        state.note?.let { Text(it, style = Monika.type.body, color = c.danger) }
                         Wanted(state.info.wanted)
+                        Text(DownloadsText.ARCHIVE_HINT, style = Monika.type.caption, color = c.textSecondary)
+                        if (onAllowDownloads != null) {
+                            Text(DownloadsText.HINT, style = Monika.type.caption, color = c.textSecondary)
+                            GradientButton(DownloadsText.ALLOW, onAllowDownloads, Modifier.fillMaxWidth())
+                        }
                         // Android 11+ không cho chọn cả thư mục Tải về, nên người mới cần chọn thẳng được tệp.
                         GradientButton(GhepText.PICK_FILE, onPickFile, Modifier.fillMaxWidth())
                         DarkButton(GhepText.PICK_FOLDER, onPickFolder, Modifier.fillMaxWidth())
@@ -206,6 +215,7 @@ private fun Wanted(list: List<WantedRom>) {
         SectionHeader(GhepText.WANTED, modifier = Modifier.padding(horizontal = 0.dp))
         list.forEach { w ->
             MonikaCard(Modifier.fillMaxWidth()) {
+                if (w.region.isNotBlank()) Text("${GhepText.REGION} ${w.region}", style = Monika.type.sectionTitle, color = c.text)
                 if (w.nameHint.isNotBlank()) Text(w.nameHint, style = Monika.type.bodyStrong, color = c.text)
                 if (list.size > 1) Text("Đĩa ${w.disc}", style = Monika.type.caption, color = c.textSecondary)
                 Text(GhepText.hashLine(w), style = Monika.type.caption, color = c.textSecondary)

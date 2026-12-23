@@ -56,6 +56,24 @@ class GhepController(private val engine: GhepEngine, private val scope: Coroutin
         run(failInfo = info) { scan(info) }
     }
 
+    /**
+     * Người chơi chọn thẳng một tệp (ROM hoặc tệp nén chứa ROM). Tệp không dùng được thì ở lại màn chọn kèm lý do,
+     * và bỏ khỏi danh sách quét để lần "Quét lại" sau không vấp lại.
+     */
+    fun addFileAndRescan(file: Uri) {
+        val info = infoOrNull() ?: return
+        if (file !in extraRoots) extraRoots += file
+        run(failInfo = info) {
+            try {
+                scan(info, note = PICKED_NOT_MATCH)
+                if (_state.value is GhepState.NeedRom) extraRoots.remove(file)
+            } catch (e: GhepException) {
+                extraRoots.remove(file)
+                _state.value = GhepState.NeedRom(info, e.message)
+            }
+        }
+    }
+
     fun rescan() {
         val info = infoOrNull() ?: return
         run(failInfo = info) { scan(info) }
@@ -83,17 +101,21 @@ class GhepController(private val engine: GhepEngine, private val scope: Coroutin
         _state.value = GhepState.Idle
     }
 
-    private suspend fun scan(info: PatchInfo) {
+    private suspend fun scan(info: PatchInfo, note: String? = null) {
         _state.value = GhepState.Scanning(info, 0)
         val roms = engine.findRoms(info, extraRoots.toList()) { p ->
             // Chỉ ghi đè khi vẫn đang quét: tiến độ muộn không được kéo màn về lại sau khi đã có kết quả.
             (_state.value as? GhepState.Scanning)?.let { _state.value = it.copy(percent = p.coerceIn(0, 100)) }
         }
         _state.value = when (roms.size) {
-            0 -> GhepState.NeedRom(info)
+            0 -> GhepState.NeedRom(info, listOfNotNull(note, engine.scanNote()).joinToString("\n").ifEmpty { null })
             1 -> GhepState.Ready(info, roms.single())
             else -> GhepState.Choose(info, roms)
         }
+    }
+
+    companion object {
+        const val PICKED_NOT_MATCH = "Tệp vừa chọn không có đúng bản ROM cần dùng. Hãy so lại mã hash ở dưới."
     }
 
     private fun infoOrNull(): PatchInfo? = when (val s = _state.value) {

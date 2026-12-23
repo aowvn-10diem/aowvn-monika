@@ -20,6 +20,7 @@ Có hai loại gói:
 1. Đăng tệp bản vá lên một nơi app tải được: **Release công khai** của `aowvn-10diem` trên GitHub, hoặc `aow.vn`. Lấy đường dẫn tải thẳng tệp. Pixeldrain và Google Drive không dùng được.
 2. Ở trang tạo gói, làm như mục A và dán đường dẫn đó vào ô **Đường dẫn tải tệp bản vá**.
 3. Bấm **Tạo gói**, rồi **Sao chép nội dung Pack**.
+   Muốn màn cài ghi rõ cần game bản nước nào, thêm vào mục đó trường `"romRegion": "USA"` (hoặc `Europe`, `Japan`, `UK`).
 4. Trên GitHub, vào kho `aowvn-monika` → **Actions** → **Tạo Monika Pack** → **Run workflow** (nhánh `main`), dán vào ô rồi chạy.
 5. Lượt chạy xanh thì tải `monika-pack` ở cuối trang. Trong đó có APK và mã SHA-256.
 6. Cài thử APK lên máy, ghép thử và chơi thử, rồi mới gửi cho người chơi.
@@ -27,7 +28,7 @@ Có hai loại gói:
 Lượt chạy đỏ thì dòng lỗi đầu tiên nói rõ lý do, thường là đường dẫn sai hoặc tệp đã đăng khác tệp đã chọn.
 
 ## Người chơi thấy gì
-Cài APK (kể cả chưa từng có Monika), mở app là vào màn **Ghép bản Việt hóa** của game. Máy cần có mạng để tải bản vá và có sẵn game gốc: bấm **Chọn tệp ROM** rồi **Ghép ngay**. Chưa ghép xong thì lần mở sau app lại vào màn này.
+Cài APK (kể cả chưa từng có Monika), mở app là vào màn **Ghép bản Việt hóa** của game. Máy cần có mạng để tải bản vá và có sẵn game gốc: app tự tìm rồi người chơi bấm **Ghép ngay**. Game để nguyên tệp `.zip`, `.rar`, `.7z` cũng được. Game nằm trong thư mục **Tải về** thì bấm **Cho Monika tìm trong Tải về** một lần, hoặc bấm **Chọn tệp ROM** để chỉ thẳng tệp. Chưa ghép xong thì lần mở sau app lại vào màn này.
 
 ## Lưu ý
 - APK trong Pack là **bản chính thức mới nhất**, ký cùng khóa, nên cài đè được lên app đang có. Bản 0.8.19 trở về trước ghép từ Pack ra tệp đuôi `.rom` không mở được, nên đợi bản phát hành sau đó. Màn cài tự mở chỉ có từ bản chính thức đầu tiên chứa thay đổi này.

@@ -2,7 +2,10 @@ package vn.aow.monika.ghep
 
 import android.content.Context
 import android.net.Uri
+import android.os.Environment
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -11,8 +14,11 @@ import vn.aow.monika.config.ALLOWED_DOWNLOAD_HOSTS
 import vn.aow.monika.config.ConfigRepository
 import vn.aow.monika.config.PatchEntry
 import vn.aow.monika.diag.Diagnostics
+import vn.aow.monika.library.ArchiveExtractor
+import vn.aow.monika.library.DeviceScanner
 import vn.aow.monika.library.GameMeta
 import vn.aow.monika.library.GameStorage
+import vn.aow.monika.library.MultiPart
 import vn.aow.monika.patch.MatchResult
 import vn.aow.monika.patch.PatchApplier
 import vn.aow.monika.patch.PatchException
@@ -31,6 +37,7 @@ import vn.aow.monika.ui.ghep.FoundRom
 import vn.aow.monika.ui.ghep.GhepEngine
 import vn.aow.monika.ui.ghep.GhepException
 import vn.aow.monika.ui.ghep.PatchInfo
+import vn.aow.monika.ui.ghep.RomRegion
 import vn.aow.monika.ui.ghep.WantedRom
 import java.io.File
 import java.io.FileInputStream
@@ -38,12 +45,20 @@ import java.io.IOException
 import java.security.MessageDigest
 
 private const val MAX_NAME_BYTES = 180
+/** Số tệp nén tự tìm thấy được giải tối đa mỗi lượt quét. */
+private const val MAX_AUTO_ARCHIVES = 8
+/** Tệp nén trong thư mục chọn qua trình chọn tệp: quá cỡ này thì không chép ra để xem. */
+private const val MAX_COPY_BYTES = 2L * 1024 * 1024 * 1024
+
+private fun publicDownloads(context: Context): File? =
+    if (DeviceScanner(context).canScanAll()) Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) else null
 
 /**
  * Bộ nối giao diện G2 với lõi G1/G1b (thư mục patch: PatchPack, RomIndex, PatchMatcher, PatchApplier).
  *
  * - Gói `.monikapatch` hoặc mục `patches` (config/Pack: hash + URL) → cùng một [PatchManifest] nội bộ.
  * - Quét ROM trong Thư viện + thư mục người chơi chọn; không gửi hash ra ngoài, không gọi Worker.
+ * - Quét cả thư mục Tải về khi đã có quyền. Không thấy ROM rời thì tự mở zip/rar/7z ([RomArchive]).
  * - Tải patch chỉ cho mục đã qua [PatchEntry.safePatchUrl] (bản Play không tải).
  * - Ghi tệp MỚI trong thư mục game mới; ROM gốc không bị đụng.
  * Chỉ một lượt mở tại một thời điểm (điều khiển bởi GhepController) nên trạng thái giữ trong [loaded].
@@ -53,6 +68,8 @@ class GhepEngineImpl(
     private val config: ConfigRepository,
     private val http: OkHttpClient,
     private val allowDownload: Boolean = BuildConfig.APK_DOWNLOAD_ALLOWED,
+    /** Thư mục Tải về của máy, chỉ khi app đã được đọc nó (bản Play: luôn null). */
+    private val downloads: () -> File? = { publicDownloads(context) },
 ) : GhepEngine {
 
     private class Loaded(val manifest: PatchManifest, val patch: File, val isZip: Boolean) {
@@ -60,8 +77,12 @@ class GhepEngineImpl(
     }
 
     @Volatile private var loaded: Loaded? = null
+    @Volatile private var note: String? = null
 
     private fun workDir(): File = File(context.cacheDir, "ghep").apply { mkdirs() }
+
+    /** ROM giải nén tạm: xóa trước mỗi lượt quét và sau khi ghép xong. */
+    private fun unpackDir(): File = File(workDir(), "nen")
 
     override suspend fun open(source: Uri): PatchInfo = withContext(Dispatchers.IO) {
         clear()
@@ -113,7 +134,7 @@ class GhepEngineImpl(
                 patchFormat = format, patchFile = patch.name, patchSha256 = entry.patchSha256.lowercase(),
                 version = entry.version, outputName = safeName(entry.title), patchUrl = url,
                 sources = listOf(RomSource(crc32 = entry.romCrc32.lowercase().padStart(8, '0'), sha1 = entry.romSha1.lowercase().ifEmpty { null },
-                    size = entry.romSize.takeIf { it > 0 }, headerless = false)),
+                    size = entry.romSize.takeIf { it > 0 }, headerless = false, region = entry.romRegion)),
             )
             loaded = Loaded(manifest, patch, isZip = false)
             info(manifest)
@@ -125,19 +146,98 @@ class GhepEngineImpl(
         }
     }
 
-    override suspend fun findRoms(info: PatchInfo, extraRoots: List<Uri>, onProgress: (Int) -> Unit): List<FoundRom> {
-        val l = loaded ?: throw GhepException("Chưa mở gói patch.")
-        val roots = listOf(Uri.fromFile(GameStorage.games(context))) + extraRoots
-        val roms = RomIndex.scan(context, roots, onProgress, PatchMatcher.accepts(l.manifest))
-        val result = PatchMatcher.match(l.manifest, roms)
-        val hits: List<RomInfo> = when (result) {
-            is MatchResult.Found -> listOf(result.rom)
-            is MatchResult.Ambiguous -> result.candidates
-            is MatchResult.NotFound -> emptyList()
+    override suspend fun findRoms(info: PatchInfo, extraRoots: List<Uri>, onProgress: (Int) -> Unit): List<FoundRom> =
+        withContext(Dispatchers.IO) {
+            val l = loaded ?: throw GhepException("Chưa mở gói patch.")
+            val accept = PatchMatcher.accepts(l.manifest)
+            note = null
+            unpackDir().deleteRecursively()
+            // Tệp nén người chơi chọn thẳng tách riêng; còn lại (tệp ROM, thư mục) quét như thường.
+            val picked = mutableListOf<Pair<Uri, String>>()
+            val roots = mutableListOf(Uri.fromFile(GameStorage.games(context)))
+            downloads()?.let { roots += Uri.fromFile(it) }
+            for (uri in extraRoots) {
+                val name = RomArchive.archiveName(context, uri)
+                if (name == null) roots += uri else picked += uri to name
+            }
+            var hits = hits(l.manifest, RomIndex.scan(context, roots, { onProgress(it / 2) }, accept))
+            if (hits.isEmpty()) hits = searchArchives(l.manifest, picked, roots, accept) { onProgress(50 + it / 2) }
+            onProgress(100)
+            l.matches = hits.mapNotNull { rom -> l.manifest.sources.firstOrNull { PatchMatcher.matches(it, rom) }?.let { rom.uri to it } }.toMap()
+            hits.map { FoundRom(it.uri, it.name, it.size) }
         }
-        l.matches = hits.mapNotNull { rom -> l.manifest.sources.firstOrNull { PatchMatcher.matches(it, rom) }?.let { rom.uri to it } }.toMap()
-        return hits.map { FoundRom(it.uri, it.name, it.size) }
+
+    override fun scanNote(): String? = note
+
+    private fun hits(manifest: PatchManifest, roms: List<RomInfo>): List<RomInfo> = when (val r = PatchMatcher.match(manifest, roms)) {
+        is MatchResult.Found -> listOf(r.rom)
+        is MatchResult.Ambiguous -> r.candidates
+        is MatchResult.NotFound -> emptyList()
     }
+
+    /**
+     * Không thấy ROM rời: mở lần lượt tệp nén (tệp vừa chọn trước, rồi trong Thư viện, Tải về, thư mục đã chọn,
+     * mới nhất trước) tới khi có ROM khớp. Tệp tự tìm thấy chỉ giải khi danh sách bên trong có tệp đúng cỡ;
+     * lỗi thì bỏ qua và ghi chú, còn tệp người chơi chọn thì báo lỗi ngay.
+     */
+    private suspend fun searchArchives(
+        manifest: PatchManifest,
+        picked: List<Pair<Uri, String>>,
+        roots: List<Uri>,
+        accept: (String, Long) -> Boolean,
+        onProgress: (Int) -> Unit,
+    ): List<RomInfo> {
+        val found = RomIndex.list(context, roots) { name, size -> size > 0 && ArchiveExtractor.isArchiveName(name) }
+            .filter { c -> picked.none { it.first == c.uri } }
+            .sortedByDescending { it.mtime }
+        val queue = picked.map { (uri, name) -> Archive(uri, name, null, byPlayer = true) } +
+            found.map { Archive(it.uri, it.name, it.file, byPlayer = false, size = it.size) }
+        var opened = 0
+        val skipped = mutableListOf<String>()
+        for ((index, a) in queue.withIndex()) {
+            currentCoroutineContext().ensureActive()
+            onProgress(index * 100 / queue.size)
+            if (!a.byPlayer && opened >= MAX_AUTO_ARCHIVES) break
+            if (!a.byPlayer && MultiPart.parse(a.name) != null) { skipped += a.name; continue }
+            val work = File(unpackDir(), "${System.nanoTime()}-$index")
+            var copy: File? = null
+            try {
+                var uri = a.uri
+                if (!a.byPlayer) {
+                    // Thư mục chọn qua trình chọn tệp: chép ra bộ nhớ tạm mới đọc được danh sách; tệp quá lớn thì bỏ qua.
+                    val file = a.file ?: run {
+                        if (a.size > MAX_COPY_BYTES) throw IOException("Tệp nén quá lớn để chép ra xem")
+                        val tmp = File(workDir(), "xem.${a.name.substringAfterLast('.').lowercase()}").also { copy = it }
+                        val input = context.contentResolver.openInputStream(a.uri) ?: throw IOException("Không mở được tệp")
+                        input.use { i -> tmp.outputStream().use { i.copyTo(it) } }
+                        uri = Uri.fromFile(tmp)
+                        tmp
+                    }
+                    val wanted = RomArchive.mayContain(file, config.current.archivePasswords, accept)
+                    if (wanted == null) skipped += a.name
+                    if (wanted != true) continue
+                }
+                opened++
+                val dir = RomArchive.unpack(context, uri, a.name, work, config.current.archivePasswords) {}
+                val hits = hits(manifest, RomIndex.scan(context, listOf(Uri.fromFile(dir)), {}, accept))
+                if (hits.isNotEmpty()) return hits
+                work.deleteRecursively()
+            } catch (e: GhepException) {
+                if (a.byPlayer) throw e
+                skipped += a.name
+            } catch (e: IOException) { // diag: bỏ qua — tệp không chép được (hết chỗ, mất tệp, quá lớn): ghi chú, thử tệp kế.
+                skipped += a.name
+            } finally {
+                copy?.delete()
+            }
+        }
+        if (skipped.isNotEmpty()) {
+            note = "Chưa mở được ${skipped.size} tệp nén (vd \"${skipped.first()}\"). Nếu ROM nằm trong đó, bấm \"Chọn tệp ROM\" và chọn thẳng tệp này."
+        }
+        return emptyList()
+    }
+
+    private class Archive(val uri: Uri, val name: String, val file: File?, val byPlayer: Boolean, val size: Long = 0)
 
     override suspend fun apply(info: PatchInfo, rom: FoundRom): String = withContext(Dispatchers.IO) {
         val l = loaded ?: throw GhepException("Chưa mở gói patch.")
@@ -160,6 +260,7 @@ class GhepEngineImpl(
             }
             GameMeta.write(dir, GameMeta(title = "${m.game} (Việt hóa)", labels = listOfNotNull(m.system.takeIf { it.isNotBlank() })))
             ok = true
+            unpackDir().deleteRecursively()
             PackLaunch.markDone(context, m.id, m.version)
             "Đã ghép bản Việt hóa. Game \"${dir.name}\" đã có trong Thư viện, ROM gốc giữ nguyên."
         } catch (e: PatchException) {
@@ -180,12 +281,14 @@ class GhepEngineImpl(
 
     private fun clear() {
         loaded = null
-        runCatching { workDir().listFiles()?.forEach { it.delete() } }
+        runCatching { workDir().listFiles()?.forEach { it.deleteRecursively() } }
     }
 
     private fun info(m: PatchManifest) = PatchInfo(
         id = m.id, game = m.game, system = m.system, version = m.version, outputName = m.outputName,
-        wanted = m.sources.map { WantedRom(it.nameHint, it.crc32, it.sha1, it.size, it.disc) },
+        wanted = m.sources.map {
+            WantedRom(it.nameHint, it.crc32, it.sha1, it.size, it.disc, RomRegion.label(it.region, it.nameHint))
+        },
     )
 
     /** Host `patchUrl` trong gói: bản Play không tải nên truyền rỗng (patchUrl luôn null). */

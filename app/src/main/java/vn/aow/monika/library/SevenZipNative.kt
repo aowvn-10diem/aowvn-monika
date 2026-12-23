@@ -83,6 +83,29 @@ object SevenZipNative {
         )
     }
 
+    /**
+     * Danh sách (tên, cỡ sau giải nén) trong [file] mà không giải ra. Null = không đọc được danh sách
+     * (mã hóa tên mà không mật khẩu nào đúng, tệp hỏng).
+     */
+    fun entries(file: File, passwords: List<String>): List<Pair<String, Long>>? {
+        init()
+        for (pw in listOf<String?>(null) + passwords.filter { it.isNotEmpty() }.distinct()) {
+            val volumes = VolumeCallback(listOf(file), pw)
+            try {
+                val first = volumes.getStream(file.name) ?: return null
+                SevenZip.openInArchive(null, first, volumes).use { a ->
+                    return (0 until a.numberOfItems).filter { a.getProperty(it, PropID.IS_FOLDER) != true }.map {
+                        (a.getProperty(it, PropID.PATH) as? String).orEmpty() to (a.getProperty(it, PropID.SIZE) as? Long ?: -1L)
+                    }
+                }
+            } catch (_: SevenZipException) { // diag: bỏ qua — thử mật khẩu kế, hết thì trả null cho nơi gọi tự quyết.
+            } finally {
+                volumes.close()
+            }
+        }
+        return null
+    }
+
     private sealed class Result {
         object OK : Result()
         object NEED_PASSWORD : Result()
