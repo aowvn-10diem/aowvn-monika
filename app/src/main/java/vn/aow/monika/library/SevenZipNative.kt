@@ -127,9 +127,9 @@ object SevenZipNative {
             } catch (e: SevenZipException) { // diag: bỏ qua — lỗi mở tệp trả về trong Result.Error, Importer lập báo cáo.
                 // Mã hóa cả tên file (rar -hp) mà sai/thiếu mật khẩu → không mở được.
                 return when {
-                    // Bộ cắt đều thiếu phần cuối thì phần mục lục của tệp nén không có → không mở được.
-                    volumes.missingPart || (parts.size > 1 && volumes.joined && !volumes.askedPassword) -> Result.Error(ArchiveExtractor.MissingPartException(e))
                     volumes.askedPassword -> Result.NEED_PASSWORD
+                    // Bộ cắt đều thiếu phần cuối thì phần mục lục của tệp nén không có → không mở được.
+                    volumes.missingPart || volumes.joined -> Result.Error(ArchiveExtractor.MissingPartException(e))
                     else -> Result.Error(UserFacingIOException("Không đọc được file nén (tệp hỏng hoặc chưa tải xong). Hãy tải lại file rồi thử.", e))
                 }
             }
@@ -137,6 +137,9 @@ object SevenZipNative {
                 stage?.at("doc-danh-sach")
                 val need = (0 until a.numberOfItems).filter { a.getProperty(it, PropID.IS_FOLDER) != true }
                     .sumOf { a.getProperty(it, PropID.SIZE) as? Long ?: 0L }
+                // Có tệp còn nối sang phần kế mà phần đó không có: chắc chắn thiếu, thử mật khẩu nào cũng vô ích.
+                if (volumes.missingPart && (0 until a.numberOfItems).any { a.getProperty(it, PropID.SPLIT_AFTER) == true })
+                    return Result.Error(ArchiveExtractor.MissingPartException())
                 ArchiveExtractor.requireSpace(target, need, stage)
                 val tracker = ArchiveExtractor.Tracker(progress)
                 val cb = ExtractCallback(a, target, root, password, tracker)
@@ -148,11 +151,10 @@ object SevenZipNative {
                 } finally {
                     cb.closeCurrent()
                 }
-                // Ghi ra đĩa hỏng hoặc thiếu phần thì 7-Zip cũng báo lỗi dữ liệu, giống hệt sai mật khẩu → xét trước.
+                // Ghi ra đĩa hỏng thì 7-Zip cũng báo lỗi dữ liệu, giống hệt sai mật khẩu → xét trước.
                 cb.writeError?.let { return Result.Error(it) }
-                if (volumes.missingPart) return Result.Error(ArchiveExtractor.MissingPartException())
                 if (cb.wrongPassword) return Result.NEED_PASSWORD
-                cb.failure?.let { return Result.Error(it) }
+                cb.failure?.let { return Result.Error(if (volumes.missingPart) ArchiveExtractor.MissingPartException(it) else it) }
                 tracker.set(100)
                 return Result.OK
             }
@@ -170,7 +172,10 @@ object SevenZipNative {
         private var current: String? = null
         var askedPassword = false
 
-        /** 7-Zip hỏi một phần không có trên máy: bộ chưa đủ, không phải tệp hỏng hay sai mật khẩu. */
+        /**
+         * 7-Zip hỏi một phần không có trên máy. Chưa chắc là bộ thiếu: bộ RAR cũ không có khối kết thúc thì 7-Zip
+         * luôn hỏi thêm một phần sau phần cuối, nên chỉ kết luận thiếu khi còn dấu hiệu khác (tệp nối tiếp, giải lỗi).
+         */
         var missingPart = false
             private set
 
