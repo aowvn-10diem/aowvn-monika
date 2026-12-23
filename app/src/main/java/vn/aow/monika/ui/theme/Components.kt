@@ -390,7 +390,9 @@ fun MonikaHeader(
         Box(Modifier.width(104.dp)) { left?.invoke() }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             if (titleContent != null) { titleContent(); return@Column }
-            Text(title, style = Monika.type.cardTitle.copy(fontSize = Monika.type.sectionTitle.fontSize), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Chữ phóng to: tiêu đề vốn đã lớn, giữ cỡ của thẻ để không thành "Thư v…".
+            val titleSize = if (isLargeText()) Monika.type.cardTitle.fontSize else Monika.type.sectionTitle.fontSize
+            Text(title, style = Monika.type.cardTitle.copy(fontSize = titleSize), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(
                 subtitle, style = Monika.type.caption, color = c.textSecondary,
                 maxLines = if (isLargeText()) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
