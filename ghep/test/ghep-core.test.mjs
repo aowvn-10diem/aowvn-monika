@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   crc32, applyPatch, matchRom, parseManifest, openPackage, readPackage,
   hashRomFile, sha256Hex, GhepError, buildPackage, patchUrlProblem, romForSource, slug,
-  adler32, deviceKind,
+  adler32, deviceKind, guessRegion,
 } from '../ghep-core.mjs';
 
 const enc = new TextEncoder();
@@ -194,6 +194,22 @@ test('buildPackage: gói tạo ra mở lại được, khớp đúng ROM và gh�
   assert.equal(made.packEntry.romSize, 2048);
   assert.equal(made.packEntry.patchUrl, url);
   assert.equal(made.packEntry.patchSha256, manifest.patchSha256);
+});
+
+test('buildPackage: chọn nhầm tệp nén thì không tạo gói', async () => {
+  const src = new Uint8Array(1024).fill(5);
+  for (const name of ['dao.zip', 'dao.RAR', 'dao.7z']) {
+    await assert.rejects(make(bpsReplace(src, src), src, name), /tệp nén/);
+  }
+});
+
+test('buildPackage: bản nước đã chọn nằm trong mục Pack; đoán từ tên tệp', async () => {
+  const src = new Uint8Array(1024).fill(5);
+  const url = 'https://aow.vn/a.bps';
+  assert.equal((await make(bpsReplace(src, src), src, 'dao.sfc', { patchUrl: url, region: 'USA' })).packEntry.romRegion, 'USA');
+  assert.equal('romRegion' in (await make(bpsReplace(src, src), src, 'dao.sfc', { patchUrl: url })).packEntry, false);
+  assert.equal(guessRegion('Game (Europe) (Rev 1).nds'), 'Europe');
+  assert.equal(guessRegion('game usa.nds'), '');
 });
 
 test('buildPackage: sai ROM thì không tạo gói', async () => {
