@@ -22,23 +22,27 @@ Tài liệu cho sếp, bấm theo từng bước. Việc **chỉ sếp làm**: k
 
 ## Bước 0. Chuẩn bị trước
 
-1. **Trang chính sách quyền riêng tư công khai.** Play bắt buộc một link mở được không cần đăng nhập. Nội dung lấy từ `docs/play/chinh-sach-rieng-tu.md` và `docs/play/privacy-policy.md`, đăng lên trang web monika.aow.vn (nhánh `trang-web`), ví dụ `https://monika.aow.vn/chinh-sach-rieng-tu/`. [CHƯA KIỂM: trang này chưa có trên nhánh `trang-web` ngày 22/12/2026; cần PM/đội web đăng trước]
+1. **Trang chính sách quyền riêng tư công khai.** Play bắt buộc một link mở được không cần đăng nhập. Nội dung lấy từ `docs/play/chinh-sach-rieng-tu.md` và `docs/play/privacy-policy.md`, đăng lên trang web monika.aow.vn (nhánh `trang-web`), ví dụ `https://monika.aow.vn/chinh-sach-rieng-tu/`. [CHƯA KIỂM: kiểm lại 23/12/2026, nhánh `trang-web` vẫn chưa có trang này; cần PM/đội web đăng trước khi nộp]
 2. **Email liên hệ** hiện công khai trên trang cửa hàng. [chờ sếp]
 3. **Điền các ô [chờ sếp] trong `chinh-sach-rieng-tu.md`**: ngày hiệu lực, thời hạn lưu báo lỗi, kênh xin xóa dữ liệu.
 4. **Ảnh** (xem Bước 5): biểu tượng, ảnh bìa, ít nhất 2 ảnh chụp màn hình.
 
 ## Bước 1. Lấy tệp AAB
 
-AAB dựng bằng workflow `bundle-play.yml` (chạy tay). AAB workflow tạo ra **chưa ký** và không được đăng lên Play: sếp tự ký trên máy mình (mục ngay dưới) rồi mới tải lên. [CHƯA KIỂM: workflow đang làm, chưa có trên `main` ngày 22/12/2026; tên artifact bên dưới cần đối chiếu khi workflow gộp]
+AAB dựng bằng workflow `bundle-play.yml` (chạy tay, đã có trên `main`). AAB workflow tạo ra **chưa ký** và không được đăng lên Play: sếp tự ký trên máy mình (mục ngay dưới) rồi mới tải lên.
+
+Lượt đã chạy xanh gần nhất (23/12/2026): lượt `51209505473`, commit `e23e0ee`, artifact `aab-play-e23e0ee7acb0fafefb95be204fcc16cdce0ef292`, GitHub giữ tới 06/01/2027. Lượt này có 8 hệ; bản 10 hệ cần lượt dựng sau khi gộp PR thêm Game Boy/NES (#843). Dùng lượt mới nhất có dấu xanh.
 
 1. Mở repo trên GitHub → tab **Actions**.
-2. Cột trái chọn workflow **bundle-play** (tên hiển thị có thể khác).
-3. Bấm **Run workflow** → chọn nhánh `main` → **Run workflow**.
-4. Chờ chạy xong (dấu xanh). Bấm vào lượt chạy.
-5. Kéo xuống mục **Artifacts**, tải tệp nén chứa AAB. Giải nén ra:
-   - tệp `.aab` (chưa ký),
-   - tệp SHA-256 đi kèm. Đối chiếu: `sha256sum <tệp>.aab` phải ra đúng số trong tệp đó.
-6. Đọc tóm tắt lượt chạy: phần quét chính sách phải **ĐẠT**. Không đạt thì dừng, báo PM.
+2. Cột trái chọn workflow **Dựng AAB bản Google Play (V212, chạy tay, không đăng)**.
+3. Bấm **Run workflow** → nhánh `main`. Ô **ref** để trống (dựng commit mới nhất của main); ô **module_loi** để bật (mỗi lõi một module tải khi cần). → **Run workflow**.
+4. Chờ chạy xong (dấu xanh, lượt 23/12 mất khoảng 20 phút). Bấm vào lượt chạy.
+5. Kéo xuống mục **Artifacts**, tải tệp `aab-play-<commit>`. Giải nén ra:
+   - `aowvn-monika-play-<7 ký tự commit>-chua-ky.aab`: tệp để ký và nộp,
+   - `mapping-play-<commit>.txt`: tệp giải mã báo lỗi, tải lên Play Console ở mục **App bundle explorer** → **Downloads** (không bắt buộc),
+   - `aowvn-monika-play-<commit>-thu-may-debug.apk`: bản thử cài trên máy, không nộp,
+   - `SHA256SUMS`. Đối chiếu: trong thư mục giải nén chạy `sha256sum -c SHA256SUMS`, mọi dòng phải `OK`.
+6. Đọc tóm tắt lượt chạy: các dòng kiểm Ruffle, lõi, R8 và "Play APK: mã, manifest và catalog đạt kiểm tra" phải **ĐẠT/OK**. Không đạt thì dừng, báo PM.
 
 ### Ký AAB bằng khóa tải lên (upload key)
 Play chỉ nhận AAB đã ký bằng khóa tải lên. AAB từ workflow luôn chưa ký, nên bước này luôn phải làm. Làm trên máy sếp, không làm trên máy người khác hay trên CI:
@@ -115,10 +119,10 @@ Chọn **No, my app does not contain ads**. App không có SDK quảng cáo.
 
 ### 4.7 Data safety (An toàn dữ liệu)
 Lấy câu trả lời từ `docs/play/data-safety.md`. Khi điền, lưu ý bản Play khác bản GitHub:
-- **Không có đăng nhập** ở bản Play: dòng "Email, tên, ảnh, mã người dùng" chọn **Không thu thập**. [CHƯA KIỂM: `data-safety.md` còn ghi "nếu đăng nhập", cần sửa cho khớp bản Play]
+- **Không có đăng nhập** ở bản Play: dòng "Email, tên, ảnh, mã người dùng" chọn **Không thu thập**. (Đã đối chiếu 23/12/2026: `data-safety.md` ghi đúng "Không (bản Play)", bản Play tắt đăng nhập AowVN.)
 - **Báo lỗi** (thông tin thiết bị, nhật ký): bản Play **không tự gửi**, chỉ gửi khi người dùng bấm. Khai: thu thập **Có**, **Tùy chọn**, mục đích **App functionality / Analytics (chẩn đoán lỗi)**, chia sẻ **Không**.
 - **Ảnh khung màn hình khi dịch**: chỉ khi người dùng tự bật và tự chọn nhà cung cấp. [CHƯA KIỂM: cách khai đúng theo biểu mẫu hiện hành]
-- **Mã hóa khi truyền**: **Có** nếu mọi địa chỉ gửi đều HTTPS. [CHƯA KIỂM]
+- **Mã hóa khi truyền**: **Có**. Đã kiểm 23/12/2026: mã app và catalog bản Play không có địa chỉ `http://`; RetroAchievements mặc định `https://`; app nhắm Android 16 và không bật lưu lượng không mã hóa, nên Android chặn mọi kết nối `http://`.
 - **Người dùng xin xóa dữ liệu**: điền kênh sếp chốt ở Bước 0.
 
 ### 4.8 Store settings
@@ -158,7 +162,7 @@ Nguồn: [App testing requirements for new personal developer accounts](https://
 1. **Test and release** → **Testing** → **Closed testing** → **Create track** (hoặc dùng track **Alpha** có sẵn).
 2. **Testers**: tạo danh sách email (Google Groups hoặc danh sách email). Mời **từ 15 người** để dư khi có người rời.
 3. **Create new release** → tải AAB đã ký (Bước 1). Lần đầu tải, Play gắn tên gói `com.aow.monika.play`.
-4. **Release name**: số phiên bản (ví dụ `0.8.20`). **Release notes**: vài câu tiếng Việt cho người thường, lấy ý từ `docs/CHANGELOG.md`.
+4. **Release name**: số phiên bản trong AAB (ví dụ `0.8.23`). **Release notes**: vài câu tiếng Việt cho người thường, lấy ý từ `docs/CHANGELOG.md`.
 5. **Next** → đọc cảnh báo (nếu có) → **Save** → **Send for review** (gửi duyệt).
 6. Duyệt xong, chép **link tham gia** (opt-in URL) gửi người thử. Mỗi người: mở link → **Become a tester** → cài từ Google Play.
 7. Trong 14 ngày: nhắc người thử mở app vài lần, thử thêm game tự có, ghép Việt hóa, xuất/nhập save. Ghi lại góp ý (dùng cho câu hỏi ở Bước 7).
@@ -191,7 +195,7 @@ Chính sách liên quan nhất: **Device and Network Abuse** (lạm dụng thi�
 | Data safety không khớp hành vi app | Vừa | Khai theo 4.7; báo lỗi chỉ gửi khi người dùng bấm | "Crash reports are optional and sent only when the user taps Send." |
 | Bản Việt hóa (tệp vá) | Thấp–vừa | App chỉ áp tệp vá người dùng tự có vào ROM người dùng tự có, không kèm tệp vá hay ROM | "Patching is a local utility: the user supplies both the original file and the patch. The app distributes neither." |
 
-Các câu trả lời trên chỉ đúng với AAB đã qua quét chính sách **ĐẠT** ở Bước 1 (lõi đóng sẵn, không còn lớp tải mã). Bản Play trên `main` ngày 22/12/2026 chưa tới mức đó: chưa nộp. Câu "licenses listed in the app" cần kiểm có màn giấy phép trong app trước khi dùng. [CHƯA KIỂM]
+Các câu trả lời trên chỉ đúng với AAB đã qua quét chính sách **ĐẠT** ở Bước 1 (lõi đóng sẵn, không còn lớp tải mã). Lượt dựng 23/12/2026 (`51209505473`, commit `e23e0ee`) đã qua quét **ĐẠT**; chưa nộp lần nào. Câu "licenses listed in the app" chỉ đúng khi PR màn Giấy phép (#845) đã gộp vào AAB nộp; trước đó dùng câu "Source code and licenses are published at https://github.com/aowvn-10diem/aowvn-monika".
 
 Nếu bị từ chối:
 1. Đọc kỹ email: chính sách nào, ảnh chụp/màn nào bị nêu.

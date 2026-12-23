@@ -19,7 +19,7 @@
 | Thông tin thanh toán | Không | Không | — | Bản Play không còn VietQR hoặc link ủng hộ (A68, 29/10) |
 | Quảng cáo, định danh quảng cáo | Không | Không | — | Không có SDK quảng cáo |
 
-Ghi chú về mã hóa và xóa: dữ liệu gửi đi qua HTTPS [CHƯA KIỂM: xác nhận toàn bộ endpoint đều HTTPS]. Người dùng có thể yêu cầu xóa báo lỗi [chờ sếp: kênh và thời hạn].
+Ghi chú về mã hóa và xóa: dữ liệu gửi đi qua HTTPS (đã kiểm 23/12/2026: mã app và catalog bản Play không có địa chỉ `http://`, RetroAchievements mặc định `https://`, app không bật lưu lượng không mã hóa nên Android chặn `http://`). Người dùng có thể yêu cầu xóa báo lỗi [chờ sếp: kênh và thời hạn].
 
 Ghi chú SDK bên thứ ba (bản Play): nhận chữ trong ảnh dùng **Google ML Kit Text Recognition** (`play-services-mlkit-text-recognition`) chạy trên máy; mô hình do Google Play Services tải về, ảnh không gửi tới Google. Dịch chữ do nhà cung cấp người dùng chọn thực hiện (xem bảng trên).
 
@@ -42,7 +42,7 @@ Phần dịch màn hình: dữ liệu chữ được gửi tới nhà cung cấp
 | Financial information | No | No | — | The Play build has no VietQR or donation link (decision A68, 29/10) |
 | Advertising or ad ID | No | No | — | No ad SDK |
 
-Encryption and deletion: data is sent over HTTPS [UNVERIFIED: confirm every endpoint]. Users can request deletion of error reports [owner to decide: channel and retention].
+Encryption and deletion: data is sent over HTTPS (checked 23/12/2026: no `http://` address in the app code or the Play catalog, RetroAchievements defaults to `https://`, and cleartext traffic is not enabled, so Android blocks `http://`). Users can request deletion of error reports [owner to decide: channel and retention].
 
 Third-party SDK note (Play build): in-image text recognition uses **Google ML Kit Text Recognition** (`play-services-mlkit-text-recognition`) on device; the model is downloaded by Google Play Services and images are not sent to Google. Translation is done by the provider the user chooses (see the table above).
 
