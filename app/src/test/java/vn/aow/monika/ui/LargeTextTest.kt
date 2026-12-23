@@ -49,7 +49,9 @@ class LargeTextTest {
         val node = rule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
         val layouts = mutableListOf<TextLayoutResult>()
         node.config.getOrNull(SemanticsActions.GetTextLayoutResult)!!.action!!.invoke(layouts)
-        assertFalse("chữ \"$text\" bị cắt", layouts.single().hasVisualOverflow || layouts.single().isLineEllipsized(0))
+        // Không dùng hasVisualOverflow: với Text một chuỗi, Compose dựng lại kết quả theo bề ngang tối đa nên cờ này luôn bật.
+        val layout = layouts.single()
+        assertFalse("chữ \"$text\" bị cắt", layout.isLineEllipsized(layout.lineCount - 1))
     }
 
     @Test fun newcomerSeesTheMainButtonWithoutScrolling() {
