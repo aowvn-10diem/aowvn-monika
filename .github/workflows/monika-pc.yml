@@ -48,17 +48,29 @@ jobs:
       - name: Tự chạy thử bằng tệp .exe
         shell: pwsh
         run: |
-          $app = 'D:\Máy tính\Monika thử'
-          Copy-Item pc/build/compose/binaries/main/app/MonikaPC $app -Recurse
-          $env:LOCALAPPDATA = 'D:\Người dùng\Bình Minh'
-          $out = "$PWD\pc\build\tu-kiem"
-          New-Item -ItemType Directory -Force $out | Out-Null
-          $p = Start-Process "$app\MonikaPC.exe" -PassThru -ArgumentList '--tu-kiem', "`"$PWD\pc\build\rom-thu`"", "`"$out`""
-          if (-not $p.WaitForExit(180000)) { $p.Kill($true); Write-Host 'Quá 3 phút chưa xong' }
-          Get-ChildItem $env:LOCALAPPDATA -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object FullName
-          Get-Content "$env:LOCALAPPDATA\AowVN Monika PC\nhat-ky\*.txt" -Encoding utf8 -ErrorAction SilentlyContinue | Select-Object -Last 120
-          python pc/dong-goi/kiem-anh.py $out
-          exit $LASTEXITCODE
+          # Hai lượt: đường dẫn không dấu và đường dẫn có dấu, để biết hỏng do dấu hay do chuyện khác.
+          function Chay($ten, $app, $duLieu) {
+            Write-Host "== $ten"
+            New-Item -ItemType Directory -Force (Split-Path $app), $duLieu | Out-Null
+            Copy-Item pc/build/compose/binaries/main/app/MonikaPC $app -Recurse
+            $env:LOCALAPPDATA = $duLieu
+            $out = "$PWD\pc\build\tu-kiem\$ten"
+            New-Item -ItemType Directory -Force $out | Out-Null
+            $p = Start-Process "$app\MonikaPC.exe" -PassThru -ArgumentList '--tu-kiem', "`"$PWD\pc\build\rom-thu`"", "`"$out`""
+            if ($p.WaitForExit(120000)) { Write-Host "Mã thoát $($p.ExitCode)" }
+            else {
+              Write-Host "Quá 2 phút chưa xong, cửa sổ: $(Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle })"
+              $p.Kill($true)
+            }
+            Get-ChildItem $duLieu -Recurse -File | ForEach-Object { Write-Host $_.FullName }
+            Get-ChildItem $duLieu -Recurse -Filter *.txt | ForEach-Object { Get-Content $_.FullName -Tail 100 | Out-Host }
+            python pc/dong-goi/kiem-anh.py $out | Out-Host
+            return $LASTEXITCODE -eq 0
+          }
+          $a = Chay 'khong-dau' 'D:\thu\MonikaPC' 'D:\thu\du-lieu'
+          $b = Chay 'co-dau' 'D:\Máy tính\Monika thử' 'D:\Người dùng\Bình Minh'
+          Write-Host "không dấu: $a, có dấu: $b"
+          if (-not ($a -and $b)) { exit 1 }
       - uses: actions/upload-artifact@v7
         if: always()
         with:

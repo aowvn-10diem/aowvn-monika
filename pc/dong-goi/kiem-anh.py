@@ -7,6 +7,8 @@ from pathlib import Path
 from PIL import Image
 
 out = Path(sys.argv[1])
+if not (out / "ket-qua.tsv").is_file():
+    sys.exit("LỖI: app không ghi kết quả (không mở được hoặc bị treo)")
 rows = list(csv.reader((out / "ket-qua.tsv").read_text(encoding="utf-8").splitlines(), delimiter="\t"))
 errors = [] if len(rows) == 3 else [f"cần 3 game, có {len(rows)}"]
 for system, title, result, shot, _ in rows:
