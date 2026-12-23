@@ -107,7 +107,7 @@ private fun app() {
         }
         val shell = remember { Shell(actions) }
         // Monika Pack: cạnh app có gói thì mở thẳng màn ghép, tới khi ghép xong hoặc người chơi đóng.
-        var pack by remember { mutableStateOf(runCatching { PcPack.load(PcPack.appDir())?.takeUnless { it.isDone(data) } }) }
+        var packs by remember { mutableStateOf(runCatching { PcPack.loadAll(PcPack.appDir()).takeUnless { all -> all.all { it.isDone(data) } }.orEmpty() }) }
 
         fun play(game: PcGame) {
             if (state.playing != null) return
@@ -140,7 +140,7 @@ private fun app() {
                 watchPads({ this@Window.window.isFocused && state.playing == null }, { shell.padConnected = it }, shell::onPad)
             }
             MonikaTheme(dark) {
-                if (PackGate(pack, data, shell, ::play, onPatched = { state = state.copy(folder = data.gameDir?.path); actions.rescan() }) { pack = Result.success(null) }) return@MonikaTheme
+                if (PackGate(packs, data, shell, ::play, onPatched = { state = state.copy(folder = data.gameDir?.path); actions.rescan() }) { packs = Result.success(emptyList()) }) return@MonikaTheme
                 ShellFrame(shell) { page ->
                     when (page) {
                         Page.LIBRARY -> LibraryScreen(state, actions::pickFolder, actions::rescan, ::play)

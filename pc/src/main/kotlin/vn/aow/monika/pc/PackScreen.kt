@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,7 +57,10 @@ private fun searchRoots(data: PcData): List<File> {
  * Màn của Monika Pack: tìm hoặc chọn tệp game gốc, ghép, rồi chơi. [onClose] về Thư viện; [play] mở game vừa ghép.
  */
 @Composable
-fun PackScreen(pack: PcPack, data: PcData, onPatched: (File) -> Unit, play: ((File) -> Unit)?, onClose: () -> Unit) {
+fun PackScreen(
+    pack: PcPack, data: PcData, onPatched: (File) -> Unit, play: ((File) -> Unit)?, onClose: () -> Unit,
+    games: List<PcPack> = emptyList(), onSelect: (PcPack) -> Unit = {},
+) {
     var step by remember { mutableStateOf<PackStep>(PackStep.Need()) }
     var job by remember { mutableStateOf<Job?>(null) }
     val stop = remember { AtomicBoolean() }
@@ -119,15 +123,20 @@ fun PackScreen(pack: PcPack, data: PcData, onPatched: (File) -> Unit, play: ((Fi
         onStop = { stop.set(true) }, onApply = ::apply, onRetry = { step = PackStep.Need() },
         onOpenFolder = { runCatching { Desktop.getDesktop().open(it.parentFile) } }, play = play,
         onClose = { job?.cancel(); stop.set(true); onClose() },
+        games = games, done = games.filter { it.isDone(data) }, onSelect = onSelect,
     )
 }
 
 /** Một chỗ gọi từ Main: true khi đang hiện màn gói (thay cho khung app). */
 @Composable
-fun PackGate(pack: Result<PcPack?>, data: PcData, shell: Shell, play: (PcGame) -> Unit, onPatched: () -> Unit, onClose: () -> Unit): Boolean {
-    val error = pack.exceptionOrNull()
-    val loaded = pack.getOrNull()
-    if (error == null && loaded == null) return false
+fun PackGate(packs: Result<List<PcPack>>, data: PcData, shell: Shell, play: (PcGame) -> Unit, onPatched: () -> Unit, onClose: () -> Unit): Boolean {
+    val error = packs.exceptionOrNull()
+    val all = packs.getOrNull().orEmpty()
+    if (error == null && all.isEmpty()) return false
+    // Như Android: mở mục đầu tiên chưa ghép; người chơi đổi được sang game khác trong gói.
+    var selected by remember { mutableStateOf<PcPack?>(null) }
+    val loaded = selected ?: all.firstOrNull { !it.isDone(data) } ?: all.firstOrNull()
+    if (selected == null) selected = loaded
     // Nút và vòng chọn (bàn phím, tay cầm) cần Shell, giống khi nằm trong ShellFrame.
     val focusManager = LocalFocusManager.current
     SideEffect { shell.focusManager = focusManager }
@@ -142,11 +151,13 @@ fun PackGate(pack: Result<PcPack?>, data: PcData, shell: Shell, play: (PcGame) -
         } else {
         fun gameOf(out: File): PcGame? = PcCatalog.forExtension(out.extension)?.let { PcGame(out.parentFile.name, it, out) }
         val playable = loaded.extensions.any { PcCatalog.forExtension(it) != null }
-        PackScreen(
-            loaded, data, onPatched = { onPatched() },
-            play = if (!playable) null else { out -> gameOf(out)?.let { onClose(); play(it) } },
-            onClose = onClose,
-        )
+        key(loaded) {
+            PackScreen(
+                loaded, data, onPatched = { onPatched() },
+                play = if (!playable) null else { out -> gameOf(out)?.let { onClose(); play(it) } },
+                onClose = onClose, games = all, onSelect = { selected = it },
+            )
+        }
         }
     }
     return true
@@ -157,6 +168,7 @@ internal fun PackContent(
     pack: PcPack, step: PackStep,
     onSearch: () -> Unit, onPickFile: () -> Unit, onPickFolder: () -> Unit, onStop: () -> Unit,
     onApply: (PcRom) -> Unit, onRetry: () -> Unit, onOpenFolder: (File) -> Unit, play: ((File) -> Unit)?, onClose: () -> Unit,
+    games: List<PcPack> = emptyList(), done: List<PcPack> = emptyList(), onSelect: (PcPack) -> Unit = {},
 ) {
     val c = Monika.colors
     val scroll = rememberScrollState()
@@ -171,7 +183,16 @@ internal fun PackContent(
             if (pack.entry.note.isNotBlank()) Text(pack.entry.note, style = Monika.type.body, color = c.text)
 
             when (step) {
-                is PackStep.Need -> Need(pack, step, onSearch, onPickFile, onPickFolder)
+                is PackStep.Need -> {
+                    if (games.size > 1) MonikaCard {
+                        Text("Gói này có ${games.size} game, chọn game muốn ghép", style = Monika.type.bodyStrong, color = c.text)
+                        games.forEach { g ->
+                            val name = g.entry.title + if (g in done) " · đã ghép" else ""
+                            if (g === pack) PrimaryButton(name) {} else SoftButton(name, onClick = { onSelect(g) })
+                        }
+                    }
+                    Need(pack, step, onSearch, onPickFile, onPickFolder)
+                }
                 PackStep.Scanning -> MonikaCard {
                     Text(GhepText.SCANNING, style = Monika.type.bodyStrong, color = c.text)
                     LinearProgressIndicator()

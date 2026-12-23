@@ -149,11 +149,18 @@ class PcPack internal constructor(
                 .firstOrNull { it.id == system }?.extensions.orEmpty().map { it.lowercase() }.filter { it != "zip" }.toSet()
         }
 
-        /** null khi [dir] không phải Monika Pack. Gói hỏng thì ném [GhepException] với lời để hiện cho người chơi. */
-        fun load(dir: File): PcPack? {
-            val json = File(dir, PackFile.ASSET).takeIf { it.isFile } ?: return null
-            val entry = PackFile.parse(json.takeIf { it.length() <= PackFile.MAX_BYTES }?.readText()).firstOrNull()
-                ?: throw GhepException("Gói Việt hóa hỏng. Hãy tải lại gói.")
+        /**
+         * Mọi mục của gói, theo thứ tự trong tệp; rỗng khi [dir] không phải Monika Pack.
+         * Gói hỏng thì ném [GhepException] với lời để hiện cho người chơi.
+         */
+        fun loadAll(dir: File): List<PcPack> {
+            val json = File(dir, PackFile.ASSET).takeIf { it.isFile } ?: return emptyList()
+            val entries = PackFile.parse(json.takeIf { it.length() <= PackFile.MAX_BYTES }?.readText())
+            if (entries.isEmpty()) throw GhepException("Gói Việt hóa hỏng. Hãy tải lại gói.")
+            return entries.map { load(dir, it) }
+        }
+
+        private fun load(dir: File, entry: PatchEntry): PcPack {
             val sha = entry.patchSha256.lowercase()
             if (!Regex("[0-9a-f]{64}").matches(sha)) throw GhepException("Bản vá này thiếu mã kiểm tra toàn vẹn nên Monika không dùng.")
             val patch = File(dir, "monika-patch/$sha")

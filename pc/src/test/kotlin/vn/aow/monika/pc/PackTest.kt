@@ -3,7 +3,6 @@ package vn.aow.monika.pc
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -36,17 +35,17 @@ class PackTest {
     }
 
     @Test fun `thu muc khong co goi thi mo binh thuong`() {
-        assertNull(PcPack.load(tmp.newFolder()))
+        assertTrue(PcPack.loadAll(tmp.newFolder()).isEmpty())
     }
 
     @Test fun `goi bi sua tep va thi bao cung loi voi Android`() {
-        val error = runCatching { PcPack.load(packDir("PATCHsai".toByteArray())) }.exceptionOrNull()
+        val error = runCatching { PcPack.loadAll(packDir("PATCHsai".toByteArray())) }.exceptionOrNull()
         assertTrue(error is GhepException)
         assertEquals(GhepText.PACKED_MISMATCH, error?.message)
     }
 
     @Test fun `tim dung ban ke ca trong zip, ghep ra tep moi va khong dung ROM goc`() {
-        val pack = PcPack.load(packDir())!!
+        val pack = PcPack.loadAll(packDir()).single()
         assertEquals("Mỹ (USA)", pack.wanted.single().region)
         val downloads = tmp.newFolder("tai-ve")
         val zip = File(downloads, "game.zip")
@@ -65,7 +64,7 @@ class PackTest {
     }
 
     @Test fun `sai ban thi noi ly do, khong ghep`() {
-        val pack = PcPack.load(packDir())!!
+        val pack = PcPack.loadAll(packDir()).single()
         val dir = tmp.newFolder()
         val otherHash = File(dir, "a.gba").apply { writeBytes(ByteArray(rom.size)) }
         val otherSize = File(dir, "b.gba").apply { writeBytes(ByteArray(10)) }
@@ -75,10 +74,18 @@ class PackTest {
     }
 
     @Test fun `ghep xong thi lan sau khong hien lai`() {
-        val pack = PcPack.load(packDir())!!
+        val pack = PcPack.loadAll(packDir()).single()
         val data = PcData(tmp.newFolder())
         assertFalse(pack.isDone(data))
         pack.markDone(data)
         assertTrue(pack.isDone(data))
+    }
+
+    @Test fun `goi nhieu game thi nap du moi muc`() {
+        val dir = packDir()
+        val json = File(dir, "monika-pack.json")
+        val one = json.readText().substringAfter('[').substringBeforeLast(']')
+        json.writeText("""{"formatVersion":1,"patches":[$one,${one.replace("\"id\":\"thu\"", "\"id\":\"hai\"")}]}""")
+        assertEquals(listOf("thu", "hai"), PcPack.loadAll(dir).map { it.entry.id })
     }
 }
