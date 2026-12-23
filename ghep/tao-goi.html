@@ -39,13 +39,25 @@
   </select>
   <label for="url">Đường dẫn tải tệp bản vá (chỉ cần khi làm Monika Pack)</label>
   <input id="url" type="url" maxlength="2048" placeholder="https://github.com/aowvn-10diem/…">
-  <small>App chỉ tải từ GitHub của aowvn-10diem, aow.vn hoặc monika.aow.vn.</small>
+  <small>Đường dẫn https nào tải thẳng được tệp vá cũng dùng được, kể cả Pixeldrain. Tệp vá được nhét vào gói nên người chơi không thấy đường dẫn.</small>
 </section>
 <section>
   <button id="make" type="submit">Tạo gói</button>
   <div id="result" role="status" aria-live="polite"></div>
 </section>
 </form>
+
+<section>
+  <h2>Làm Monika Pack từ đầu tới cuối</h2>
+  <ol>
+    <li>Đăng tệp bản vá lên nơi tải thẳng được bằng https (Pixeldrain, GitHub, aow.vn…; Google Drive không được).</li>
+    <li>Điền đủ các ô ở trên, dán đường dẫn đó, bấm <b>Tạo gói</b>, rồi <b>Sao chép nội dung Pack</b>.</li>
+    <li>Mở <a href="https://github.com/aowvn-10diem/aowvn-monika/actions/workflows/build-pack.yml" rel="noreferrer">Tạo Monika Pack</a> (cần đăng nhập GitHub của dự án), bấm <b>Run workflow</b>, giữ nhánh <code>main</code>, dán vào ô rồi chạy.</li>
+    <li>Lượt chạy xanh thì tải ở cuối trang: <code>monika-pack</code> (APK cho Android) và <code>monika-pack-pc</code> (tệp .zip cho Windows).</li>
+    <li>Cài APK lên điện thoại, giải nén bản Windows rồi chạy <code>MonikaPC.exe</code>. Ghép thử, chơi thử, rồi mới gửi cho người chơi.</li>
+  </ol>
+  <p class="muted">Lượt chạy đỏ thì dòng lỗi đầu tiên nói lý do. Đừng đăng game hay link game ở bước nào.</p>
+</section>
 
 <p class="muted"><a href="./">Quay lại trang ghép</a></p>
 

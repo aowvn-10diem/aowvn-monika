@@ -212,6 +212,15 @@ test('buildPackage: bản nước đã chọn nằm trong mục Pack; đoán t�
   assert.equal(guessRegion('game usa.nds'), '');
 });
 
+test('buildPackage: link ngoài danh sách của app chỉ vào Pack, không vào .monikapatch', async () => {
+  const src = new Uint8Array(1024).fill(5);
+  const link = 'https://pixeldrain.com/u/AbC123';
+  const made = await make(bpsReplace(src, src), src, 'dao.sfc', { patchUrl: link });
+  assert.equal(made.packEntry.patchUrl, link);
+  assert.equal('patchUrl' in made.manifest, false);
+  await assert.rejects(make(bpsReplace(src, src), src, 'dao.sfc', { patchUrl: 'http://aow.vn/a.bps' }), /https/);
+});
+
 test('buildPackage: sai ROM thì không tạo gói', async () => {
   const src = new Uint8Array(1024).fill(5);
   await assert.rejects(make(bpsReplace(src, src), new Uint8Array(1024), 'khac.sfc'), /không đúng bản/);

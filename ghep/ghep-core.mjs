@@ -575,6 +575,15 @@ export function patchUrlProblem(url) {
   return null;
 }
 
+/** Link để bước dựng gói tải tệp vá: https bất kỳ, không kèm tài khoản. */
+export function linkProblem(url) {
+  if (URI_ILLEGAL.test(url) || url.length > 2048) return 'Đường dẫn quá dài hoặc có ký tự không đọc được.';
+  let u;
+  try { u = new URL(url); } catch { return 'Đường dẫn không hợp lệ.'; }
+  if (u.protocol !== 'https:' || u.username || u.password) return 'Đường dẫn phải bắt đầu bằng https:// và không kèm tài khoản.';
+  return null;
+}
+
 export function slug(text) {
   return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
     .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100) || 'game';
@@ -684,14 +693,16 @@ export async function buildPackage({ patch, rom, romBytes, game, system, version
   const patchFile = `patch.${format === 'XDELTA' ? 'xdelta' : format.toLowerCase()}`;
   const ext = extOf(rom.name);
   const outputName = `${safeFileName(title)} (Việt hóa)${ext ? '.' + ext : ''}`;
+  // Pack: lượt dựng tải tệp vá rồi nhét vào gói nên link https nào cũng được; chỉ link app tải được mới vào .monikapatch.
   const url = patchUrl.trim() ? encodeUrl(patchUrl) : '';
-  if (url) { const bad = patchUrlProblem(url); if (bad) fail(bad); }
+  if (url) { const bad = linkProblem(url); if (bad) fail(bad); }
+  const appUrl = url && !patchUrlProblem(url) ? url : '';
 
   const patchSha256 = await sha256Hex(patch);
   const source = { crc32: v.crc32, ...(v.sha1 ? { sha1: v.sha1 } : {}), size, ...(headerless ? { headerless: true } : {}), nameHint: rom.name.slice(0, 160) };
   const manifest = {
     formatVersion: 1, id, game: title, system, patchFormat: format, patchFile, patchSha256,
-    version: ver, outputName, sources: [source], ...(url ? { patchUrl: url } : {}),
+    version: ver, outputName, sources: [source], ...(appUrl ? { patchUrl: appUrl } : {}),
   };
   const zip = makeZip([
     { name: 'manifest.json', data: new TextEncoder().encode(JSON.stringify(manifest, null, 2)) },
