@@ -70,6 +70,15 @@ val playLicenses: String = run {
     }
 }
 
+// [A78] Chứng thư chính thức của bản Play: một dòng trong scripts/play-config.py (nguồn duy nhất, riêng bản Play).
+// Đọc vào BuildConfig (nằm trong DEX đã ký) chứ không đọc từ catalog JSON, để đóng gói lại không tráo được.
+val playOfficialCert: String = run {
+    val text = rootProject.file("scripts/play-config.py").readText()
+    val match = Regex("^PLAY_OFFICIAL_CERT_SHA256 = '([0-9a-f]{64})?'\\s*$", RegexOption.MULTILINE).find(text)
+        ?: error("scripts/play-config.py: thiếu dòng PLAY_OFFICIAL_CERT_SHA256 = '' (rỗng hoặc 64 ký tự hex thường)")
+    match.groupValues[1]
+}
+
 android {
     namespace = "vn.aow.monika"
     // V152: Android 16 (API 36). targetSdk 36 → bắt buộc edge-to-edge, màn lớn bỏ khoá xoay, predictive back mặc định.
@@ -108,6 +117,7 @@ android {
             buildConfigField("String", "REMOTE_CONFIG_URL", "\"\"")
             buildConfigField("boolean", "APK_DOWNLOAD_ALLOWED", "false")
             // V212 PR 2b: "lõi:abi|abi;…" các lõi phát qua module tải khi cần; rỗng = lõi đóng sẵn trong gói chính.
+            buildConfigField("String", "PLAY_OFFICIAL_CERT_SHA256", "\"" + playOfficialCert + "\"")
             buildConfigField("String", "PLAY_LICENSES", "\"" + playLicenses + "\"")
             buildConfigField(
                 "String", "PLAY_CORE_MODULES",

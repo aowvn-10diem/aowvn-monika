@@ -12,6 +12,11 @@ NON_COMMERCIAL_CORES = frozenset({'snes9x', 'genesis_plus_gx'})
 # Hệ web chạy bằng WebView/Ruffle đóng sẵn; ONScripter cần gói wasm tải thêm nên không giữ.
 PLAY_WEB_SYSTEMS = frozenset({'flash', 'rpgmv', 'tyrano'})
 PLAY_OTHER_RUNNERS = frozenset({'j2me'})
+# [A78] SHA-256 (hex thường, 64 ký tự) chứng thư ký ứng dụng của bản Play, lấy ở Play Console → App signing
+# sau lần tải AAB đầu tiên. RIÊNG bản Play, không dùng chung với bản GitHub (Play App Signing ký bằng khóa khác).
+# Để trống = bản Play chưa kết luận: không cảnh báo "không chính thức", cũng không nhận là "chính thức".
+# Gradle đọc đúng dòng này vào BuildConfig.PLAY_OFFICIAL_CERT_SHA256 (nằm trong DEX đã ký, không sửa được qua JSON).
+PLAY_OFFICIAL_CERT_SHA256 = ''
 
 
 def bundled_cores(path=PLAY_CORES):
@@ -44,6 +49,14 @@ def keep_playable_systems(cfg, cores):
     if 'prefetchCores' in cfg:
         cfg['prefetchCores'] = [c for c in cfg['prefetchCores'] if c in cores]
     return cfg
+
+
+def play_official_cert(value=None):
+    """Chứng thư chính thức của bản Play: rỗng hoặc đúng 64 ký tự hex thường; sai dạng là dừng dựng."""
+    value = PLAY_OFFICIAL_CERT_SHA256 if value is None else value
+    if value and (len(value) != 64 or any(ch not in '0123456789abcdef' for ch in value)):
+        raise ValueError('PLAY_OFFICIAL_CERT_SHA256 phải rỗng hoặc 64 ký tự hex thường')
+    return value
 
 
 def for_play(source, cores=None):
@@ -80,7 +93,7 @@ def for_play(source, cores=None):
     # [A78] V154: bản Play ký bằng Play App Signing nên chứng thư KHÁC bản GitHub — không dùng chung
     # giá trị trong catalog gốc. Để trống = bản Play bỏ qua tự kiểm cho tới khi điền SHA-256 chứng thư
     # Play App Signing vào đây.
-    cfg['security'] = {'officialCertSha256': ''}
+    cfg['security'] = {'officialCertSha256': play_official_cert()}
     strip_play_extras(cfg)
     return cfg
 

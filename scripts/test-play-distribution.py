@@ -223,6 +223,16 @@ class PlayBundledCoresTest(unittest.TestCase):
         self.assertEqual([], systems['nes'].get('altCores', []))
         self.assertGreaterEqual(len(systems), 10)
 
+    def test_play_official_certificate_is_separate_from_github(self):
+        # PM 23/12: chứng thư bản Play là dòng riêng trong play-config.py; rỗng hoặc 64 hex thường, khác bản GitHub.
+        self.assertEqual(policy.PLAY_OFFICIAL_CERT_SHA256, self.cfg['security']['officialCertSha256'])
+        self.assertNotEqual(self.source['security']['officialCertSha256'], policy.PLAY_OFFICIAL_CERT_SHA256)
+        self.assertEqual('', policy.play_official_cert(''))
+        self.assertEqual('a' * 64, policy.play_official_cert('a' * 64))
+        for bad in ('A' * 64, 'a' * 63, 'g' * 64, 'c4:69'):
+            with self.subTest(value=bad), self.assertRaises(ValueError):
+                policy.play_official_cert(bad)
+
     def test_only_bundled_libretro_cores_and_no_non_commercial_cores(self):
         bundled = set(self.lock['cores'])
         self.assertEqual(set(self.cfg['cores']), bundled & set(self.source['cores']))
