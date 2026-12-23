@@ -6,7 +6,10 @@ import kotlinx.coroutines.*
 /** Khởi động Play: không đặt lịch tải game, APK hoặc thành phần từ nguồn ngoài Play. */
 open class MonikaApp : Application(), coil.ImageLoaderFactory {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this).build()
+    override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
+        .components { add(vn.aow.monika.library.BoxArtInterceptor({ AppGraph.config.current.boxArt.imageSources })) }
+        .respectCacheHeaders(false) // Ảnh bìa không đổi theo link → mất mạng vẫn hiện.
+        .build()
 
     /** V202: Android báo thiếu RAM hoặc app vừa bị ẩn → nhả bộ đệm ảnh/feed. */
     override fun onTrimMemory(level: Int) {
