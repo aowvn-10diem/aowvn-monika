@@ -38,7 +38,7 @@ def fake(url, limit, sink):
 class BuildPackTest(unittest.TestCase):
     def fails(self, value, message, config=CONFIG, fetcher=fake):
         with self.assertRaisesRegex(bp.PackError, message):
-            bp.prepare(value, config, fetcher)
+            bp.prepare(value, config, fetcher, patch_fetcher=fetcher)
 
     def test_json_id_and_url_inputs(self):
         for value, config, fetcher in (
@@ -47,7 +47,7 @@ class BuildPackTest(unittest.TestCase):
             ("https://aow.vn/monika-pack.json", CONFIG,
              lambda url, limit, sink: sink(text(entry()).encode() if url.endswith("json") else PATCH)),
         ):
-            data = bp.prepare(value, config, fetcher)
+            data = bp.prepare(value, config, fetcher, patch_fetcher=fetcher)
             self.assertEqual(json.loads(data)["patches"][0]["id"], "a-vi")
 
     def test_rejects_bad_entries(self):
@@ -71,6 +71,57 @@ class BuildPackTest(unittest.TestCase):
                     "https://github.com/aowvn-10diem/%2e%2e/ai-do/a", "https://aow.vn/Game [T-Vi].bps", "https://aow.vn/a%zz",
                     "https://release-assets.githubusercontent.com/a"):
             self.assertIsNotNone(bp.url_problem(bad), bad)
+
+    def test_private_link_is_downloaded_but_never_kept(self):
+        seen, masked = [], []
+
+        def take(url, limit, sink):
+            seen.append(url)
+            sink(PATCH)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            link = "https://pixeldrain.com/u/AbC123"
+            data = bp.prepare(text(entry(patchUrl=link)), CONFIG, patch_fetcher=take, patches=tmp, mask=masked.append)
+            self.assertEqual(seen, ["https://pixeldrain.com/api/file/AbC123"])
+            self.assertNotIn(b"pixeldrain", data)
+            self.assertIn(link, masked)
+            self.assertEqual((tmp / hashlib.sha256(PATCH).hexdigest()).read_bytes(), PATCH)
+        self.assertIn(URL.encode(), bp.prepare(text(entry()), CONFIG, patch_fetcher=fake))
+
+    def test_only_https_patch_files(self):
+        self.fails(text(entry(patchUrl="http://aow.vn/a.ips")), "https")
+        self.fails(text(entry(patchUrl="https://u@aow.vn/a.ips")), "https")
+        rom = b"\x00NINTENDO DS ROM"
+        self.fails(text(entry(patchSha256=hashlib.sha256(rom).hexdigest())), "không phải bản vá",
+                   fetcher=lambda url, limit, sink: sink(rom))
+        with self.assertRaises(bp.PackError):
+            bp._HttpsRedirect().redirect_request(None, None, 302, "", {}, "http://aow.vn/a")
+
+    @unittest.skipUnless(shutil.which("zip"), "cần lệnh zip")
+    def test_inject_embeds_patch_only_when_the_app_can_read_it(self):
+        sha = hashlib.sha256(PATCH).hexdigest()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            patches = tmp / "va"
+            pack = tmp / "p.json"
+            pack.write_bytes(bp.prepare(text(entry(patchUrl="https://pixeldrain.com/u/x1")), CONFIG,
+                                        patch_fetcher=fake, patches=patches))
+            old, new = tmp / "cu.apk", tmp / "moi.apk"
+            for apk, extra in ((old, []), (new, [bp.MARKER])):
+                with zipfile.ZipFile(apk, "w") as z:
+                    for name in ["classes.dex", *extra]:
+                        z.writestr(name, b"d")
+            with self.assertRaisesRegex(bp.PackError, "chưa đọc được"):
+                bp.inject(old, pack, tmp / "a.apk", patches)
+            written = bp.inject(new, pack, tmp / "b.apk", patches)
+            with zipfile.ZipFile(tmp / "b.apk") as z:
+                self.assertEqual(z.read(bp.PATCH_DIR + sha), PATCH)
+                self.assertEqual(z.read("assets/monika-pack.json"), written)
+            self.assertNotIn(b"patchUrl", written)
+            (patches / sha).write_bytes(b"PATCH-doi")
+            with self.assertRaisesRegex(bp.PackError, "bị đổi"):
+                bp.inject(new, pack, tmp / "c.apk", patches)
 
     def test_redirect_outside_allowlist_is_refused(self):
         handler = bp._SafeRedirect()
