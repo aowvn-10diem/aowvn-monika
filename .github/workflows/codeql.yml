@@ -12,9 +12,11 @@ permissions:
   contents: read
   actions: read
   security-events: write
+# Head mới của PR hủy lượt cũ. Lượt ngoài PR (main, chạy tay, lịch) có nhóm riêng nên không bao giờ bị hủy:
+# phát hành cần xanh đúng SHA.
 concurrency:
-  group: codeql-${{ github.ref }}
-  cancel-in-progress: true
+  group: codeql-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   analyze:
     # A85: chỉ chạy trong repo chính thức (workflow có quyền write security-events).

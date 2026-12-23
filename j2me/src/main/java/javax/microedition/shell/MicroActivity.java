@@ -453,6 +453,7 @@ public class MicroActivity extends AppCompatActivity {
 	}
 
 	void positionMonikaMenuButton(Displayable shown) {
+		applyPadButtonPosition(shown);
 		final android.widget.ImageButton button = binding.monikaMenuButton;
 		android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) button.getLayoutParams();
 		VirtualKeyboard vk = ContextHolder.getVk();
@@ -484,11 +485,12 @@ public class MicroActivity extends AppCompatActivity {
 		button.setLayoutParams(lp);
 	}
 
-	/** V162: nút nhỏ ẩn/hiện bàn phím ảo (góc trái trên, né thanh trạng thái / tai thỏ). */
+	/** V162: nút nhỏ ẩn/hiện bàn phím ảo; chỗ đặt xem {@link #applyPadButtonPosition}. */
 	private void setupMonikaPadButton() {
 		final android.widget.ImageButton button = binding.monikaPadButton;
 		button.setOnClickListener(v -> togglePadVisibility());
-		final int base = (int) (10 * getResources().getDisplayMetrics().density);
+		// Vùng chạm 48 dp, mặt nút 36 dp ở giữa: lề 4 dp cho mặt nút cách mép 10 dp.
+		final int base = (int) (4 * getResources().getDisplayMetrics().density);
 		padInsetTop = base;
 		padInsetStart = base;
 		ViewCompat.setOnApplyWindowInsetsListener(button, (v, insets) -> {
@@ -496,17 +498,28 @@ public class MicroActivity extends AppCompatActivity {
 					WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
 			padInsetTop = base + bars.top;
 			padInsetStart = base + bars.left;
-			applyPadButtonPosition();
+			applyPadButtonPosition(current);
 			return insets;
 		});
 	}
 
-	private void applyPadButtonPosition() {
+	/**
+	 * Máy dọc: ô trống góc phải dưới của mặt máy, vì khung game bắt đầu ngay dưới mép trên nên nút ở góc trên sẽ đè hình.
+	 * Máy ngang: góc trái trên, trên mặt máy bên trái. Bàn phím kiểu khác hoặc màn Form/List: cũng góc trái trên.
+	 */
+	private void applyPadButtonPosition(Displayable shown) {
 		android.widget.ImageButton button = binding.monikaPadButton;
 		android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) button.getLayoutParams();
 		lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
-		lp.topMargin = padInsetTop;
-		lp.setMarginStart(padInsetStart);
+		VirtualKeyboard vk = ContextHolder.getVk();
+		android.graphics.RectF slot = shown instanceof Canvas && vk != null ? vk.getMonikaPadSlot() : null;
+		if (slot != null) {
+			lp.topMargin = Math.round(Math.max(slot.top, slot.centerY() - lp.height / 2f));
+			lp.setMarginStart(Math.round(slot.centerX() - lp.width / 2f));
+		} else {
+			lp.topMargin = padInsetTop;
+			lp.setMarginStart(padInsetStart);
+		}
 		button.setLayoutParams(lp);
 	}
 

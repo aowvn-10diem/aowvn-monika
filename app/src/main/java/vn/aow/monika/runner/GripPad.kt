@@ -58,7 +58,10 @@ internal fun GripPad(layout: PadLayout, state: InGameState, send: (Int, Int) -> 
                             }
                         }
                     }
-                    PillKey("SELECT", KeyEvent.KEYCODE_BUTTON_SELECT, send)
+                    // Mép trái chừa cho nút ẩn/hiện phím, đối xứng với nút tua nhanh bên phải.
+                    Row(Modifier.fillMaxWidth().padding(start = PAD_TOGGLE_TOUCH), horizontalArrangement = Arrangement.Center) {
+                        PillKey("SELECT", KeyEvent.KEYCODE_BUTTON_SELECT, send)
+                    }
                 }
                 // Phải
                 Grip(width, left = false, Modifier.align(Alignment.CenterEnd).testTag(GRIP_RIGHT_TAG)) {

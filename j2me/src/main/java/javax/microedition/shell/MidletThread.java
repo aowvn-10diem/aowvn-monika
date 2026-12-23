@@ -33,6 +33,8 @@ import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LifecycleEventObserver;
 import androidx.lifecycle.LifecycleOwner;
 
+import ru.playsoftware.j2meloader.AowBackground;
+
 public class MidletThread extends HandlerThread implements Handler.Callback {
 	private static final String TAG = MidletThread.class.getName();
 	private static final UncaughtExceptionHandler uncaughtExceptionHandler = (t, e) ->
@@ -108,6 +110,7 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 	}
 
 	static void destroyApp() {
+		AowBackground.setBackground(false);
 		Thread.setDefaultUncaughtExceptionHandler(uncaughtExceptionHandler);
 		new Thread(() -> {
 			try {
@@ -207,9 +210,18 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 	private void onActivityStateChanged(LifecycleOwner lifecycleOwner, Lifecycle.Event event) {
 		switch (event) {
 			case ON_CREATE -> handler.obtainMessage(INIT).sendToTarget();
-			case ON_START -> handler.obtainMessage(START).sendToTarget();
-			case ON_STOP -> handler.obtainMessage(PAUSE).sendToTarget();
-			case ON_DESTROY -> handler.obtainMessage(DESTROY).sendToTarget();
+			case ON_START -> {
+				AowBackground.setBackground(false);
+				handler.obtainMessage(START).sendToTarget();
+			}
+			case ON_STOP -> {
+				AowBackground.setBackground(true);
+				handler.obtainMessage(PAUSE).sendToTarget();
+			}
+			case ON_DESTROY -> {
+				AowBackground.setBackground(false); // để game chạy nhanh tới chỗ lưu rồi thoát
+				handler.obtainMessage(DESTROY).sendToTarget();
+			}
 		}
 	}
 }

@@ -113,6 +113,25 @@ public final class AowMonikaKeypad {
 	}
 
 	/**
+	 * Ô trống ngay BÊN DƯỚI phím Menu (góc phải dưới của mặt máy khi máy dọc) để đặt nút ẩn/hiện phím ảo,
+	 * cùng cỡ với phím đó, nên nút không nằm trên hình game.
+	 *
+	 * @return hộp mới, hoặc null nếu ô ra ngoài màn hình hoặc đè lên phím khác (máy ngang phím Menu đã sát đáy,
+	 *         hoặc người chơi đã dời phím).
+	 */
+	public static Box belowMenu(Box menu, Box screen, Box[] obstacles) {
+		if (menu == null || menu.isEmpty() || screen == null) return null;
+		Box slot = new Box(menu.left, menu.bottom, menu.right, menu.bottom + menu.height());
+		if (!slot.inside(screen)) return null;
+		if (obstacles != null) {
+			for (Box obstacle : obstacles) {
+				if (obstacle != null && !obstacle.isEmpty() && slot.overlaps(obstacle)) return null;
+			}
+		}
+		return slot;
+	}
+
+	/**
 	 * Theo dõi ngón tay nào đang giữ phím nào (thay cho mảng `associatedKeys`).
 	 *
 	 * <p>V185: giữ đúng một phím cho mỗi ngón và LUÔN nhả phím cũ trước khi gán phím mới / khi huỷ cử chỉ —

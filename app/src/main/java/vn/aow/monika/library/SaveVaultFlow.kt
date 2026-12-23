@@ -67,7 +67,8 @@ object SaveVaultFlow {
 
     /**
      * Nhập: giải tệp ra chỗ tạm, sao lưu toàn bộ save đang có (A54), rồi mới ghi đè. Sao lưu lỗi thì dừng,
-     * không đổi gì. Ném khi tệp không có save nào.
+     * không đổi gì. Ném khi tệp không có save nào, hoặc đang có game mở: game đang chạy (kể cả ở nền) giữ save trong bộ
+     * nhớ và ghi lại lúc thoát, đè mất save vừa nhập.
      */
     suspend fun import(context: Context, src: Uri, javaData: File?, web: WebSaveStore): VaultImport = withContext(Dispatchers.IO) {
         val work = File(context.cacheDir, "save-import-${System.nanoTime()}")
@@ -78,29 +79,33 @@ object SaveVaultFlow {
             if (staged.names.isEmpty()) throw IOException("tệp không có save")
             if (staged.hasJava) requireJavaStopped(context)
 
-            val missing = mutableListOf<String>()
-            if (staged.hasJava && javaData == null) missing += JAVA_LABEL
-            var restoreWeb = staged.web
-            // Không sao lưu được dữ liệu web đang có thì không ghi đè nó.
-            if (restoreWeb != null && !attempt(context, "sao lưu save game web") { web.dump(dump) }) {
-                missing += WEB_LABEL
-                restoreWeb = null
-            }
-            val backup = backup(context, javaData, dump.takeIf { restoreWeb != null })
-            try {
-                var count = SaveVault.restoreFiles(context, staged, javaData)
-                restoreWeb?.let { file ->
-                    if (attempt(context, "nhập save game web") { web.restore(file) }) count++ else missing += WEB_LABEL
-                }
-                VaultImport(count, backup, missing)
-            } catch (e: CancellationException) {
-                throw e
-            // diag: bỏ qua — ném tiếp kèm bản sao lưu, nơi gọi ghi báo cáo và cho gửi bản sao lưu.
-            } catch (e: Exception) {
-                throw SaveImportFailedException(backup, e)
-            }
+            GameSaveGate.acquire(context.filesDir).use { restore(context, staged, javaData, web, dump) }
         } finally {
             work.deleteRecursively()
+        }
+    }
+
+    private suspend fun restore(context: Context, staged: SaveVault.Staged, javaData: File?, web: WebSaveStore, dump: File): VaultImport {
+        val missing = mutableListOf<String>()
+        if (staged.hasJava && javaData == null) missing += JAVA_LABEL
+        var restoreWeb = staged.web
+        // Không sao lưu được dữ liệu web đang có thì không ghi đè nó.
+        if (restoreWeb != null && !attempt(context, "sao lưu save game web") { web.dump(dump) }) {
+            missing += WEB_LABEL
+            restoreWeb = null
+        }
+        val backup = backup(context, javaData, dump.takeIf { restoreWeb != null })
+        try {
+            var count = SaveVault.restoreFiles(context, staged, javaData)
+            restoreWeb?.let { file ->
+                if (attempt(context, "nhập save game web") { web.restore(file) }) count++ else missing += WEB_LABEL
+            }
+            return VaultImport(count, backup, missing)
+        } catch (e: CancellationException) {
+            throw e
+        // diag: bỏ qua — ném tiếp kèm bản sao lưu, nơi gọi ghi báo cáo và cho gửi bản sao lưu.
+        } catch (e: Exception) {
+            throw SaveImportFailedException(backup, e)
         }
     }
 

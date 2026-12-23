@@ -56,6 +56,7 @@ class RetroActivity : ComponentActivity() {
     private lateinit var sramFile: File
     /** #714: có tệp .srm nhưng đọc không được → báo người chơi sau khi game đã lên khung hình đầu. */
     private var sramWarning = false
+    private val sramSink by lazy { SramFile(sramFile) }
     private lateinit var stateFile: File
     private lateinit var root: FrameLayout
     private val ui = InGameState()
@@ -424,6 +425,7 @@ class RetroActivity : ComponentActivity() {
                     is SramLoad.Outcome.Unreadable -> {
                         Diagnostics.crumb(this@RetroActivity, "sram-read", "bước=doc-sram · " + sram.reason)
                         sramWarning = true
+                        sramSink.unread = true
                     }
                 }
                 // Bộ lọc hình + âm thanh độ trễ thấp theo config (hệ điểm ảnh dùng "sharp" cho nét, không nhòe).
@@ -561,32 +563,25 @@ class RetroActivity : ComponentActivity() {
         val dm = resources.displayMetrics
         val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         val nat = display?.native?.takeIf { it.size == 2 && it[0] > 0 && it[1] > 0 }
-        val wantInt = style?.integer == true && nat != null
+        val native = nat?.takeIf { style?.integer == true }
         if (!portrait) {
             // Tay cầm hai bên (bộ nút máy cầm tay): thu khung game vào giữa khi đủ chỗ và phím đang hiện.
-            val width = dm.widthPixels
-            val grip = if (ui.padVisible && GripFrame.allows(padLayout))
-                GripFrame.gripPx(width, dm.heightPixels, dm.density, sideCutout(), aspect) else 0
-            ui.gripWidth = grip
-            val avail = width - 2 * grip
-            intScale = if (wantInt) DisplayStyles.integerScale(avail, dm.heightPixels, nat!![0], nat[1]) else 0
-            return if (intScale > 0) FrameLayout.LayoutParams(intScale * nat!![0], intScale * nat[1], Gravity.CENTER)
-            else FrameLayout.LayoutParams(if (grip > 0) avail else MATCH_PARENT, MATCH_PARENT, Gravity.CENTER)
+            val box = GameFrame.landscape(dm.widthPixels, dm.heightPixels, dm.density, sideCutout(), padLayout, aspect, ui.padVisible, native)
+            ui.gripWidth = box.grip
+            intScale = box.scale
+            if (intScale > 0) return FrameLayout.LayoutParams(box.width, box.height, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = box.top }
+            return FrameLayout.LayoutParams(if (box.grip > 0) box.width else MATCH_PARENT,
+                if (box.height < dm.heightPixels) box.height else MATCH_PARENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         }
         ui.gripWidth = 0
         // Khung game nằm dưới header; header đã bị đẩy xuống nếu máy có camera/cutout ở trên.
         val cutoutTop = androidx.core.view.ViewCompat.getRootWindowInsets(root)
             ?.getInsets(WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.statusBars())?.top ?: 0
         // V78a/A30: NDS dọc kiểu DraStic — 2 màn chồng dọc trên cùng, to hết chiều rộng; trên màn không còn gì (thanh tên/menu nằm sát đáy).
-        val ds = padLayout == PadLayout.NDS
-        val top = if (ds) (DsFrame.TOP_GAP_DP * dm.density).toInt() + cutoutTop else (76 * dm.density).toInt() + cutoutTop
-        val padReserveDp = DsFrame.padReserveDp(overlayPad)
-        val maxH = if (ds) DsFrame.portraitHeight(dm.widthPixels, dm.heightPixels, top, (padReserveDp * dm.density).toInt(), aspect)
-            else (dm.heightPixels * 0.58f).toInt()
-        intScale = if (wantInt) DisplayStyles.integerScale(dm.widthPixels, maxH, nat!![0], nat[1]) else 0
-        if (intScale > 0) return FrameLayout.LayoutParams(intScale * nat!![0], intScale * nat[1], Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = top }
-        val h = (dm.widthPixels / aspect).toInt().coerceAtMost(maxH)
-        return FrameLayout.LayoutParams(MATCH_PARENT, h, Gravity.TOP).apply { topMargin = top }
+        val box = GameFrame.portrait(dm.widthPixels, dm.heightPixels, dm.density, cutoutTop, padLayout, aspect, overlayPad, native)
+        intScale = box.scale
+        if (intScale > 0) return FrameLayout.LayoutParams(box.width, box.height, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = box.top }
+        return FrameLayout.LayoutParams(MATCH_PARENT, box.height, Gravity.TOP).apply { topMargin = box.top }
     }
 
     /** Đặt lại vị trí khung game + lưới LCD (cùng LayoutParams để khít nhau từng điểm ảnh). */
@@ -686,8 +681,7 @@ class RetroActivity : ComponentActivity() {
         val view = retroView ?: run { showToast("Game chưa chạy xong"); return }
         lifecycleScope.launch {
             val saved = withContext(Dispatchers.IO) {
-                // diag: bỏ qua lỗi lưu state — trả false để UI báo "chưa lưu được", không tạo báo cáo op-fail.
-                runCatching { view.serializeState().also { if (it.isNotEmpty()) slotFile(0).writeBytes(it) }.isNotEmpty() }.getOrDefault(false)
+                StateWrite.store(slotFile(0), captureState(view)) == StateWrite.SAVED
             }
             refreshSlots()
             if (saved) showToast("Đã tự lưu game")
@@ -732,14 +726,16 @@ class RetroActivity : ComponentActivity() {
         val slot = ui.slot
         ui.menuOpen = false
         lifecycleScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                // diag: bỏ qua lỗi lưu state — trả false để UI báo chưa lưu được, không tạo báo cáo op-fail.
-                runCatching { view.serializeState().also { if (it.isNotEmpty()) slotFile(slot).writeBytes(it) }.isNotEmpty() }.getOrDefault(false)
-            }
+            val result = withContext(Dispatchers.IO) { StateWrite.store(slotFile(slot), captureState(view)) }
             refreshSlots()
-            showToast(if (ok) "Đã lưu vào ô $slot" else "Lõi này chưa hỗ trợ lưu trạng thái")
+            showToast(result.text(slot))
         }
     }
+
+    /** Rỗng = lõi không cho chụp state. */
+    private fun captureState(view: GLRetroView): ByteArray =
+        // diag: bỏ qua lỗi chụp state — coi như lõi không hỗ trợ, màn chơi báo cho người chơi, không tạo báo cáo op-fail.
+        runCatching { view.serializeState() }.getOrDefault(ByteArray(0))
 
     private fun loadState() {
         val view = retroView ?: return
@@ -989,7 +985,7 @@ class RetroActivity : ComponentActivity() {
         sramJob?.cancel()
         sramJob = lifecycleScope.launch(Dispatchers.IO) {
             withContext(NonCancellable) {
-                if (!SramWriter.writeAtomic(sramFile, bytes)) {
+                if (!sramSink.write(bytes)) {
                     Diagnostics.recordHandled(this@RetroActivity, "app:save", "không ghi được SRAM", java.io.IOException("SramWriter"))
                 }
             }

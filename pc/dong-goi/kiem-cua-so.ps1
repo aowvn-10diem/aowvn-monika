@@ -66,7 +66,8 @@ foreach ($tiLe in '1', '1.25', '1.5', '2') {
   $mau = $anh.GetPixel([int](($k.Trai + $k.Phai) / 2), $k.Tren + 6)
   Kiem ($mau.R -eq 0x1E -and $mau.G -eq 0x1D -and $mau.B -eq 0x1F) "tỉ lệ $tiLe, thanh tiêu đề màu $($mau.Name), cần ff1e1d1f"
   # Bằng chứng tỉ lệ có tác dụng thật: ở 100% cửa sổ đủ rộng nên thanh trái rộng 212 điểm, từ 125% thì thu gọn dưới 170 điểm.
-  $cot = $anh.GetPixel($k.Trai + 190, $k.Duoi - 60).Name
+  # Lấy điểm ngay dưới thanh tiêu đề: chỗ đó luôn trống, còn thấp hơn thì có thể trúng thẻ game cùng màu với thanh trái.
+  $cot = $anh.GetPixel($k.Trai + 190, $k.Tren + 37).Name
   Kiem ($cot -eq $(if ($tiLe -eq '1') { 'ff1e1d1f' } else { 'ff141315' })) "tỉ lệ $tiLe, điểm cách mép trái 190 có màu $cot"
   Dong $p
 }

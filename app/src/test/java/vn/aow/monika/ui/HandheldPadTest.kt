@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -24,6 +25,7 @@ import vn.aow.monika.runner.*
 import vn.aow.monika.ui.controls.ControllerOptions
 import vn.aow.monika.ui.controls.HapticLevel
 import vn.aow.monika.ui.controls.PAD_BURST_TAG
+import vn.aow.monika.ui.controls.PAD_OUTLINE_TAG
 import vn.aow.monika.ui.theme.MonikaTheme
 
 /** Mặt máy của bộ nút "Máy cầm tay Monika": chỉ vẽ khi cụm phím nằm trọn dưới khung game. */
@@ -80,6 +82,25 @@ class HandheldPadTest {
         rule.onNodeWithTag(PAD_PANEL_TAG).assertExists()
         rule.onNodeWithTag(PAD_DECK_TAG).assertDoesNotExist()
         rule.shot("may-cam-tay-nds-doc")
+    }
+
+    /** Phím nằm ngoài mặt máy (nền đen, hình game) có viền sáng để thấy được; trên mặt máy thì không cần. */
+    @Test fun keysOffTheDeckHaveABrightOutline() {
+        show(PadLayout.N3DS, 540)
+        // D-pad/cần không tính: 4 nút mặt, 4 nút vai, Select, Start, tua nhanh.
+        assertEquals(11, rule.onAllNodesWithTag(PAD_OUTLINE_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
+        // Đo thật trên ảnh: mép trái nút Y (nền đen) phải sáng hơn hẳn nền, dù phím đang mờ 65%.
+        val y = rule.onNodeWithContentDescription("Nút Y").fetchSemanticsNode().boundsInRoot
+        val view = rule.activity.window.decorView
+        val bmp = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread { view.draw(android.graphics.Canvas(bmp)) }
+        val row = (y.left.toInt()..y.center.x.toInt()).maxOf { x -> android.graphics.Color.red(bmp.getPixel(x, y.center.y.toInt())) }
+        assertTrue("viền nút Y phải sáng, đo được $row", row > 130)
+    }
+
+    @Test fun keysOnTheDeckHaveNoOutline() {
+        show(PadLayout.PS, 370)
+        rule.onAllNodesWithTag(PAD_OUTLINE_TAG, useUnmergedTree = true).assertCountEquals(0)
     }
 
     /** Không biết khung game (RPG Maker): cũng không vẽ mặt máy. */
