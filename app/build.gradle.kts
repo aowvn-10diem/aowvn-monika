@@ -116,7 +116,8 @@ android {
         versionCode = 72
         versionName = "0.8.27"
         // V56: runner chỉ nằm trong APK instrumentation, không thêm lối vào app phát hành.
-        testInstrumentationRunner = "vn.aow.monika.testlab.KirikiriArmRunner"
+        // Workflow khác chọn runner của mình bằng -Pmonika.testRunner=<lớp> (vd. luong-chinh-may-ao.yml).
+        testInstrumentationRunner = providers.gradleProperty("monika.testRunner").orNull ?: "vn.aow.monika.testlab.KirikiriArmRunner"
         // Link file cấu hình từ xa (Cloudflare Worker, repo giữ private).
         buildConfigField(
             "String", "REMOTE_CONFIG_URL",
