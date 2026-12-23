@@ -8,6 +8,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipInputStream
+import vn.aow.monika.ui.UserErrorText
 import vn.aow.monika.util.SafeZipPath
 
 data class ImportResult(
@@ -17,7 +18,11 @@ data class ImportResult(
     val error: String? = null,
     /** File nén nhiều phần chưa đủ bộ → đang chờ phần tiếp theo (dir = thư mục chờ, không phải thư viện). */
     val pending: Boolean = false,
-)
+) {
+    /** Câu báo giải nén hỏng kèm việc cần làm; [error] đã nhắc nút "Giải nén" thì không nhắc lần hai. */
+    fun extractFailureText(where: String): String =
+        error.orEmpty() + if ("\"Giải nén\"" in error.orEmpty()) "" else "\n$where"
+}
 
 /**
  * Đưa 1 file (tải về hoặc chọn từ máy) vào thư viện.
@@ -43,7 +48,10 @@ object Importer {
         if (context == null) return runCatching { block(ExtractStage {}) }.exceptionOrNull() // diag: bỏ qua — gọi từ nơi không có Context (test/tiện ích)
         val stepName = "giai-nen:" + archiveFormat(name)
         return vn.aow.monika.diag.Diagnostics.op(context, vn.aow.monika.diag.Diagnostics.Op.EXTRACT, name,
-            expected = { it is ArchiveExtractor.PasswordException || it is ArchiveExtractor.NeedsExtractorPackException }) {
+            expected = {
+                it is ArchiveExtractor.PasswordException || it is ArchiveExtractor.NeedsExtractorPackException ||
+                    it is ArchiveExtractor.MissingPartException
+            }) {
             step(stepName)
             // Bước cuối trước khi lỗi là bước được ghi vào báo cáo: "giai-nen:rar/mo-tep" đọc là biết hỏng ở đâu.
             block(ExtractStage { s -> step("$stepName/$s") })
@@ -73,10 +81,10 @@ object Importer {
                 step("nhap-tep-thuong")
                 if (!(deleteSource && src.renameTo(dest))) {
                     step("chep-file")
-                    src.inputStream().use { input -> dest.outputStream().use { input.copyTo(it) } }
+                    writeWhole(dest) { out -> src.inputStream().use { it.copyTo(out) } }
                     if (deleteSource) src.delete()
                 }
-            }.getOrThrow()
+            }.onFailure { dir.delete() }.getOrThrow()
             return ImportResult(dir)
         }
         val error = extractOp(context, src.name) { stage -> ArchiveExtractor.extract(src, dir, passwords, progress, stage) }
@@ -87,8 +95,35 @@ object Importer {
         // Giải nén hỏng: dọn phần dở, giữ lại file nén trong thư mục game để user thử lại (nhập mật khẩu...).
         dir.listFiles()?.forEach { it.deleteRecursively() }
         val kept = File(dir, src.name)
-        if (!(deleteSource && src.renameTo(kept))) src.copyTo(kept, overwrite = true).also { if (deleteSource) src.delete() }
-        return ImportResult(dir, error.message)
+        try {
+            if (!(deleteSource && src.renameTo(kept))) {
+                writeWhole(kept) { out -> src.inputStream().use { it.copyTo(out) } }
+                if (deleteSource) src.delete()
+            }
+        // diag: bỏ qua — lỗi gốc (giải nén) đã có báo cáo và được ném lại ngay dưới; file nén vẫn ở chỗ cũ nếu còn.
+        } catch (e: IOException) {
+            // File nén đã mất hoặc không còn chỗ chép: đừng để lại một "game" rỗng trong Thư viện.
+            dir.deleteRecursively()
+            throw error.apply { addSuppressed(e) }
+        }
+        return ImportResult(dir, extractMessage(error))
+    }
+
+    /** Câu người chơi đọc khi giải nén hỏng: câu viết sẵn giữ nguyên, lỗi kỹ thuật đổi sang lời thường. */
+    private fun extractMessage(e: Throwable): String = UserErrorText.of(e, UserErrorText.Action.EXTRACT)
+
+    /**
+     * Ghi [dest] qua một tệp tạm cùng thư mục rồi mới đổi tên. Hết chỗ, mất tệp nguồn hay app bị tắt giữa chừng thì
+     * không có nửa tệp game mang tên thật nằm trong Thư viện, và tệp cũ cùng tên còn nguyên.
+     */
+    private fun writeWhole(dest: File, write: (java.io.OutputStream) -> Unit) {
+        val temp = File(dest.parentFile, ".dang-chep-${System.nanoTime()}")
+        try {
+            temp.outputStream().use(write)
+            if (!temp.renameTo(dest)) throw IOException("Không đổi được tên tệp vừa chép")
+        } finally {
+            temp.delete()
+        }
     }
 
     /**
@@ -121,6 +156,8 @@ object Importer {
             return ImportResult(dir)
         }
         dir.deleteRecursively()
+        // Hết chỗ: nói thẳng, đừng bảo người chơi "tải tiếp các phần còn lại".
+        if (ArchiveExtractor.isNoSpace(error)) return ImportResult(staging, UserErrorText.of(error, UserErrorText.Action.ADD_GAME), pending = true)
         if (error is ArchiveExtractor.PasswordException) return ImportResult(staging, error.message, pending = true)
         // Thiếu gói 7-Zip + không có mạng: báo đúng việc cần làm, không nói "thiếu phần" gây hiểu nhầm.
         if (error is ArchiveExtractor.NeedsExtractorPackException) return ImportResult(staging, error.message, pending = true)
@@ -137,7 +174,12 @@ object Importer {
         }
         val dir = gameDirFor(context, name, ArchiveExtractor.isArchiveName(name))
         val tmp = File(dir, name)
-        copyUri(context, uri, tmp, name)
+        try {
+            copyUri(context, uri, tmp, name)
+        } catch (e: Throwable) { // diag: bỏ qua — copyUri đã lập báo cáo; ở đây chỉ dọn rồi ném lại nguyên lỗi.
+            dir.delete() // Chỉ xoá được khi thư mục rỗng: thư mục đang có game khác thì còn nguyên.
+            throw e
+        }
         if (!ArchiveExtractor.isArchive(tmp)) return ImportResult(dir)
         return extractInPlace(dir, passwords, progress, context)
     }
@@ -150,7 +192,7 @@ object Importer {
             step("mo-file")
             (context.contentResolver.openInputStream(uri) ?: throw IOException("Không mở được file")).use { input ->
                 step("chep-file")
-                dest.outputStream().use { input.copyTo(it) }
+                writeWhole(dest) { input.copyTo(it) }
             }
         }.getOrThrow()
     }
@@ -175,13 +217,13 @@ object Importer {
         val error = extractOp(context, archive.name) { stage -> ArchiveExtractor.extract(archive, work, passwords, progress, stage) }
         if (error != null) {
             work.deleteRecursively()
-            return ImportResult(dir, error.message)
+            return ImportResult(dir, extractMessage(error))
         }
         // Chuyển ra thư mục game TRƯỚC khi xoá bất cứ thứ gì: `renameTo` hỏng (thiếu quyền, tên đích đã bị chiếm)
         // mà vẫn xoá thư mục tạm thì tệp vừa giải nén của người chơi mất luôn, không có đường lấy lại.
         val moveError = moveOut(context, work, dir, archive.name)
         if (moveError != null) {
-            return ImportResult(dir, moveError.message ?: "Không chuyển được tệp giải nén ra thư mục game")
+            return ImportResult(dir, extractMessage(moveError))
         }
         archive.delete()
         work.deleteRecursively()

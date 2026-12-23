@@ -26,6 +26,8 @@ object SevenZipExtractor {
             } catch (e: IOException) { // diag: bỏ qua — giữ lỗi cuối rồi đổi thành PasswordException ở dưới, không nuốt.
                 last = e
                 ArchiveExtractor.clearExtractTarget(target, stage)
+                // Hết chỗ không phải sai mật khẩu: báo đúng nguyên nhân, đừng thử tiếp mật khẩu khác.
+                if (ArchiveExtractor.isNoSpace(e)) throw e
             }
         }
         throw if (candidates.size == 1 || last is org.apache.commons.compress.PasswordRequiredException) {
@@ -45,6 +47,7 @@ object SevenZipExtractor {
         builder.get().use { zip ->
             stage?.at("doc-danh-sach")
             val total = zip.entries.sumOf { if (it.isDirectory) 0L else it.size }.coerceAtLeast(1)
+            ArchiveExtractor.requireSpace(target, total, stage)
             val tracker = ArchiveExtractor.Tracker(progress)
             var done = 0L
             val buf = ByteArray(256 * 1024)
