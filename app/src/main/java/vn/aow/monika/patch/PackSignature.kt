@@ -11,10 +11,10 @@ import vn.aow.monika.config.ConfigSignature
  */
 object PackSignature {
     /**
-     * Khóa công khai Ed25519 (64 hex) của kênh ký gói, tách hẳn khóa config [A111]. Rỗng khi chủ repo chưa tạo khóa:
-     * lúc đó app không gắn nhãn, gói ghép bình thường.
+     * Khóa công khai Ed25519 (64 hex) của kênh ký gói, tách hẳn khóa config [A111]. Khóa bí mật chỉ nằm ở secret của
+     * Environment `ky-goi`. Để rỗng thì app không gắn nhãn, gói ghép bình thường.
      */
-    const val PACK_ED25519_PUBKEY_HEX = ""
+    const val PACK_ED25519_PUBKEY_HEX = "55ebef3f8c6dc0852905ab6f5f944d91f0d2f6c9e88ecc61a1face905ecef390"
 
     /** Tiền tố tách miền: chữ ký gói không dùng được vào việc khác. */
     const val DOMAIN = "monika-pack-sig-v1\n"
