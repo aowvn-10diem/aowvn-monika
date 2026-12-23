@@ -2,6 +2,7 @@ package vn.aow.monika.pc
 
 import vn.aow.monika.library.NdsContent
 import java.io.File
+import kotlin.concurrent.thread
 
 /** Chạy game bằng RetroArch đóng kèm, như một chương trình riêng. */
 class RetroArch(
@@ -31,6 +32,8 @@ class RetroArch(
         // Không ghi được sổ save thì dừng, không mở game rồi ghi đè save của game khác.
         val slot = runCatching { slots.slotOf(game, library) }.getOrElse { return Result.Failed("Không chuẩn bị được chỗ lưu save: ${it.message}") }
         writeConfigs(slot)
+        // Hỏng ở đây không ảnh hưởng ván đang chơi; lần mở sau tính lại.
+        thread(isDaemon = true, name = "bam-game") { runCatching { slots.remember(game) } }
         val out = File(data.logs, "lan-choi-cuoi.txt")
         val code = runCatching {
             ProcessBuilder(command(core, rom, extraArgs)).directory(home).redirectErrorStream(true).redirectOutput(out).start().waitFor()

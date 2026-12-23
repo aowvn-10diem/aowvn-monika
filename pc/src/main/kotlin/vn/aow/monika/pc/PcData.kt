@@ -1,6 +1,7 @@
 package vn.aow.monika.pc
 
 import java.io.File
+import java.io.Writer
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.Properties
@@ -45,9 +46,11 @@ class PcData(val dir: File = defaultDir()) {
     }
 }
 
+internal fun Properties.storeSafely(file: File) = file.replaceSafely { store(it, null) }
+
 /** Ghi ra tệp tạm rồi đổi tên: tắt máy giữa chừng thì tệp cũ vẫn còn nguyên. */
-internal fun Properties.storeSafely(file: File) {
-    val temp = File(file.parentFile, "${file.name}.tam")
-    temp.writer(Charsets.UTF_8).use { store(it, null) }
-    Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+internal fun File.replaceSafely(write: (Writer) -> Unit) {
+    val temp = File(parentFile, "$name.tam")
+    temp.writer(Charsets.UTF_8).use(write)
+    Files.move(temp.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
 }

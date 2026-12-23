@@ -117,16 +117,65 @@ class PcTest {
         assertEquals("B chơi tiếp", File(data.saves, "Zelda.srm").readText())
     }
 
-    @Test fun movedGameKeepsItsSaveButMissingDriveDoesNotLoseIt() {
+    /** Đổi tên thư mục game hay ổ rời đổi chữ: mỗi game phải thấy đúng save của mình, mở theo thứ tự nào cũng vậy. */
+    @Test fun movedTwinsKeepTheirOwnSaves() {
+        for (hashedWhilePlaying in listOf(true, false)) for (originalFirst in listOf(true, false)) {
+            val case = "băm=$hashedWhilePlaying, bản gốc trước=$originalFirst"
+            val root = tmp.newFolder()
+            fun at(dir: String, fill: Byte) = File(root, "$dir/Zelda.nds").let {
+                it.parentFile.mkdirs(); it.writeBytes(ByteArray(64) { fill }); PcGame("Zelda", PcCatalog.systems.first(), it)
+            }
+            val data = PcData(File(root, "d"))
+            val before = listOf(at("E/goc", 1), at("E/viet-hoa", 2))
+            val saves = before.map { g ->
+                SaveSlots(data).run { slotOf(g, before).also { if (hashedWhilePlaying) remember(g) } }.also { File(data.saves, "$it/Zelda.srm").apply { parentFile.mkdirs() }.writeText(g.file.parentFile.name) }
+            }
+            assertEquals(case, 2, saves.toSet().size)
+            assertTrue(File(root, "E").renameTo(File(root, "F")))
+            val after = before.map { it.copy(file = File(root, "F/${it.file.parentFile.name}/Zelda.nds")) }
+            for (g in if (originalFirst) after else after.reversed()) {
+                assertEquals(case, g.file.parentFile.name, File(data.saves, "${SaveSlots(data).slotOf(g, after)}/Zelda.srm").readText())
+            }
+        }
+    }
+
+    @Test fun missingDriveDoesNotGiveItsSaveAway() {
         val data = PcData(File(tmp.root, "d"))
         val old = game("A/Zelda.nds", 5)
         val slots = SaveSlots(data)
         slots.slotOf(old, listOf(old))
+        slots.remember(old)
         old.file.delete()
-        val other = game("C/Zelda.nds", 9)
+        val other = game("C/Zelda.nds", 5).apply { file.writeText("khác!") }
         assertTrue("ổ rời của game cũ đang rút: game khác không được chiếm save", slots.slotOf(other, listOf(other)).isNotEmpty())
         val moved = game("B/Zelda.nds", 5)
         assertEquals("dời thư mục thì vẫn là game cũ", "", slots.slotOf(moved, listOf(moved, other)))
+    }
+
+    /** Vá Việt hóa đè lên tệp cũ: vẫn là chỗ save cũ, và sổ phải nhận ra nội dung mới khi tệp bị dời sau đó. */
+    @Test fun patchedInPlaceKeepsSaveAndIsRecognisedLater() {
+        val data = PcData(File(tmp.root, "d"))
+        val g = game("A/Zelda.nds", 5)
+        val slots = SaveSlots(data)
+        slots.slotOf(g, listOf(g)); slots.remember(g)
+        g.file.writeText("đã vá Việt hóa")
+        g.file.setLastModified(1_000_000)
+        assertEquals("", slots.slotOf(g, listOf(g)))
+        slots.remember(g)
+        val moved = File(tmp.root, "B").apply { mkdirs() }.resolve("Zelda.nds").also { g.file.renameTo(it) }
+        assertEquals("", slots.slotOf(g.copy(file = moved), listOf(g.copy(file = moved))))
+    }
+
+    @Test fun identicalCopyBringsTheSaveAlong() {
+        val data = PcData(File(tmp.root, "d"))
+        val a = game("A/Zelda.nds", 5)
+        val slots = SaveSlots(data)
+        slots.slotOf(a, listOf(a))
+        File(data.saves, "Zelda.srm").writeText("đang chơi")
+        val b = game("B/Zelda.nds", 5)
+        val slot = slots.slotOf(b, listOf(a, b))
+        assertTrue(slot.isNotEmpty())
+        assertEquals("đang chơi", File(data.saves, "$slot/Zelda.srm").readText())
     }
 
     @Test fun retroArchWritesIntoTheSlot() {
