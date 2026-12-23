@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dựng icon 512×512 và ảnh bìa 1024×500 cho hồ sơ Google Play từ logo "Cáo sau tay cầm".
+"""Dựng icon 512×512 và ảnh bìa 1024×500 cho hồ sơ Google Play từ logo "Mặt cáo là tay cầm".
 
 Không dùng tên, ảnh hay nhân vật của game nào. Chạy lại được: `python3 scripts/tao-anh-cua-hang.py`.
 Đầu vào: docs/play/anh/nguon-*.webp (cáo kính lỏng, chữ Monika, hai ảnh nền),
