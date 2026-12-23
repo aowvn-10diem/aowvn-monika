@@ -374,6 +374,7 @@ class RetroActivity : ComponentActivity() {
                 }
             }
             // V112: tải/chuẩn bị lõi là bước mở game → lỗi thật để lại op-fail; mất mạng chỉ ghi vệt.
+            // V212: lỗi tự khai là chuyện thường ([vn.aow.monika.diag.KnownFailure], vd. hủy tải lõi bản Play) cũng chỉ ghi vệt.
             // #714: bước riêng cho đoạn chuẩn bị/tải lõi — lỗi Java ở đây (mạng, giải nén, ghi đĩa) trước
             // đây vẫn báo "start", giờ báo đúng bước; lỗi riêng của core vẫn do `core-download-failed` ghi sau.
             Diagnostics.stage(this@RetroActivity, "retro:chuan-bi-loi")

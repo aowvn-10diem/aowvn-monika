@@ -2,9 +2,17 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
-## [v0.8.22](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.22) (Bản thử)
+## [v0.8.23](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.23) (Bản ổn định)
+<!-- bien-tap: v0.8.23 -->
+> Phát hành ngày 22/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 22/12/2026 (UTC).
+
+- **Mới:** Trang chủ làm lại: bài nổi bật vuốt ngang, lối tắt hệ máy, Tiếp tục chơi, Mới đăng, gợi ý "Hôm nay chơi gì" và các kệ game theo hệ máy. ([#836](https://github.com/aowvn-10diem/aowvn-monika/pull/836))
+- **Mới:** Menu "Vá Việt hóa" nhận cả tệp bản vá .xdelta / .vcdiff (thêm PPF, APS, RUP); chọn sai tệp gốc thì app báo lỗi dễ hiểu. ([#831](https://github.com/aowvn-10diem/aowvn-monika/pull/831))
+- Nội bộ: chuẩn bị bản Google Play ([#817](https://github.com/aowvn-10diem/aowvn-monika/pull/817), [#834](https://github.com/aowvn-10diem/aowvn-monika/pull/834), [#835](https://github.com/aowvn-10diem/aowvn-monika/pull/835)); chuẩn bị ký gói Việt hóa ([#832](https://github.com/aowvn-10diem/aowvn-monika/pull/832)).
+
+## [v0.8.22](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.22) (Bản ổn định)
 <!-- bien-tap: v0.8.22 -->
-> Phát hành ngày 22/12/2026 (UTC) dạng bản thử.
+> Phát hành ngày 22/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 22/12/2026 (UTC).
 
 - **Mới:** Màn chào lần đầu giúp bạn chơi game đầu tiên chỉ sau vài chạm; app không còn xin quyền ngay lúc mở. ([#811](https://github.com/aowvn-10diem/aowvn-monika/pull/811))
 - **Mới:** Đang chơi bằng tay cầm: giữ Select + Start (hoặc bấm Mode) để mở menu lưu, nạp, thoát. ([#821](https://github.com/aowvn-10diem/aowvn-monika/pull/821))

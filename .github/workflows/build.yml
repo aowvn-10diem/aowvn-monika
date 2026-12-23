@@ -94,3 +94,27 @@ jobs:
           name: AowVN-Monika-debug
           path: app/build/outputs/apk/*/debug/*.apk
           retention-days: 1   # mỗi bản 83 MB; hạn mức lưu trữ Actions từng đầy
+
+  # lintVital chặn bản release: assembleDebug không chạy nó, nên lỗi chỉ lộ lúc dựng APK/AAB phát hành.
+  # Nằm trong workflow Build để check bắt buộc `gate` đợi luôn cả job này.
+  lint-release:
+    name: lintVital (hai bản)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        with: {cache-provider: basic}
+      - name: Cài NDK cho J2ME Loader
+        run: bash scripts/ci-install-j2me-ndk.sh
+      - name: lintVital bản GitHub và bản Play
+        run: ./gradlew lintVitalGithubRelease lintVitalPlayRelease --continue --console=plain
+      # AAB gửi Play chia mỗi lõi một module (bundle-play.yml). Kiểm phần đó ngay trên PR, không cần dựng lõi thật.
+      - name: Bản Play chia module lõi (thư viện không trùng, module đủ tệp build)
+        run: ./gradlew :app:checkPlayReleaseLibraries lintVitalPlayRelease -Pmonika.playModules=true --continue --console=plain

@@ -7,7 +7,8 @@
     <!-- V212: bản Play không chạy dịch vụ nền dataSync. Ba worker dùng nó (ImportWorker, CorePrefetchWorker,
          PackWorker) chỉ được xếp từ lượt tải của bản GitHub hoặc khi catalog có link gói (catalog Play để trống),
          nên bản Play không khai quyền và loại dịch vụ, khỏi phải khai báo dịch vụ nền trên Play Console.
-         Nối lại một worker trên vào bản Play thì phải khai lại cả quyền lẫn foregroundServiceType. -->
+         ImportWorker và CorePrefetchWorker ở bản Play không vào chế độ nền trước (library/WorkerForeground.kt);
+         muốn chạy nền trước thì phải khai lại cả quyền lẫn foregroundServiceType. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" tools:node="remove" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" tools:node="remove" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" tools:node="remove" />
@@ -75,6 +76,8 @@
             </intent-filter>
         </activity>
         <activity android:name=".runner.RetroActivity" android:process=":game" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|layoutDirection|keyboard|keyboardHidden|navigation" android:screenOrientation="fullUser" android:theme="@style/Theme.Monika.Fullscreen" />
+        <!-- V212 PR 2b: hộp thoại "đồng ý tải" của Google Play khi cài module lõi tải khi cần. -->
+        <activity android:name=".runner.CoreModuleConfirmActivity" android:exported="false" android:excludeFromRecents="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".runner.EnginePrepActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|layoutDirection|keyboard|keyboardHidden|navigation" android:theme="@style/Theme.Monika.Fullscreen" />
         <activity android:name=".notify.NotificationOpenActivity" android:exported="false" android:noHistory="true" android:theme="@android:style/Theme.NoDisplay" />
         <activity android:name=".runner.RgssGameActivity" android:enableOnBackInvokedCallback="false" android:process=":game" android:taskAffinity="com.aow.monika.rgss" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|layoutDirection|keyboard|keyboardHidden|navigation" android:screenOrientation="sensorLandscape" android:windowSoftInputMode="adjustPan" android:exported="false" android:theme="@style/Theme.Monika.Fullscreen" />
