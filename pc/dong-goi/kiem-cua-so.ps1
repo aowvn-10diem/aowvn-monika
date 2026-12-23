@@ -36,9 +36,10 @@ function Mo($tiLe) {
   Remove-Item Env:JAVA_TOOL_OPTIONS
   for ($i = 0; $i -lt 60; $i++) {
     Start-Sleep -Milliseconds 500
-    $p.Refresh()
     if ($p.HasExited) { throw "App tự tắt, mã $($p.ExitCode)" }
-    if ($p.MainWindowTitle -eq 'AowVN Monika') { Start-Sleep 6; $p.Refresh(); return $p }
+    # Trình mở app của jpackage tự chạy lại chính nó, nên cửa sổ nằm ở tiến trình con.
+    $co = Get-Process MonikaPC -ErrorAction Ignore | Where-Object MainWindowTitle -eq 'AowVN Monika' | Select-Object -First 1
+    if ($co) { Start-Sleep 6; $co.Refresh(); return $co }
   }
   # Không mở được: ghi đủ dấu vết để biết app đang kẹt ở đâu.
   [void](Chup "khong-mo-duoc-$tiLe")
