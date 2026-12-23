@@ -2,10 +2,16 @@ name: Build
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]   # nhánh khác đã được dựng qua pull_request; dựng cả hai làm nghẽn hàng chờ
     paths-ignore: ["docs/**", "**/*.md"]   # commit chỉ sửa tài liệu không cần chạy Gradle (V11)
   pull_request:
     paths-ignore: ["docs/**", "**/*.md"]
+
+# Head mới của PR hủy lượt cũ. Lượt ngoài PR (main, chạy tay, lịch) có nhóm riêng nên không bao giờ bị hủy:
+# phát hành cần xanh đúng SHA.
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -20,8 +26,8 @@ jobs:
           persist-credentials: false
       - name: Chặn handler nuốt lỗi mới (V113, offline)
         env:
-          # Trên nhánh phụ (ref != refs/heads/main), luôn so với merge-base của origin/main (0000..00)
-          # để push và pull_request cùng một gốc so sánh, không vỡ khi rebase/force-push (#656) và không lọt lỗi ở commit thứ 2.
+          # push chỉ còn main (so với commit trước); pull_request so với gốc PR; thiếu cả hai thì so với merge-base
+          # của origin/main (0000..00), không vỡ khi rebase (#656) và không lọt lỗi ở commit thứ 2.
           DIAG_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || '0000000000000000000000000000000000000000' }}
           DIAG_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
           DIAG_EVENT: ${{ github.event_name }}

@@ -766,6 +766,22 @@ class WorkflowSecurityTest(unittest.TestCase):
             build_yml,
         )
 
+    def test_a120_only_pull_request_runs_are_cancelled(self):
+        """Lượt trên main không được hủy (kể cả lượt đang chờ): nhóm ngoài PR phải riêng theo run_id."""
+        for name in ("build.yml", "coverage.yml", "codeql.yml", "check-renpy-pack.yml", "engine-signals.yml",
+                     "nds-flow.yml", "rgss-real-games.yml", "user-report.yml"):
+            wf = yaml.safe_load((WORKFLOWS_DIR / name).read_text(encoding="utf-8"))
+            conc = wf.get("concurrency") or {}
+            self.assertEqual(conc.get("cancel-in-progress"), "${{ github.event_name == 'pull_request' }}", name)
+            self.assertTrue(
+                str(conc.get("group", "")).endswith("-${{ github.event.pull_request.number || github.run_id }}"), name)
+
+    def test_a120_build_pushes_only_main(self):
+        wf = yaml.safe_load((WORKFLOWS_DIR / "build.yml").read_text(encoding="utf-8"))
+        on = wf.get("on", wf.get(True))
+        self.assertEqual(on["push"]["branches"], ["main"])
+        self.assertIn("pull_request", on)
+
 
 if __name__ == "__main__":
     unittest.main()
