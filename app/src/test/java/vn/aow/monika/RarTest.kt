@@ -102,6 +102,67 @@ class RarTest {
         assertTrue("$e", e is ArchiveExtractor.MissingPartException)
     }
 
+    /**
+     * Bộ RAR4 tự dựng, không có khối kết thúc (bộ cũ hay gặp): 7-Zip luôn hỏi thêm một phần sau phần cuối.
+     * [encrypted]: đánh dấu có mật khẩu nhưng nội dung là byte vô nghĩa, nên mật khẩu nào cũng sai.
+     */
+    private fun oldRarSet(names: List<String>, encrypted: Boolean = false): List<File> {
+        val data = ByteArray(names.size * 3_008) { (it * 31 + it / 251).toByte() }
+        fun crc(bytes: ByteArray) = java.util.zip.CRC32().apply { update(bytes) }.value.toInt()
+        fun block(type: Int, flags: Int, body: (java.nio.ByteBuffer) -> Unit): ByteArray {
+            val b = java.nio.ByteBuffer.allocate(200).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            b.position(2)
+            b.put(type.toByte()).putShort(flags.toShort()).putShort(0)
+            body(b)
+            val out = b.array().copyOf(b.position())
+            java.nio.ByteBuffer.wrap(out).order(java.nio.ByteOrder.LITTLE_ENDIAN).putShort(5, out.size.toShort())
+            val sum = crc(out.copyOfRange(2, out.size))
+            out[0] = sum.toByte(); out[1] = (sum shr 8).toByte()
+            return out
+        }
+        val dir = tmp.newFolder()
+        return names.mapIndexed { i, name ->
+            val piece = data.copyOfRange(i * 3_008, (i + 1) * 3_008)
+            val last = i == names.lastIndex
+            val newNames = if (names[0].contains(".part")) 0x10 else 0
+            val main = block(0x73, 0x01 or newNames or (if (i == 0) 0x100 else 0)) { it.putShort(0).putInt(0) }
+            val flags = 0x8000 or (if (i > 0) 1 else 0) or (if (last) 0 else 2) or (if (encrypted) 0x404 else 0)
+            val file = block(0x74, flags) {
+                it.putInt(piece.size).putInt(data.size).put(2).putInt(crc(if (last) data else piece)).putInt(0x5A21_0000)
+                    .put(29).put(0x30).putShort(8).putInt(0x20).put("game.gba".toByteArray())
+                if (encrypted) it.putLong(0x1122334455667788)
+            }
+            File(dir, name).apply { writeBytes(byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00) + main + file + piece) }
+        }
+    }
+
+    private val oldNames = listOf(listOf("Bo.rar", "Bo.r00", "Bo.r01"), listOf("Bo.part1.rar", "Bo.part2.rar", "Bo.part3.rar"))
+
+    @Test fun boRarCuDuPhanGiaiRaGameDuKhongCoKhoiKetThuc() {
+        for (names in oldNames) {
+            val out = tmp.newFolder()
+            SevenZipNative.extract(oldRarSet(names), out, listOf("aowvn.org"))
+            assertEquals(names[1], 9_024L, File(out, "game.gba").length())
+        }
+    }
+
+    @Test fun boRarCuThieuPhanCuoiVanBaoThieuPhan() {
+        for (encrypted in listOf(false, true)) for (names in oldNames) {
+            val parts = oldRarSet(names, encrypted)
+            parts.last().delete()
+            val e = runCatching { SevenZipNative.extract(parts.dropLast(1), tmp.newFolder(), listOf("aowvn.org")) }.exceptionOrNull()
+            assertTrue("${names[1]} $encrypted: $e", e is ArchiveExtractor.MissingPartException)
+        }
+    }
+
+    /** Đủ phần mà sai mật khẩu: hỏi mật khẩu, không bảo người chơi tải thêm phần không có thật. */
+    @Test fun boRarCuDuPhanSaiMatKhauThiHoiMatKhau() {
+        for (names in oldNames) {
+            val e = runCatching { SevenZipNative.extract(oldRarSet(names, encrypted = true), tmp.newFolder(), listOf("sai-1", "sai-2")) }.exceptionOrNull()
+            assertTrue("${names[1]}: $e", e is ArchiveExtractor.PasswordException)
+        }
+    }
+
     @Test fun bo7zCatDeuThieuPhanCuoiBaoThieuPhan() {
         val parts = only(res7z("split.7z.001"), res7z("split.7z.002"))
         // Phần cuối giữ mục lục của tệp nén: cụt phần này thì không mở được.
