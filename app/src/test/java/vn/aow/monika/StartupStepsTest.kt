@@ -69,4 +69,22 @@ class StartupStepsTest {
         assertFalse(StartupSteps.runSuspend(app, StartupSteps.CONFIG_REFRESH) { throw IllegalArgumentException("giả") })
         assertEquals(1, startupFails().size)
     }
+
+    @Test fun gameProcessesAreRecognisedMainProcessIsNot() {
+        assertTrue(StartupSteps.isGameProcess("com.aow.monika.play:game"))
+        assertTrue(StartupSteps.isGameProcess("com.aow.monika:midlet"))
+        assertFalse(StartupSteps.isGameProcess("com.aow.monika"))
+        assertFalse(StartupSteps.isGameProcess(""))
+    }
+
+    /** #739: việc nặng lúc khởi động chờ tới khi có màn mở, và chỉ chạy một lần dù mở thêm màn. */
+    @Test fun firstActivityRunsBlockOnceOnly() {
+        var runs = 0
+        StartupSteps.onFirstActivity(app) { runs++ }
+        assertEquals("chưa có màn nào mở thì chưa chạy", 0, runs)
+        org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).create()
+        assertEquals(1, runs)
+        org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).create()
+        assertEquals("mở màn thứ hai không chạy lại", 1, runs)
+    }
 }

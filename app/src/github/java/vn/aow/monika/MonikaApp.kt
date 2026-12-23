@@ -57,22 +57,12 @@ open class MonikaApp : Application(), coil.ImageLoaderFactory {
         runOptionalStep(StartupSteps.MIDLET_DIAG) { vn.aow.monika.diag.MidletDiagnostics.install(this) }
         // Tiến trình ":midlet" chỉ để chạy game Java → không đặt lịch/tải cấu hình ở đó.
         if (isGameProcess()) return
-        // Quét sẵn thư viện ở nền → mở tab Thư viện / "Đang chơi dở" hiện ngay.
-        scope.launch(Dispatchers.IO) {
-            runOptionalStep(StartupSteps.LIBRARY_SCAN) { AppGraph.library.list() }
-            // Ghép bản Việt hóa: báo "có bản Việt hóa" (không gọi mạng); lỗi nào cũng không làm hỏng khởi động.
-            runOptionalStep(StartupSteps.GHEP_OFFER) {
-                vn.aow.monika.ghep.GhepOfferCheck.run(this@MonikaApp, AppGraph.library.cached.orEmpty(), AppGraph.config.current)
-            }
-        }
+        // #739: việc nặng chỉ chạy khi người chơi mở app (activity đầu tiên), không chạy khi WorkManager đánh thức ở nền.
+        StartupSteps.onFirstActivity(this) { warmUpForUi() }
         runOptionalStep(StartupSteps.CHANNELS) { Notifier.createChannels(this) }
-        // Làm nóng hồ sơ tài khoản → điểm danh hiện tức thì.
-        // diag: bỏ qua lỗi làm nóng hồ sơ — gọi mạng, màn Tài khoản tự tải lại và báo lỗi riêng.
-        scope.launch(Dispatchers.IO) { runCatching { AppGraph.aow.cachedProfile(); if (AppGraph.account.session.value != null) AppGraph.aow.profile() } }
         // V193 G1: chỉ đặt lịch thăm dò bài mới khi người dùng bật bài viết.
         syncFeedSchedule()
         runOptionalStep(StartupSteps.CACHE_CLEAN) { CacheCleanWorker.schedule(this) }
-        scope.launch(Dispatchers.IO) { runOptionalStep(StartupSteps.STORAGE_CLEAN) { StorageCleaner.clean(this@MonikaApp) } }
         // Lần đầu: tải sẵn các lõi phổ biến (GBA, NES...) kèm thông báo; đã đủ lõi thì worker thoát ngay.
         enqueueCorePrefetch()
         scope.launch {
@@ -99,6 +89,22 @@ open class MonikaApp : Application(), coil.ImageLoaderFactory {
                 }
             }
         }
+    }
+
+    /** Quét sẵn thư viện, gợi ý Việt hóa, làm nóng hồ sơ, dọn bộ nhớ: chỉ khi có màn mở (xem [StartupSteps.onFirstActivity]). */
+    private fun warmUpForUi() {
+        // Quét sẵn thư viện ở nền → mở tab Thư viện / "Đang chơi dở" hiện ngay.
+        scope.launch(Dispatchers.IO) {
+            runOptionalStep(StartupSteps.LIBRARY_SCAN) { AppGraph.library.list() }
+            // Ghép bản Việt hóa: báo "có bản Việt hóa" (không gọi mạng); lỗi nào cũng không làm hỏng khởi động.
+            runOptionalStep(StartupSteps.GHEP_OFFER) {
+                vn.aow.monika.ghep.GhepOfferCheck.run(this@MonikaApp, AppGraph.library.cached.orEmpty(), AppGraph.config.current)
+            }
+        }
+        // Làm nóng hồ sơ tài khoản → điểm danh hiện tức thì.
+        // diag: bỏ qua lỗi làm nóng hồ sơ — gọi mạng, màn Tài khoản tự tải lại và báo lỗi riêng.
+        scope.launch(Dispatchers.IO) { runCatching { AppGraph.aow.cachedProfile(); if (AppGraph.account.session.value != null) AppGraph.aow.profile() } }
+        scope.launch(Dispatchers.IO) { runOptionalStep(StartupSteps.STORAGE_CLEAN) { StorageCleaner.clean(this@MonikaApp) } }
     }
 
     /**

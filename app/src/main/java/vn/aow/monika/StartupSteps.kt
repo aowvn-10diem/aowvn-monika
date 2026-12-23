@@ -1,6 +1,9 @@
 package vn.aow.monika
 
+import android.app.Activity
+import android.app.Application
 import android.content.Context
+import android.os.Bundle
 import kotlinx.coroutines.CancellationException
 import vn.aow.monika.diag.Diagnostics
 
@@ -31,6 +34,33 @@ object StartupSteps {
     const val STORAGE_CLEAN = "don-bo-nho"
     const val CORE_PREFETCH = "tai-san-loi"
     const val CONFIG_REFRESH = "lam-moi-cau-hinh"
+
+    /**
+     * #739: tiến trình chạy game (`:game` libretro/Ren'Py…, `:midlet` game Java) chỉ cần đồ thị thành phần; quét thư viện,
+     * gợi ý Việt hóa, đặt lịch… ở đó chỉ tốn CPU và RAM của game. Tên tiến trình rỗng (API < 28) = tiến trình chính.
+     */
+    fun isGameProcess(processName: String): Boolean = processName.endsWith(":game") || processName.endsWith(":midlet")
+
+    /**
+     * #739 (Android tắt app vì dùng quá nhiều tài nguyên, bước cuối `app-start`): khi WorkManager hay một broadcast
+     * đánh thức tiến trình ở nền thì không có màn nào mở, việc nặng lúc khởi động (quét thư viện, dọn bộ nhớ, gọi mạng
+     * làm nóng hồ sơ) chạy ở nền là phí CPU và lượt gọi Worker. Hàm này chạy [block] đúng một lần, ngay khi activity
+     * đầu tiên của tiến trình được tạo (người chơi mở app), trên luồng chính; [block] tự đẩy việc nặng sang luồng nền.
+     */
+    fun onFirstActivity(app: Application, block: () -> Unit) {
+        app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, state: Bundle?) {
+                app.unregisterActivityLifecycleCallbacks(this)
+                block()
+            }
+            override fun onActivityStarted(activity: Activity) {}
+            override fun onActivityResumed(activity: Activity) {}
+            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivityStopped(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
+    }
 
     /** Chạy [block]; trả `true` nếu xong, `false` nếu lỗi (đã ghi báo cáo). */
     fun run(c: Context, name: String, block: () -> Unit): Boolean =
