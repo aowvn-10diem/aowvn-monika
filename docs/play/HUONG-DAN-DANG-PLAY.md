@@ -70,7 +70,9 @@ Có hai khóa:
 
 Bản Play có chứng thư riêng, khác bản GitHub. Hai bản vẫn cài song song được vì khác tên gói; save không tự chuyển giữa hai bản (chuyển bằng Xuất/Nhập save).
 
-Khóa tải lên bị mất hay lộ thì xin Google đặt lại trong trang App signing, người chơi không bị ảnh hưởng ([trợ giúp Google](https://support.google.com/googleplay/android-developer/answer/9842756)). Muốn dùng khóa tải lên riêng thay vì khóa GitHub: xem Phụ lục.
+Khóa tải lên bị mất hay lộ thì xin Google đặt lại trong trang App signing; người chơi bản Play không bị ảnh hưởng vì họ nhận bản ký bằng khóa của Google ([trợ giúp Google](https://support.google.com/googleplay/android-developer/answer/9842756)).
+
+**Lưu ý trước khi chọn:** ở đường này khóa tải lên **chính là khóa ký bản GitHub**. Nếu khóa đó lộ, kẻ giữ nó ký được bản cập nhật giả cho người đang dùng bản GitHub, và Google đặt lại khóa tải lên không cứu được bản GitHub. Muốn tách hai khóa: dùng khóa tải lên riêng theo Phụ lục.
 
 ## Bước 4. Khai báo trong "Set up your app"
 

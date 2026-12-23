@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """A85: kiểm tĩnh bảo mật toàn bộ workflow GitHub Actions (cần PyYAML để kiểm cấu trúc)."""
 from pathlib import Path
+import hashlib
 import json
 import re
 import sys
@@ -23,6 +24,9 @@ APP_GRADLE = Path(__file__).resolve().parents[1] / "app/build.gradle.kts"
 # (xem `test_workflow_floor_never_below_main_baseline`).
 MIN_WORKFLOWS = 48
 MIN_WORKFLOWS_FLOOR = 40
+
+# SHA-256 đoạn lệnh bước ký AAB trong bundle-play.yml (bước duy nhất cầm khóa).
+BUNDLE_PLAY_SIGNING_SHA256 = "989f449b078a97edf398a1e9cf29814be398be18cc71175b09569a3d4e633ed6"
 
 # A85/V196: allowlist tải của bản phát hành phải RỖNG, biến môi trường chỉ được dùng cho bản debug.
 ENV_EXTRA_HOSTS = 'System.getenv("MONIKA_EXTRA_DOWNLOAD_HOSTS")'
@@ -564,6 +568,7 @@ class WorkflowSecurityTest(unittest.TestCase):
         self.assertEqual(job["needs"], ["chuan-bi", "aab"])
         self.assertTrue(job["if"].endswith("&& inputs.ky"), "job ký phải bị chặn bởi input `ky`")
         self.assertNotIn("||", job["if"])
+        self.assertEqual(job.get("environment"), "google-play-aab", "giữ chỗ sếp đặt người duyệt")
         uses = [str(s["uses"]).split("@")[0] for s in job["steps"] if "uses" in s]
         self.assertEqual(uses, ["actions/download-artifact", "actions/upload-artifact"], "job ký không checkout")
         runs = "\n".join(str(s.get("run", "")) for s in job["steps"])
@@ -573,14 +578,25 @@ class WorkflowSecurityTest(unittest.TestCase):
         self.assertEqual(len(with_secrets), 1, "bí mật ký chỉ được đưa vào đúng 1 bước")
         signing = with_secrets[0]
         self.assertNotIn("uses", signing)
-        self.assertEqual(text.count("secrets."), len(signing["env"]))
+        # Cả workflow chỉ nhắc `secrets` ở env của bước ký, đúng dạng secrets.MONIKA_* (chặn toJSON, secrets['…']).
+        self.assertEqual(yaml.safe_dump(document).lower().count("secrets"), len(signing["env"]))
         release = (WORKFLOWS_DIR / "release.yml").read_text(encoding="utf-8")
-        for name in re.findall(r"secrets\.(\w+)", text):
-            self.assertTrue(name.startswith("MONIKA_"), name)
-            self.assertIn(f"secrets.{name}", release, "chỉ dùng bí mật ký sẵn có của release.yml")
+        for value in signing["env"].values():
+            match = re.fullmatch(r"\$\{\{ secrets\.(MONIKA_\w+) \}\}", value)
+            self.assertIsNotNone(match, value)
+            self.assertIn(f"secrets.{match.group(1)}", release, "chỉ dùng bí mật ký sẵn có của release.yml")
         for needed in ("trap 'rm -f \"$KHOA\"' EXIT", "-storepass:env MONIKA_KEYSTORE_PASSWORD",
                        "-keypass:env MONIKA_KEY_PASSWORD", "-sigfile MONIKA"):
             self.assertIn(needed, signing["run"])
+        # Tệp khóa chỉ được: đặt đường dẫn, trap xóa, ghi ra, đưa cho jarsigner.
+        self.assertEqual(signing["run"].count("KHOA"), 4, "không thêm chỗ dùng tệp khóa")
+        # Ghim cả bước cầm khóa: sửa một chữ cũng phải sửa test này, người duyệt thấy.
+        self.assertEqual(hashlib.sha256(signing["run"].encode("utf-8")).hexdigest(), BUNDLE_PLAY_SIGNING_SHA256,
+                         "bước ký đã đổi: soi kỹ rồi cập nhật BUNDLE_PLAY_SIGNING_SHA256")
+        for step in job["steps"]:
+            if "run" in step:
+                self.assertIn("grep -v / <<<\"$TEN\"", step["run"], "cả hai bước phải kiểm tệp là AAB")
+                self.assertIn("grep -qxF base/manifest/AndroidManifest.xml <<<\"$TEN\"", step["run"])
         config = json.loads((WORKFLOWS_DIR.parent.parent / "config" / "monika-config.json").read_text(encoding="utf-8"))
         self.assertEqual(job["env"]["CERT_CHUAN"], config["security"]["officialCertSha256"])
         self.assertIn("jar verified", runs)

@@ -269,6 +269,11 @@ jobs:
           SHORT=${SELECTED_SHA:0:7}
           VAO="$RUNNER_TEMP/chua-ky/aowvn-monika-play-$SHORT-chua-ky.aab"
           test -s "$VAO" || { echo "::error::Không thấy AAB chưa ký"; exit 1; }
+          # Khóa này cũng ký bản GitHub: chỉ ký tệp đúng cấu trúc AAB. APK cần AndroidManifest.xml ở gốc.
+          TEN=$(unzip -Z1 "$VAO")
+          [ "$(grep -v / <<<"$TEN" || true)" = BundleConfig.pb ] \
+            && grep -qxF base/manifest/AndroidManifest.xml <<<"$TEN" \
+            || { echo "::error::Tệp cần ký không phải AAB"; exit 1; }
           mkdir "$RUNNER_TEMP/da-ky"
           KHOA="$RUNNER_TEMP/monika-tai-len.jks"
           trap 'rm -f "$KHOA"' EXIT
@@ -285,6 +290,11 @@ jobs:
           VERIFY=$(jarsigner -J-Duser.language=en -verify "$AAB" 2>&1) || { echo "::error::jarsigner -verify lỗi"; exit 1; }
           grep -q 'jar verified' <<<"$VERIFY" || { echo "::error::AAB chưa được ký"; exit 1; }
           if grep -q 'unsigned entries' <<<"$VERIFY"; then echo "::error::AAB còn tệp chưa ký"; exit 1; fi
+          # Kiểm lại cấu trúc trên chính tệp sắp đưa ra (do jarsigner ghi lại).
+          TEN=$(unzip -Z1 "$AAB")
+          [ "$(grep -v / <<<"$TEN" || true)" = BundleConfig.pb ] \
+            && grep -qxF base/manifest/AndroidManifest.xml <<<"$TEN" \
+            || { echo "::error::Tệp đã ký không phải AAB"; exit 1; }
           CERT=$(keytool -J-Duser.language=en -printcert -jarfile "$AAB" \
             | sed -n 's/^[[:space:]]*SHA256:[[:space:]]*//p' | tr -d ':' | tr 'A-F' 'a-f' | sort -u)
           [ "$CERT" = "$CERT_CHUAN" ] || { echo "::error::Chứng thư AAB không khớp officialCertSha256"; exit 1; }
