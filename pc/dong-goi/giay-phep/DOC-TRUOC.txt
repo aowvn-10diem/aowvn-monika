@@ -1,0 +1,11 @@
+AowVN Monika PC dùng các phần mềm mã nguồn mở sau. Mỗi phần chạy riêng và giữ giấy phép gốc.
+
+- AowVN Monika: GPLv3. Mã nguồn: https://github.com/aowvn-10diem/aowvn-monika
+- RetroArch 1.22.2: GPLv3. Mã nguồn: https://github.com/libretro/RetroArch/tree/v1.22.2
+- melonDS DS (lõi Nintendo DS): GPLv3. Mã nguồn: https://github.com/JesseTG/melonds-ds
+- mGBA (lõi Game Boy Advance): MPL 2.0. Mã nguồn: https://github.com/libretro/mgba
+
+RetroArch và hai lõi là bản dựng gốc của dự án libretro, không chỉnh sửa:
+https://buildbot.libretro.com/stable/1.22.2/windows/x86_64/
+
+Không kèm game, BIOS hay firmware của Nintendo. Người chơi tự có tệp game của mình.

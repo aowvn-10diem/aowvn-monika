@@ -1,0 +1,116 @@
+name: Monika PC
+
+# Dựng bản Windows của Monika PC (pc/) rồi TỰ CHẠY THẬT: mở game thử bằng đúng tệp .exe giao cho người dùng,
+# trong thư mục có dấu tiếng Việt, và kiểm màu trên ảnh chụp. Không đụng app Android, không dùng secret.
+on:
+  pull_request:
+    paths:
+      - 'pc/**'
+      - '.github/workflows/monika-pc.yml'
+      - 'app/src/main/java/vn/aow/monika/library/GameMeta.kt'
+      - 'app/src/main/java/vn/aow/monika/library/NdsContent.kt'
+      - 'app/src/main/java/vn/aow/monika/feed/Thumbs.kt'
+      - 'gradle/libs.versions.toml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monika-pc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 21}
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        with: {cache-provider: basic}
+      - uses: actions/cache@v4
+        with:
+          path: pc/build/tai-ve
+          key: retroarch-${{ hashFiles('pc/dong-goi/chuan-bi-retroarch.py') }}
+      - name: Tải RetroArch và lõi đã ghim, tạo game thử
+        run: |
+          python -m pip install --quiet pillow==11.3.0
+          python pc/dong-goi/chuan-bi-retroarch.py
+          python pc/dong-goi/tao-rom-thu.py pc/build/rom-thu
+      - name: Test và đóng gói
+        run: ./gradlew.bat -p pc test createDistributable --console=plain
+      - name: Cho phép đặt app trong thư mục có dấu
+        shell: pwsh
+        run: |
+          # Trình mở app của jpackage đọc đường dẫn bằng bảng mã cũ của Windows, nên thư mục có dấu làm app không mở được.
+          $mt = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\mt.exe" | Sort-Object FullName | Select-Object -Last 1
+          $exe = 'pc\build\compose\binaries\main\app\MonikaPC\MonikaPC.exe'
+          Set-ItemProperty $exe IsReadOnly $false
+          & $mt.FullName -nologo -manifest pc\dong-goi\utf8.manifest "-updateresource:$exe;#1"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Tự chạy thử bằng tệp .exe
+        shell: pwsh
+        run: |
+          # Tách từng trường hợp để biết hỏng do dấu ở đâu hay do chuyện khác.
+          function Chay($ten, $app, $duLieu) {
+            Write-Host "== $ten"
+            New-Item -ItemType Directory -Force (Split-Path $app), $duLieu | Out-Null
+            Copy-Item pc/build/compose/binaries/main/app/MonikaPC $app -Recurse
+            $env:LOCALAPPDATA = $duLieu
+            $out = "$PWD\pc\build\tu-kiem\$ten"
+            New-Item -ItemType Directory -Force $out | Out-Null
+            $p = Start-Process "$app\MonikaPC.exe" -PassThru -ArgumentList '--tu-kiem', "`"$PWD\pc\build\rom-thu`"", "`"$out`""
+            if ($p.WaitForExit(120000)) { Write-Host "Mã thoát $($p.ExitCode)" }
+            else {
+              Write-Host "Quá 2 phút chưa xong, cửa sổ: $(Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle })"
+              $p.Kill($true)
+            }
+            Get-ChildItem $duLieu -Recurse -File | ForEach-Object { Write-Host $_.FullName }
+            Get-ChildItem $duLieu -Recurse -Filter *.txt | ForEach-Object { Get-Content $_.FullName -Tail 100 | Out-Host }
+            python pc/dong-goi/kiem-anh.py $out | Out-Host
+            return $LASTEXITCODE -eq 0
+          }
+          $kq = [ordered]@{
+            'khong-dau' = Chay 'khong-dau' 'D:\thu\MonikaPC' 'D:\thu\du-lieu'
+            'ten-nguoi-dung-co-dau' = Chay 'ten-nguoi-dung-co-dau' 'D:\thu2\MonikaPC' 'D:\Người dùng\Bình Minh'
+            'thu-muc-app-co-dau' = Chay 'thu-muc-app-co-dau' 'D:\Máy tính\Monika thử' 'D:\thu3\du-lieu'
+          }
+          $kq | Format-Table -AutoSize | Out-Host
+          if ($kq.Values -contains $false) { exit 1 }
+      - name: Mở cửa sổ chính như người dùng rồi chụp màn hình
+        shell: pwsh
+        run: |
+          $duLieu = 'D:\Người dùng\Bình Minh'
+          $env:LOCALAPPDATA = $duLieu
+          Copy-Item pc\build\rom-thu D:\thu\rom -Recurse
+          Set-Content "$duLieu\AowVN Monika PC\cai-dat.properties" 'thuMucGame=D:/thu/rom' -Encoding ascii
+          $p = Start-Process 'D:\Máy tính\Monika thử\MonikaPC.exe' -PassThru
+          Start-Sleep 25
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $anh = [System.Drawing.Bitmap]::new($b.Width, $b.Height)
+          [System.Drawing.Graphics]::FromImage($anh).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $anh.Save("$PWD\pc\build\tu-kiem\cua-so-chinh.png")
+          $cua = Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle }
+          Write-Host "Cửa sổ đang mở: $($cua -join ' | ')"
+          if ($p.HasExited) { Write-Host "App tự tắt, mã $($p.ExitCode)"; exit 1 }
+          $p.Kill($true)
+          if (-not ($cua -match '^MonikaPC: ')) { Write-Host 'Không thấy cửa sổ của app'; exit 1 }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: monika-pc-anh-kiem
+          path: |
+            pc/build/tu-kiem
+            pc/build/anh-chup
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MonikaPC-chay-thu
+          path: pc/build/compose/binaries/main/app
+          retention-days: 14
