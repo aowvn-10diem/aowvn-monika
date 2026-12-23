@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
     private val deepLink = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Màn chờ: logo M Portal trên nền than, rời đi bằng hiệu ứng phóng + mờ dần.
+        // Màn chờ: logo cáo tay cầm trên nền than, rời đi bằng hiệu ứng phóng + mờ dần.
         installSplashScreen().setOnExitAnimationListener { splash ->
             splash.view.animate().alpha(0f).scaleX(1.08f).scaleY(1.08f).setDuration(260)
                 .withEndAction { splash.remove() }.start()
