@@ -13,12 +13,25 @@ class PcData(val dir: File = defaultDir()) {
     init { listOf(saves, states, logs).forEach { it.mkdirs() } }
 
     var gameDir: File?
-        get() = load().getProperty("thuMucGame")?.let(::File)?.takeIf { it.isDirectory }
-        set(value) {
-            val p = load()
-            if (value == null) p.remove("thuMucGame") else p.setProperty("thuMucGame", value.absolutePath)
-            settings.writer(Charsets.UTF_8).use { p.store(it, null) }
-        }
+        get() = get("thuMucGame")?.let(::File)?.takeIf { it.isDirectory }
+        set(value) = set("thuMucGame", value?.absolutePath)
+
+    var appearance: Appearance
+        get() = Appearance.entries.firstOrNull { it.name == get("giaoDien") } ?: Appearance.SYSTEM
+        set(value) = set("giaoDien", value.name)
+
+    var window: WindowPlace?
+        get() = get("cuaSo")?.let(WindowPlace::parse)
+        set(value) = set("cuaSo", value?.toString())
+
+    private fun get(key: String): String? = load().getProperty(key)
+
+    @Synchronized
+    private fun set(key: String, value: String?) {
+        val p = load()
+        if (value == null) p.remove(key) else p.setProperty(key, value)
+        settings.writer(Charsets.UTF_8).use { p.store(it, null) }
+    }
 
     private fun load() = Properties().apply {
         if (settings.isFile) runCatching { settings.reader(Charsets.UTF_8).use { load(it) } }

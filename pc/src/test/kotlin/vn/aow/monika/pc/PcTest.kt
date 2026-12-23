@@ -1,10 +1,6 @@
 package vn.aow.monika.pc
 
-import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.unit.Density
-import org.jetbrains.skia.EncodedImageFormat
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -67,24 +63,5 @@ class PcTest {
         val game = PcGame("A", PcCatalog.systems.first(), File(tmp.root, "a.nds"))
         val result = RetroArch(tmp.newFolder("trong"), PcData(tmp.newFolder("d"))).play(game)
         assertTrue((result as RetroArch.Result.Failed).message.contains("giải nén lại"))
-    }
-
-    /** Vẽ màn hình ra ảnh (build/anh-chup) để người duyệt xem; ảnh trống coi như hỏng. */
-    @Test fun homeScreenRendersEveryState() {
-        val (nds, gba) = PcCatalog.systems.let { s -> s.first { it.id == "nds" } to s.first { it.id == "gba" } }
-        val games = listOf("Pokemon Fire Red" to gba, "Plants vs. Zombies" to nds, "Ace Attorney: Luật sư phượng hoàng tập 2" to nds)
-            .map { (t, s) -> PcGame(t, s, File("$t.${s.extensions.first()}")) }
-        val states = mapOf(
-            "trong" to HomeState(),
-            "danh-sach" to HomeState(folder = "D:\\Game", games = games),
-            "loi" to HomeState(folder = "D:\\Game", games = games, error = "Game dừng đột ngột (mã 1)."),
-        )
-        val out = File(System.getProperty("anhChup")).apply { mkdirs() }
-        for ((name, state) in states) for (dark in listOf(false, true)) {
-            val scene = ImageComposeScene(1120, 720, Density(1f)) { PcTheme(dark) { HomeScreen(state, {}, {}, {}) } }
-            val png = try { scene.render().encodeToData(EncodedImageFormat.PNG)!!.bytes } finally { scene.close() }
-            assertFalse("ảnh $name quá nhỏ, có thể trống", png.size < 5_000)
-            File(out, "$name-${if (dark) "toi" else "sang"}.png").writeBytes(png)
-        }
     }
 }

@@ -1,0 +1,93 @@
+# Mở đúng tệp .exe giao cho người dùng rồi kiểm cửa sổ: không tràn màn hình ở từng tỉ lệ, thanh tiêu đề đúng màu app,
+# F11 phủ kín màn hình, kéo đi chỗ khác thì lần sau mở lại đúng chỗ đó. Ảnh từng bước ghi vào -Ra.
+param([string]$App, [string]$DuLieu, [string]$Rom, [string]$Ra)
+
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class CuaSo {
+  public struct Khung { public int Trai, Tren, Phai, Duoi; }
+  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int id, out Khung k, int co);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Khung k);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr sau, int x, int y, int w, int c, uint co);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+}
+'@
+New-Item -ItemType Directory -Force $Ra | Out-Null
+$caiDat = "$DuLieu\AowVN Monika PC\cai-dat.properties"
+$man = [System.Windows.Forms.Screen]::PrimaryScreen
+$dung = $man.WorkingArea
+$script:loi = @()
+Write-Host "Màn hình $($man.Bounds), vùng dùng được $dung"
+
+function Kiem($dat, $ten) { Write-Host "$(if ($dat) { 'ĐẠT' } else { 'LỖI' }): $ten"; if (-not $dat) { $script:loi += $ten } }
+function Khung($p) { $k = [CuaSo+Khung]::new(); [void][CuaSo]::DwmGetWindowAttribute($p.MainWindowHandle, 9, [ref]$k, 16); $k } # viền thấy được, không tính bóng
+function Chup($ten) {
+  $b = $man.Bounds
+  $anh = [System.Drawing.Bitmap]::new($b.Width, $b.Height)
+  [System.Drawing.Graphics]::FromImage($anh).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+  $anh.Save("$Ra\$ten.png")
+  $anh
+}
+function Mo($tiLe) {
+  $env:LOCALAPPDATA = $DuLieu
+  $env:JAVA_TOOL_OPTIONS = "-Dsun.java2d.uiScale=$tiLe"
+  $p = Start-Process "$App\MonikaPC.exe" -PassThru
+  Remove-Item Env:JAVA_TOOL_OPTIONS
+  for ($i = 0; $i -lt 60; $i++) {
+    Start-Sleep -Milliseconds 500
+    $p.Refresh()
+    if ($p.HasExited) { throw "App tự tắt, mã $($p.ExitCode)" }
+    if ($p.MainWindowTitle -eq 'AowVN Monika') { Start-Sleep 6; $p.Refresh(); return $p }
+  }
+  throw 'Không thấy cửa sổ của app sau 30 giây'
+}
+function Dong($p) { [void]$p.CloseMainWindow(); if (-not $p.WaitForExit(10000)) { $p.Kill($true); $script:loi += 'bấm nút đóng mà app không tắt' } }
+function CaiDat($them) {
+  New-Item -ItemType Directory -Force (Split-Path $caiDat) | Out-Null
+  Set-Content $caiDat (@("thuMucGame=$($Rom.Replace('\', '/'))", 'giaoDien=DARK') + $them) -Encoding ascii
+}
+
+foreach ($tiLe in '1', '1.25', '1.5', '2') {
+  CaiDat @()
+  $p = Mo $tiLe
+  $k = Khung $p
+  $anh = Chup "ti-le-$tiLe"
+  $trong = $k.Trai -ge $dung.Left -and $k.Tren -ge $dung.Top -and $k.Phai -le $dung.Right + 1 -and $k.Duoi -le $dung.Bottom + 1
+  Kiem $trong "tỉ lệ $tiLe, cửa sổ $($k.Trai),$($k.Tren) tới $($k.Phai),$($k.Duoi) nằm trong màn hình"
+  $mau = $anh.GetPixel([int](($k.Trai + $k.Phai) / 2), $k.Tren + 6)
+  Kiem ($mau.R -eq 0x1E -and $mau.G -eq 0x1D -and $mau.B -eq 0x1F) "tỉ lệ $tiLe, thanh tiêu đề màu $($mau.Name), cần ff1e1d1f"
+  Dong $p
+}
+
+# Để cửa sổ ở chỗ khác, mở lại phải đúng chỗ và cỡ đó.
+CaiDat @()
+$p = Mo '1'
+[void][CuaSo]::SetWindowPos($p.MainWindowHandle, [IntPtr]::Zero, 90, 40, 700, 520, 0x14)
+Start-Sleep 2
+$a = [CuaSo+Khung]::new(); [void][CuaSo]::GetWindowRect($p.MainWindowHandle, [ref]$a)
+Dong $p
+Get-Content $caiDat | Write-Host
+$p = Mo '1'
+$b = [CuaSo+Khung]::new(); [void][CuaSo]::GetWindowRect($p.MainWindowHandle, [ref]$b)
+Kiem ($a.Trai -eq $b.Trai -and $a.Tren -eq $b.Tren -and $a.Phai -eq $b.Phai -and $a.Duoi -eq $b.Duoi) "nhớ chỗ: trước $($a.Trai),$($a.Tren),$($a.Phai),$($a.Duoi), sau $($b.Trai),$($b.Tren),$($b.Phai),$($b.Duoi)"
+[void](Chup 'mo-lai')
+
+[void][CuaSo]::SetForegroundWindow($p.MainWindowHandle)
+Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait('^3')
+Start-Sleep 1
+[void](Chup 'cai-dat')
+[System.Windows.Forms.SendKeys]::SendWait('^1{F11}')
+Start-Sleep 3
+[void][CuaSo]::GetWindowRect($p.MainWindowHandle, [ref]$b)
+[void](Chup 'toan-man-hinh')
+Kiem ($b.Trai -le 0 -and $b.Tren -le 0 -and $b.Phai -ge $man.Bounds.Width -and $b.Duoi -ge $man.Bounds.Height) "F11: khung $($b.Trai),$($b.Tren),$($b.Phai),$($b.Duoi)"
+[System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+Start-Sleep 2
+[void][CuaSo]::GetWindowRect($p.MainWindowHandle, [ref]$b)
+Kiem ($a.Trai -eq $b.Trai -and $a.Phai -eq $b.Phai -and $a.Duoi -eq $b.Duoi) "Esc trả lại cửa sổ cũ: $($b.Trai),$($b.Tren),$($b.Phai),$($b.Duoi)"
+Dong $p
+
+if ($script:loi) { Write-Host "LỖI: $($script:loi -join '; ')"; exit 1 }
+Write-Host 'ĐẠT: cửa sổ'

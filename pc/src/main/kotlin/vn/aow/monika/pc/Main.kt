@@ -6,15 +6,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.awt.ComposeWindow
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.awt.Desktop
+import java.awt.Dimension
 import java.io.File
 import javax.swing.JFileChooser
 import javax.swing.UIManager
@@ -43,51 +53,123 @@ private fun app() {
     runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } // hộp chọn thư mục giống Windows
     val data = PcData()
     val retroArch = RetroArch(data = data)
+    val screens = WindowPlace.screens()
+    val place = WindowPlace.fit(data.window, screens)
     application {
         val scope = rememberCoroutineScope()
-        var state by remember { mutableStateOf(HomeState(folder = data.gameDir?.path)) }
+        val windowState = rememberWindowState(
+            placement = if (place.maximized) WindowPlacement.Maximized else WindowPlacement.Floating,
+            position = WindowPosition(place.x.dp, place.y.dp), size = DpSize(place.width.dp, place.height.dp),
+        )
+        var window by remember { mutableStateOf<ComposeWindow?>(null) }
+        var state by remember { mutableStateOf(LibraryState(folder = data.gameDir?.path)) }
+        var appearance by remember { mutableStateOf(data.appearance) }
 
-        fun scan() {
-            val folder = state.folder ?: return
-            state = state.copy(scanning = true, error = null)
+        val actions = remember {
+            object : ShellActions {
+                private var beforeFullscreen = WindowPlacement.Floating
+
+                override fun pickFolder() {
+                    if (state.playing != null) return
+                    val chooser = JFileChooser(state.folder).apply {
+                        fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
+                        dialogTitle = "Chọn thư mục chứa game"
+                    }
+                    if (chooser.showOpenDialog(window) != JFileChooser.APPROVE_OPTION) return
+                    data.gameDir = chooser.selectedFile
+                    state = state.copy(folder = chooser.selectedFile.path, games = emptyList(), scanning = false)
+                    rescan()
+                }
+
+                override fun rescan() {
+                    val folder = state.folder ?: return
+                    if (state.scanning || state.playing != null) return
+                    state = state.copy(scanning = true, error = null)
+                    scope.launch {
+                        val games = withContext(Dispatchers.IO) { GameScanner.scan(File(folder)) }
+                        // Người dùng có thể đã đổi thư mục trong lúc quét.
+                        if (state.folder == folder) state = state.copy(games = games, scanning = false)
+                    }
+                }
+
+                override fun toggleFullscreen() {
+                    if (leaveFullscreen()) return
+                    beforeFullscreen = windowState.placement
+                    windowState.placement = WindowPlacement.Fullscreen
+                }
+
+                override fun leaveFullscreen(): Boolean {
+                    if (windowState.placement != WindowPlacement.Fullscreen) return false
+                    windowState.placement = beforeFullscreen
+                    return true
+                }
+            }
+        }
+        val shell = remember { Shell(actions) }
+
+        fun play(game: PcGame) {
+            if (state.playing != null) return
+            state = state.copy(playing = game, error = null)
             scope.launch {
-                val games = withContext(Dispatchers.IO) { GameScanner.scan(File(folder)) }
-                // Người dùng có thể đã đổi thư mục trong lúc quét.
-                if (state.folder == folder) state = state.copy(games = games, scanning = false)
+                val result = withContext(Dispatchers.IO) { retroArch.play(game) }
+                state = state.copy(playing = null, error = (result as? RetroArch.Result.Failed)?.message)
             }
         }
 
         Window(
             onCloseRequest = ::exitApplication, title = "AowVN Monika", icon = painterResource("monika_logo.webp"),
-            state = rememberWindowState(size = DpSize(1120.dp, 760.dp)),
+            state = windowState, onPreviewKeyEvent = shell::onPreviewKey, onKeyEvent = shell::onKey,
         ) {
-            LaunchedEffect(Unit) { scan() }
-            PcTheme {
-                HomeScreen(
-                    state,
-                    onPickFolder = {
-                        val chooser = JFileChooser(state.folder).apply {
-                            fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-                            dialogTitle = "Chọn thư mục chứa game"
-                        }
-                        if (chooser.showOpenDialog(window) == JFileChooser.APPROVE_OPTION) {
-                            data.gameDir = chooser.selectedFile
-                            state = state.copy(folder = chooser.selectedFile.path, games = emptyList())
-                            scan()
-                        }
-                    },
-                    onRescan = ::scan,
-                    onPlay = { game ->
-                        if (state.playing == null) {
-                            state = state.copy(playing = game, error = null)
-                            scope.launch {
-                                val result = withContext(Dispatchers.IO) { retroArch.play(game) }
-                                state = state.copy(playing = null, error = (result as? RetroArch.Result.Failed)?.message)
-                            }
-                        }
-                    },
-                )
+            val dark = appearance.isDark()
+            LaunchedEffect(Unit) {
+                window = this@Window.window.apply {
+                    // Màn nhỏ hoặc tỉ lệ 200% có thể hẹp hơn mức tối thiểu.
+                    minimumSize = Dimension(minOf(WindowPlace.MIN_WIDTH, screens[0].width), minOf(WindowPlace.MIN_HEIGHT, screens[0].height))
+                }
+                actions.rescan()
+            }
+            LaunchedEffect(dark) {
+                val colors = if (dark) DarkColors else LightColors
+                this@Window.window.background = java.awt.Color(colors.bg.toArgb()) // không chớp trắng khi kéo giãn cửa sổ
+                Windows.paintTitleBar(this@Window.window.windowHandle, colors)
+            }
+            LaunchedEffect(Unit) { rememberPlace(windowState, place) { withContext(Dispatchers.IO) { data.window = it } } }
+            LaunchedEffect(Unit) {
+                watchPads({ this@Window.window.isFocused && state.playing == null }, { shell.padConnected = it }, shell::onPad)
+            }
+            MonikaTheme(dark) {
+                ShellFrame(shell) { page ->
+                    when (page) {
+                        Page.LIBRARY -> LibraryScreen(state, actions::pickFolder, actions::rescan, ::play)
+                        Page.KEYS -> KeysScreen()
+                        Page.SETTINGS -> SettingsScreen(
+                            state.folder, appearance, VERSION, actions::pickFolder,
+                            onAppearance = { appearance = it; data.appearance = it },
+                            onOpenSaves = { runCatching { Desktop.getDesktop().open(data.saves) } },
+                        )
+                    }
+                }
             }
         }
+    }
+}
+
+/** jpackage tự đặt; chạy từ Gradle thì không có. */
+private val VERSION = System.getProperty("jpackage.app-version") ?: "dev"
+
+/** Ghi lại chỗ và cỡ cửa sổ nửa giây sau lần đổi cuối. Lúc phóng to hay toàn màn hình thì giữ cỡ của cửa sổ thường. */
+private suspend fun rememberPlace(state: WindowState, start: WindowPlace, save: suspend (WindowPlace) -> Unit) {
+    var last = start
+    snapshotFlow { Triple(state.placement, state.position, state.size) }.collectLatest { (placement, position, size) ->
+        delay(500)
+        val now = when (placement) {
+            WindowPlacement.Floating -> WindowPlace(
+                position.x.value.toInt(), position.y.value.toInt(), size.width.value.toInt(), size.height.value.toInt(), maximized = false,
+            )
+            WindowPlacement.Maximized -> last.copy(maximized = true)
+            WindowPlacement.Fullscreen -> last
+        }
+        if (now != last) save(now)
+        last = now
     }
 }
