@@ -32,11 +32,11 @@ class BoxArts(
         if (cached != null && now() - f.lastModified() < TTL_MS) return cached
         if (failedAt[repo]?.let { now() - it < RETRY_MS } == true) return cached
         val fresh = config().nameSources.ifEmpty { BoxArtConfig().nameSources }.firstNotNullOfOrNull { fetchNames(fill(it, repo, "")) }
-        // diag: bỏ qua không ghi được bản lưu thì lần sau tải lại danh sách
         if (fresh == null) failedAt[repo] = now() else runCatching { dir.mkdirs(); f.writeText(fresh.joinToString("\n")) }
         return fresh ?: cached
     }
 
+    // diag: bỏ qua một nguồn hỏng thì thử nguồn kế, hỏng hết thì chờ rồi thử lại
     private fun fetchNames(url: String): List<String>? = runCatching {
         http.newCall(Request.Builder().url(url).build()).execute().use { r ->
             check(r.isSuccessful)
