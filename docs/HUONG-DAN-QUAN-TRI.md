@@ -21,7 +21,7 @@ Cùng workflow "Build engines (visual novel)" ở trên có thêm job `azahar-li
 Thành công: 2 Release `core-azahar-<số>` và `core-azaharplus-<số>` (mỗi cái có file `…_libretro_android.so.zip`). Báo tôi link, tôi thêm vào config làm lõi 3DS để so với Citra ngay trên máy sếp.
 
 ## 3. Xem báo lỗi người chơi gửi về
-- Địa chỉ nhận: `https://aowvn-monika-crash.aowvn-system.workers.dev` (Cloudflare Worker, lưu 60 ngày, ẩn danh).
+- Địa chỉ nhận: `https://aowvn-monika-crash.aowvn-system.workers.dev` (Cloudflare Worker, lưu 30 ngày, ẩn danh).
 - Cần **mã quản trị** (tôi đã đưa sếp trong chat; hãy lưu vào trình quản lý mật khẩu — mất thì tôi dựng lại mã mới).
 - Xem nhanh trên máy tính có bash:
   ```
