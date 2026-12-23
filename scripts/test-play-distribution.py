@@ -634,4 +634,34 @@ class PlayLibraryDownloadWordingTest(unittest.TestCase):
         self.assertNotIn('webChannels = false', github, 'Bản GitHub giữ kênh Tải game và Bài viết')
 
 
+class NativeLicenseTest(unittest.TestCase):
+    """Mỗi .so trong APK bản Play phải có dòng ở Cài đặt → Giấy phép (chuỗi PLAY_LICENSES trong DEX)."""
+
+    def apk(self, libs, dex=b''):
+        path = Path(tempfile.mkdtemp(), 'p.apk')
+        self.addCleanup(lambda: path.unlink(missing_ok=True))
+        with zipfile.ZipFile(path, 'w') as archive:
+            archive.writestr('classes.dex', dex)
+            for name in libs:
+                archive.writestr(name, b'\x7fELF')
+        return path
+
+    def test_known_libraries_and_cores_need_their_row_in_dex(self):
+        dex = b'oboe|Apache-2.0|x|1|-;mgba|MPL-2.0|x|y|-;libc++ (LLVM)|Apache-2.0 WITH LLVM-exception|x|y|z'
+        libs = ['lib/arm64-v8a/liboboe.so', 'lib/armeabi-v7a/libmgba_libretro_android.so', 'lib/arm64-v8a/libc++_shared.so']
+        self.assertEqual(['libc++ (LLVM)', 'mgba', 'oboe'], scanner.check_native_licenses(self.apk(libs, dex)))
+
+    def test_unknown_library_or_missing_row_fails(self):
+        with self.assertRaisesRegex(ValueError, 'libla.so'):
+            scanner.check_native_licenses(self.apk(['lib/arm64-v8a/libla.so']))
+        with self.assertRaisesRegex(ValueError, 'Màn Giấy phép thiếu dòng cho: oboe'):
+            scanner.check_native_licenses(self.apk(['lib/arm64-v8a/liboboe.so'], b'mgba|MPL-2.0'))
+
+    def test_every_owner_has_a_row_in_gradle(self):
+        gradle = (ROOT / 'app/build.gradle.kts').read_text(encoding='utf-8')
+        for owner in set(scanner.NATIVE_LICENSE_OWNERS.values()):
+            with self.subTest(owner=owner):
+                self.assertIn(f'listOf("{owner}", ', gradle)
+
+
 if __name__ == '__main__': unittest.main()

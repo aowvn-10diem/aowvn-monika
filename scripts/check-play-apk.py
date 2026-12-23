@@ -413,6 +413,50 @@ def check(apk):
             raise ValueError('Catalog Play còn link engine ngoài Play')
 
 
+# Thư viện native trong gói chính bản Play → tên dòng ở Cài đặt → Giấy phép (app/build.gradle.kts, playLicenses).
+# Lõi libretro (`lib<lõi>_libretro_android.so`) ứng với dòng mang đúng tên lõi trong engines/play-cores.lock.json.
+NATIVE_LICENSE_OWNERS = {
+    'libretrodroid': 'libretrodroid',
+    '7-Zip-JBinding': '7-Zip-JBinding-4Android',
+    'c++_shared': 'libc++ (LLVM)',
+    'oboe': 'oboe',
+    'javam3g': 'Nokia M3G (JSR 184)',
+    'sonivox': 'Sonivox EAS',
+    'mmapi_eas': 'Sonivox EAS',
+    'mmapi_tsf': 'TinySoundFont',
+    'mmapi_common': 'J2ME Loader',
+    'gles_utils': 'J2ME Loader',
+    'micro3d': 'J2ME Loader',
+}
+
+
+def native_license_owner(so_name):
+    """`lib/arm64-v8a/liboboe.so` → 'oboe'; None nếu chưa có dòng giấy phép cho thư viện này."""
+    stem = Path(so_name).name
+    if stem.startswith('lib'):
+        stem = stem[3:]
+    stem = stem[:-3] if stem.endswith('.so') else stem
+    if stem.endswith('_libretro_android'):
+        return stem[: -len('_libretro_android')]
+    return NATIVE_LICENSE_OWNERS.get(stem)
+
+
+def check_native_licenses(apk):
+    """Mọi .so trong APK phải có dòng giấy phép, và dòng đó phải có trong DEX (chuỗi BuildConfig.PLAY_LICENSES)."""
+    with zipfile.ZipFile(apk) as archive:
+        names = archive.namelist()
+        dex = b''.join(archive.read(n) for n in names if n.startswith('classes') and n.endswith('.dex'))
+        libs = sorted({n for n in names if n.startswith('lib/') and n.endswith('.so')})
+    unknown = sorted({Path(n).name for n in libs if native_license_owner(n) is None})
+    if unknown:
+        raise ValueError('Thư viện native chưa có dòng giấy phép (thêm vào playLicenses và NATIVE_LICENSE_OWNERS): '
+                         + ', '.join(unknown))
+    missing = sorted({native_license_owner(n) for n in libs if (native_license_owner(n) + '|').encode() not in dex})
+    if missing:
+        raise ValueError('Màn Giấy phép thiếu dòng cho: ' + ', '.join(missing))
+    return sorted({native_license_owner(n) for n in libs})
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('apk', type=Path)
@@ -424,6 +468,7 @@ if __name__ == '__main__':
     check(args.apk)
     check_v212(args.apk)
     enforce_page_alignment(args.apk, args.page_align)
+    print('Giấy phép native: ' + (', '.join(check_native_licenses(args.apk)) or 'không có .so'))
     # Chạy từ bản checkout (CI, truoc-khi-push): quét luôn chữ trên giao diện bản Play ở mã nguồn.
     repo = Path(__file__).resolve().parent.parent
     if (repo / 'app/src/play').is_dir():
