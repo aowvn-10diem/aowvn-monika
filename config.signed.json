@@ -1,7 +1,7 @@
-v1:d7c5fd3d3465fdca10f886d2eb09b1ddaeea227e3a1227624995634ef4e48eec45bfdf959d7288ccc6dcb40c892308aff4f65fe320669b6ff3b1e4952ffdf20d
+v1:d6d9561df10f6e93a5fae4081029723e681265dfa9426902a161c1c1cec6c2f2e41b665cd06ec7af7ce4b7082e3321c3676306a3d583d41d6f44d97a9ed7e403
 {
   "documentExtensions": ["pdf", "doc", "docx", "txt", "epub"],
-  "configVersion": 79,
+  "configVersion": 80,
   "_huong_dan": "Sửa file này rồi push lên nhánh main là app tự cập nhật (không cần phát hành APK mới). Chi tiết: docs/CAP-NHAT.md",
   "app": {
     "latestVersionCode": 71,
@@ -58,6 +58,20 @@ v1:d7c5fd3d3465fdca10f886d2eb09b1ddaeea227e3a1227624995634ef4e48eec45bfdf959d728
       { "type": "shelf", "title": "Visual Novel", "label": "Visual Novel Việt Hóa", "systems": ["tyrano", "renpy", "onscripter"] },
       { "type": "support" },
       { "type": "community", "title": "Cộng đồng AowVN" }
+    ]
+  },
+  "boxArt": {
+    "_huong_dan": "Ảnh bìa gốc của game trong Thư viện (kho libretro-thumbnails). Thử theo thứ tự. {repo} = tên kho, {repo_} = tên kho đổi dấu cách thành _, {name} = tên ảnh. nameSources là tệp danh sách tên, không dùng API có hạn mức lượt gọi.",
+    "imageSources": [
+      "https://raw.githubusercontent.com/libretro-thumbnails/{repo_}/master/Named_Boxarts/{name}.png",
+      "https://thumbnails.libretro.com/{repo}/Named_Boxarts/{name}.png"
+    ],
+    "nameSources": [
+      "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/redump/{repo}.dat",
+      "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/no-intro/{repo}.dat",
+      "https://cdn.jsdelivr.net/gh/libretro/libretro-database@master/metadat/redump/{repo}.dat",
+      "https://cdn.jsdelivr.net/gh/libretro/libretro-database@master/metadat/no-intro/{repo}.dat",
+      "https://thumbnails.libretro.com/{repo}/Named_Boxarts/"
     ]
   },
   "feed": {

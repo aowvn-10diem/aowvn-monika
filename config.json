@@ -1,6 +1,6 @@
 {
   "documentExtensions": ["pdf", "doc", "docx", "txt", "epub"],
-  "configVersion": 79,
+  "configVersion": 80,
   "_huong_dan": "Sửa file này rồi push lên nhánh main là app tự cập nhật (không cần phát hành APK mới). Chi tiết: docs/CAP-NHAT.md",
   "app": {
     "latestVersionCode": 71,
@@ -57,6 +57,20 @@
       { "type": "shelf", "title": "Visual Novel", "label": "Visual Novel Việt Hóa", "systems": ["tyrano", "renpy", "onscripter"] },
       { "type": "support" },
       { "type": "community", "title": "Cộng đồng AowVN" }
+    ]
+  },
+  "boxArt": {
+    "_huong_dan": "Ảnh bìa gốc của game trong Thư viện (kho libretro-thumbnails). Thử theo thứ tự. {repo} = tên kho, {repo_} = tên kho đổi dấu cách thành _, {name} = tên ảnh. nameSources là tệp danh sách tên, không dùng API có hạn mức lượt gọi.",
+    "imageSources": [
+      "https://raw.githubusercontent.com/libretro-thumbnails/{repo_}/master/Named_Boxarts/{name}.png",
+      "https://thumbnails.libretro.com/{repo}/Named_Boxarts/{name}.png"
+    ],
+    "nameSources": [
+      "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/redump/{repo}.dat",
+      "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/no-intro/{repo}.dat",
+      "https://cdn.jsdelivr.net/gh/libretro/libretro-database@master/metadat/redump/{repo}.dat",
+      "https://cdn.jsdelivr.net/gh/libretro/libretro-database@master/metadat/no-intro/{repo}.dat",
+      "https://thumbnails.libretro.com/{repo}/Named_Boxarts/"
     ]
   },
   "feed": {
