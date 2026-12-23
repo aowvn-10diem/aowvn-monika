@@ -57,7 +57,7 @@ ANDROID_NS = "http://schemas.android.com/apk/res/android"
 # Toàn văn giấy phép đóng trong assets bản Play (Cài đặt → Giấy phép). GPL/MPL đòi kèm toàn văn khi phát bản dựng.
 LICENSE_TEXTS = ROOT / "app/src/play/assets/licenses/spdx"
 # Thành phần ngoài tệp khóa luôn có trong bản Play (danh sách ở app/build.gradle.kts, playLicenses).
-EXTRA_LICENSES = ("GPL-3.0-only", "Apache-2.0", "MIT")
+EXTRA_LICENSES = ("GPL-3.0-only", "Apache-2.0", "MIT", "LGPL-2.1-only", "EPL-1.0", "Zlib")
 
 
 def _corebuild():

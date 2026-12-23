@@ -469,8 +469,8 @@ class LicenseTextTest(unittest.TestCase):
 
     def test_missing_text_stops_the_build(self):
         lock = copy.deepcopy(pb.load_play_lock())
-        lock["cores"]["mgba"]["license"] = "Zlib"
-        with self.assertRaisesRegex(ValueError, "mgba: Zlib"):
+        lock["cores"]["mgba"]["license"] = "BSD-3-Clause"
+        with self.assertRaisesRegex(ValueError, "mgba: BSD-3-Clause"):
             pb.check_license_texts(lock)
         with tempfile.TemporaryDirectory() as empty:
             with self.assertRaisesRegex(ValueError, "thiếu toàn văn"):

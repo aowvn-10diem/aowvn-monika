@@ -69,7 +69,19 @@ val playLicenses: String = run {
         listOf("rcheevos", "MIT", "https://github.com/RetroAchievements/rcheevos", "bản trong libretrodroid", "licenses/rcheevos.txt"),
         listOf("J2ME Loader", "Apache-2.0", "https://github.com/nikita36078/J2ME-Loader", "bản sửa trong kho app", "licenses/j2me-loader.txt"),
         listOf("oboe", "Apache-2.0", "https://github.com/google/oboe", libs.versions.oboe.get(), "-"),
+        listOf("AndroidX", "Apache-2.0", "https://android.googlesource.com/platform/frameworks/support", "theo gradle/libs.versions.toml", "-"),
         listOf("Fluent UI System Icons", "MIT", "https://github.com/microsoft/fluentui-system-icons", "đóng kèm", "licenses/fluent-system-icons.txt+licenses/fluentui-system-icons-LICENSE.txt"),
+        // Thư viện native trong gói chính: scripts/check-play-apk.py đối chiếu từng .so với tên dòng ở đây.
+        listOf("7-Zip-JBinding-4Android", "LGPL-2.1-only", "https://github.com/omicronapps/7-Zip-JBinding-4Android", libs.versions.sevenZipAndroid.get(), "licenses/7-zip-jbinding-LICENSE.txt"),
+        listOf("libc++ (LLVM)", "Apache-2.0 WITH LLVM-exception", "https://github.com/llvm/llvm-project", "đi kèm NDK r27", "licenses/spdx/Apache-2.0.txt+licenses/spdx/LLVM-exception.txt"),
+        listOf("Nokia M3G (JSR 184)", "EPL-1.0", "$app (thư mục j2me/src/main/cpp/m3g)", "trong J2ME Loader", "-"),
+        listOf("Sonivox EAS", "Apache-2.0", "$app (thư mục j2me/src/main/cpp/sonivox)", "trong J2ME Loader", "-"),
+        listOf("TinySoundFont", "MIT", "https://github.com/schellingb/TinySoundFont", "trong J2ME Loader", "-"),
+        // Mã Java đóng trong AAB (module renpy, rgss); phần native của hai module này không có ở bản Play.
+        listOf("SDL (lớp Java, module rgss)", "Zlib", "https://github.com/libsdl-org/SDL", "2.26.3", "licenses/sdl.txt"),
+        listOf("SDL (lớp Java, module renpy)", "Zlib", "https://github.com/libsdl-org/SDL", "2.0.20", "licenses/sdl.txt"),
+        listOf("Ren'Py RAPT (lớp Java)", "MIT", "https://github.com/renpy/renpy-build", "8.5.3", "-"),
+        listOf("jtar", "Apache-2.0", "https://github.com/kamranzafar/jtar", "trong module renpy", "-"),
     )
     rows.joinToString(";") { row ->
         row.joinToString("|") { v -> v.toString().also { require(Regex("[^|;\"\\\\]+").matches(it)) { "Giá trị giấy phép lạ: $it" } } }
