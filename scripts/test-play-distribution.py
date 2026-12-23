@@ -535,4 +535,92 @@ class PlayNoDataSyncTest(unittest.TestCase):
             self.assertFalse((ROOT / 'app/src' / source_set / 'assets/engines').exists(), 'Gói engine đóng sẵn làm PackWorker chạy')
 
 
+
+class PlayLibraryDownloadWordingTest(unittest.TestCase):
+    """PM 22/12: Thư viện Play chỉ mời thêm game người chơi đã có; không chữ nào về tải game hay web aow.vn."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+
+    def ui_file(self, body, name='X.kt'):
+        path = self.root / scanner.PLAY_UI_SOURCE_DIRS[0] / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding='utf-8')
+        return path
+
+    def test_current_play_ui_has_no_download_wording(self):
+        self.assertEqual([], scanner.play_ui_download_hits(ROOT))
+        scanner.check_play_ui_sources(ROOT)
+
+    def test_each_banned_phrase_in_play_ui_is_blocked(self):
+        for word in scanner.PLAY_UI_BANNED:
+            with self.subTest(word=word):
+                self.ui_file('@Composable fun A() { Text("Mời bạn %s ngay") }\n' % word.upper())
+                hits = scanner.play_ui_download_hits(self.root, shared=())
+                self.assertTrue(any(word in h for h in hits), hits)
+                with self.assertRaises(ValueError): scanner.check_play_ui_sources(self.root, shared=())
+
+    def test_raw_strings_and_xml_resources_are_scanned(self):
+        self.ui_file('val a = """Tải game ở đây"""\n')
+        self.assertTrue(scanner.play_ui_download_hits(self.root, shared=()))
+        self.ui_file('', 'X.kt')
+        res = self.root / scanner.PLAY_UI_SOURCE_DIRS[1] / 'values/strings.xml'
+        res.parent.mkdir(parents=True)
+        res.write_text('<resources><string name="a">Xem trên aow.vn</string></resources>', encoding='utf-8')
+        self.assertTrue(scanner.play_ui_download_hits(self.root, shared=()))
+
+    def test_comments_folder_name_and_plain_words_are_allowed(self):
+        self.ui_file(
+            '// Không có tải game, không link tải ngoài (aow.vn).\n'
+            '/* "Tải game" chỉ ở bản GitHub */\n'
+            'val a = "Chọn tệp, ví dụ trong thư mục Tải xuống."\n'
+            'val b = "Tải lại danh sách"; val c = "Đã gửi báo lỗi cho AowVN."\n'
+            'val d = "Game, file nén, tài liệu — app tự phân loại, không tải từ mạng."\n'
+            'val e = \'"\'; val f = "Thêm game"\n'
+        )
+        self.assertEqual([], scanner.play_ui_download_hits(self.root, shared=()))
+
+    def test_settings_password_and_preload_wording_cannot_come_back(self):
+        """Ba chỗ lượt duyệt #833 bắt được: Cài đặt dung lượng, câu lỗi mật khẩu/ROM, nhãn tải trước."""
+        main = 'app/src/main/java/vn/aow/monika/'
+        cases = {
+            main + 'ui/screens/StorageSettings.kt': 'Game tải từ aow.vn',
+            main + 'library/ZipExtractor.kt': 'Hãy nhập mật khẩu (thường ghi cuối bài viết).',
+            main + 'library/SevenZipExtractor.kt': 'Hãy nhập đúng mật khẩu (thường ghi trong bài viết).',
+            main + 'library/SevenZipNative.kt': 'Hãy nhập mật khẩu (thường ghi cuối bài viết).',
+            main + 'patch/RomPatcher.kt': 'Hãy dùng đúng ROM gốc (thường ghi trong bài viết).',
+        }
+        for relative, text in cases.items():
+            with self.subTest(file=relative):
+                self.assertIn(relative, scanner.SHARED_PLAY_UI_SOURCES)
+                path = self.root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('val a = "%s"\n' % text, encoding='utf-8')
+                self.assertTrue(scanner.play_ui_download_hits(self.root, shared=(relative,)))
+        self.ui_file('val a = "Tải trước game: Bật"\n')
+        self.assertTrue(scanner.play_ui_download_hits(self.root, shared=()))
+
+    def test_missing_shared_screen_is_reported(self):
+        with self.assertRaises(ValueError):
+            scanner.play_ui_download_hits(self.root, shared=('app/src/main/java/vn/aow/monika/ui/screens/KhongCo.kt',))
+
+    def test_apk_level_invite_phrases_are_absent_from_compiled_sources(self):
+        """Cụm chặn ở mức APK không được có sẵn trong chuỗi mã chung/Play, không thì CI đỏ oan."""
+        hits = []
+        for source_set in ('main', 'play'):
+            for path in (ROOT / 'app/src' / source_set).rglob('*.kt'):
+                for value in scanner.kotlin_string_literals(path.read_text(encoding='utf-8')):
+                    hits += ['%s: %s' % (path.name, t) for t in scanner.DOWNLOAD_INVITE_TEXT if t in value]
+        self.assertEqual([], hits)
+        self.assertTrue(set(scanner.DOWNLOAD_INVITE_TEXT) <= set(scanner.FORBIDDEN_TEXT))
+
+    def test_play_creates_no_download_or_article_notification_channel(self):
+        play = (ROOT / 'app/src/play/java/vn/aow/monika/MonikaApp.kt').read_text(encoding='utf-8')
+        self.assertIn('createChannels(this, webChannels = false)', play)
+        github = (ROOT / 'app/src/github/java/vn/aow/monika/MonikaApp.kt').read_text(encoding='utf-8')
+        self.assertNotIn('webChannels = false', github, 'Bản GitHub giữ kênh Tải game và Bài viết')
+
+
 if __name__ == '__main__': unittest.main()

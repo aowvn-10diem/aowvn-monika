@@ -83,8 +83,10 @@ import vn.aow.monika.ui.theme.SheetChip
 import vn.aow.monika.ui.theme.SheetRow
 
 /**
- * Màn "Thư viện" bản Play: ba mục Chơi / Đọc / Tệp như bản web.
+ * Màn "Thư viện" bản Play: trang chủ của app, ba mục Chơi / Đọc / Tệp.
  *
+ * Mục Chơi: "Tiếp tục chơi" → kệ theo hệ máy → "Có trong máy, chưa chơi" → cả thư viện;
+ * trống thì mời thêm game có sẵn trong máy (xem PlayLibraryHome.kt).
  * Chỉ giữ phần đọc máy: game đã có sẵn trong máy, tài liệu sẵn có, tệp trong kho Monika.
  * Không có tải game, không link tải ngoài, không tự cập nhật APK (A65, A68).
  */
@@ -195,6 +197,10 @@ fun LibraryScreen(onSettings: () -> Unit) {
 
     // Chọn được nhiều file cùng lúc (vd. đủ các phần part1/part2 của 1 game).
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> importAll(uris, autoPlay = false) }
+    // Ghép bản Việt hóa: gói .monikapatch đi vào màn Ghép (GhepHost ở MainActivity tự tìm ROM khớp trong máy).
+    val ghepPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !vn.aow.monika.patch.PatchFlow.handOffToGhep(context, uri)) info = GHEP_NOT_PACK
+    }
 
     // Bản Play: chỉ mở SAF chọn tệp, không xin quyền đọc toàn bộ bộ nhớ.
     // (Đã bỏ hẳn nhánh quét máy: DeviceScanner bản Play luôn canScanAll()=false nên
@@ -252,6 +258,19 @@ fun LibraryScreen(onSettings: () -> Unit) {
     val arrange = rememberLibraryArrange(games)
     val shown = vn.aow.monika.library.GameSearch.filter(arrange.apply(byFilter), query)
     val lastPlayed = AppGraph.library.lastPlayed(AppGraph.prefs, games)
+    // Thư viện là trang chủ: kệ theo hệ máy, "Có trong máy, chưa chơi", ô mời thêm game và màn trống riêng.
+    val systemCards = remember(config) { playSystemCards(config.systems) }
+    val home = LibraryHome(
+        shelves = playHomeShelves(games) { prefs.lastPlayed(it) },
+        invite = if (games.size in 1..FEW_GAMES) ({ PlayInviteTile { picker.launch(arrayOf("*/*")) } }) else null,
+        empty = {
+            PlayLibraryEmpty(
+                systemCards, vn.aow.monika.library.ArchiveExtractor.EXTENSIONS,
+                onAdd = { picker.launch(arrayOf("*/*")) },
+                onGhep = { ghepPicker.launch(arrayOf("*/*")) },
+            )
+        },
+    )
     // Tải trước: game "Tiếp tục chơi" là game có khả năng được bấm nhất.
     LaunchedEffect(lastPlayed?.key) { lastPlayed?.let { vn.aow.monika.runner.GamePreload.warm(context, it) } }
 
@@ -286,7 +305,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
                     loaded = scanned != null, games = games, shown = shown, lastPlayed = lastPlayed,
                     query = query, filter = filter, systemFilter = systemFilter,
                     lockedCount = games.count { it.locked }, hasTasks = tasks.isNotEmpty(),
-                    arrange = arrange,
+                    arrange = arrange, home = home,
                 ),
                 LibraryPlayActions(
                     onQuery = { query = it }, onFilter = { filter = it }, onPickSystem = { systemSheet = true },
@@ -354,6 +373,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
                 add(SheetAction("Thêm game từ máy", R.drawable.ic_fluent_folder_add_24_regular, highlight = true) { picker.launch(arrayOf("*/*")) })
                 // Bản Play chỉ mở SAF chọn tệp; không có "Quét cả máy" vì Play không được cấp quyền đọc toàn bộ bộ nhớ.
                 add(SheetAction("Chọn tệp từ máy", R.drawable.ic_fluent_folder_open_24_regular) { requestScanAccess() })
+                add(SheetAction(GHEP_ENTRY, R.drawable.ic_fluent_layer_24_regular) { ghepPicker.launch(arrayOf("*/*")) })
                 add(SheetAction("Cài đặt giả lập", R.drawable.ic_fluent_settings_24_regular, onClick = onSettings))
                 add(SheetAction("Tải lại danh sách", R.drawable.ic_fluent_arrow_clockwise_24_regular) { reloadKey++ })
             },
@@ -502,7 +522,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
             title = { Text("Giải nén \"${game.name}\"", style = Monika.type.cardTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Nhập mật khẩu nếu có (thường ghi cuối bài). App đã tự thử mật khẩu quen dùng của AowVN.", style = Monika.type.body, color = c.textSecondary)
+                    Text("Tệp nén này có mật khẩu. Nhập mật khẩu nếu bạn biết rồi bấm Giải nén.", style = Monika.type.body, color = c.textSecondary)
                     OutlinedTextField(password, { password = it }, label = { Text("Mật khẩu") }, singleLine = true, shape = Radius.small)
                 }
             },

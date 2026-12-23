@@ -22,11 +22,20 @@ object Notifier {
     const val CH_ADB = "adb_pairing"
     private const val CH_PATCH = "patch_available"
 
-    fun createChannels(context: Context) {
+    /**
+     * [webChannels] = false (bản Play): không có kênh "bài viết" và "tải game" — bản Play không đọc bài, không tải game,
+     * và tên kênh hiện trong Cài đặt Android. Kênh cũ từ bản trước được gỡ.
+     */
+    fun createChannels(context: Context, webChannels: Boolean = true) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH_POSTS, "Bài viết mới trên aow.vn", NotificationManager.IMPORTANCE_DEFAULT))
-        nm.createNotificationChannel(NotificationChannel(CH_DOWNLOADS, "Tải game", NotificationManager.IMPORTANCE_LOW))
+        if (webChannels) {
+            nm.createNotificationChannel(NotificationChannel(CH_POSTS, "Bài viết mới trên aow.vn", NotificationManager.IMPORTANCE_DEFAULT))
+            nm.createNotificationChannel(NotificationChannel(CH_DOWNLOADS, "Tải game", NotificationManager.IMPORTANCE_LOW))
+        } else {
+            nm.deleteNotificationChannel(CH_POSTS)
+            nm.deleteNotificationChannel(CH_DOWNLOADS)
+        }
         nm.createNotificationChannel(NotificationChannel(CH_PATCH, "Có bản Việt hóa", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(CH_ADB, "Ghép đôi gỡ lỗi không dây", NotificationManager.IMPORTANCE_HIGH))
     }
