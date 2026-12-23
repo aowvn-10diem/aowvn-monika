@@ -12,13 +12,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
-    folder: String?, appearance: Appearance, feedOn: Boolean, version: String,
-    onPickFolder: () -> Unit, onAppearance: (Appearance) -> Unit, onFeed: (Boolean) -> Unit, onOpenSaves: () -> Unit,
+    folders: List<String>, appearance: Appearance, feedOn: Boolean, version: String,
+    onPickFolder: () -> Unit, onRemoveFolder: (String) -> Unit, onAppearance: (Appearance) -> Unit, onFeed: (Boolean) -> Unit, onOpenSaves: () -> Unit,
 ) = ScrollPage("Cài đặt") {
     val c = Monika.colors
     MonikaCard {
@@ -29,8 +30,15 @@ fun SettingsScreen(
     }
     MonikaCard {
         Text("Thư mục game", style = Monika.type.cardTitle, color = c.text)
-        Text(folder ?: "Chưa chọn thư mục nào.", style = Monika.type.body, color = c.textSecondary)
-        SoftButton(if (folder == null) "Chọn thư mục" else "Đổi thư mục", onClick = onPickFolder)
+        if (folders.isEmpty()) Text("Chưa chọn thư mục nào.", style = Monika.type.body, color = c.textSecondary)
+        folders.forEach { folder ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(folder, style = Monika.type.body, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                SoftButton("Bỏ") { onRemoveFolder(folder) }
+            }
+        }
+        if (folders.isNotEmpty()) Text("Bỏ thư mục chỉ ẩn game khỏi Thư viện, không xóa tệp nào.", style = Monika.type.caption, color = c.textSecondary)
+        SoftButton("Thêm thư mục", onClick = onPickFolder)
     }
     MonikaCard {
         Text("Save của game", style = Monika.type.cardTitle, color = c.text)
@@ -63,7 +71,8 @@ private val IN_GAME = listOf(
 private val IN_APP = listOf(
     "Mũi tên, Enter" to "Chọn và mở",
     "Ctrl + 1, 2, 3, 4" to "Chuyển màn",
-    "Ctrl + O" to "Chọn thư mục game",
+    "Ctrl + F" to "Tìm game trong máy",
+    "Ctrl + O" to "Thêm thư mục game",
     "F5" to "Quét lại game",
     "F11" to "Toàn màn hình, bấm Esc để thoát",
 )

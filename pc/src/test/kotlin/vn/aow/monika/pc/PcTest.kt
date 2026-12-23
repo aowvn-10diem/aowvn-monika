@@ -53,13 +53,31 @@ class PcTest {
         assertEquals(roms[0].parentFile, roms[1].parentFile)
     }
 
-    @Test fun remembersVietnameseFolder() {
+    @Test fun remembersVietnameseFoldersAndReadsOldSetting() {
         val data = PcData(File(tmp.root, "dữ liệu"))
-        val games = tmp.newFolder("Trò chơi")
-        data.gameDir = games
-        assertEquals(games.absoluteFile, PcData(data.dir).gameDir)
-        games.delete()
-        assertEquals(null, PcData(data.dir).gameDir)
+        val games = listOf(tmp.newFolder("Trò chơi"), tmp.newFolder("Ổ rời"))
+        data.gameDirs = games
+        assertEquals(games.map { it.absoluteFile }, PcData(data.dir).gameDirs)
+        data.gameDirs = emptyList()
+        assertEquals(emptyList<File>(), PcData(data.dir).gameDirs)
+        File(data.dir, "cai-dat.properties").writeText("thuMucGame=D:/Game")
+        assertEquals("cài đặt của bản trước", listOf(File("D:/Game")), PcData(data.dir).gameDirs)
+    }
+
+    @Test fun nestedAndMissingFoldersAreScannedOnce() {
+        game("A/B/x.nds")
+        val found = GameScanner.scan(listOf(File(tmp.root, "A"), File(tmp.root, "A/B"), File(tmp.root, "đã rút")))
+        assertEquals(1, found.size)
+    }
+
+    @Test fun gamePageListsOnlyItsOwnSaves() {
+        val data = PcData(File(tmp.root, "d"))
+        listOf("Zelda.srm", "Zelda 2.srm").forEach { File(data.saves, it).writeText("x") }
+        listOf("Zelda.state", "Zelda.state3", "Zelda.state.auto").forEach { File(data.states, it).writeText("x") }
+        val files = SaveSlots(data).filesOf(game("A/Zelda.nds"))
+        assertEquals(setOf("Save trong game", "Save nhanh 0", "Save nhanh 3", "Save tự động"), files.map(::saveKind).toSet())
+        assertEquals(4, files.size)
+        assertEquals(listOf("1 KB", "5 MB", "1,5 GB"), listOf(10L, 5L shl 20, 3L shl 29).map(::sizeText))
     }
 
     @Test fun missingRetroArchGivesHelpfulError() {

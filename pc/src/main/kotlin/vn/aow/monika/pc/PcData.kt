@@ -17,9 +17,10 @@ class PcData(val dir: File = defaultDir()) {
 
     init { listOf(saves, states, logs, cache).forEach { it.mkdirs() } }
 
-    var gameDir: File?
-        get() = get("thuMucGame")?.let(::File)?.takeIf { it.isDirectory }
-        set(value) = set("thuMucGame", value?.absolutePath)
+    /** Các thư mục game, cách nhau bằng `|` vì Windows cấm ký tự này trong tên. Bản cũ chỉ ghi một thư mục, đọc vẫn đúng. */
+    var gameDirs: List<File>
+        get() = get("thuMucGame").orEmpty().split('|').filter { it.isNotBlank() }.map(::File)
+        set(value) = set("thuMucGame", value.joinToString("|") { it.absolutePath }.ifEmpty { null })
 
     var appearance: Appearance
         get() = Appearance.entries.firstOrNull { it.name == get("giaoDien") } ?: Appearance.SYSTEM

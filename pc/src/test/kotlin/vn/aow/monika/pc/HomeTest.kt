@@ -160,7 +160,7 @@ class HomeTest {
         val content: @Composable () -> Unit = {
             MonikaTheme(dark) {
                 CompositionLocalProvider(LocalImages provides images) {
-                    ShellFrame(shell) { HomePage(config, LibraryState("D:\\Game", games), plays, feed, feedOn, {}, {}, {}, {}) }
+                    ShellFrame(shell) { HomePage(config, LibraryState(listOf("D:\\Game"), games), plays, feed, feedOn, {}, {}, {}, {}) }
                 }
             }
         }

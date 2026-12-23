@@ -22,11 +22,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.awt.Rectangle
 import java.io.File
 
 class ShellTest {
+    @get:Rule val tmp = TemporaryFolder()
     private class Actions : ShellActions {
         val log = mutableListOf<String>()
         var fullscreen = false
@@ -42,13 +45,16 @@ class ShellTest {
             .map { (t, sys) -> PcGame(t, sys, File("$t.${sys.extensions.first()}")) }
     }
 
+    private val view = LibraryView()
+    private val plays by lazy { PlayLog(PcData(tmp.newFolder())) }
+
     @Composable
     private fun App(shell: Shell, state: LibraryState, dark: Boolean = false, onPlay: (PcGame) -> Unit = {}) = MonikaTheme(dark) {
         ShellFrame(shell) { page ->
             when (page) {
-                Page.HOME, Page.LIBRARY -> LibraryScreen(state, {}, {}, onPlay)
+                Page.HOME, Page.LIBRARY -> LibraryScreen(state, view, plays, { emptyList() }, {}, {}, onPlay, {})
                 Page.KEYS -> KeysScreen()
-                Page.SETTINGS -> SettingsScreen(state.folder, Appearance.SYSTEM, false, "0.1.0", {}, {}, {}, {})
+                Page.SETTINGS -> SettingsScreen(state.folders, Appearance.SYSTEM, false, "0.1.0", {}, {}, {}, {}, {})
             }
         }
     }
@@ -74,22 +80,31 @@ class ShellTest {
         val shell = Shell(Actions())
         val played = mutableListOf<String>()
         shell.page = Page.LIBRARY
-        scene(content = { App(shell, LibraryState("D:\\Game", games)) { played += it.title } }) {
+        scene(content = { App(shell, LibraryState(listOf("D:\\Game"), games)) { played += it.title } }) {
             press(shell, Key.DirectionDown) // vào thẳng trang: nút Quét lại
             assertTrue(shell.showFocus)
-            press(shell, Key.DirectionDown)
+            repeat(2) { press(shell, Key.DirectionDown) } // qua hàng lọc tới thẻ game
+            press(shell, Key.Enter)
+            assertTrue("Enter mở trang game", view.open != null && played.isEmpty())
+            repeat(3) { settle() }
             press(shell, Key.Enter)
             assertEquals(1, played.size)
+            press(shell, Key.Escape)
+            assertNull("Esc đóng trang game trước", view.open)
+            assertEquals(Page.LIBRARY, shell.page)
         }
     }
 
     @Test fun gamepadWalksAndPlaysWithoutKeyboard() {
         val shell = Shell(Actions()).apply { page = Page.LIBRARY }
         val played = mutableListOf<String>()
-        scene(content = { App(shell, LibraryState("D:\\Game", games)) { played += it.title } }) {
-            listOf(Pad.DOWN, Pad.DOWN).forEach { shell.onPad(it); settle() }
-            shell.onPad(Pad.A)
+        scene(content = { App(shell, LibraryState(listOf("D:\\Game"), games)) { played += it.title } }) {
+            repeat(3) { shell.onPad(Pad.DOWN); settle() }
+            shell.onPad(Pad.A); repeat(3) { settle() }
+            shell.onPad(Pad.A) // trang game mở ra là đứng sẵn ở nút Chơi
             assertEquals(1, played.size)
+            shell.onPad(Pad.B); settle()
+            assertEquals(Page.LIBRARY, shell.page)
             shell.onPad(Pad.RB); settle()
             assertEquals(Page.KEYS, shell.page)
             repeat(3) { shell.onPad(Pad.LB) }; settle()
@@ -99,6 +114,28 @@ class ShellTest {
             settle()
             shell.onPad(Pad.A) // ô vừa chọn đã rời màn hình: không được chạy việc cũ
             assertEquals(1, played.size)
+        }
+    }
+
+    @Test fun filtersAndSortsWithoutAccents() {
+        fun ask(q: String, system: String? = null, sort: LibrarySort = LibrarySort.NAME) = filterGames(games, q, system, sort) { if (it.title == "Zelda") 9 else 0 }.map { it.title }
+        assertEquals(listOf("Ace Attorney: Luật sư phượng hoàng tập 2"), ask("PHUONG  luat"))
+        assertEquals(listOf("Pokemon Fire Red", "Zelda"), ask("", "gba"))
+        assertEquals("Zelda", ask("", sort = LibrarySort.RECENT).first())
+        assertEquals(emptyList<String>(), ask("không có"))
+        assertEquals("doi", plain("Đổi"))
+    }
+
+    @Test fun ctrlFTypesIntoSearch() {
+        val shell = Shell(Actions()).apply { page = Page.LIBRARY }
+        scene(content = { App(shell, LibraryState(listOf("D:\\Game"), games)) }) {
+            press(shell, Key.F, ctrl = true)
+            sendKeyEvent(KeyEvent(Key.Z, KeyEventType.KeyDown, codePoint = 'z'.code)); settle()
+            assertTrue("con trỏ phải nằm trong ô tìm", shell.hasFocus)
+            view.query = "zel"; settle()
+            press(shell, Key.Escape)
+            assertEquals("Esc xóa chữ đang tìm trước", "", view.query)
+            assertEquals(Page.LIBRARY, shell.page)
         }
     }
 
@@ -221,7 +258,7 @@ class ShellTest {
                 File(out, "$name.png").writeBytes(png)
             }
         fun shell(page: Page = Page.LIBRARY) = Shell(Actions()).also { it.page = page }
-        val list = LibraryState("D:\\Game", games)
+        val list = LibraryState(listOf("D:\\Game"), games)
         for (dark in listOf(false, true)) {
             val tone = if (dark) "toi" else "sang"
             shot("trong-$tone", shell(), LibraryState(), dark, 1120, 720, 1f)
@@ -237,6 +274,10 @@ class ShellTest {
         shot("ti-le-200-man-1366", shell(), LibraryState(), false, 1366, 688, 2f)
         shot("toan-man-hinh", shell(), list, true, 1920, 1080, 1f)
         val pad = shell().apply { padConnected = true }
+        view.open = games[2].file.path
+        shot("trang-game-toi", shell(), list, true, 1120, 720, 1f)
+        shot("trang-game-hep", shell(), list, false, WindowPlace.MIN_WIDTH, WindowPlace.MIN_HEIGHT, 1f)
+        view.open = null
         shot("tay-cam", pad, list, true, 1120, 720, 1f) { listOf(Pad.DOWN, Pad.RIGHT, Pad.RIGHT, Pad.DOWN).forEach { pad.onPad(it); settle() } }
     }
 }

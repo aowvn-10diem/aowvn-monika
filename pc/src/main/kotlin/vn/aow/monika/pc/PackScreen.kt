@@ -50,7 +50,7 @@ sealed interface PackStep {
 /** Các thư mục quen để "Tự động tìm game". */
 private fun searchRoots(data: PcData): List<File> {
     val home = File(System.getProperty("user.home"))
-    return listOfNotNull(PcPack.appDir(), File(home, "Downloads"), File(home, "Desktop"), File(home, "Documents"), data.gameDir)
+    return listOf(PcPack.appDir(), File(home, "Downloads"), File(home, "Desktop"), File(home, "Documents")) + data.gameDirs
 }
 
 /**
@@ -89,7 +89,7 @@ fun PackScreen(
     }
 
     fun pickFile() {
-        val chooser = JFileChooser(data.gameDir).apply { dialogTitle = GhepText.PICK_FILE }
+        val chooser = JFileChooser(data.gameDirs.firstOrNull()).apply { dialogTitle = GhepText.PICK_FILE }
         chooser.fileFilter = FileNameExtensionFilter("Tệp game", *(pack.extensions + "zip").toTypedArray())
         if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return
         val file = chooser.selectedFile
@@ -98,7 +98,7 @@ fun PackScreen(
     }
 
     fun pickFolder() {
-        val chooser = JFileChooser(data.gameDir).apply {
+        val chooser = JFileChooser(data.gameDirs.firstOrNull()).apply {
             fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
             dialogTitle = GhepText.PICK_FOLDER
         }
@@ -109,9 +109,9 @@ fun PackScreen(
         step = PackStep.Patching(0)
         run {
             // Ngoài thư mục app, cùng chỗ với save: thay bản mới hay giải nén lại không mất game đã ghép.
-            val games = data.gameDir ?: File(data.dir, "Game")
+            val games = data.gameDirs.firstOrNull() ?: File(data.dir, "Game")
             val out = pack.apply(rom, games) { p -> scope.launch { if (step is PackStep.Patching) step = PackStep.Patching(p) } }
-            if (data.gameDir == null) data.gameDir = games
+            if (data.gameDirs.isEmpty()) data.gameDirs = listOf(games)
             pack.markDone(data, out)
             onPatched(out)
             PackStep.Done(out)
@@ -223,7 +223,7 @@ internal fun PackContent(
                 is PackStep.Failed -> MonikaCard {
                     Text(GhepText.FAILED_TITLE, style = Monika.type.sectionTitle, color = c.danger)
                     Text(step.message, style = Monika.type.body, color = c.text)
-                    PrimaryButton(GhepText.RETRY, onRetry)
+                    PrimaryButton(GhepText.RETRY, onClick = onRetry)
                 }
             }
             SoftButton(GhepText.CLOSE, onClick = onClose)
@@ -250,7 +250,7 @@ private fun Need(pack: PcPack, step: PackStep.Need, onSearch: () -> Unit, onPick
             Text(GhepText.hashLine(w), style = Monika.type.caption, color = c.textSecondary)
         }
         if (step.searched && step.scan.wrong.isEmpty()) Text(GhepText.FOLDER_HINT, style = Monika.type.body, color = c.text)
-        PrimaryButton("Tự động tìm game", onSearch)
+        PrimaryButton("Tự động tìm game", onClick = onSearch)
         SoftButton(GhepText.PICK_FILE, onClick = onPickFile)
         if (step.searched) SoftButton(GhepText.PICK_FOLDER, onClick = onPickFolder)
     }

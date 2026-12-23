@@ -11,7 +11,7 @@ private const val DAILY_POOL = 15
 @Composable
 fun HomePage(
     config: PcConfig, library: LibraryState, plays: PlayLog, feed: HomeFeed, feedOn: Boolean,
-    turnOnFeed: () -> Unit, openLibrary: () -> Unit, play: (PcGame) -> Unit, browse: (String) -> Unit = { Web.browse(it) },
+    turnOnFeed: () -> Unit, openLibrary: (PcGame?) -> Unit, play: (PcGame) -> Unit, browse: (String) -> Unit = { Web.browse(it) },
 ) {
     val home = config.home
     val games = library.games
