@@ -489,9 +489,6 @@ footer a { color: var(--muted); }
 @media (max-width: 620px) { .bgm { bottom: calc(86px + env(safe-area-inset-bottom)); left: 12px; width: 40px; height: 40px; } }
 @media (prefers-reduced-motion: reduce) { .bgm.playing::after { animation: none; opacity: 0; } }
 
-/* Chữ M 3D ở trang "Xây dựng cho tương lai" */
-.gl-logo { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; -webkit-mask-image: radial-gradient(ellipse closest-side, #000 70%, transparent 100%); mask-image: radial-gradient(ellipse closest-side, #000 70%, transparent 100%); }
-.fx3d .vis.logo-on .brandmark { display: none; }
 /* Ô nhập số tiền ủng hộ */
 .don-custom { display: grid; gap: 6px; min-width: 0; }
 .don-amt-field { min-width: 0; }
@@ -584,7 +581,7 @@ footer a { color: var(--muted); }
 <header class="top" id="top">
   <div class="wrap">
     <a class="brand" href="#" aria-label="AowVN Monika, về đầu trang">
-      <img src="assets/monika_wordmark_on_dark.webp" alt="Monika" width="73" height="26">
+      <img src="assets/monika_wordmark_on_dark.webp" alt="Monika" width="85" height="26">
     </a>
     <nav class="nav" aria-label="Mục chính">
       <a class="link site" href="https://www.aow.vn" rel="noopener">Made by AowVN</a>
@@ -675,7 +672,6 @@ footer a { color: var(--muted); }
           <div class="tag t4 fl"><img data-src="assets/fluent3d_hot_beverage.webp" alt="" width="30" height="30">Cả game Java đời đầu</div>
         </div>
         <div class="vis" data-i="3">
-          <canvas class="gl gl-logo" aria-hidden="true"></canvas>
           <img class="brandmark fl" data-src="assets/icon-192.webp" alt="" width="192" height="192" decoding="async">
           <div class="tag t1 fl b"><img data-src="assets/fluent3d_high_voltage.webp" alt="" width="30" height="30">Hiệu suất cao</div>
           <div class="tag t3 fl c"><img data-src="assets/fluent3d_dna.webp" alt="" width="30" height="30">Engine mới</div>
@@ -1242,18 +1238,6 @@ if (d.classList.contains("fx3d")) {
         var dx = 0; pc.addEventListener("pointerdown", function (e) { dx = e.clientX; });
         pc.addEventListener("pointerup", function (e) { if (Math.abs(e.clientX - dx) < 8) { pick((cur + 1) % feats.length); hold = Date.now() + 9000; } });
       });
-      // Pha 4: chữ M 3D ở trang "Xây dựng cho tương lai": chỉ dựng khi người dùng xem tới trang 3 hoặc 4 của phần đầu, và chỉ vẽ khi trang 4 đang hiện
-      var lg = cv(".gl-logo"), lvis = cv('.vis[data-i="3"]'), logo = null;
-      onDead(lg, function () { lvis.classList.remove("logo-on"); });
-      var mkLogo = function () {
-        if (logo) return;
-        try {
-          logo = m.mountLogo(lg, { gate: function () { return lvis.classList.contains("on"); }, count: mobile ? 160 : 360 });
-          lvis.classList.add("logo-on"); if (lvis.classList.contains("on")) logo.play();
-        } catch (e) { console.warn("three.js (chữ M):", e); }
-      };
-      if (lvis.classList.contains("on")) mkLogo();
-      addEventListener("monika:slide", function (e) { if (e.detail === 2) mkLogo(); if (e.detail === 3) { mkLogo(); if (logo) logo.play(); } });
       // Popup tải/donate mở: dừng mọi cảnh phía sau cho nhẹ máy
       addEventListener("monika:don", function () { m.setPaused(true); });
       addEventListener("monika:don-close", function () { m.setPaused(false); });
@@ -1261,7 +1245,7 @@ if (d.classList.contains("fx3d")) {
       var rc = cv(".gl-road");
       near(rc, function () { onDead(rc); m.mountRoad(rc, cv("#road")); });
       // Đã bỏ hiệu ứng bong bóng 3D bắn ra khi bấm tải (sếp chốt 17/10)
-      if (hud) setInterval(function () { hud.textContent = ["hero", "ring", "phone", "road", "logo"].map(function (n, i) { var c = [hero, ring, pc, rc, lg][i]; return n + " " + (c.dataset.fps || "-") + (n === "phone" && c.dataset.paint ? " (vẽ " + c.dataset.paint + "ms)" : "") + (c.isConnected && getComputedStyle(c).display === "none" ? " [đã tắt]" : ""); }).join(" | ") + " fps"; }, 700);
+      if (hud) setInterval(function () { hud.textContent = ["hero", "ring", "phone", "road"].map(function (n, i) { var c = [hero, ring, pc, rc][i]; return n + " " + (c.dataset.fps || "-") + (n === "phone" && c.dataset.paint ? " (vẽ " + c.dataset.paint + "ms)" : "") + (c.isConnected && getComputedStyle(c).display === "none" ? " [đã tắt]" : ""); }).join(" | ") + " fps"; }, 700);
     }).catch(function (e) { console.warn("three.js không nạp được, giữ giao diện CSS:", e); });
   };
   var start = function () { (window.requestIdleCallback || function (f) { setTimeout(f, 300); })(run, { timeout: 4000 }); };
