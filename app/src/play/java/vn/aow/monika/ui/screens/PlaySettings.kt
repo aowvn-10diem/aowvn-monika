@@ -263,6 +263,21 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                         }
                     }
                 }
+
+                // GPL/MPL: chỉ cho người chơi chỗ lấy mã nguồn của app và của từng lõi đóng trong bản này.
+                val licenses = remember { vn.aow.monika.play.PlayLicenses.parse(BuildConfig.PLAY_LICENSES) }
+                SettingGroup("licenses", open, { open = it }, R.drawable.ic_fluent_document_24_regular, secondaryGradient(), "Giấy phép mã nguồn mở", "App GPLv3 · ${licenses.size} thành phần đi kèm") {
+                    Text(
+                        "Aow Monika là phần mềm tự do theo giấy phép GPLv3. Mã nguồn của app và cách dựng từng lõi: ${vn.aow.monika.play.PlayLicenses.APP_SOURCE}",
+                        style = Monika.type.caption, color = c.textSecondary,
+                    )
+                    licenses.forEach { row ->
+                        Column(Modifier.fillMaxWidth()) {
+                            Text("${row.name} · ${row.license}", style = Monika.type.bodyStrong, color = c.text)
+                            Text("${row.source} · ${vn.aow.monika.play.PlayLicenses.shortVersion(row.version)}", style = Monika.type.caption, color = c.textSecondary)
+                        }
+                    }
+                }
             }
         }
     }
