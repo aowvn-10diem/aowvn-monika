@@ -1,5 +1,6 @@
 package vn.aow.monika.pc
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +54,9 @@ private fun app() {
     runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } // hộp chọn thư mục giống Windows
     val data = PcData()
     val retroArch = RetroArch(data = data)
+    val config = PcCatalog.config
+    val images = Images(File(data.cache, "anh"))
+    val plays = PlayLog(data)
     val screens = WindowPlace.screens()
     val place = WindowPlace.fit(data.window, screens)
     application {
@@ -108,12 +112,17 @@ private fun app() {
         val shell = remember { Shell(actions) }
         // Monika Pack: cạnh app có gói thì mở thẳng màn ghép, tới khi ghép xong hoặc người chơi đóng.
         var packs by remember { mutableStateOf(runCatching { PcPack.loadAll(PcPack.appDir()).takeUnless { all -> all.all { it.isDone(data) } }.orEmpty() }) }
+        val feed = remember { HomeFeed(Feed(config.feed.url, data.cache), scope) }
+        var feedOn by remember { mutableStateOf(data.feedChoice ?: config.feed.enabled) }
+        fun turnFeed(on: Boolean) { feedOn = on; data.feedChoice = on }
 
         fun play(game: PcGame) {
             if (state.playing != null) return
             state = state.copy(playing = game, error = null)
+            shell.page = Page.LIBRARY // chỗ hiện "Đang chơi" và lỗi nếu game không mở được
             scope.launch {
                 val result = withContext(Dispatchers.IO) { retroArch.play(game, state.games) }
+                if (result == RetroArch.Result.Played) withContext(Dispatchers.IO) { plays.mark(game) }
                 state = state.copy(playing = null, error = (result as? RetroArch.Result.Failed)?.message)
             }
         }
@@ -129,6 +138,7 @@ private fun app() {
                     minimumSize = Dimension(minOf(WindowPlace.MIN_WIDTH, screens[0].width), minOf(WindowPlace.MIN_HEIGHT, screens[0].height))
                 }
                 actions.rescan()
+                withContext(Dispatchers.IO) { images.trim() }
             }
             LaunchedEffect(dark) {
                 val colors = if (dark) DarkColors else LightColors
@@ -141,15 +151,18 @@ private fun app() {
             }
             MonikaTheme(dark) {
                 if (PackGate(packs, data, shell, ::play, onPatched = { state = state.copy(folder = data.gameDir?.path); actions.rescan() }) { packs = Result.success(emptyList()) }) return@MonikaTheme
-                ShellFrame(shell) { page ->
-                    when (page) {
-                        Page.LIBRARY -> LibraryScreen(state, actions::pickFolder, actions::rescan, ::play)
-                        Page.KEYS -> KeysScreen()
-                        Page.SETTINGS -> SettingsScreen(
-                            state.folder, appearance, VERSION, actions::pickFolder,
-                            onAppearance = { appearance = it; data.appearance = it },
-                            onOpenSaves = { runCatching { Desktop.getDesktop().open(data.saves) } },
-                        )
+                CompositionLocalProvider(LocalImages provides images) {
+                    ShellFrame(shell) { page ->
+                        when (page) {
+                            Page.HOME -> HomePage(config, state, plays, feed, feedOn, turnOnFeed = { turnFeed(true) }, openLibrary = { shell.page = Page.LIBRARY }, play = ::play)
+                            Page.LIBRARY -> LibraryScreen(state, actions::pickFolder, actions::rescan, ::play)
+                            Page.KEYS -> KeysScreen()
+                            Page.SETTINGS -> SettingsScreen(
+                                state.folder, appearance, feedOn, VERSION, actions::pickFolder,
+                                onAppearance = { appearance = it; data.appearance = it }, onFeed = ::turnFeed,
+                                onOpenSaves = { runCatching { Desktop.getDesktop().open(data.saves) } },
+                            )
+                        }
                     }
                 }
             }

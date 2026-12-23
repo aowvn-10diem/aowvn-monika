@@ -11,9 +11,11 @@ class PcData(val dir: File = defaultDir()) {
     val saves = File(dir, "save")
     val states = File(dir, "save-nhanh")
     val logs = File(dir, "nhat-ky")
+    /** Bài và ảnh đã tải; xóa lúc nào cũng được. */
+    val cache = File(dir, "bo-dem")
     private val settings = File(dir, "cai-dat.properties")
 
-    init { listOf(saves, states, logs).forEach { it.mkdirs() } }
+    init { listOf(saves, states, logs, cache).forEach { it.mkdirs() } }
 
     var gameDir: File?
         get() = get("thuMucGame")?.let(::File)?.takeIf { it.isDirectory }
@@ -22,6 +24,11 @@ class PcData(val dir: File = defaultDir()) {
     var appearance: Appearance
         get() = Appearance.entries.firstOrNull { it.name == get("giaoDien") } ?: Appearance.SYSTEM
         set(value) = set("giaoDien", value.name)
+
+    /** Người dùng tự bật hay tắt bài viết; null là chưa chọn, khi đó theo `feed.enabled` trong config. */
+    var feedChoice: Boolean?
+        get() = get("baiViet")?.toBooleanStrictOrNull()
+        set(value) = set("baiViet", value?.toString())
 
     var window: WindowPlace?
         get() = get("cuaSo")?.let(WindowPlace::parse)

@@ -17,8 +17,8 @@ import androidx.compose.ui.unit.dp
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
-    folder: String?, appearance: Appearance, version: String,
-    onPickFolder: () -> Unit, onAppearance: (Appearance) -> Unit, onOpenSaves: () -> Unit,
+    folder: String?, appearance: Appearance, feedOn: Boolean, version: String,
+    onPickFolder: () -> Unit, onAppearance: (Appearance) -> Unit, onFeed: (Boolean) -> Unit, onOpenSaves: () -> Unit,
 ) = ScrollPage("Cài đặt") {
     val c = Monika.colors
     MonikaCard {
@@ -37,6 +37,14 @@ fun SettingsScreen(
         Text("Save nằm riêng ngoài thư mục app, nên thay bản Monika mới không mất.", style = Monika.type.body, color = c.textSecondary)
         SoftButton("Mở thư mục save", onClick = onOpenSaves)
     }
+    MonikaCard {
+        Text("Bài viết từ aow.vn", style = Monika.type.cardTitle, color = c.text)
+        Text("Hiện game Việt hóa mới ở Trang chủ. Tắt thì Monika không gọi tới aow.vn.", style = Monika.type.body, color = c.textSecondary)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChoiceChip("Bật", feedOn) { onFeed(true) }
+            ChoiceChip("Tắt", !feedOn) { onFeed(false) }
+        }
+    }
     Text("Monika PC $version, bản chạy thử", style = Monika.type.caption, color = c.textSecondary)
 }
 
@@ -54,7 +62,7 @@ private val IN_GAME = listOf(
 
 private val IN_APP = listOf(
     "Mũi tên, Enter" to "Chọn và mở",
-    "Ctrl + 1, 2, 3" to "Chuyển màn",
+    "Ctrl + 1, 2, 3, 4" to "Chuyển màn",
     "Ctrl + O" to "Chọn thư mục game",
     "F5" to "Quét lại game",
     "F11" to "Toàn màn hình, bấm Esc để thoát",

@@ -77,6 +77,8 @@ object MonikaMotion {
 }
 
 object Radius {
+    val hero = RoundedCornerShape(28.dp)
+    val large = RoundedCornerShape(24.dp)
     val medium = RoundedCornerShape(20.dp)
     val small = RoundedCornerShape(16.dp)
     val thumb = RoundedCornerShape(14.dp)
@@ -90,15 +92,18 @@ object Monika {
 }
 
 /** Gradient chính cam, san hô, hồng ở góc 110°, cùng công thức với Android. */
-fun primaryGradient(): Brush {
-    val rad = Math.toRadians(20.0)
+fun primaryGradient(): Brush = angled(110.0, 0f to Color(0xFFFFB052), 0.5f to Color(0xFFFF7F78), 1f to Color(0xFFE95CC8))
+fun secondaryGradient(): Brush = angled(135.0, 0f to Color(0xFF8076FF), 1f to Color(0xFF628DF4))
+
+private fun angled(degrees: Double, vararg stops: Pair<Float, Color>): Brush {
+    val rad = Math.toRadians(degrees - 90)
     val dx = cos(rad).toFloat() * 500f
     val dy = sin(rad).toFloat() * 500f
-    return Brush.linearGradient(
-        0f to Color(0xFFFFB052), 0.5f to Color(0xFFFF7F78), 1f to Color(0xFFE95CC8),
-        start = Offset(250f - dx, 250f - dy), end = Offset(250f + dx, 250f + dy),
-    )
+    return Brush.linearGradient(*stops, start = Offset(250f - dx, 250f - dy), end = Offset(250f + dx, 250f + dy))
 }
+
+/** Lớp phủ tối để chữ trên ảnh luôn đọc được. */
+fun artworkScrim(): Brush = Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color(0x14000000), 1f to Color.Black.copy(alpha = 0.85f))
 
 private val LocalMonikaColors = staticCompositionLocalOf { LightColors }
 

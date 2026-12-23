@@ -17,6 +17,7 @@ on:
       - 'app/src/main/java/vn/aow/monika/ui/ghep/GhepText.kt'
       - 'app/src/main/java/vn/aow/monika/ui/ghep/RomRegion.kt'
       - 'app/src/github/java/vn/aow/monika/ui/FlavorText.kt'
+      - 'app/src/main/java/vn/aow/monika/config/HomeConfig.kt'
       - 'app/src/main/java/vn/aow/monika/ui/theme/Theme.kt'
       - 'gradle/libs.versions.toml'
   workflow_dispatch:
