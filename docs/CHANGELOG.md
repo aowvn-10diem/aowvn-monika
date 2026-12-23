@@ -2,6 +2,13 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
+## [v0.8.24](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.24) (Bản thử)
+<!-- bien-tap: v0.8.24 -->
+> Phát hành ngày 23/12/2026 (UTC) dạng bản thử.
+
+- **Sửa lỗi:** App nhẹ máy hơn: không còn chạy việc nặng (quét thư viện, dọn bộ nhớ) ở nền khi bạn không mở app. ([#844](https://github.com/aowvn-10diem/aowvn-monika/pull/844))
+- Nội bộ: chuẩn bị bản Google Play ([#840](https://github.com/aowvn-10diem/aowvn-monika/pull/840), [#842](https://github.com/aowvn-10diem/aowvn-monika/pull/842), [#843](https://github.com/aowvn-10diem/aowvn-monika/pull/843)).
+
 ## [v0.8.23](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.23) (Bản ổn định)
 <!-- bien-tap: v0.8.23 -->
 > Phát hành ngày 22/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 22/12/2026 (UTC).
