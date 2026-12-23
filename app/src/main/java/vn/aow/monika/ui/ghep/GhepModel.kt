@@ -31,7 +31,23 @@ data class PatchInfo(
     val wanted: List<WantedRom> = emptyList(),
     /** Gói mở từ tệp: AowVN ký hay không. null = không áp dụng (bản vá khai trong app/gói Pack). */
     val signed: Boolean? = null,
+    /** Địa chỉ ảnh bìa, thử lần lượt; rỗng hoặc tải không được thì vẽ khung thay thế. */
+    val covers: List<String> = emptyList(),
+    /** Icon đọc từ ROM trong máy (có sau khi quét thấy tệp). */
+    val icon: androidx.compose.ui.graphics.ImageBitmap? = null,
 )
+
+/** Tệp đúng game nhưng không phải bản ROM gói cần. Monika không ghép vào tệp này. */
+data class WrongRom(val name: String, val reason: Reason) {
+    enum class Reason {
+        /** Đúng dung lượng, sai mã hash. */
+        HASH,
+        /** Khác dung lượng nên không cần băm. */
+        SIZE,
+        /** Tệp nén mang tên game nhưng bên trong không có tệp nào đúng. */
+        ARCHIVE,
+    }
+}
 
 /** ROM tìm thấy trong máy (khớp hash). */
 data class FoundRom(val uri: String, val name: String, val size: Long = 0)
@@ -59,6 +75,12 @@ interface GhepEngine {
     /** Vì sao lượt quét vừa rồi có thể bỏ sót (tệp nén chưa mở được…), hoặc null. */
     fun scanNote(): String? = null
 
+    /** Lượt quét vừa rồi không thấy ROM đúng nhưng thấy các tệp này của cùng game. */
+    fun wrongRoms(): List<WrongRom> = emptyList()
+
+    /** Icon của game đọc từ ROM (đúng hoặc sai bản) vừa quét thấy, hoặc null. */
+    fun gameIcon(): androidx.compose.ui.graphics.ImageBitmap? = null
+
     /** Ghép, ghi tệp mới cạnh ROM gốc (không đụng ROM gốc), thêm vào Thư viện. Trả lời nhắn cho người chơi. */
     suspend fun apply(info: PatchInfo, rom: FoundRom): String
 }
@@ -71,7 +93,7 @@ sealed interface GhepState {
     data class Invalid(val message: String, val retry: Boolean = false) : GhepState
     data class Scanning(val info: PatchInfo, val percent: Int = 0) : GhepState
     /** Không thấy ROM đúng hash: hiện tên + hash, nút chọn tệp/thư mục. [note]: vì sao tệp vừa chọn không dùng được. */
-    data class NeedRom(val info: PatchInfo, val note: String? = null) : GhepState
+    data class NeedRom(val info: PatchInfo, val note: String? = null, val wrong: List<WrongRom> = emptyList()) : GhepState
     /** Nhiều ROM trùng hash: người chơi chọn 1. */
     data class Choose(val info: PatchInfo, val candidates: List<FoundRom>) : GhepState
     /** Đã có đúng 1 ROM, chờ người chơi bấm Ghép (tránh tự ghi tệp khi chưa xác nhận). */

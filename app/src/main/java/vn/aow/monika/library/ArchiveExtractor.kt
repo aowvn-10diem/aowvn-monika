@@ -2,6 +2,7 @@ package vn.aow.monika.library
 
 import java.io.File
 import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
 
 /** Báo tiến độ giải nén 0..100 (chỉ gọi khi % đổi). */
 fun interface ExtractProgress {
@@ -66,13 +67,14 @@ object ArchiveExtractor {
             // diag: bỏ qua — lỗi giữ lại để rơi về 7-Zip (PasswordException ném lại) ngay dưới.
             val e = runCatching { ZipExtractor.extract(parts[0], target, passwords, progress, stage) }.exceptionOrNull() ?: return
             clearExtractTarget(target, stage)
-            if (e is PasswordException) throw e
+            // Hàm tiến độ ném lỗi hủy để dừng giải: đừng rơi sang bộ giải khác.
+            if (e is PasswordException || e is CancellationException) throw e
             // zip lạ mà zip4j không đọc được (nén kiểu hiếm, hỏng nhẹ…) → thử 7-Zip.
         }
         // diag: bỏ qua — lỗi được đổi thành NeedsExtractorPackException/IOException cho tầng trên, không nuốt.
         val e7 = runCatching { SevenZipNative.extract(parts, target, passwords, progress, stage) }.exceptionOrNull() ?: return
         clearExtractTarget(target, stage)
-        if (e7 is PasswordException) throw e7
+        if (e7 is PasswordException || e7 is CancellationException) throw e7
         // 7-Zip native không nạp/tải được (máy lạ, mất mạng) và là 7z → bộ giải 7z thuần Java.
         if (e7 is UnsatisfiedLinkError || e7 is net.sf.sevenzipjbinding.SevenZipNativeInitializationException) {
             if (is7z(parts.first())) {

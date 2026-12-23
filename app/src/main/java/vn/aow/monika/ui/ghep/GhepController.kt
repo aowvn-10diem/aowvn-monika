@@ -75,8 +75,16 @@ class GhepController(private val engine: GhepEngine, private val scope: Coroutin
     }
 
     fun rescan() {
-        val info = infoOrNull() ?: return
+        // Đang quét vẫn quét lại được: người chơi vừa cấp thêm quyền thì lượt cũ chưa nhìn thấy chỗ mới.
+        val info = infoOrNull() ?: (_state.value as? GhepState.Scanning)?.info ?: return
         run(failInfo = info) { scan(info) }
+    }
+
+    /** Dừng lượt quét đang chạy; vẫn chọn tệp tay hoặc quét lại được. */
+    fun stopScan() {
+        val s = _state.value as? GhepState.Scanning ?: return
+        job?.cancel()
+        _state.value = GhepState.NeedRom(s.info, SCAN_STOPPED)
     }
 
     /** Chọn 1 trong nhiều ROM trùng hash. */
@@ -107,14 +115,16 @@ class GhepController(private val engine: GhepEngine, private val scope: Coroutin
             // Chỉ ghi đè khi vẫn đang quét: tiến độ muộn không được kéo màn về lại sau khi đã có kết quả.
             (_state.value as? GhepState.Scanning)?.let { _state.value = it.copy(percent = p.coerceIn(0, 100)) }
         }
+        val shown = engine.gameIcon()?.let { info.copy(icon = it) } ?: info
         _state.value = when (roms.size) {
-            0 -> GhepState.NeedRom(info, listOfNotNull(note, engine.scanNote()).joinToString("\n").ifEmpty { null })
-            1 -> GhepState.Ready(info, roms.single())
-            else -> GhepState.Choose(info, roms)
+            0 -> GhepState.NeedRom(shown, listOfNotNull(note, engine.scanNote()).joinToString("\n").ifEmpty { null }, engine.wrongRoms())
+            1 -> GhepState.Ready(shown, roms.single())
+            else -> GhepState.Choose(shown, roms)
         }
     }
 
     companion object {
+        const val SCAN_STOPPED = "Đã dừng quét. Bạn có thể chọn thẳng tệp ROM hoặc quét lại."
         const val PICKED_NOT_MATCH = "Tệp vừa chọn không có đúng bản ROM cần dùng. Hãy so lại mã hash ở dưới."
     }
 
