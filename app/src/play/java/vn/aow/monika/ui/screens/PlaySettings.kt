@@ -89,9 +89,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                 // Thẻ tối: app + phiên bản + cập nhật.
                 MonikaCard(Modifier.fillMaxWidth(), dark = true, shape = Radius.hero, padding = PaddingValues(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(64.dp).clip(Radius.pill).background(c.textOnDark.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
-                            Illustration(R.drawable.fluent3d_joystick, Modifier.size(44.dp))
-                        }
+                        Illustration(R.drawable.monika_logo, Modifier.size(64.dp))
                         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                             Text("Aow Monika", style = Monika.type.cardTitle, color = c.textOnDark)
                             Text("Bản ${BuildConfig.VERSION_NAME} · cấu hình v${cfg.configVersion}", style = Monika.type.caption, color = c.textOnDarkSecondary)
