@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Icon "M Portal" (bộ asset AowVN Monika). monochrome = icon theo màu hình nền (Android 13+). -->
+<!-- Icon "Cáo sau tay cầm", nền và hình là ảnh kính lỏng (dựng từ SVG, không sửa tay). monochrome = icon theo màu hình nền (Android 13+). -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/monika_adaptive_background" />
     <foreground android:drawable="@drawable/monika_adaptive_foreground" />
