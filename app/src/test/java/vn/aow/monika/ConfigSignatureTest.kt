@@ -53,6 +53,8 @@ class ConfigSignatureTest {
         clearFiles()
         previousSender = Diagnostics.opSender
         Diagnostics.opSender = null
+        // Cùng lỗi trong 10 phút chỉ gửi một lần: test khác chạy trước (cùng tiến trình) không được che báo cáo ở đây.
+        Diagnostics.resetOpThrottle()
     }
 
     @After fun restore() {
@@ -256,6 +258,35 @@ class ConfigSignatureTest {
             "phải ghi vệt từ chối",
             crumbs().any { it.contains("từ chối bản chưa ký") },
         )
+    }
+
+    /** Bản chính thức ([ConfigSignature.signatureRequired]) mà mọi lượt tải đều hỏng theo [fail]. Trả các báo cáo đã gửi. */
+    private fun refreshWhenAllFail(fail: (okhttp3.Interceptor.Chain) -> Response): List<Diagnostics.Report> {
+        val sent = mutableListOf<Diagnostics.Report>()
+        Diagnostics.opSender = { _, report -> sent += report }
+        val http = OkHttpClient.Builder().addInterceptor { chain -> requests += chain.request().url.toString(); fail(chain) }.build()
+        val repository = ConfigRepository(app, http, publicKeyHex) { _, _ -> true }
+        assertTrue(runBlocking { repository.refresh(true) }.isFailure)
+        assertEquals("giữ cấu hình đang chạy", bundled, repository.current.configVersion)
+        assertEquals(
+            "chỉ hỏi bản đã ký ở hai nguồn, không rơi về bản chưa ký",
+            listOf(ConfigEndpoints.PAGES_SIGNED_CONFIG_URL, ConfigEndpoints.WORKER_SIGNED_CONFIG_URL), requests,
+        )
+        return sent
+    }
+
+    @Test fun matMangOBanChinhThucThiKhongGuiBaoCaoLoi() {
+        val sent = refreshWhenAllFail { throw java.net.UnknownHostException("khong co mang") }
+        assertEquals("mất mạng là chuyện thường, không phải lỗi app", emptyList<String>(), sent.map { it.title })
+    }
+
+    @Test fun mayChuTraMaLoiThiVanBaoCaoDungMaLoi() {
+        val sent = refreshWhenAllFail { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(503).message("Loi")
+                .body(ResponseBody.create(null, "")).build()
+        }
+        assertEquals(1, sent.size)
+        assertTrue(sent.single().detail, sent.single().detail.contains("HTTP 503"))
     }
 
     @Test fun chuKyDungOMBanChinhThucThiNhanVaCacheDocLaiDuoc() = runBlocking {
