@@ -34,12 +34,17 @@ open class MonikaApp : Application(), coil.ImageLoaderFactory {
         AppGraph.init(this)
         // #302: game Java chạy ở tiến trình ":midlet" → gắn phiên chẩn đoán ngay tại tiến trình đó.
         runOptionalStep(StartupSteps.MIDLET_DIAG) { vn.aow.monika.diag.MidletDiagnostics.install(this) }
+        // #739: tiến trình game (`:game`, `:midlet`) không quét lại thư viện, không tạo kênh thông báo (giống bản GitHub).
+        if (StartupSteps.isGameProcess(if (Build.VERSION.SDK_INT >= 28) getProcessName() else "")) return
         runOptionalStep(StartupSteps.CHANNELS) { vn.aow.monika.notify.Notifier.createChannels(this, webChannels = false) }
-        scope.launch(Dispatchers.IO) {
-            vn.aow.monika.diag.Diagnostics.op(this@MonikaApp, "doc-thu-vien") { AppGraph.library.list() }
-            // Ghép bản Việt hóa: báo "có bản Việt hóa" (không gọi mạng); lỗi nào cũng không làm hỏng khởi động.
-            runOptionalStep(StartupSteps.GHEP_OFFER) {
-                vn.aow.monika.ghep.GhepOfferCheck.run(this@MonikaApp, AppGraph.library.cached.orEmpty(), AppGraph.config.current)
+        // #739: quét thư viện chỉ khi người chơi mở app, không chạy khi Android đánh thức tiến trình ở nền.
+        StartupSteps.onFirstActivity(this) {
+            scope.launch(Dispatchers.IO) {
+                vn.aow.monika.diag.Diagnostics.op(this@MonikaApp, "doc-thu-vien") { AppGraph.library.list() }
+                // Ghép bản Việt hóa: báo "có bản Việt hóa" (không gọi mạng); lỗi nào cũng không làm hỏng khởi động.
+                runOptionalStep(StartupSteps.GHEP_OFFER) {
+                    vn.aow.monika.ghep.GhepOfferCheck.run(this@MonikaApp, AppGraph.library.cached.orEmpty(), AppGraph.config.current)
+                }
             }
         }
     }
