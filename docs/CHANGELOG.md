@@ -2,6 +2,15 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
+## [v0.8.26](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.26) (Bản thử)
+<!-- bien-tap: v0.8.26 -->
+> Phát hành ngày 23/12/2026 (UTC) dạng bản thử.
+
+- **Mới:** Ghép bản Việt hóa tự tìm game, kể cả khi game còn nằm trong tệp nén .zip, .rar, .7z; không cần giải nén tay. ([#862](https://github.com/aowvn-10diem/aowvn-monika/pull/862))
+- **Mới:** Game để trong thư mục Tải về (Download): bấm "Cho Monika tìm trong Tải về" một lần là app tự tìm. ([#862](https://github.com/aowvn-10diem/aowvn-monika/pull/862))
+- **Mới:** Màn ghép ghi rõ cần game bản nước nào, ví dụ Mỹ (USA), và báo lý do khi tệp bạn chọn không đúng. ([#862](https://github.com/aowvn-10diem/aowvn-monika/pull/862))
+- Nội bộ: chuẩn bị bản Google Play ([#855](https://github.com/aowvn-10diem/aowvn-monika/pull/855), [#856](https://github.com/aowvn-10diem/aowvn-monika/pull/856), [#858](https://github.com/aowvn-10diem/aowvn-monika/pull/858), [#859](https://github.com/aowvn-10diem/aowvn-monika/pull/859)).
+
 ## [v0.8.25](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.25) (Bản ổn định)
 <!-- bien-tap: v0.8.25 -->
 > Phát hành ngày 23/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 23/12/2026 (UTC).
