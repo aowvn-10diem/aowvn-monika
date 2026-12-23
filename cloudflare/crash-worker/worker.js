@@ -1,4 +1,4 @@
-// Nhận báo lỗi game/lõi từ Aow Monika (ẩn danh), lưu KV 60 ngày. Xem lại bằng /reports (cần mã quản trị).
+// Nhận báo lỗi game/lõi từ Aow Monika (ẩn danh), lưu 30 ngày. Xem lại bằng /reports (cần mã quản trị).
 export const MAX_BODY = 60000; // byte UTF-8, cả request và giá trị KV.
 export const LIST_PAGE = 1000; // KV list: tối đa 1000 khoá mỗi trang
 export const LIST_MAX = 5000;  // chặn trên số khoá đọc mỗi lần (giữ nguyên mức cũ)

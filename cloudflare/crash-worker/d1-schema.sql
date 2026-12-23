@@ -5,7 +5,7 @@
 -- Báo cáo không có fingerprint dùng `id` làm khoá nên mỗi báo cáo là một hàng riêng.
 -- `count` do client gửi được Worker kẹp về 1..50 (ngoài khoảng → 1) trước khi ghi.
 -- Hạn lưu 30 ngày: hàng có `last_t` cũ hơn 30 ngày bị Worker xoá kèm lượt POST (tối đa 1 lần/giờ)
--- và bị loại khỏi `/reports` `/stats` `/report-index`; nhánh KV cũ tự hết hạn sau 60 ngày.
+-- và bị loại khỏi `/reports` `/stats` `/report-index`; nhánh KV dự phòng tự hết hạn sau 30 ngày.
 --
 -- Cột khớp bảng "khoá ngắn" trong worker.js (REPORT_SHORT_KEYS):
 --   k = kind · c = core · y = system · g = game · a = app · st = stage

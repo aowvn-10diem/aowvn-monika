@@ -23,7 +23,7 @@ Tài liệu cho sếp, bấm theo từng bước. **Google giữ khóa ký app.*
 ## Bước 0. Chuẩn bị trước
 
 1. **Trang chính sách quyền riêng tư công khai:** https://monika.aow.vn/chinh-sach-rieng-tu.html (nội dung khớp `chinh-sach-rieng-tu.md` và `privacy-policy.md`). Mở thử link trước khi nộp.
-2. **Cho trang đó mở được từ mọi nước (sếp làm trên Cloudflare).** monika.aow.vn đang chặn ngoài VN/LA/CU, người duyệt của Google ở nước khác sẽ bị 403. Vào Cloudflare → tên miền aow.vn → **Security** → **WAF** → **Custom rules**, sửa luật chặn theo nước, thêm vào cuối biểu thức:
+2. **Cho trang đó mở được từ mọi nước (sếp làm trên Cloudflare).** monika.aow.vn đang chặn ngoài VN/LA/CU, người duyệt của Google ở nước khác sẽ bị 403. Vào Cloudflare → tên miền aow.vn → **Security** → **WAF** → **Custom rules**, sửa luật chặn theo nước (**Edit expression**): đặt toàn bộ biểu thức cũ trong một cặp ngoặc `( ... )`, rồi thêm vào sau nó:
    `and not (http.host eq "monika.aow.vn" and http.request.uri.path in {"/chinh-sach-rieng-tu.html" "/chinh-thuc/official.css" "/assets/icon-192.png" "/assets/favicon.png"})`
    Lưu xong, mở link bằng VPN nước khác để kiểm.
 3. **Email liên hệ** hiện công khai trên trang cửa hàng: Aowvn@proton.me.
@@ -216,7 +216,7 @@ DELETE FROM reports WHERE id = '<id khớp thời điểm và tên game>';
 
 Không thấy thì xem thêm kho dự phòng KV `aowvn-monika-crash-reports` (báo cáo cũ), tìm theo thời điểm hoặc tên game rồi xóa khóa đó.
 
-**Tài khoản AowVN** (Firebase Console): tìm người dùng theo email ở **Authentication** → **Users** để lấy UID, rồi xóa trong **Realtime Database** nhánh `users/<UID>` và các `post_reviews/<bài>/<UID>`. Tài khoản này dùng chung với web aow.vn, nên chỉ xóa đúng phần người gửi yêu cầu, và chỉ khi thư gửi từ chính email đăng nhập.
+**Tài khoản AowVN** (Firebase Console): tìm người dùng theo email ở **Authentication** → **Users** để lấy UID, rồi xóa trong **Realtime Database** nhánh `users/<UID>` và các `post_reviews/<bài>/<UID>`. Tài khoản này dùng chung với web aow.vn, nên chỉ xóa đúng phần người gửi yêu cầu, và chỉ khi thư gửi từ chính email đăng nhập. Người xin xóa toàn bộ tài khoản thì xóa cả người dùng trong **Authentication** (ở đó còn tên và email).
 
 Xong thì trả lời thư báo đã xóa. Không tìm thấy báo cáo khớp thì cũng trả lời, nói rõ là không tìm thấy.
 
