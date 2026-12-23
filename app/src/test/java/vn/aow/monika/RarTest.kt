@@ -171,6 +171,47 @@ class RarTest {
         assertTrue("$e", e is ArchiveExtractor.MissingPartException)
     }
 
+    /** Phần 1 về trước: từng chép ra nửa tệp `Game.7z` rồi báo xong, thư mục chờ bị xoá nên phần 2 về không ghép được nữa. */
+    @Test fun moiCoPhan1CuaBoCatDeuThiBaoThieuPhan() {
+        val out = tmp.newFolder()
+        val e = runCatching { SevenZipNative.extract(only(res7z("split.7z.001")), out, listOf("aowvn.org")) }.exceptionOrNull()
+        assertTrue("$e", e is ArchiveExtractor.MissingPartException)
+        assertEquals("không để lại tệp nào", emptyList<File>(), out.walk().filter { it.isFile }.toList())
+    }
+
+    /** Zip cắt đều: cắt giữa tệp hay đúng ranh giới hai tệp thì thiếu phần nào cũng phải báo thiếu, đủ phần thì ra đủ game. */
+    @Test fun boZipCatDeuThieuPhanNaoCungBaoThieu() {
+        val names = listOf("a.nds", "b.nds", "c.nds")
+        val whole = java.io.ByteArrayOutputStream()
+        val starts = mutableListOf<Int>()
+        java.util.zip.ZipOutputStream(whole).use { zip ->
+            zip.setMethod(java.util.zip.ZipOutputStream.STORED)
+            for (name in names) {
+                val data = ByteArray(5_000) { (it * 7 + name[0].code).toByte() }
+                starts += whole.size()
+                zip.putNextEntry(java.util.zip.ZipEntry(name).apply {
+                    size = data.size.toLong(); crc = java.util.zip.CRC32().apply { update(data) }.value
+                })
+                zip.write(data); zip.closeEntry(); zip.flush()
+            }
+        }
+        val bytes = whole.toByteArray()
+        for (cuts in listOf(listOf(4_000, 9_000), listOf(starts[1], starts[2]), listOf(starts[1], bytes.size - 30))) {
+            val dir = tmp.newFolder()
+            val edges = listOf(0) + cuts + bytes.size
+            val parts = edges.zipWithNext().mapIndexed { i, (from, to) -> File(dir, "bo.zip.00${i + 1}").apply { writeBytes(bytes.copyOfRange(from, to)) } }
+            for (have in 1..2) {
+                val out = tmp.newFolder()
+                val some = only(*parts.take(have).toTypedArray())
+                val e = runCatching { SevenZipNative.extract(some, out, emptyList()) }.exceptionOrNull()
+                assertTrue("cắt $cuts, có $have phần: $e, ra ${out.list()?.toList()}", e is ArchiveExtractor.MissingPartException)
+            }
+            val out = tmp.newFolder()
+            SevenZipNative.extract(parts, out, emptyList())
+            assertEquals(names, out.list()!!.sorted())
+        }
+    }
+
     /** 7-Zip gộp lỗi ghi đĩa vào "lỗi dữ liệu": phải trả đúng lỗi ghi, không báo tệp hỏng hay sai mật khẩu. */
     @Test fun khongGhiDuocRaDiaThiGiuNguyenLoiGhi() {
         for (name in listOf("plain.rar", "pass5.rar")) {
