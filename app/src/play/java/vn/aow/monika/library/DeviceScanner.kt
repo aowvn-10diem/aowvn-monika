@@ -5,6 +5,7 @@ import java.io.File
 /** Không quét bộ nhớ chung trong bản Play; người dùng chọn tệp bằng SAF. */
 class DeviceScanner(context: Context) {
     fun canScanAll() = false
+    fun roots(): List<File> = emptyList()
     val lastScan = 0L
     fun found(): List<File> = emptyList()
     fun hide(path: String) = Unit

@@ -32,11 +32,15 @@ class GhepControllerTest {
     ) : GhepEngine {
         val rootsSeen = mutableListOf<List<Uri>>()
         var applyCalls = 0
+        var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+        var wrong: List<WrongRom> = emptyList()
+        override fun wrongRoms() = wrong
         override suspend fun open(source: Uri) = open()
         override suspend fun openEntry(entry: vn.aow.monika.config.PatchEntry) = open()
         override suspend fun findRoms(info: PatchInfo, extraRoots: List<Uri>, onProgress: (Int) -> Unit): List<FoundRom> {
             rootsSeen += extraRoots
             onProgress(50)
+            gate?.await()
             return find(extraRoots)
         }
         override suspend fun apply(info: PatchInfo, rom: FoundRom): String { applyCalls++; return apply(rom) }
@@ -166,6 +170,30 @@ class GhepControllerTest {
         c2.open(src); advanceUntilIdle(); c2.apply(); advanceUntilIdle()
         val msg = (c2.state.value as GhepState.Failed).message
         assertTrue(!msg.contains("/data"))
+    }
+
+    @Test fun `dung quet thi ve NeedRom, ket qua muon khong ghi de`() = kotlinx.coroutines.test.runTest(StandardTestDispatcher()) {
+        val f = Fake({ info }, { listOf(romA) }).apply { gate = kotlinx.coroutines.CompletableDeferred() }
+        val c = ctl(f)
+        c.open(src); advanceUntilIdle()
+        assertTrue(c.state.value is GhepState.Scanning)
+        c.stopScan(); advanceUntilIdle()
+        assertEquals(GhepState.NeedRom(info, GhepController.SCAN_STOPPED), c.state.value)
+        f.gate!!.complete(Unit); advanceUntilIdle()
+        assertTrue(c.state.value is GhepState.NeedRom)
+        f.gate = null
+        c.rescan(); advanceUntilIdle()
+        assertEquals(GhepState.Ready(info, romA), c.state.value)
+    }
+
+    @Test fun `vua cap quyen luc dang quet thi quet lai tu dau, ban sai duoc mang theo`() = kotlinx.coroutines.test.runTest(StandardTestDispatcher()) {
+        val f = Fake({ info }, { emptyList() }).apply { gate = kotlinx.coroutines.CompletableDeferred(); wrong = listOf(WrongRom("x.sfc", WrongRom.Reason.HASH)) }
+        val c = ctl(f)
+        c.open(src); advanceUntilIdle()
+        c.rescan(); advanceUntilIdle()
+        assertEquals(2, f.rootsSeen.size)
+        f.gate!!.complete(Unit); advanceUntilIdle()
+        assertEquals(f.wrong, (c.state.value as GhepState.NeedRom).wrong)
     }
 
     @Test fun `close ve Idle`() = kotlinx.coroutines.test.runTest(StandardTestDispatcher()) {

@@ -22,13 +22,23 @@ object RomIndex {
 
     internal data class Candidate(val uri: Uri, val name: String, val size: Long, val mtime: Long, val file: File?)
 
-    /** Liệt kê (không băm) các tệp [accept] nhận trong [roots]; dùng để tìm tệp nén cần mở. */
-    internal fun list(context: Context, roots: List<Uri>, accept: (name: String, size: Long) -> Boolean): List<Candidate> {
+    /**
+     * Liệt kê (không băm) các tệp [accept] nhận trong [roots]; dùng để tìm tệp nén cần mở và tệp cần băm.
+     * [skip]: thư mục bỏ qua. [check] chạy ở mỗi thư mục để hủy được khi đang đi cả bộ nhớ máy.
+     */
+    internal fun list(
+        context: Context,
+        roots: List<Uri>,
+        skip: (File) -> Boolean = { false },
+        check: () -> Unit = {},
+        accept: (name: String, size: Long) -> Boolean,
+    ): List<Candidate> {
         val out = LinkedHashMap<String, Candidate>()
         for (root in roots.distinct()) {
+            check()
             when (root.scheme) {
-                "file" -> root.path?.let { walkFiles(File(it), out, accept) }
-                "content" -> walkDocuments(context, root, out, accept)
+                "file" -> root.path?.let { walkFiles(File(it), out, accept, skip, check) }
+                "content" -> walkDocuments(context, root, out, accept, check)
             }
         }
         return out.values.toList()
@@ -46,51 +56,50 @@ object RomIndex {
         accept: (name: String, size: Long) -> Boolean = { _, size -> size > 0 },
     ): List<RomInfo> = withContext(Dispatchers.IO) {
         val ctx = currentCoroutineContext()
-        val candidates = LinkedHashMap<String, Candidate>()
-        for (root in roots.distinct()) {
-            ctx.ensureActive()
-            when (root.scheme) {
-                "file" -> root.path?.let { walkFiles(File(it), candidates, accept) }
-                "content" -> walkDocuments(context, root, candidates, accept)
-            }
-        }
-        val cache = RomHashCache(File(context.cacheDir, CACHE_FILE))
-        val total = candidates.values.sumOf { it.size.coerceAtLeast(0) }.coerceAtLeast(1)
-        var done = 0L
-        var lastPercent = -1
-        fun report(bytes: Long) {
-            done += bytes
-            val p = (done * 100 / total).toInt().coerceIn(0, 100)
-            if (p != lastPercent) { lastPercent = p; onProgress(p) }
-        }
-        report(0)
-        val out = ArrayList<RomInfo>()
-        try {
-            for (c in candidates.values) {
-                ctx.ensureActive()
-                val key = c.uri.toString()
-                // Không có mtime thì không dùng cache: sửa tệp mà giữ nguyên kích thước vẫn phải băm lại.
-                val cached = if (c.mtime >= 0) cache.get(key, c.size, c.mtime) else null
-                if (cached != null) { out += cached; report(c.size.coerceAtLeast(0)); continue }
-                val info: RomInfo? = try {
-                    open(context, c)?.use { input ->
-                        RomHash.hash(input, c.size, c.name, key) { n -> ctx.ensureActive(); report(n.toLong()) }
-                    }
-                } catch (e: java.io.IOException) {
-                    null
-                } catch (e: SecurityException) {
-                    null
-                }
-                if (info == null) continue
-                if (c.mtime >= 0) cache.put(info, c.mtime)
-                out += info
-            }
-        } finally {
-            cache.save()
-        }
-        onProgress(100)
-        out
+        hash(context, list(context, roots, check = { ctx.ensureActive() }, accept = accept), onProgress)
     }
+
+    /** Băm các tệp đã liệt kê bằng [list]. */
+    internal suspend fun hash(context: Context, candidates: List<Candidate>, onProgress: (Int) -> Unit = {}): List<RomInfo> =
+        withContext(Dispatchers.IO) {
+            val ctx = currentCoroutineContext()
+            val cache = RomHashCache(File(context.cacheDir, CACHE_FILE))
+            val total = candidates.sumOf { it.size.coerceAtLeast(0) }.coerceAtLeast(1)
+            var done = 0L
+            var lastPercent = -1
+            fun report(bytes: Long) {
+                done += bytes
+                val p = (done * 100 / total).toInt().coerceIn(0, 100)
+                if (p != lastPercent) { lastPercent = p; onProgress(p) }
+            }
+            report(0)
+            val out = ArrayList<RomInfo>()
+            try {
+                for (c in candidates) {
+                    ctx.ensureActive()
+                    val key = c.uri.toString()
+                    // Không có mtime thì không dùng cache: sửa tệp mà giữ nguyên kích thước vẫn phải băm lại.
+                    val cached = if (c.mtime >= 0) cache.get(key, c.size, c.mtime) else null
+                    if (cached != null) { out += cached; report(c.size.coerceAtLeast(0)); continue }
+                    val info: RomInfo? = try {
+                        open(context, c)?.use { input ->
+                            RomHash.hash(input, c.size, c.name, key) { n -> ctx.ensureActive(); report(n.toLong()) }
+                        }
+                    } catch (e: java.io.IOException) {
+                        null
+                    } catch (e: SecurityException) {
+                        null
+                    }
+                    if (info == null) continue
+                    if (c.mtime >= 0) cache.put(info, c.mtime)
+                    out += info
+                }
+            } finally {
+                cache.save()
+            }
+            onProgress(100)
+            out
+        }
 
     /** Băm một luồng (dùng trong test và bộ nối). [name] để nhận header SNES theo đuôi tệp. */
     fun hash(input: InputStream, size: Long, name: String = "", uri: String = ""): RomInfo = RomHash.hash(input, size, name, uri)
@@ -98,10 +107,17 @@ object RomIndex {
     private fun open(context: Context, c: Candidate): InputStream? =
         c.file?.inputStream() ?: context.contentResolver.openInputStream(c.uri)
 
-    private fun walkFiles(root: File, out: MutableMap<String, Candidate>, accept: (String, Long) -> Boolean) {
+    private fun walkFiles(
+        root: File,
+        out: MutableMap<String, Candidate>,
+        accept: (String, Long) -> Boolean,
+        skip: (File) -> Boolean,
+        check: () -> Unit,
+    ) {
         val base = runCatching { root.canonicalFile }.getOrNull() ?: return
         fun visit(dir: File, depth: Int) {
             if (depth > MAX_DEPTH || out.size >= MAX_FILES) return
+            check()
             for (f in dir.listFiles().orEmpty().sortedBy { it.name }) {
                 if (out.size >= MAX_FILES) return
                 if (f.name.startsWith(".")) continue
@@ -109,7 +125,7 @@ object RomIndex {
                 // Symlink trỏ ra ngoài gốc: bỏ qua (đặc tả mục 7, "đọc tệp ngoài quyền").
                 if (!canon.path.startsWith(base.path + File.separator)) continue
                 when {
-                    canon.isDirectory -> visit(canon, depth + 1)
+                    canon.isDirectory -> if (!skip(canon)) visit(canon, depth + 1)
                     canon.isFile && accept(f.name, canon.length()) -> {
                         val uri = Uri.fromFile(canon)
                         out.putIfAbsent(uri.toString(), Candidate(uri, f.name, canon.length(), canon.lastModified(), canon))
@@ -132,7 +148,7 @@ object RomIndex {
         DocumentsContract.Document.COLUMN_LAST_MODIFIED,
     )
 
-    private fun walkDocuments(context: Context, root: Uri, out: MutableMap<String, Candidate>, accept: (String, Long) -> Boolean) {
+    private fun walkDocuments(context: Context, root: Uri, out: MutableMap<String, Candidate>, accept: (String, Long) -> Boolean, check: () -> Unit) {
         val resolver = context.contentResolver
         val isTree = runCatching { DocumentsContract.isTreeUri(root) }.getOrDefault(false)
         if (!isTree) {
@@ -153,6 +169,7 @@ object RomIndex {
         val seen = HashSet<String>()
         fun visit(docId: String, depth: Int) {
             if (depth > MAX_DEPTH || out.size >= MAX_FILES || !seen.add(docId)) return
+            check()
             val children = DocumentsContract.buildChildDocumentsUriUsingTree(root, docId)
             val dirs = ArrayList<String>()
             runCatching {

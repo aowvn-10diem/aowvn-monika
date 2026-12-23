@@ -18,6 +18,7 @@ import vn.aow.monika.config.ConfigRepository
 import vn.aow.monika.library.GameStorage
 import vn.aow.monika.ui.TestApp
 import vn.aow.monika.ui.ghep.GhepException
+import vn.aow.monika.ui.ghep.WrongRom
 import java.io.File
 import java.security.MessageDigest
 import java.util.zip.CRC32
@@ -37,10 +38,10 @@ class GhepEngineImplTest {
 
     private fun engine() = GhepEngineImpl(app, ConfigRepository(app, OkHttpClient(), configPublicKeyHex = ""), OkHttpClient(), allowDownload = false)
 
-    private fun pack(crc: String): File {
-        val manifest = """{"formatVersion":1,"id":"test-vi","game":"Game thu","system":"gba","patchFormat":"IPS","patchFile":"patch.ips",
+    private fun pack(crc: String, game: String = "Game thu", sized: Boolean = true): File {
+        val manifest = """{"formatVersion":1,"id":"test-vi","game":"$game","system":"gba","patchFormat":"IPS","patchFile":"patch.ips",
             "patchSha256":"${sha256(ips)}","version":"1.0","outputName":"game.gba",
-            "sources":[{"crc32":"$crc","size":${rom.size},"nameHint":"Game (USA).gba"}]}"""
+            "sources":[{"crc32":"$crc",${if (sized) "\"size\":${rom.size}," else ""}"nameHint":"Game (USA).gba"}]}"""
         val f = File(app.cacheDir, "test.monikapatch")
         ZipOutputStream(f.outputStream()).use { z ->
             z.putNextEntry(ZipEntry("manifest.json")); z.write(manifest.toByteArray()); z.closeEntry()
@@ -137,6 +138,115 @@ class GhepEngineImplTest {
         )
         assertEquals("Mỹ (USA)", info.wanted.single().region)
         assertTrue(e.findRoms(info, emptyList()) {}.isEmpty())
+    }
+
+    private fun device(downloads: File? = null, storage: File?) = GhepEngineImpl(
+        app, ConfigRepository(app, OkHttpClient(), configPublicKeyHex = ""), OkHttpClient(), allowDownload = false,
+        downloads = { downloads }, storage = { listOfNotNull(storage) },
+    )
+
+    private fun fresh(name: String) = File(app.cacheDir, name).apply { deleteRecursively(); mkdirs() }
+
+    private fun File.put(path: String, bytes: ByteArray): File = File(this, path).also { it.parentFile!!.mkdirs(); it.writeBytes(bytes) }
+
+    @Test fun `co quyen thi quet ca may, chi bam tep dung duoi va khong vao DCIM`() = runBlocking {
+        val may = fresh("may")
+        may.put("DCIM/anh.gba", rom)
+        may.put("Tai lieu/ghi-chu.dat", rom)
+        val e = device(storage = may)
+        val info = e.open(Uri.fromFile(pack(crc(rom))))
+        assertTrue(e.findRoms(info, emptyList()) {}.isEmpty())
+        may.put("Zalo/nhan/bat-ky.gba", rom)
+        assertEquals("bat-ky.gba", e.findRoms(info, emptyList()) {}.single().name)
+    }
+
+    @Test fun `goi khong ghi co thi quet ca may van khong bam tep nen hay tep la`() = runBlocking {
+        val may = fresh("may-khong-co")
+        may.put("Sao luu/la.zip", zip("la.zip", "anh.png", ByteArray(10)).readBytes())
+        may.put("Phim/phim.mp4", ByteArray(100))
+        may.put("x/khac.gba", ByteArray(8))
+        val cache = File(app.cacheDir, "rom-hash-cache.tsv").apply { delete() }
+        val e = device(storage = may)
+        val info = e.open(Uri.fromFile(pack(crc(rom), sized = false)))
+        assertTrue(e.findRoms(info, emptyList()) {}.isEmpty())
+        val hashed = cache.readText()
+        assertTrue("tệp đúng đuôi vẫn được băm", hashed.contains("khac.gba"))
+        assertTrue("không băm tệp nén, phim", !hashed.contains("la.zip") && !hashed.contains("phim.mp4"))
+    }
+
+    @Test fun `quet ca bo nho trong lan the nho, goc trung nhau chi tinh mot lan`() = runBlocking {
+        val trong = fresh("trong")
+        val the = fresh("the-nho")
+        the.put("roms/nds/tren-the.gba", rom)
+        val e = GhepEngineImpl(app, ConfigRepository(app, OkHttpClient(), configPublicKeyHex = ""), OkHttpClient(), allowDownload = false,
+            downloads = { null }, storage = { listOf(trong, the, the) })
+        val info = e.open(Uri.fromFile(pack(crc(rom))))
+        assertEquals("tren-the.gba", e.findRoms(info, emptyList()) {}.single().name)
+    }
+
+    @Test fun `dung game sai ban thi bao tung tep, khong ghep, khong dung tep goc`() = runBlocking {
+        val may = fresh("may-sai")
+        val other = ByteArray(rom.size) { 7 }
+        val eu = may.put("Dragon Quest (Europe).gba", other)
+        may.put("x/dragon_quest_japan.gba", ByteArray(32))
+        may.put("x/Dragon Quest 2.gba", other)
+        may.put("x/Khac han.gba", other)
+        may.put("Dragon Quest (Việt hóa)/Dragon Quest.gba", other)
+        zip("tai.zip", "Dragon Quest (Korea).gba", other).copyTo(File(may, "tai.zip"))
+        val e = device(storage = may)
+        val info = e.open(Uri.fromFile(pack(crc(rom), game = "Dragon Quest")))
+        assertTrue(e.findRoms(info, emptyList()) {}.isEmpty())
+        assertEquals(
+            setOf(
+                WrongRom("Dragon Quest (Europe).gba", WrongRom.Reason.HASH),
+                WrongRom("dragon_quest_japan.gba", WrongRom.Reason.SIZE),
+                WrongRom("Dragon Quest (Korea).gba (trong tai.zip)", WrongRom.Reason.HASH),
+            ),
+            e.wrongRoms().toSet(),
+        )
+        assertArrayEquals(other, eu.readBytes())
+        // Có ROM đúng thì không còn cảnh báo.
+        may.put("dung.gba", rom)
+        assertEquals("dung.gba", e.findRoms(info, emptyList()) {}.single().name)
+        assertTrue(e.wrongRoms().isEmpty())
+    }
+
+    /** ROM NDS tối thiểu: header trỏ tới banner có tên game và một điểm ảnh. */
+    private fun nds(title: String): ByteArray = ByteArray(0x200 + 0x440).also { b ->
+        b[0x69] = 0x02
+        val banner = 0x200
+        b[banner + 0x20] = 0x11
+        b[banner + 0x222] = 0x1f
+        title.toByteArray(Charsets.UTF_16LE).copyInto(b, banner + 0x340)
+    }
+
+    @Test fun `ROM NDS doi ten van nhan ra qua banner va lay duoc icon`() = runBlocking {
+        val may = fresh("may-nds")
+        val goc = nds("Plants vs. Zombies\nPopCap")
+        may.put("abc.nds", goc.copyOf().also { it[0x100] = 1 })
+        may.put("def.nds", nds("Game khac\nHang"))
+        val entry = vn.aow.monika.config.PatchEntry(id = "p", title = "Plants vs. Zombies", system = "nds", romCrc32 = crc(goc),
+            romSize = goc.size.toLong(), romRegion = "USA", patchUrl = "https://github.com/aowvn-10diem/x/a.ips", patchSha256 = sha256(ips))
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                .body(ips.toResponseBody()).build()
+        }.build()
+        val e = GhepEngineImpl(app, ConfigRepository(app, OkHttpClient(), configPublicKeyHex = ""), http, allowDownload = true,
+            downloads = { null }, storage = { listOf(may) })
+        val info = e.openEntry(entry)
+        assertTrue("ảnh bìa theo tên game và vùng", info.covers.first().endsWith("/Plants%20vs.%20Zombies%20(USA).png"))
+        assertTrue(e.findRoms(info, emptyList()) {}.isEmpty())
+        assertEquals(listOf(WrongRom("abc.nds", WrongRom.Reason.HASH)), e.wrongRoms())
+        org.junit.Assert.assertNotNull(e.gameIcon())
+    }
+
+    @Test fun `nhan ra cung game theo ten tep, khong nham phan tiep theo`() {
+        val names = listOf("Plants vs. Zombies", "Plants vs. Zombies (USA)")
+        assertTrue(GameArt.sameGame("plants_vs_zombies_europe", names))
+        assertTrue(GameArt.sameGame("1234 - PlantsVsZombies (U)", names))
+        assertTrue(!GameArt.sameGame("Plants vs. Zombies 2", names))
+        assertTrue(!GameArt.sameGame("Zombies Ate My Neighbors", names))
+        assertTrue(!GameArt.sameGame("Mario", listOf("Mario Kart DS")))
     }
 
     @Test fun `chep tep nen de xem co tran so tep va tong byte`() {
