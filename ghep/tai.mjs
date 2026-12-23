@@ -29,7 +29,7 @@ async function load() {
   pack = await openPackage(new Uint8Array(await file.arrayBuffer()));
   $('title').textContent = `${goi.title} Việt hóa`;
   document.title = `${goi.title} Việt hóa · AowVN Monika`;
-  $('romName').textContent = `${goi.romName} (${goi.system})`;
+  $('romName').textContent = `${goi.romName} (${goi.system}${goi.region ? `, bản ${goi.region}` : ''})`;
   $('pack').href = base + goi.pack;
   if (String(goi.apk).startsWith('https://')) $('apk').href = goi.apk;
   else $('apk').closest('section').hidden = true;
