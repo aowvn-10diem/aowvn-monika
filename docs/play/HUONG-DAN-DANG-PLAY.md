@@ -31,7 +31,7 @@ Tài liệu cho sếp, bấm theo từng bước. Việc **chỉ sếp làm**: k
 
 AAB dựng bằng workflow `bundle-play.yml` (chạy tay, đã có trên `main`). AAB workflow tạo ra **chưa ký** và không được đăng lên Play: sếp tự ký trên máy mình (mục ngay dưới) rồi mới tải lên.
 
-Lượt đã chạy xanh gần nhất (23/12/2026): lượt `51209505473`, commit `e23e0ee`, artifact `aab-play-e23e0ee7acb0fafefb95be204fcc16cdce0ef292`, GitHub giữ tới 06/01/2027. Lượt này có 8 hệ; bản 10 hệ cần lượt dựng sau khi gộp PR thêm Game Boy/NES (#843). Dùng lượt mới nhất có dấu xanh.
+Lượt đã chạy xanh gần nhất (23/12/2026): lượt `51219633291`, commit `7e0a232` (bản 0.8.24, 10 hệ: thêm Game Boy/GBC và NES), artifact `aab-play-7e0a2320798e715dc4dff42530bf553bd9815153`, GitHub giữ tới 06/01/2027. Chưa nộp lượt này: PM chặn gửi Google Play tới khi bản Play kèm toàn văn giấy phép của các lõi (đang làm). Luôn dùng lượt mới nhất có dấu xanh sau khi PM báo hết chặn.
 
 1. Mở repo trên GitHub → tab **Actions**.
 2. Cột trái chọn workflow **Dựng AAB bản Google Play (V212, chạy tay, không đăng)**.
@@ -195,7 +195,7 @@ Chính sách liên quan nhất: **Device and Network Abuse** (lạm dụng thi�
 | Data safety không khớp hành vi app | Vừa | Khai theo 4.7; báo lỗi chỉ gửi khi người dùng bấm | "Crash reports are optional and sent only when the user taps Send." |
 | Bản Việt hóa (tệp vá) | Thấp–vừa | App chỉ áp tệp vá người dùng tự có vào ROM người dùng tự có, không kèm tệp vá hay ROM | "Patching is a local utility: the user supplies both the original file and the patch. The app distributes neither." |
 
-Các câu trả lời trên chỉ đúng với AAB đã qua quét chính sách **ĐẠT** ở Bước 1 (lõi đóng sẵn, không còn lớp tải mã). Lượt dựng 23/12/2026 (`51209505473`, commit `e23e0ee`) đã qua quét **ĐẠT**; chưa nộp lần nào. Câu "licenses listed in the app" chỉ đúng khi PR màn Giấy phép (#845) đã gộp vào AAB nộp; trước đó dùng câu "Source code and licenses are published at https://github.com/aowvn-10diem/aowvn-monika".
+Các câu trả lời trên chỉ đúng với AAB đã qua quét chính sách **ĐẠT** ở Bước 1 (lõi đóng sẵn, không còn lớp tải mã). Lượt dựng 23/12/2026 (`51219633291`, commit `7e0a232`) đã qua quét **ĐẠT**, có mục Giấy phép trong Cài đặt (#845); chưa nộp lần nào. Câu "licenses listed in the app" chỉ đúng khi AAB nộp đã có cả toàn văn giấy phép (PR đang làm); trước đó dùng câu "Source code and licenses are published at https://github.com/aowvn-10diem/aowvn-monika".
 
 Nếu bị từ chối:
 1. Đọc kỹ email: chính sách nào, ảnh chụp/màn nào bị nêu.
