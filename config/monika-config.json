@@ -1,13 +1,13 @@
 {
   "documentExtensions": ["pdf", "doc", "docx", "txt", "epub"],
-  "configVersion": 78,
+  "configVersion": 79,
   "_huong_dan": "Sửa file này rồi push lên nhánh main là app tự cập nhật (không cần phát hành APK mới). Chi tiết: docs/CAP-NHAT.md",
   "app": {
-    "latestVersionCode": 70,
-    "latestVersionName": "0.8.25",
+    "latestVersionCode": 71,
+    "latestVersionName": "0.8.26",
     "minVersionCode": 1,
-    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.25/AowVN-Monika-v0.8.25.apk",
-    "changelog": "Bản 0.8.25: Logo mới, chú cáo sau tay cầm."
+    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.26/AowVN-Monika-v0.8.26.apk",
+    "changelog": "Bản 0.8.26: Ghép bản Việt hóa tự tìm game trong Tải về và trong tệp nén; icon mới."
   },
   "security": {
     "officialCertSha256": "c46902e97029a96593f43c38abd9871170a7519d90992a0b5466c752d45ab20c"

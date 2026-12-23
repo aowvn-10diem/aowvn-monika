@@ -2,9 +2,9 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
-## [v0.8.26](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.26) (Bản thử)
+## [v0.8.26](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.26) (Bản ổn định)
 <!-- bien-tap: v0.8.26 -->
-> Phát hành ngày 23/12/2026 (UTC) dạng bản thử.
+> Phát hành ngày 23/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 23/12/2026 (UTC).
 
 - **Mới:** Icon mới, mặt cáo là tay cầm. ([#865](https://github.com/aowvn-10diem/aowvn-monika/pull/865))
 - **Mới:** Ghép bản Việt hóa tự tìm game, kể cả khi game còn nằm trong tệp nén .zip, .rar, .7z; không cần giải nén tay. ([#862](https://github.com/aowvn-10diem/aowvn-monika/pull/862))
