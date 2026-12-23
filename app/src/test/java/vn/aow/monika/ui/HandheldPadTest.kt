@@ -195,7 +195,16 @@ class HandheldPadTest {
     fun gripsPs() = grips(PadLayout.PS, "L2", "L", "R", "R2", "△", "□", "○", "×", "SELECT", "START", "Tua nhanh")
 
     @Test @Config(qualifiers = "w844dp-h390dp-land-xxhdpi")
-    fun gripsGba() = grips(PadLayout.GBA, "L", "R", "A", "B", "SELECT", "START", "Tua nhanh")
+    fun gripsGba() {
+        grips(PadLayout.GBA, "L", "R", "A", "B", "SELECT", "START", "Tua nhanh")
+        // Nút A không sát mép máy: ngón cái bấm mà tay không phải co lại.
+        val a = rule.onNodeWithContentDescription("Nút A").fetchSemanticsNode().boundsInRoot
+        val edge = (rule.activity.resources.displayMetrics.widthPixels - a.right) / rule.activity.resources.displayMetrics.density
+        assertTrue("A cách mép $edge dp", edge >= 12f)
+    }
+
+    @Test @Config(qualifiers = "w844dp-h390dp-land-xxhdpi")
+    fun grips3ds() = grips(PadLayout.N3DS, "ZL", "L", "R", "ZR", "X", "Y", "A", "B", "SELECT", "START", "Tua nhanh")
 
     @Test @Config(qualifiers = "w844dp-h390dp-land-xxhdpi")
     fun gripsN64() = grips(PadLayout.N64, "Z", "L", "R", "A", "B", "C ▲", "C ▼", "C ◀", "C ▶", "SELECT", "START", "Tua nhanh")
