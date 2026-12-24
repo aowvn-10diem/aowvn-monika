@@ -79,25 +79,6 @@ val ALLOWED_DIRECT_URL_HOSTS: Set<String> = setOf(
 internal fun isAllowedDirectUrlHost(host: String): Boolean = host in ALLOWED_DIRECT_URL_HOSTS
 
 /**
- * Nguồn ảnh bìa (kho libretro-thumbnails), thử theo thứ tự. `{repo}` = tên kho, `{repo_}` = tên kho đổi dấu cách
- * thành "_", `{name}` = tên ảnh. Danh sách tên là tệp tĩnh (DAT của libretro-database), không gọi API có hạn mức.
- */
-@Serializable
-data class BoxArtConfig(
-    val imageSources: List<String> = listOf(
-        "https://raw.githubusercontent.com/libretro-thumbnails/{repo_}/master/Named_Boxarts/{name}.png",
-        "https://thumbnails.libretro.com/{repo}/Named_Boxarts/{name}.png",
-    ),
-    val nameSources: List<String> = listOf(
-        "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/redump/{repo}.dat",
-        "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/no-intro/{repo}.dat",
-        "https://cdn.jsdelivr.net/gh/libretro/libretro-database@master/metadat/redump/{repo}.dat",
-        "https://cdn.jsdelivr.net/gh/libretro/libretro-database@master/metadat/no-intro/{repo}.dat",
-        "https://thumbnails.libretro.com/{repo}/Named_Boxarts/",
-    ),
-)
-
-/**
  * Ánh xạ 1-1 với config/monika-config.json.
  * Thêm trường mới: luôn cho giá trị mặc định để file cấu hình cũ vẫn đọc được.
  */
