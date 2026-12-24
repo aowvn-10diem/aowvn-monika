@@ -262,6 +262,42 @@ def dreamcast() -> bytes:
     return (boot + disc[len(boot):]).ljust(600 * 2048, b"\0")
 
 
+def n3ds() -> bytes:
+    """Chương trình .3dsx nhờ dịch vụ màn hình của máy tô kín hai màn, không cần tệp hệ thống."""
+    base, code, consts = 0x00100000, [], []
+
+    def store(*values: int):
+        for i, value in enumerate(values):  # gói lệnh gửi dịch vụ, nằm ở r4
+            consts.append(value)
+            code.extend([(0, len(consts) - 1), 0xE5840000 | i * 4])
+
+    call, red = 0xEF000032, 0x010000FF  # SendSyncRequest
+    code.append((1, 0))
+    consts.append(0)  # địa chỉ tên cổng, điền sau
+    code += [0xEF00002D, 0xE1A05001, 0xEE1D4F70, 0xE2844080]  # ConnectToPort ; mov r5,r1 ; r4 = vùng lệnh
+    store(0x00010002, 0x20)
+    code += [0xE1A00005, call]  # srv: RegisterClient
+    store(0x00050100, *struct.unpack("<2I", b"gsp::Gpu"), 8, 0)
+    code += [0xE1A00005, call, 0xE594600C]  # srv: GetServiceHandle ; ldr r6,[r4,#12]
+    colour = []
+    for register in (0x202204, 0x202A04):
+        store(0x00010082, register, 4, 0x10002, 0)
+        colour.append(len(consts) - 1)
+        code += [0xE1A00006, call]  # gsp::Gpu WriteHWRegs
+    code += [0xE3A00401, 0xE3A01000, 0xEF00000A, 0xEAFFFFFB]  # ngủ rồi lặp
+    end = base + (len(code) + len(consts)) * 4
+    consts[0] = end
+    for i in colour:
+        consts[i] = end + 8
+    out = b""
+    for i, op in enumerate(code):
+        if isinstance(op, tuple):
+            op = 0xE59F0000 | op[0] << 12 | (len(code) + op[1] - i) * 4 - 8
+        out += struct.pack("<I", op)
+    out = (out + struct.pack(f"<{len(consts)}I", *consts) + b"srv:".ljust(8, b"\0") + struct.pack("<I", red)).ljust(4096, b"\0")
+    return b"3DSX" + struct.pack("<2H6I", 0x20, 8, 0, 0, len(out), 0, 0, 0) + bytes(24) + out
+
+
 if __name__ == "__main__":
     out = Path(sys.argv[1])
     # Tên có dấu, có khoảng trắng và nằm trong .zip: đúng những thứ hay làm hỏng đường dẫn trên Windows.
@@ -273,7 +309,7 @@ if __name__ == "__main__":
     for name, rom in (
         ("Đỏ màu.gbc", gbc()), ("Đỏ 8 bit.nes", nes()), ("Đỏ PC Engine.pce", pce()), ("Đỏ 2600.a26", a2600()),
         ("Đỏ 7800.a78", a7800()), ("Đỏ WonderSwan.wsc", wsc()), ("Đỏ Neo Geo.ngc", ngc()), ("Đỏ Lynx.lnx", lnx()),
-        ("Đỏ N64.z64", n64()),
+        ("Đỏ N64.z64", n64()), ("Đỏ 3DS.3dsx", n3ds()),
     ):
         (out / name).write_bytes(rom)
     disc = out / "Đĩa thử"
