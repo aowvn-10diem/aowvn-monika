@@ -144,7 +144,12 @@ internal class PadEditorModel(private val context: Context, val state: InGameSta
 
     fun change(record: Boolean = true, block: (PadSkin) -> PadSkin) { if (record) mark(); put(block(skin)) }
 
-    fun undo() { undo.removeLastOrNull()?.let(::put); undoCount = undo.size }
+    fun undo() {
+        undo.removeLastOrNull()?.let(::put)
+        undoCount = undo.size
+        // Bước cũ có thể ghi trước khi xoay máy, lúc chiều màn này chưa chụp bố cục → chụp lại, không thì không còn nút nào để chọn.
+        if (view.places.none { it.key != PadIds.SCREEN }) ready = false
+    }
 
     fun changeView(record: Boolean = true, block: (PadView) -> PadView) =
         change(record) { it.withView(layout.skinKey, landscape, block(view)) }

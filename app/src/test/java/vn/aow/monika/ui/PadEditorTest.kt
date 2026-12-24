@@ -3,8 +3,12 @@ package vn.aow.monika.ui
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.After
 import org.junit.Assert.*
@@ -46,9 +50,17 @@ class PadEditorTest {
     private var state by mutableStateOf(InGameState())
     private var layout by mutableStateOf(PadLayout.GBA)
     private var closed = false
+    private var turned by mutableStateOf(false)
 
     private fun stage() {
-        rule.setContent { MonikaTheme { key(state) { StudioStage(state, layout) { closed = true } } } }
+        rule.setContent { MonikaTheme { key(state) {
+            // Xoay máy giả: khung vẽ và cấu hình cùng sang ngang, giữ nguyên activity như configChanges thật.
+            val config = android.content.res.Configuration(androidx.compose.ui.platform.LocalConfiguration.current)
+            if (turned) { config.orientation = android.content.res.Configuration.ORIENTATION_LANDSCAPE; config.screenWidthDp = 851; config.screenHeightDp = 393 }
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalConfiguration provides config) {
+                androidx.compose.foundation.layout.Box(if (turned) Modifier.requiredSize(851.dp, 393.dp) else Modifier.fillMaxSize()) { StudioStage(state, layout) { closed = true } }
+            }
+        } } }
     }
 
     private fun until(what: String, done: () -> Boolean) {
@@ -109,6 +121,17 @@ class PadEditorTest {
         until("đóng") { closed }
         assertNull(store.activeId())
         assertTrue(store.list().all { it.builtin })
+    }
+
+    /** Sửa ở màn dọc, xoay ngang rồi hoàn tác: màn ngang vẫn đủ nút để chọn. */
+    @Test fun undoAfterRotationKeepsButtons() {
+        edit(PadLayout.GBA)
+        val a = center("a")
+        rule.onNodeWithTag(PAD_EDITOR_CANVAS_TAG).performTouchInput { down(a); moveBy(Offset(-60f, 0f)); moveBy(Offset(-60f, 0f)); up() }
+        rule.runOnIdle { turned = true }
+        until("chụp màn ngang") { view(true)?.places?.containsKey("start") == true }
+        rule.onNodeWithContentDescription("Hoàn tác").performClick()
+        until("màn ngang còn đủ nút") { view(true)?.places?.containsKey("start") == true }
     }
 
     @Test fun pinchResizesAndUndoRestores() {
