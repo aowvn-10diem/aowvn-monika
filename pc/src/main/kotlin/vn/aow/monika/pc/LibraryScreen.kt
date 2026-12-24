@@ -216,7 +216,7 @@ private fun GameCard(game: PcGame, onOpen: () -> Unit, onPlay: () -> Unit) {
             Modifier.fillMaxWidth().background(c.surface, Radius.medium).border(1.dp, c.track, Radius.medium)
                 .tap(Radius.medium, label = "Mở ${game.title}", onClick = onOpen).padding(12.dp),
         ) {
-            SystemArt(game, Modifier.fillMaxWidth().height(96.dp))
+            SystemArt(game, Modifier.fillMaxWidth().height(150.dp))
             Spacer(Modifier.height(10.dp))
             Text(game.title, style = Monika.type.cardTitle, color = c.text, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(game.system.name, style = Monika.type.caption, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -230,10 +230,11 @@ private fun GameCard(game: PcGame, onOpen: () -> Unit, onPlay: () -> Unit) {
     }
 }
 
-/** Ô màu ghi tên hệ, dùng khi game chưa có ảnh bìa. */
+/** Ảnh bìa game; chưa có thì là ô màu ghi tên hệ. */
 @Composable
 internal fun SystemArt(game: PcGame, modifier: Modifier) = Box(modifier.clip(Radius.thumb).background(primaryGradient()), contentAlignment = Alignment.Center) {
     Text(game.system.id.uppercase(), style = Monika.type.sectionTitle, color = Monika.colors.controlInk)
+    RemoteImage(LocalCovers.current?.get(game), Modifier.matchParentSize())
 }
 
 /** Cửa sổ thấp thì cuộn được, không cắt mất nút. */

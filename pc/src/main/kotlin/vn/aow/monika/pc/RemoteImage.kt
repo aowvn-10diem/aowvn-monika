@@ -17,8 +17,8 @@ import org.jetbrains.skia.Image
 import java.io.File
 import java.security.MessageDigest
 
-/** Tải ảnh bài viết: RAM trước, rồi đĩa, rồi mạng. Hỏng thì trả null và ô đó giữ nền màu. */
-class Images(private val dir: File, private val read: (String) -> ByteArray = { Web.read(it, MAX_FILE) }) {
+/** Tải ảnh bài viết và ảnh bìa: RAM trước, rồi đĩa, rồi mạng. Hỏng thì trả null và ô đó giữ nền màu. */
+class Images(private val dir: File, private val read: (String) -> ByteArray = ::fetch) {
     private val gate = Semaphore(6)
     private val memory = object : LinkedHashMap<String, ImageBitmap>(64, 0.75f, true) {
         private fun bytes() = values.sumOf { it.width.toLong() * it.height * 4 }
@@ -59,10 +59,12 @@ class Images(private val dir: File, private val read: (String) -> ByteArray = { 
         }
     }
 
-    private companion object {
-        const val MAX_FILE = 6 * 1024 * 1024
-        const val MAX_MEMORY = 96L * 1024 * 1024
-        const val MAX_DISK = 150L * 1024 * 1024
+    companion object {
+        private const val MAX_FILE = 6 * 1024 * 1024
+        private const val MAX_MEMORY = 96L * 1024 * 1024
+        private const val MAX_DISK = 150L * 1024 * 1024
+
+        fun fetch(url: String): ByteArray = Web.read(url, MAX_FILE)
     }
 }
 

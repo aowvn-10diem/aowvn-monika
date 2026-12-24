@@ -51,10 +51,15 @@ class SaveSlots(private val data: PcData) {
         return slot
     }
 
-    /** Các tệp save và save nhanh hiện có của [game], mới nhất trước. Chưa chơi lần nào trên bản này thì xem chỗ chung. */
+    /**
+     * Các tệp save và save nhanh hiện có của [game], mới nhất trước. Chưa chơi lần nào trên bản này thì xem chỗ chung,
+     * trừ khi chỗ chung đang là của một game khác trùng tên.
+     */
     fun filesOf(game: PcGame): List<File> {
-        val slot = synchronized(this) { load().find { it.path == game.file.absolutePath } }?.slot.orEmpty()
-        return listOf(data.saves, data.states).flatMap { root -> filesOf(game.saveName, File(root, slot)) }.sortedByDescending { it.lastModified() }
+        val book = synchronized(this) { load() }
+        val own = book.find { it.path == game.file.absolutePath }
+        if (own == null && book.any { it.name == game.saveName && it.slot.isEmpty() && File(it.path).isFile }) return emptyList()
+        return listOf(data.saves, data.states).flatMap { root -> filesOf(game.saveName, File(root, own?.slot.orEmpty())) }.sortedByDescending { it.lastModified() }
     }
 
     /** Tên save là tên game, rồi tới dấu chấm: Zelda.srm, Zelda.state1, Zelda.state.png. */

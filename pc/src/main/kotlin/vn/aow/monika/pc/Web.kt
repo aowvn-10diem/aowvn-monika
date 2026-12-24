@@ -13,11 +13,7 @@ object Web {
     /** @param max dừng khi tệp lớn hơn chừng này byte. Tự theo chuyển hướng vì Java dừng lại khi link kế tiếp là http. */
     fun read(url: String, max: Int, hops: Int = 5): ByteArray {
         val uri = URI(secure(url) ?: throw IOException("Chỉ tải qua HTTPS"))
-        val connection = uri.toURL().openConnection() as HttpURLConnection
-        connection.instanceFollowRedirects = false
-        connection.connectTimeout = TIMEOUT_MS
-        connection.readTimeout = TIMEOUT_MS
-        connection.setRequestProperty("User-Agent", "MonikaPC")
+        val connection = open(uri).apply { instanceFollowRedirects = false }
         try {
             val code = connection.responseCode
             val next = if (code in 301..308) connection.getHeaderField("Location") else null
@@ -36,6 +32,18 @@ object Web {
         } finally {
             connection.disconnect()
         }
+    }
+
+    /** Mã HTTP và Content-Type, không tải nội dung. */
+    fun head(url: String): Pair<Int, String?> {
+        val connection = open(URI(secure(url) ?: throw IOException("Chỉ tải qua HTTPS"))).apply { requestMethod = "HEAD" }
+        try { return connection.responseCode to connection.contentType } finally { connection.disconnect() }
+    }
+
+    private fun open(uri: URI) = (uri.toURL().openConnection() as HttpURLConnection).apply {
+        connectTimeout = TIMEOUT_MS
+        readTimeout = TIMEOUT_MS
+        setRequestProperty("User-Agent", "MonikaPC")
     }
 
     /** Chỉ mở trang web: link lấy từ bài viết nên không được chạy tệp hay chương trình nào khác. */
