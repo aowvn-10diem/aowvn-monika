@@ -33,12 +33,12 @@ import javax.swing.UIManager
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
-    if (args.firstOrNull() == "--tu-kiem") exitProcess(selfCheck(File(args[1]), File(args[2])))
+    if (args.firstOrNull() == "--tu-kiem") exitProcess(selfCheck(File(args[1]), File(args[2]), File(args[3])))
     app()
 }
 
-/** CI gọi: mở từng game trong [games] bằng đúng đường chạy thật, chụp khung hình cuối vào [out]. */
-private fun selfCheck(games: File, out: File): Int {
+/** CI gọi: mở từng game trong [games] bằng đúng đường chạy thật, chụp khung hình cuối vào [out]; [config] để kiểm chữ ký. */
+private fun selfCheck(games: File, out: File, config: File): Int {
     out.mkdirs()
     val retroArch = RetroArch(data = PcData())
     val found = GameScanner.scan(games)
@@ -47,7 +47,7 @@ private fun selfCheck(games: File, out: File): Int {
         val result = retroArch.play(game, found, listOf("--max-frames=300", "--max-frames-ss", "--max-frames-ss-path=${shot.path}"))
         "${game.system.id}\t${game.title}\t$result\t${shot.name}\t${shot.isFile}"
     }
-    File(out, "ban-moi.txt").writeText(UpdateCheck.selfCheck())
+    File(out, "ban-moi.txt").writeText(UpdateCheck.selfCheck(config))
     File(out, "ket-qua.tsv").writeText(report.joinToString("\n", postfix = "\n"))
     return if (found.isNotEmpty() && report.all { "\tPlayed\t" in it && it.endsWith("true") }) 0 else 1
 }

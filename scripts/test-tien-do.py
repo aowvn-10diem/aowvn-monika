@@ -129,11 +129,13 @@ class TienDo(unittest.TestCase):
 
     def test_dung_than(self):
         now = dt.datetime(2026, 11, 4, 3, 0, tzinfo=dt.timezone.utc)
-        rel = [{"tag_name": "v0.8.9", "html_url": "u", "published_at": "2026-11-02T15:09:00Z", "prerelease": False}]
+        rel = [{"tag_name": "pc-v0.1.0", "html_url": "u", "published_at": "2026-11-03T15:09:00Z", "prerelease": True},
+               {"tag_name": "v0.8.9", "html_url": "u", "published_at": "2026-11-02T15:09:00Z", "prerelease": False}]
         rows = [{"n": 5, "t": "V1 · a", "doi": "Sol 2", "tt": "📝 Nháp"}]
         merged = [{"number": 7, "title": "[viec-V2] b", "merged_at": "2026-11-03T10:00:00Z", "head": {"ref": "nova/x"}}]
         body = td.dung_than(now, rel, rows, merged, 62)
         self.assertIn("Ổn định: [v0.8.9](u) (02/11)", body)
+        self.assertNotIn("pc-v0.1.0", body)
         self.assertIn("| #5 | V1 · a | Sol 2 | 📝 Nháp |", body)
         self.assertIn("**03/11** (1)", body)
         self.assertIn("- #7 V2 · b · Nova", body)

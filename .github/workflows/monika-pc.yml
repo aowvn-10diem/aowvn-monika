@@ -59,6 +59,12 @@ jobs:
           python -m pip install --quiet pillow==11.3.0
           python pc/dong-goi/chuan-bi-retroarch.py
           python pc/dong-goi/tao-rom-thu.py pc/build/rom-thu
+      - name: Lấy config đã ký đang dùng thật
+        shell: bash
+        run: |
+          # monika.aow.vn chặn máy ngoài Việt Nam nên lấy từ nhánh của trang đó.
+          git fetch --depth 1 origin trang-web
+          git show FETCH_HEAD:config.signed.json > pc/build/config-da-ky.json
       - name: Test và đóng gói
         run: ./gradlew.bat -p pc test createDistributable --console=plain
       - name: Cho phép đặt app trong thư mục có dấu
@@ -81,7 +87,7 @@ jobs:
             $env:LOCALAPPDATA = $duLieu
             $out = "$PWD\pc\build\tu-kiem\$ten"
             New-Item -ItemType Directory -Force $out | Out-Null
-            $p = Start-Process "$app\MonikaPC.exe" -PassThru -ArgumentList '--tu-kiem', "`"$PWD\pc\build\rom-thu`"", "`"$out`""
+            $p = Start-Process "$app\MonikaPC.exe" -PassThru -ArgumentList '--tu-kiem', "`"$PWD\pc\build\rom-thu`"", "`"$out`"", "`"$PWD\pc\build\config-da-ky.json`""
             if ($p.WaitForExit(240000)) { Write-Host "Mã thoát $($p.ExitCode)" }
             else {
               Write-Host "Quá 4 phút chưa xong, cửa sổ: $(Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle })"

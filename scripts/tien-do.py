@@ -129,6 +129,7 @@ def dung_than(now, releases, open_rows, merged, crash_open):
     vn = now.astimezone(VN)
     out = [f"# {TITLE}", "",
            f"_Tự cập nhật mỗi giờ từ GitHub, không dùng AI. Lần cuối: {vn:%H:%M %d/%m/%Y} giờ VN._", ""]
+    releases = [r for r in releases if r["tag_name"].startswith("v")]  # bản Windows (pc-v…) phát hành riêng
     stable = next((r for r in releases if not r.get("prerelease") and not r.get("draft")), None)
     test = next((r for r in releases if r.get("prerelease") and not r.get("draft")), None)
     out.append("## Bản phát hành")
@@ -172,7 +173,7 @@ class Api:
 
 
 def thu(api, now, allowed):
-    releases = api.call("/releases?per_page=10")
+    releases = api.call("/releases?per_page=30")
     prs = [p for p in api.call("/pulls?state=open&per_page=50") if not p["user"]["login"].startswith("dependabot") and p["head"]["ref"] != "docs/opus-tra-loi"]
     rows = []
     for p in sorted(prs, key=lambda p: p["number"]):
