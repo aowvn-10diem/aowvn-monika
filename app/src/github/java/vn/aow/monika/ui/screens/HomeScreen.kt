@@ -75,7 +75,7 @@ fun HomeScreen(onOpenPost: (Post) -> Unit, onGo: (String) -> Unit) {
     // Thư viện quét ở nền; chơi xong (playedTick) thì tính lại.
     val playedTick by prefs.playedTick.collectAsState()
     val scanned by produceState<List<Game>?>(null, playedTick) {
-        value = withContext(Dispatchers.IO) { runCatching { AppGraph.library.list() }.getOrNull() }
+        value = withContext(Dispatchers.IO) { runCatching { AppGraph.library.listShared() }.getOrNull() }
     }
     val games = scanned.orEmpty()
     val continueGame = remember(scanned, playedTick) {

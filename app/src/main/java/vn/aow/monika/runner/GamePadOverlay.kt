@@ -25,7 +25,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
@@ -84,6 +83,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import vn.aow.monika.R
+import vn.aow.monika.skin.LoadedSkin
+import vn.aow.monika.skin.PadView
+import vn.aow.monika.skin.PxRect
 import vn.aow.monika.ui.controls.*
 import vn.aow.monika.ui.theme.Monika
 import vn.aow.monika.ui.theme.Radius
@@ -154,7 +156,7 @@ class InGameState {
     var slot by mutableStateOf(1)
     var filledSlots by mutableStateOf(setOf<Int>())
 
-    /** Chế độ chỉnh tay cầm: kéo cụm phím đổi chỗ, chọn cỡ. */
+    /** Đang mở trình chỉnh giao diện tay cầm ([PadEditor]). */
     var editing by mutableStateOf(false)
     var scale by mutableStateOf(1f)
     var dpadOffset by mutableStateOf(Offset.Zero)
@@ -165,6 +167,18 @@ class InGameState {
 
     /** Bề ngang (px) mỗi tay cầm ở màn ngang khi khung game đã thu vào giữa; 0 = không có tay cầm, phím đè lên game. */
     var gripWidth by mutableStateOf(0)
+
+    /** Giao diện tay cầm người chơi tự làm (đã nạp ảnh); null = bộ nút mặc định. Đang chỉnh thì đây là bản nháp. */
+    var skin by mutableStateOf<LoadedSkin?>(null)
+    /** Vị trí thật (px) của từng nút trong bố cục mặc định, theo chiều màn (true = ngang): điểm xuất phát khi bắt đầu chỉnh. */
+    internal val placed = mapOf(false to HashMap<String, androidx.compose.ui.geometry.Rect>(), true to HashMap())
+    /** Khung game thật (px) do activity báo. */
+    var gameFrame by mutableStateOf<PxRect?>(null)
+    /** Bố cục mặc định đang vẽ mặt máy kem (dọc). */
+    internal var deckShown = false
+
+    /** Bố cục của giao diện đang dùng cho hệ máy này; null = giao diện không đụng tới hệ này. */
+    fun padView(layout: PadLayout, landscape: Boolean): PadView? = skin?.skin?.view(layout.skinKey, landscape)
 
     /** Khác null = đang mở bảng tùy chọn giả lập. */
     var options by mutableStateOf<List<CoreOption>?>(null)
@@ -259,10 +273,12 @@ fun InGameOverlay(
     screen: vn.aow.monika.config.CoreScreen? = null,
     /** Ngang và đang ẩn phím: nút hiện phím tự mờ sau [AutoHide.HIDE_MS]. Chỉ bật khi activity gọi [InGameState.touched]. */
     padButtonFades: Boolean = false,
+    /** Activity có áp khung game và nền theo giao diện ([SkinFrame]) không. */
+    screenEditable: Boolean = false,
 ) {
-    // Nút Back của máy: mở menu (thay vì thoát ngay, dễ bấm nhầm khi đang chơi); đang chỉnh phím → xong.
-    androidx.activity.compose.BackHandler(enabled = !state.menuOpen && state.options == null) {
-        if (state.editing) { state.editing = false; onEditDone() } else state.menuOpen = true
+    // Nút Back của máy: mở menu (thay vì thoát ngay, dễ bấm nhầm khi đang chơi); đang chỉnh phím thì trình chỉnh tự xử lý.
+    androidx.activity.compose.BackHandler(enabled = !state.menuOpen && state.options == null && !state.editing) {
+        state.menuOpen = true
     }
     // A30: NDS dọc xếp kiểu DraStic — màn hình game trên cùng, bàn phím ảo dưới, thanh tên/menu gọn sát đáy.
     val headerAtBottom = layout == PadLayout.NDS &&
@@ -282,7 +298,8 @@ fun InGameOverlay(
     val grip = if (landscape && padShown) with(LocalDensity.current) { state.gripWidth.toDp() } else 0.dp
     Box(Modifier.fillMaxSize()) {
         // Né camera / "con nhộng" (display cutout) + thanh trạng thái — lúc chơi game thanh trạng thái bị ẩn nên phải dùng cutout.
-        if (headerAlpha > 0f) {
+        // Đang chỉnh giao diện thì nhường chỗ cho bảng chỉnh.
+        if (headerAlpha > 0f && !state.editing) {
             GameHeader(
                 system, title, state.menuOpen, onBack, { state.menuOpen = !state.menuOpen }, compact = headerAtBottom,
                 // Dọc: chừa góc phải cho nút ẩn/hiện phím.
@@ -301,9 +318,11 @@ fun InGameOverlay(
             )
         }
 
-        if (padShown && grip > 0.dp) GripPad(layout, state, send, onMotion, grip, chipVisible = headerVisible, onFast = onTurbo)
-        else if (padShown) VirtualPad(layout, state, send, onMotion, Modifier.align(Alignment.BottomCenter),
-            chipVisible = headerVisible, bottomReserve = if (headerAtBottom) NDS_BOTTOM_BAR_DP.dp else 0.dp, onFast = onTurbo)
+        if (padShown) SkinnedPad(layout, state, landscape, send, onMotion, chipVisible = headerVisible, onFast = onTurbo) {
+            if (grip > 0.dp) GripPad(layout, state, send, onMotion, grip, chipVisible = headerVisible, onFast = onTurbo)
+            else VirtualPad(layout, state, send, onMotion, Modifier.align(Alignment.BottomCenter),
+                chipVisible = headerVisible, bottomReserve = if (headerAtBottom) NDS_BOTTOM_BAR_DP.dp else 0.dp, onFast = onTurbo)
+        }
 
         // V162/V184: nút nhỏ ẩn/hiện phím ảo, nằm ngoài hình game (khung game: [GameFrame]). Riêng màn ngang đang
         // ẩn phím: hình phủ kín màn nên nút tự mờ hẳn, chạm màn là hiện lại.
@@ -312,7 +331,7 @@ fun InGameOverlay(
         AutoHideEffect(state.padButton, fades, pinned)
         // Thanh tên đang hiện (vd. mở bằng TalkBack) thì nút cũng hiện.
         val buttonAlpha = autoHideAlpha(state.padButton.visible(fades, pinned) || headerVisible)
-        if (showPad && buttonAlpha > 0f) {
+        if (showPad && buttonAlpha > 0f && !state.editing) {
             val corner = when {
                 headerAtBottom -> Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 8.dp, bottom = 2.dp)
                 !landscape -> Modifier.align(Alignment.TopEnd).windowInsetsPadding(SafeTop).padding(top = 10.dp, end = 8.dp)
@@ -326,24 +345,8 @@ fun InGameOverlay(
             )
         }
 
-        // Thanh chỉnh tay cầm: chọn cỡ, về mặc định, xong (lưu lại). Giữa màn hình để vẫn thấy phím khi kéo.
-        if (state.editing) {
-            Column(
-                Modifier.align(Alignment.Center).padding(16.dp).clip(Radius.hero).background(SheetColors.background).border(1.dp, SheetColors.border, Radius.hero).padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text("Kéo cụm D-pad / cụm nút để đổi chỗ", style = Monika.type.bodyStrong, color = Color.White)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Nhỏ" to 0.85f, "Vừa" to 1f, "Lớn" to 1.2f).forEach { (label, v) ->
-                        EditChip(label, state.scale == v) { state.scale = v }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EditChip("Mặc định", false) { state.scale = 1f; state.dpadOffset = Offset.Zero; state.faceOffset = Offset.Zero }
-                    EditChip("Xong", true) { state.editing = false; onEditDone() }
-                }
-            }
-        }
+        // Chỉnh giao diện: kéo, đổi cỡ, đổi ảnh/màu từng nút, màn hình game và nền.
+        if (state.editing) PadEditor(state, layout, screenEditable) { state.editing = false; onEditDone() }
 
         // Menu trong game: CÙNG menu popup dưới đáy như Aow Monika (thẻ than bo tròn trượt lên).
         MonikaMenuSheet(
@@ -363,7 +366,7 @@ fun InGameOverlay(
                 SheetAction(if (state.slot == 0) "Tải bản tự lưu" else "Tải ô ${state.slot}", R.drawable.ic_fluent_folder_open_24_regular, enabled = state.slot in state.filledSlots || state.filledSlots.isEmpty(), onClick = onLoad),
                 SheetAction("Tốc độ ${state.speed}x", R.drawable.ic_fluent_top_speed_24_regular, highlight = state.turbo, keepOpen = true, onClick = onTurbo),
                 SheetAction("Độ mờ phím ${(state.opacity * 100).toInt()}%", R.drawable.ic_fluent_eye_24_regular, keepOpen = true, onClick = onOpacity),
-                SheetAction("Chỉnh phím", R.drawable.ic_fluent_xbox_controller_24_regular) {
+                SheetAction("Giao diện phím", R.drawable.ic_fluent_xbox_controller_24_regular) {
                     state.editing = true
                     // Đang ẩn phím (tự ẩn hoặc tay cầm) mà mở chỉnh phím: hiện lại để thấy mà kéo.
                     if (!state.padVisible) onPadHiddenChange(state.togglePad())
@@ -448,32 +451,30 @@ private fun OptionRow(option: CoreOption, screen: vn.aow.monika.config.CoreScree
     }
 }
 
+/**
+ * Lớp phím ảo có áp giao diện người chơi: gói đặt chỗ riêng cho hệ này thì vẽ tự do ([FreePad]); không thì vẽ bố cục mặc định
+ * [fallback] với ảnh/màu của gói, đồng thời ghi lại vị trí từng nút để trình chỉnh bắt đầu từ đó.
+ */
 @Composable
-private fun EditChip(text: String, on: Boolean, onClick: () -> Unit) {    Text(
-        text, style = Monika.type.bodyStrong, color = Color.White,
-        modifier = Modifier.clip(Radius.pill)
-            .background(if (on) primaryGradient() else Brush.linearGradient(listOf(SheetColors.tile, SheetColors.tile)))
-            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(); if (awaitRelease()) onClick() } }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-    )
+internal fun SkinnedPad(layout: PadLayout, state: InGameState, landscape: Boolean, send: (Int, Int) -> Unit, motion: (Int, Float, Float) -> Unit,
+    chipVisible: Boolean = true, onFast: (() -> Unit)? = null, fallback: @Composable () -> Unit) {
+    val skin = state.skin
+    val art = remember(skin?.skin?.images, skin?.skin?.colors, skin?.skin?.plain, skin?.bitmaps, layout) { skin?.art(layout) }
+    val view = state.padView(layout, landscape)
+    val track = remember(state, landscape) { { id: String, r: androidx.compose.ui.geometry.Rect -> state.placed.getValue(landscape)[id] = r } }
+    androidx.compose.runtime.CompositionLocalProvider(LocalPadArt provides art, LocalPadTracker provides track) {
+        if (view != null && view.places.any { it.key != vn.aow.monika.skin.PadIds.SCREEN }) FreePad(layout, view, state, send, motion, chipVisible, onFast)
+        else fallback()
+    }
 }
 
-/** Cụm phím kéo được khi đang chỉnh; lúc chơi thì phím hoạt động bình thường. */
+/** Cụm phím dời chỗ và đổi cỡ theo chỉnh sửa của bản app cũ (0.8.29 trở về trước); nay chỉnh từng nút bằng [PadEditor]. */
 @Composable
-internal fun Movable(state: InGameState, offset: Offset, onMove: (Offset) -> Unit, scale: Float = state.scale, content: @Composable () -> Unit) {
-    val move by rememberUpdatedState(onMove)
+internal fun Movable(offset: Offset, scale: Float, content: @Composable () -> Unit) {
     Box(
         Modifier.offset { IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) }
             .graphicsLayer { scaleX = scale; scaleY = scale },
-    ) {
-        content()
-        if (state.editing) {
-            Box(
-                Modifier.matchParentSize().clip(Radius.large).border(2.dp, Color(0xFFFF7F78), Radius.large).background(Color(0x22FF7F78))
-                    .pointerInput(Unit) { detectDragGestures { ch, drag -> ch.consume(); move(drag) } },
-            )
-        }
-    }
+    ) { content() }
 }
 
 /**
@@ -556,7 +557,11 @@ internal fun VirtualPad(layout: PadLayout, state: InGameState, send: (Int, Int) 
     val tight = layout == PadLayout.N3DS && !compact
     // Mặt máy chỉ vẽ khi toàn bộ cụm phím nằm dưới khung game; game còn nằm dưới phím (NDS, ngang, RPG) thì để trong suốt.
     var padTop by remember { mutableStateOf(0f) }
-    val deck = handheld && !compact && state.gameBottom > 0 && padTop >= state.gameBottom
+    val below = handheld && !compact && state.gameBottom > 0 && padTop >= state.gameBottom
+    // Gói giao diện có nền riêng thì không vẽ mặt máy kem đè lên nền đó.
+    val backdrop = state.padView(layout, compact)?.hasBackdrop == true
+    val deck = below && !backdrop
+    androidx.compose.runtime.SideEffect { state.deckShown = deck }
     val deckColor = Monika.colors.controlSurface
     val deckLine = primaryGradient()
     androidx.compose.runtime.CompositionLocalProvider(LocalPadOnDeck provides deck) {
@@ -574,11 +579,11 @@ internal fun VirtualPad(layout: PadLayout, state: InGameState, send: (Int, Int) 
             .testTag(if (deck) PAD_DECK_TAG else PAD_PANEL_TAG)
             .navigationBarsPadding().padding(bottom = bottomReserve).padding(horizontal = 8.dp, vertical = if (compact || tight) 8.dp else 12.dp)
             // Trên mặt máy không che game nên nút luôn đậm; độ mờ áp dụng khi phím đè lên game.
-            .alpha(if (state.editing || deck) 1f else state.opacity * options.opacity),
+            .alpha(if (state.editing || below) 1f else state.opacity * options.opacity),
     ) {
         ShoulderRow(layout, send, compact || tight)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Movable(state, state.dpadOffset, { state.dpadOffset += it }) {
+            Movable(state.dpadOffset, state.scale) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     if (useStick) AnalogStick { x, y -> motion(STICK_LEFT, x, y) } else DPad(send)
                     if (layout.hasStick) {
@@ -593,7 +598,7 @@ internal fun VirtualPad(layout: PadLayout, state: InGameState, send: (Int, Int) 
                 }
             }
             Spacer(Modifier.weight(1f))
-            Movable(state, state.faceOffset, { state.faceOffset += it }) { FaceButtons(layout, send, motion) }
+            Movable(state.faceOffset, state.scale) { FaceButtons(layout, send, motion) }
         }
         Spacer(Modifier.height(if (compact || tight) 4.dp else 12.dp))
         SystemRow(send, state.turbo, handheld, onFast, leftReserve = if (compact && onFast != null) PAD_TOGGLE_TOUCH + 12.dp else 0.dp)
@@ -681,7 +686,7 @@ private fun ShoulderRow(layout: PadLayout, send: (Int, Int) -> Unit, compact: Bo
 internal fun SwapPill(text: String, alpha: Float, onClick: () -> Unit) {
     Text(
         text, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.alpha(alpha).clip(Radius.pill).background(Color(0x99181719)).border(1.dp, Color(0x33FFFFFF), Radius.pill)
+        modifier = Modifier.trackPad(vn.aow.monika.skin.PadIds.SWAP).alpha(alpha).clip(Radius.pill).background(Color(0x99181719)).border(1.dp, Color(0x33FFFFFF), Radius.pill)
             .pointerInput(alpha > 0f) { if (alpha > 0f) awaitEachGesture { awaitFirstDown(); if (awaitRelease()) onClick() } }
             .padding(horizontal = 12.dp, vertical = 6.dp),
     )

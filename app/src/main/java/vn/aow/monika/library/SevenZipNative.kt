@@ -336,8 +336,14 @@ object SevenZipNative {
         override fun cryptoGetTextPassword(): String = password ?: ""
 
         fun closeCurrent() {
-            out?.let { runCatching { it.close() } }
+            val stream = out ?: return
             out = null
+            // Bộ nhớ chung ghi trễ: hết chỗ có thể chỉ lộ ra lúc đóng tệp. Bỏ qua lỗi này là game thiếu dữ liệu mà vẫn báo xong.
+            try {
+                stream.close()
+            } catch (e: IOException) { // diag: bỏ qua — lỗi ghi giữ trong writeError rồi trả về, Importer lập báo cáo.
+                if (writeError == null) writeError = e
+            }
         }
     }
 }

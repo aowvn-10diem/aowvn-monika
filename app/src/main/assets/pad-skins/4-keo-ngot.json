@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "name": "Kẹo ngọt",
+  "author": "Aow Monika",
+  "colors": {
+    "*": "#FF8FB1",
+    "face-right": "#FF7A8A",
+    "face-bottom": "#FFC94D",
+    "face-left": "#7ED3B2",
+    "face-top": "#7FB8FF",
+    "dpad": "#FFFFFF",
+    "stick-base": "#FFFFFF",
+    "pill": "#FFFFFF",
+    "shoulder": "#FFFFFF"
+  },
+  "views": {
+    "*/doc": {
+      "backgroundColor": "#FFD9E5",
+      "backgroundColor2": "#CDEBFF"
+    },
+    "*/ngang": {
+      "backgroundColor": "#FFD9E5",
+      "backgroundColor2": "#CDEBFF"
+    }
+  }
+}

@@ -12,4 +12,59 @@ AowVN Monika PC dùng các phần mềm mã nguồn mở sau. Mỗi phần chạ
 RetroArch và hai lõi là bản dựng gốc của dự án libretro, không chỉnh sửa:
 https://buildbot.libretro.com/stable/1.22.2/windows/x86_64/
 
+Thư viện đi kèm RetroArch (tệp .dll trong thư mục retroarch). Bản dựng gốc của libretro bằng MXE
+(https://mxe.cc), không chỉnh sửa. Toàn văn giấy phép và thông báo bản quyền ở thư mục thu-vien;
+GPLv3 ở RetroArch-GPLv3.txt, Apache-2.0 ở Apache-2.0.txt.
+
+GPL:
+- FFmpeg 4.2.3, dựng với --enable-gpl --enable-version3 (avcodec-58.dll, avdevice-58.dll, avfilter-7.dll, avformat-58.dll, avresample-4.dll, avutil-56.dll, postproc-55.dll, swresample-3.dll, swscale-5.dll): GPLv3. https://ffmpeg.org/
+- x264 (libx264-155.dll): GPLv2 trở lên. https://www.videolan.org/developers/x264.html
+- Xvid (xvidcore.dll): GPLv2 trở lên. https://www.xvid.com/
+- vid.stab (libvidstab.dll): GPLv2 trở lên. http://public.hronopik.de/vid.stab
+- Thư viện nền GCC 10.2.0 (libgcc_s_seh-1.dll, libstdc++-6.dll, libgomp-1.dll, libssp-0.dll): GPLv3 kèm ngoại lệ thư viện nền. https://gcc.gnu.org/
+
+LGPL:
+- Qt 5.15.2 (Qt5Core.dll, Qt5Gui.dll, Qt5Network.dll, Qt5Widgets.dll): LGPLv3. Bản quyền The Qt Company Ltd. https://download.qt.io/archive/qt/5.15/
+- GnuTLS 3.6.15 (libgnutls-30.dll): LGPLv2.1 trở lên. https://www.gnutls.org/
+- Nettle (libnettle-8.dll, libhogweed-6.dll): LGPLv3 hoặc GPLv2. https://www.lysator.liu.se/~nisse/nettle/
+- GMP (libgmp-10.dll): LGPLv3 hoặc GPLv2. https://gmplib.org/
+- libunistring (libunistring-2.dll): LGPLv3 hoặc GPL. https://www.gnu.org/software/libunistring/
+- libidn2 (libidn2-0.dll): LGPLv3 hoặc GPLv2. https://www.gnu.org/software/libidn/
+- libtasn1 (libtasn1-6.dll): LGPLv2.1 trở lên. https://www.gnu.org/software/libtasn1/
+- libiconv (libiconv-2.dll): LGPLv2.1 trở lên. https://www.gnu.org/software/libiconv/
+- gettext libintl (libintl-8.dll): LGPLv2.1 trở lên. https://www.gnu.org/software/gettext/
+- GLib (libglib-2.0-0.dll): LGPLv2.1 trở lên. https://gitlab.gnome.org/GNOME/glib
+- FriBidi (libfribidi-0.dll): LGPLv2.1 trở lên. https://github.com/fribidi/fribidi
+- libbluray (libbluray-1.dll): LGPLv2.1 trở lên. https://www.videolan.org/developers/libbluray.html
+- LAME 3.100 (libmp3lame-0.dll): LGPLv2 trở lên. https://lame.sourceforge.io/
+
+Giấy phép rộng:
+- OpenSSL 1.1.1i (libcrypto-1_1-x64.dll, libssl-1_1-x64.dll): OpenSSL License và SSLeay License. https://openssl-library.org/
+- SDL 2 (SDL2.dll): zlib. https://www.libsdl.org/
+- zlib 1.2.11 (zlib1.dll): zlib. https://www.zlib.net/
+- libass (libass-9.dll): ISC. https://github.com/libass/libass
+- libbs2b (libbs2b-0.dll): MIT. https://bs2b.sourceforge.io/
+- libcaca (libcaca-0.dll): WTFPL. https://github.com/cacalabs/libcaca
+- bzip2 (libbz2.dll): giấy phép bzip2. https://sourceware.org/bzip2/
+- Expat (libexpat-1.dll): MIT. https://libexpat.github.io/
+- Fontconfig (libfontconfig-1.dll): giấy phép kiểu MIT. https://www.freedesktop.org/wiki/Software/fontconfig/
+- FreeType (libfreetype-6.dll): FTL. https://www.freetype.org/
+- HarfBuzz (libharfbuzz-0.dll): MIT. https://harfbuzz.github.io/
+- freeglut (libglut.dll): MIT. https://freeglut.sourceforge.net/
+- ncurses 5.9 (libncurses5.dll): giấy phép kiểu MIT. https://invisible-island.net/ncurses/
+- libpng (libpng16-16.dll): giấy phép libpng. http://www.libpng.org/pub/png/libpng.html
+- libxml2 (libxml2-2.dll): MIT. https://gitlab.gnome.org/GNOME/libxml2
+- XZ liblzma 5.2.5 (liblzma-5.dll): phạm vi công cộng. https://tukaani.org/xz/
+- Zstandard (libzstd.dll): BSD 3 điều khoản. https://facebook.github.io/zstd/
+- PCRE, PCRE2 (libpcre-1.dll, libpcre2-16-0.dll): BSD. https://www.pcre.org/
+- libsamplerate 0.1.9 (libsamplerate-0.dll): BSD 2 điều khoản. https://libsndfile.github.io/libsamplerate/
+- Ogg, Vorbis, Theora, Opus, Speex (libogg-0.dll, libvorbis-0.dll, libvorbisenc-2.dll, libtheoradec-1.dll, libopus-0.dll, libspeex-1.dll): BSD. https://xiph.org/
+- libvpx (nằm trong avcodec): BSD. https://www.webmproject.org/
+- opencore-amr, vo-amrwbenc (libopencore-amrnb-0.dll, libopencore-amrwb-0.dll, libvo-amrwbenc-0.dll): Apache-2.0. https://sourceforge.net/projects/opencore-amr/
+- winpthreads (libwinpthread-1.dll): MIT và BSD. https://www.mingw-w64.org/
+
+Lõi: melondsds_libretro.dll, mgba_libretro.dll (xem ở trên).
+Java (thư mục runtime): OpenJDK, GPLv2 kèm ngoại lệ Classpath; giấy phép từng phần ở runtime/legal.
+skiko-windows-x64.dll và Skia: xem Compose Multiplatform ở trên.
+
 Không kèm game, BIOS hay firmware của Nintendo. Người chơi tự có tệp game của mình.

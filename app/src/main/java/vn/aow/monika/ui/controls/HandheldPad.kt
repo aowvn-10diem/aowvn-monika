@@ -75,7 +75,7 @@ enum class PadPill(val width: Int, val height: Int, @DrawableRes val up: Int, @D
 }
 
 /** Ký hiệu PlayStation vẽ bằng ảnh màu thay cho chữ. */
-private val PAD_SYMBOLS = mapOf(
+internal val PAD_SYMBOLS = mapOf(
     "△" to R.drawable.pad_sym_triangle,
     "○" to R.drawable.pad_sym_circle,
     "×" to R.drawable.pad_sym_cross,

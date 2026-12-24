@@ -30,6 +30,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.citra.citra_emu.NativeLibrary
@@ -55,6 +56,7 @@ import java.io.File
 class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographer.FrameCallback {
     private val ui = InGameState()
     private lateinit var root: FrameLayout
+    private lateinit var skinFrame: vn.aow.monika.runner.SkinFrame
     private lateinit var surface: SurfaceView
     private val cheats by lazy { AzaharCheats(this) }
     private val cheatPicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { u -> if (u != null) cheats.importFile(u) }
@@ -136,9 +138,10 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
         }
         root = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#141315"))
-            addView(surface, gameLayoutParams().also(::reportGameBottom))
+            addView(surface, skinnedParams().also(::reportGameBottom))
             addView(loading, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
+        skinFrame = vn.aow.monika.runner.SkinFrame(root, ui, PadLayout.N3DS)
         val overlay = ComposeView(this).apply {
             setContent {
                 MonikaTheme {
@@ -162,7 +165,7 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
                                 prefs.padScale = ui.scale
                                 prefs.setPadOffset("dpad", ui.dpadOffset.x, ui.dpadOffset.y)
                                 prefs.setPadOffset("face", ui.faceOffset.x, ui.faceOffset.y)
-                                showToast("Đã lưu vị trí phím")
+                                showToast("Đã lưu giao diện phím")
                             },
                             onOptions = { ui.options = AzaharConfig.options(this@AzaharActivity, hardwareTier) },
                             onAsk = { askGroup() },
@@ -184,6 +187,7 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
                                 showToast("Đã về mặc định. Mở lại game để áp dụng hết.", 2600)
                             },
                             onPadHiddenChange = { AppGraph.prefs.padHidden = it },
+                            screenEditable = true,
                         )
                         AzaharCheatsSheet(cheats) { cheatPicker.launch(arrayOf("text/plain", "application/octet-stream")) }
                         AzaharDialogs(AzaharBridge.dialog)
@@ -194,10 +198,21 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
         }
         setContentView(root)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            surface.layoutParams = gameLayoutParams().also(::reportGameBottom)
+            surface.layoutParams = skinnedParams().also(::reportGameBottom)
             androidx.core.view.ViewCompat.onApplyWindowInsets(v, insets)
         }
         root.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        lifecycleScope.launch {
+            androidx.compose.runtime.snapshotFlow { ui.padVisible to ui.skin }.collectLatest {
+                // Đang chụm đổi cỡ: chờ tay dừng rồi mới đổi khung, vì mỗi lần đổi cỡ là 3DS phải dựng lại mặt vẽ.
+                if (ui.editing) delay(80)
+                surface.layoutParams = skinnedParams().also(::reportGameBottom)
+            }
+        }
+        lifecycleScope.launch { ui.skin = withContext(Dispatchers.IO) { vn.aow.monika.skin.PadSkinStore.of(this@AzaharActivity).loadActive("n3ds") } }
+        root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+            if (r - l != or - ol || b - t != ob - ot) root.post { surface.layoutParams = skinnedParams().also(::reportGameBottom) }
+        }
         uiView = overlay
         // Menu mở bằng cách nào cũng nhả nút đang giữ trong game.
         lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { menuActive }.collect { if (it) releasePad() } }
@@ -312,6 +327,9 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
     private fun diskShaderCacheOn(): Boolean =
         AzaharConfig.values(this, hardwareTier)["Renderer/use_disk_shader_cache"] != "0"
 
+    /** Khung game sau khi áp giao diện tay cầm người chơi tự làm. */
+    private fun skinnedParams(): FrameLayout.LayoutParams = gameLayoutParams().let { if (::skinFrame.isInitialized) skinFrame.apply(it) else it }
+
     private fun gameLayoutParams(): FrameLayout.LayoutParams {
         val dm = resources.displayMetrics
         val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
@@ -333,7 +351,7 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
         super.onConfigurationChanged(newConfig)
         val portrait = newConfig.orientation == Configuration.ORIENTATION_PORTRAIT
         AzaharBridge.portrait = portrait
-        surface.layoutParams = gameLayoutParams().also(::reportGameBottom)
+        surface.layoutParams = skinnedParams().also(::reportGameBottom)
         if (started) runCatching { NativeLibrary.updateFramebuffer(portrait) }
     }
 

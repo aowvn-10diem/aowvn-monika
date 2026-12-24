@@ -110,6 +110,20 @@ public class CanvasWrapper {
 		art.draw(canvas);
 	}
 
+	/** Aow Monika: vẽ [art] phủ [dst] nhưng chỉ trong [clip] (nền bàn phím chừa khung game). */
+	public void drawClipped(android.graphics.drawable.Drawable art, RectF dst, android.graphics.Path clip) {
+		int save = canvas.save();
+		canvas.clipPath(clip);
+		drawDrawable(art, dst, 0xFF);
+		canvas.restoreToCount(save);
+	}
+
+	/** Aow Monika: quầng tối quanh chữ, để chữ trắng đọc được trên ảnh bất kỳ; 0 = bỏ. */
+	public void setTextOutline(float radius) {
+		if (radius > 0) textPaint.setShadowLayer(radius, 0, 0, 0xE6000000);
+		else textPaint.clearShadowLayer();
+	}
+
 	/** Gradient cho nền phím; null = bỏ. */
 	public void setFillShader(android.graphics.Shader shader) {
 		fillPaint.setShader(shader);

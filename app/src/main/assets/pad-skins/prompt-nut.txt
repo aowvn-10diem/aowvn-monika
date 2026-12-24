@@ -1,0 +1,17 @@
+Hãy vẽ lại ảnh mẫu đính kèm thành một bộ nút tay cầm chơi game hoàn chỉnh.
+
+PHONG CÁCH: {PHONG_CACH}
+
+QUY TẮC BẮT BUỘC (app cắt ảnh tự động nên phải theo đúng):
+1. Ảnh vuông 1:1, tối thiểu 1024 x 1024 điểm ảnh.
+2. Nền là MỘT màu hồng cánh sen phẳng #FF00FF, phủ kín từ mép này sang mép kia. Không chuyển màu, không họa tiết, không bóng đổ lên nền, không khung, không đường kẻ ô.
+3. Đúng 9 vật thể, xếp lưới 3 x 3, mỗi vật nằm giữa ô của nó và cách ô bên cạnh một khoảng nền rõ ràng. Giữ đúng vị trí và cỡ như ảnh mẫu:
+   Hàng 1: phím chữ thập bốn hướng | đế cần xoay (vòng tròn lõm) | núm cần xoay (hình tròn nổi, nhỏ hơn đế)
+   Hàng 2: nút tròn trên | nút tròn trái | nút tròn phải
+   Hàng 3: nút tròn dưới | nút viên thuốc nằm ngang | nút vai nằm ngang (chữ nhật bo góc)
+4. KHÔNG viết chữ, số hay ký hiệu nào lên nút. App tự ghi A, B, X, Y. Riêng phím chữ thập được có mũi tên nhỏ ở bốn nhánh.
+5. Không dùng màu hồng cánh sen #FF00FF trên các nút.
+6. Nhìn thẳng từ trên xuống, không phối cảnh nghiêng. Các nút cùng một chất liệu, cùng hướng sáng, viền sắc nét.
+7. Không vẽ logo, nhân vật hay nhãn hiệu có bản quyền.
+
+Chỉ trả về một ảnh.

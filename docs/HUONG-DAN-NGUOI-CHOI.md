@@ -102,9 +102,28 @@ Không thấy nhóm **Nintendo 3DS** nghĩa là máy bạn chưa chạy được
 
 ### Trong game
 - Nút **Menu** (hình lưới) mở menu game. Nút **Quay lại** của máy cũng mở menu này, để bạn không thoát nhầm.
-- Menu game có: **Lưu bản tự lưu**, **Tải bản tự lưu**, **Tốc độ**, **Độ mờ phím**, **Chỉnh phím**, **Tùy chọn giả lập**, **Chơi tiếp**, **Thoát game**.
-- **Chỉnh phím**: kéo cụm phím hướng hoặc cụm nút để đổi chỗ, chọn cỡ. Bấm **Xong** khi vừa ý. App nhớ vị trí cho lần sau.
-- Muốn trả lại như cũ: **Về mặc định**.
+- Menu game có: **Lưu bản tự lưu**, **Tải bản tự lưu**, **Tốc độ**, **Độ mờ phím**, **Giao diện phím**, **Tùy chọn giả lập**, **Chơi tiếp**, **Thoát game**.
+- **Giao diện phím**: mở trình chỉnh tay cầm ngay trên hình game (xem mục dưới).
+
+### Tự làm giao diện tay cầm
+Mở bằng một trong hai cách: trong game vào **Menu** → **Giao diện phím**, hoặc **Cài đặt** → **Tay cầm ảo** → **Mở xưởng tay cầm** (không cần mở game).
+
+- **Dời**: kéo nút đến chỗ mới. Màn hình game cũng dời được, bấm **Dời, đổi cỡ màn hình game** rồi kéo.
+- **To, nhỏ**: chụm hai ngón, kéo chấm cam ở góc, hoặc dùng thanh **Cỡ**.
+- **Đổi màu, đổi ảnh**: chạm vào nút rồi chọn màu hoặc **Chọn ảnh**. Mục **Nền** đổi ảnh hoặc màu phía sau.
+- Làm sai thì bấm **Hoàn tác**. Bấm **Xong** để lưu, bấm **X** để bỏ hết thay đổi. **Trả lại bố cục gốc** đưa nút và màn hình về như lúc mới cài.
+- Mỗi hệ máy có vị trí riêng, màn dọc và màn ngang cũng riêng.
+
+**Nhờ AI vẽ** (Gemini, ChatGPT hoặc app vẽ ảnh khác):
+1. Vào mục **AI vẽ**, chọn **Bộ nút** hoặc **Ảnh nền**, ghi phong cách bạn thích, ví dụ "rồng lửa đỏ đen, viền vàng".
+2. Bấm **Gửi sang app AI**. App gửi ảnh mẫu kèm câu lệnh. Nếu app AI không hiện câu lệnh thì bạn dán vào, app đã chép sẵn.
+3. Lưu ảnh AI vẽ về máy, quay lại chọn ảnh đó. App tự tách nền, cắt từng nút và ghi chữ A, B, X, Y.
+
+AI vẽ thiếu hoặc lệch nút nào thì app báo tên nút đó. Bạn bảo AI vẽ lại, hoặc chọn ảnh riêng cho nút đó.
+
+**Gói giao diện**: mục **Gói** có sẵn 4 gói. **Chia sẻ gói** gửi giao diện của bạn cho bạn bè thành một tệp `.monikaskin`; người nhận bấm **Nhập gói**.
+
+Giới hạn hiện nay: hai màn hình của NDS và 3DS dời chung một khung. Game RPG Maker XP, VX, Ace chỉ đổi được nút. Game Java lấy hình, màu nút và nền của gói; muốn dời phím thì dùng mục sửa bố cục phím trong menu game Java. Nền chỉ hiện ở game Java khi bạn đã bấm **Dùng cho mọi hệ máy**.
 
 ### Cài đặt chung
 - **Cài đặt** → **Tay cầm ảo**: rung khi bấm, hiệu ứng lún, cỡ nút, độ mờ.

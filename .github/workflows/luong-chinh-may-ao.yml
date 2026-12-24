@@ -1,0 +1,83 @@
+name: Luồng chính trên máy ảo
+
+# Nhập game từ .zip/.rar/.7z (mật khẩu, nhiều phần, tên có dấu, hết chỗ) và giữ save (chơi → lưu → xuất → gỡ → nhập → cài đè)
+# trên Android 11 và 14. Mỗi máy chạy ba vòng liền, vòng nào hỏng là đỏ. Tệp mẫu tự tạo, không có game thật.
+# Kết quả in thẳng ra log (dòng "D2 …") và phần Summary; artifact chỉ là APK để hai máy ảo dùng chung một bản dựng.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'app/src/*/java/vn/aow/monika/library/**'
+      - 'app/src/main/java/vn/aow/monika/runner/Sram*.kt'
+      - 'app/src/main/java/vn/aow/monika/runner/StateWrite.kt'
+      - 'app/src/androidTest/java/vn/aow/monika/testlab/LuongChinhRunner.kt'
+      - 'scripts/ci-luong-chinh*'
+      - '.github/workflows/luong-chinh-may-ao.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: luong-chinh-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 17}
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        with: {cache-provider: basic}
+      - name: Tải Gradle (thử lại tối đa 3 lần)
+        run: bash scripts/ci-tai-gradle.sh
+      - name: Cài NDK cho J2ME Loader
+        run: bash scripts/ci-install-j2me-ndk.sh
+      - name: Tệp mẫu tự tạo
+        run: python3 scripts/ci-luong-chinh-mau.py --out ra/mau
+      - name: Dựng APK debug, APK test và bản mới hơn để thử cài đè
+        run: |
+          set -euo pipefail
+          OUT=app/build/outputs/apk/github/debug/app-github-universal-debug.apk
+          ./gradlew :app:assembleGithubDebug :app:assembleGithubDebugAndroidTest -Pmonika.testRunner=vn.aow.monika.testlab.LuongChinhRunner --console=plain
+          cp "$OUT" ra/cu.apk
+          cp app/build/outputs/apk/androidTest/github/debug/app-github-debug-androidTest.apk ra/test.apk
+          # Bản mới hơn chỉ khác versionCode, chỉ sửa trong máy chạy CI này.
+          grep -qE '^ +versionCode = [0-9]+$' app/build.gradle.kts
+          sed -i -E 's/^( +versionCode = )[0-9]+$/\19999/' app/build.gradle.kts
+          ./gradlew :app:assembleGithubDebug --console=plain
+          cp "$OUT" ra/moi.apk
+      - uses: actions/upload-artifact@v7
+        with: {name: luong-chinh-apk, path: ra/, retention-days: 1}
+
+  may-ao:
+    name: Android ${{ matrix.api == 30 && '11' || '14' }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 34]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v8
+        with: {name: luong-chinh-apk, path: ra}
+      - name: Bật KVM (máy ảo chạy nhanh)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Ba vòng nhập game và giữ save
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disk-size: 6G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          script: bash scripts/ci-luong-chinh.sh ra/cu.apk ra/test.apk ra/moi.apk ra/mau 3

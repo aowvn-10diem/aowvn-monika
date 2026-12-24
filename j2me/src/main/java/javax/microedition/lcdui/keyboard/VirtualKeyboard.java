@@ -47,6 +47,7 @@ import ru.playsoftware.j2meloader.J2meRuntime;
 import ru.playsoftware.j2meloader.R;
 import ru.playsoftware.j2meloader.AowLandscapePad;
 import ru.playsoftware.j2meloader.AowMonikaKeypad;
+import ru.playsoftware.j2meloader.AowPadSkin;
 
 import ru.playsoftware.j2meloader.config.Config;
 import ru.playsoftware.j2meloader.config.ProfileModel;
@@ -694,6 +695,13 @@ public class VirtualKeyboard implements Overlay, Runnable {
 		skinPath.reset();
 		skinPath.addRect(screen.left - 1, screen.top - 1, screen.right + 1, screen.bottom + 1, android.graphics.Path.Direction.CW);
 		skinPath.op(gameHole, android.graphics.Path.Op.DIFFERENCE);
+		// Nền người chơi tự làm thay cho cả nền tối lẫn mặt máy kem.
+		AowPadSkin.Skin skin = AowPadSkin.get();
+		android.graphics.drawable.Drawable backdrop = skin == null ? null : skin.backdrop(monikaLandscape);
+		if (backdrop != null) {
+			g.drawClipped(backdrop, screen, skinPath);
+			return;
+		}
 		g.setFillColor(AowKeyPalette.SURROUND);
 		g.fillPath(skinPath);
 		// Viền mảnh quanh khung game.
@@ -1459,6 +1467,7 @@ public class VirtualKeyboard implements Overlay, Runnable {
 
 	public void setView(View view) {
 		overlayView = view;
+		AowPadSkin.setListener(view == null ? null : view::postInvalidate);
 	}
 
 	public int getKeyStatesVodafone() {
@@ -1636,7 +1645,9 @@ public class VirtualKeyboard implements Overlay, Runnable {
 					&& RectF.intersects(rect, virtualScreen));
 			face.set(rect);
 			face.inset(d, d);
-			g.drawDrawable(keyArt(primary, selected), face, faceAlpha);
+			AowPadSkin.Skin skin = AowPadSkin.get();
+			AowPadSkin.Face custom = skin == null ? null : skin.face(keyCode);
+			g.drawDrawable(custom == null ? keyArt(primary, selected) : selected ? custom.pressed : custom.normal, face, faceAlpha);
 			paintBurst(g, d);
 			// Nhãn đặt giữa mặt phím trong ảnh.
 			float unit = face.height() / AowKeyPalette.ART_HEIGHT;
@@ -1645,7 +1656,8 @@ public class VirtualKeyboard implements Overlay, Runnable {
 			float cy = face.top + unit * (selected ? AowKeyPalette.ART_CENTER_PRESSED : AowKeyPalette.ART_CENTER);
 			String text = primary ? "OK" : this.label;
 			String sub = monikaLetters(keyCode);
-			g.setTextColor(AowKeyPalette.label(primary, selected));
+			g.setTextColor(custom == null ? AowKeyPalette.label(primary, selected) : custom.ink);
+			g.setTextOutline(custom != null && custom.outlined ? 3 * d : 0);
 			g.setTextBold(true);
 			if (sub == null) {
 				g.drawString(text, cx, cy);
@@ -1653,11 +1665,12 @@ public class VirtualKeyboard implements Overlay, Runnable {
 				g.drawString(text, cx, cy - height * 0.12f);
 				g.setTextBold(false);
 				g.setTextScale(0.45f);
-				g.setTextColor(AowKeyPalette.subLabel(primary, selected)); // màu đục đã trộn, không dùng alpha
+				if (custom == null) g.setTextColor(AowKeyPalette.subLabel(primary, selected)); // màu đục đã trộn, không dùng alpha
 				g.drawString(sub, cx, cy + height * 0.26f);
 				g.setTextScale(1f);
 			}
 			g.setTextBold(false);
+			g.setTextOutline(0);
 		}
 
 		/** Vòng sáng tỏa ra một lần; nhả tay sớm vẫn chạy hết. */
