@@ -1,0 +1,40 @@
+name: Kiểm gói PC (tạm)
+on:
+  push:
+    branches: ['claude/kiem-goi-pc-*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  kiem:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Tải gói đã dựng
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 51473234364 -R ${{ github.repository }} -n monika-pack-pc -D goi
+      - name: Mở MonikaPC.exe như người chơi và chụp màn hình
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory -Force anh | Out-Null
+          $env:LOCALAPPDATA = "$PWD\du-lieu"
+          $p = Start-Process "$PWD\goi\MonikaPC\MonikaPC.exe" -PassThru
+          $co = $null
+          for ($i = 0; $i -lt 60 -and -not $co; $i++) {
+            Start-Sleep -Milliseconds 500
+            $co = Get-Process MonikaPC -ErrorAction Ignore | Where-Object MainWindowTitle -eq 'AowVN Monika' | Select-Object -First 1
+          }
+          Start-Sleep 8
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $anh = [System.Drawing.Bitmap]::new($b.Width, $b.Height)
+          [System.Drawing.Graphics]::FromImage($anh).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $anh.Save("$PWD\anh\man-ghep.png")
+          Get-Process MonikaPC -ErrorAction Ignore | Stop-Process -Force
+          if (-not $co) { throw 'Không thấy cửa sổ của app' }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: anh-man-ghep
+          path: anh
