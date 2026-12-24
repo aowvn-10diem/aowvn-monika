@@ -23,7 +23,6 @@ import vn.aow.monika.ui.ghep.WantedRom
 import vn.aow.monika.ui.ghep.WrongRom
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 import java.util.zip.ZipFile
 
 /** Tệp ROM khớp gói. @param inZip tên tệp game nằm trong [file] khi [file] là .zip. */
@@ -194,18 +193,5 @@ class PcPack internal constructor(
         }
 
         private const val MAX_PATCH_BYTES = 256L * 1024 * 1024
-
-        private fun sha256(file: File): String {
-            val digest = MessageDigest.getInstance("SHA-256")
-            file.inputStream().use { input ->
-                val buf = ByteArray(64 * 1024)
-                while (true) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    digest.update(buf, 0, n)
-                }
-            }
-            return digest.digest().joinToString("") { "%02x".format(it) }
-        }
     }
 }

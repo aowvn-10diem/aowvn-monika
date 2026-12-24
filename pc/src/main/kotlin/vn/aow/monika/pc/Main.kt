@@ -73,6 +73,7 @@ private fun app() {
         )
         var window by remember { mutableStateOf<ComposeWindow?>(null) }
         var state by remember { mutableStateOf(LibraryState(folders = data.gameDirs.map { it.path })) }
+        var downloaded by remember { mutableStateOf<Long?>(null) } // đổi từ luồng tải nên để riêng
         var appearance by remember { mutableStateOf(data.appearance) }
 
         val actions = remember {
@@ -134,8 +135,9 @@ private fun app() {
             state = state.copy(playing = game, error = null)
             shell.page = Page.LIBRARY // chỗ hiện "Đang chơi" và lỗi nếu game không mở được
             scope.launch {
-                val result = withContext(Dispatchers.IO) { retroArch.play(game, state.games) }
+                val result = withContext(Dispatchers.IO) { retroArch.play(game, state.games) { downloaded = it } }
                 if (result == RetroArch.Result.Played) withContext(Dispatchers.IO) { plays.mark(game) }
+                downloaded = null
                 state = state.copy(playing = null, error = (result as? RetroArch.Result.Failed)?.message)
             }
         }
@@ -169,7 +171,7 @@ private fun app() {
                     ShellFrame(shell) { page ->
                         when (page) {
                             Page.HOME -> HomePage(config, state, plays, feed, feedOn, turnOnFeed = { turnFeed(true) }, openLibrary = { library.open = it?.file?.path; shell.page = Page.LIBRARY }, play = ::play)
-                            Page.LIBRARY -> LibraryScreen(state, library, plays, retroArch.slots::filesOf, actions::pickFolder, actions::rescan, ::play, ::openFolder)
+                            Page.LIBRARY -> LibraryScreen(state.copy(downloaded = downloaded), library, plays, retroArch.slots::filesOf, actions::pickFolder, actions::rescan, ::play, ::openFolder)
                             Page.KEYS -> KeysScreen()
                             Page.SETTINGS -> SettingsScreen(
                                 state.folders, appearance, feedOn, VERSION, actions::pickFolder,

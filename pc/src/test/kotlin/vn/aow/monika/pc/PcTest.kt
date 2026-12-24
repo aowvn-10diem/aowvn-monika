@@ -226,7 +226,7 @@ class PcTest {
 
     @Test fun retroArchWritesIntoTheSlot() {
         val data = PcData(File(tmp.root, "d"))
-        RetroArch(tmp.newFolder("ra"), data).writeConfigs("zelda-1a")
+        RetroArch(tmp.newFolder("ra"), data).writeConfigs("zelda-1a", File(tmp.root, "ra/cores/mgba_libretro.dll"))
         val cfg = File(data.dir, "retroarch-monika.cfg").readText()
         assertTrue(cfg, "savefile_directory = \"${File(data.saves, "zelda-1a").path}\"" in cfg)
         assertTrue(cfg, "savestate_directory = \"${File(data.states, "zelda-1a").path}\"" in cfg)
