@@ -9,6 +9,8 @@ public static class CuaSoCai {
   [DllImport("user32.dll")] static extern bool EnumWindows(Moi m, IntPtr l);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint tin, IntPtr w, IntPtr l);
   public static Dictionary<IntPtr, string> TatCa() {
     var ra = new Dictionary<IntPtr, string>();
     EnumWindows((h, l) => { var s = new StringBuilder(300); if (IsWindowVisible(h) && GetWindowText(h, s, 300) > 0) ra[h] = s.ToString(); return true; }, IntPtr.Zero);
@@ -41,32 +43,35 @@ function ThongTin { Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVe
 function BamCai($tep) {
   Start-Process $tep | Out-Null
   $moi = [System.Windows.Automation.Condition]::TrueCondition
-  $chu = [ordered]@{}; $trang = 0
+  $chu = [ordered]@{}; $trang = 0; $xong = $false
   for ($i = 0; $i -lt 240; $i++) {
     Start-Sleep -Milliseconds 500
     $ma = [CuaSoCai]::TatCa().GetEnumerator() | Where-Object Value -like 'Cài đặt AowVN Monika*' | Select-Object -First 1
-    if (-not $ma) { if ($trang) { break } elseif ($i -gt 60) { break } else { continue } }
+    if (-not $ma) { if ($trang) { $xong = $true; break } elseif ($i -gt 60) { break } else { continue } }
     try {
       $cua = [System.Windows.Automation.AutomationElement]::FromHandle($ma.Key)
       $o = @($cua.FindAll('Descendants', $moi) | Where-Object { -not $_.Current.IsOffscreen })
       $o | ForEach-Object { if ($_.Current.Name) { $chu[$_.Current.Name] = 1 } }
-      $nut = $o | Where-Object { $_.Current.IsEnabled -and $_.Current.Name -match '^&?(Tiếp tục|Cài đặt|Hoàn tất)' -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' } | Select-Object -First 1
+      $nut = $o | Where-Object { $_.Current.IsEnabled -and $_.Current.NativeWindowHandle -and $_.Current.Name -match '^(Tiếp tục|Cài đặt|Hoàn tất)( >)?$' } | Select-Object -First 1
       if ($nut) {
         $trang++; Chup "bo-cai-$trang"
         Write-Host "Trang $trang, bấm: $($nut.Current.Name)"
-        $nut.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        # Nút của Inno Setup không hiện là nút với UI Automation, nên gửi thẳng lệnh bấm của Windows (BM_CLICK).
+        [void][CuaSoCai]::SetForegroundWindow($ma.Key)
+        [void][CuaSoCai]::PostMessage([IntPtr]$nut.Current.NativeWindowHandle, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero)
         Start-Sleep 1
       }
     } catch { Write-Host "Trang vừa đổi: $($_.Exception.Message)" }
   }
   $chu.Keys | ForEach-Object { Write-Host "  chữ: $_" }
-  if ($trang -lt 3) { # ghi đủ dấu vết rồi cài lặng lẽ để các bước sau vẫn kiểm được
+  if (-not $xong) { # ghi đủ dấu vết rồi cài lặng lẽ để các bước sau vẫn kiểm được
     Chup 'bo-cai-ket'
     [CuaSoCai]::TatCa().Values | ForEach-Object { Write-Host "  cửa sổ đang mở: $_" }
+    if ($cua) { $cua.FindAll('Descendants', $moi) | ForEach-Object { $c = $_.Current; Write-Host "  $($c.ControlType.ProgrammaticName) $($c.ClassName) bật=$($c.IsEnabled) khuất=$($c.IsOffscreen) mã=$($c.NativeWindowHandle) $($c.Name)" } }
     Get-Process '*cai-dat*' -ErrorAction Ignore | Stop-Process -Force
     [void](Chay $tep); Start-Process "$cho\MonikaPC.exe"
   }
-  Kiem ($trang -ge 3) "bấm qua $trang trang của bộ cài"
+  Kiem $xong "bấm $trang lần thì cài xong và bộ cài tự đóng"
   $anh = @($chu.Keys | Where-Object { $_ -match '\b(Setup|Next|Install|Finish|Cancel|Back|Browse|folder|Please|Launch|Select|will|click|version)\b' })
   Kiem (-not $anh) "bộ cài toàn chữ Việt $($anh -join ' | ')"
 }
