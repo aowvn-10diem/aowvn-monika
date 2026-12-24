@@ -52,6 +52,17 @@ jobs:
           python -m pip install --quiet pillow==11.3.0
           python pc/dong-goi/chuan-bi-retroarch.py
           python pc/dong-goi/tao-rom-thu.py pc/build/rom-thu
+      - name: TẠM in giấy phép để chép vào kho
+        shell: bash
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          p() { echo "=== $1 $3"; gh api "repos/libretro/$1/contents/$3?ref=$2" -H "Accept: application/vnd.github.raw"; }
+          p libretro-handy fca239207e9c111da3e85d2faf0b1b9d7524e498 lynx/license.txt
+          p stella2014-libretro 3cc89f0d316d6c924a5e3f4011d17421df58e615 stella/license.txt
+          p libretro-fceumm 5cd4a43e16a7f3cd35628d481c347a0a98cfdfa2 src/ntsc/license.txt
+          p prosystem-libretro acae250da8d98b8b9707cd499e2a0bf6d8500652 bupboop/License.txt
+          for f in deps/libchdr/LICENSE.txt deps/lzma-19.00/LICENSE deps/zstd/LICENSE mednafen/tremor/COPYING; do p beetle-pce-fast-libretro 7e9b257b8a591cb7e00f9e55371edba19db9799c $f; done
+          echo "=== HET"
       - name: Test và đóng gói
         run: ./gradlew.bat -p pc test createDistributable --console=plain
       - name: Cho phép đặt app trong thư mục có dấu
@@ -75,9 +86,9 @@ jobs:
             $out = "$PWD\pc\build\tu-kiem\$ten"
             New-Item -ItemType Directory -Force $out | Out-Null
             $p = Start-Process "$app\MonikaPC.exe" -PassThru -ArgumentList '--tu-kiem', "`"$PWD\pc\build\rom-thu`"", "`"$out`""
-            if ($p.WaitForExit(120000)) { Write-Host "Mã thoát $($p.ExitCode)" }
+            if ($p.WaitForExit(240000)) { Write-Host "Mã thoát $($p.ExitCode)" }
             else {
-              Write-Host "Quá 2 phút chưa xong, cửa sổ: $(Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle })"
+              Write-Host "Quá 4 phút chưa xong, cửa sổ: $(Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle })"
               $p.Kill($true)
             }
             Get-ChildItem $duLieu -Recurse -File | ForEach-Object { Write-Host $_.FullName }

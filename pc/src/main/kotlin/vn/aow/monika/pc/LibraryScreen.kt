@@ -119,11 +119,11 @@ fun LibraryScreen(
             Spacer(Modifier.height(16.dp))
             state.error?.let { Text(it, Modifier.padding(end = 16.dp, bottom = 12.dp), style = Monika.type.body, color = Monika.colors.danger) }
             when {
-                state.folders.isEmpty() -> Message("Chọn thư mục chứa game", "Monika tìm game NDS và GBA trong thư mục đó, kể cả tệp .zip.") {
+                state.folders.isEmpty() -> Message("Chọn thư mục chứa game", "Monika tìm game NDS, GBA, Game Boy, NES và các máy cũ khác trong thư mục đó, kể cả tệp .zip.") {
                     PrimaryButton("Chọn thư mục", onClick = onPickFolder)
                 }
                 state.games.isEmpty() && state.scanning -> Message("Đang tìm game", state.folders.joinToString("\n"))
-                state.games.isEmpty() -> Message("Chưa thấy game nào", "Các thư mục đã chọn không có tệp .nds, .gba hoặc .zip chứa game.") {
+                state.games.isEmpty() -> Message("Chưa thấy game nào", "Các thư mục đã chọn không có tệp game nào Monika mở được. Bản PC nhận: ${PcCatalog.systems.flatMap { it.extensions }.joinToString { ".$it" }} và .zip.") {
                     PrimaryButton("Thêm thư mục khác", onClick = onPickFolder)
                 }
                 else -> {

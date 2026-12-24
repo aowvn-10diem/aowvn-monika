@@ -19,7 +19,9 @@ SHA256 = {
     "RetroArch.7z": "b2139b1d0f9d4526dc6b5ce23cbb3efdc766096fa6f2c3df016818b486ac6372",
     "RetroArch_cores.7z": "86b871e11b9b4772ac644b40a38f2c8e9449da1f355eae7da08aa061148547b0",
 }
-CORES = ("melondsds", "mgba")
+CORES = (
+    "melondsds", "mgba", "gambatte", "fceumm", "mednafen_pce_fast", "handy", "stella2014", "prosystem", "mednafen_wswan", "mednafen_ngp",
+)
 ROOT = "RetroArch-Win64/"
 # Bỏ cơ sở dữ liệu, bộ lọc hình, khung viền: hơn 350 MB mà bản này chưa dùng.
 FOLDERS = ("assets/ozone", "assets/pkg", "assets/COPYING", "autoconfig")

@@ -20,8 +20,12 @@ class PcTest {
         ZipOutputStream(f.outputStream()).use { z -> entries.forEach { z.putNextEntry(ZipEntry(it)); z.write(1); z.closeEntry() } }
     }
 
-    @Test fun configMapsNdsAndGbaToCores() {
-        assertEquals(mapOf("nds" to "melondsds", "gba" to "mgba"), PcCatalog.systems.associate { it.id to it.core })
+    /** Lõi của mỗi hệ phải nằm trong danh sách mà bước đóng gói tách ra, nếu không hệ đó mở game là báo thiếu tệp. */
+    @Test fun everySystemHasItsCorePackaged() {
+        val packaged = Regex("""CORES = \(([^)]*)\)""").find(File("dong-goi/chuan-bi-retroarch.py").readText())!!.groupValues[1]
+        val cores = Regex("\"(\\w+)\"").findAll(packaged).map { it.groupValues[1] }.toSet()
+        assertEquals(cores, PcCatalog.systems.map { it.core }.toSet())
+        assertEquals(10, PcCatalog.systems.size)
     }
 
     @Test fun scanFindsFilesFoldersAndZips() {
