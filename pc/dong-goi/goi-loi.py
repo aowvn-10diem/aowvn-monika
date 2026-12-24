@@ -36,6 +36,9 @@ LICENSE_TEXT = {
     "GPL-2.0": r"GNU GENERAL PUBLIC LICENSE\s+Version 2, June 1991",
     "Zlib": r"provided ['\"]as-is['\"], without any express or implied\s+warranty",
 }
+# Kho chỉ ghi lời khai theo GPLv2 mà không kèm toàn văn: giữ lời khai và thêm toàn văn chuẩn.
+GPL2_NOTICE = re.compile(r"GNU General Public License[\s\S]{0,400}?version 2\b", re.IGNORECASE)
+GPL2_FULL = HERE.parent.parent / "app/src/play/assets/licenses/spdx/GPL-2.0.txt"
 LICENSE_NAME = re.compile(r"(copying|licen[cs]e)(\.(txt|md))?", re.IGNORECASE)
 # Thư viện có sẵn trong mọi máy Windows 10 trở lên; lõi cần thêm tệp khác thì phải xem lại chứ không gói thiếu.
 SYSTEM_DLLS = {
@@ -88,9 +91,12 @@ def licenses(repo: str, commit: str, kind: str, ask=gh) -> dict[str, str]:
     tree = json.loads(ask(f"repos/{repo}/git/trees/{commit}?recursive=1"))
     paths = [t["path"] for t in tree["tree"] if t["type"] == "blob" and LICENSE_NAME.fullmatch(t["path"].rsplit("/", 1)[-1])]
     texts = {p: ask(f"repos/{repo}/contents/{p}?ref={commit}", "-H", "Accept: application/vnd.github.raw").decode("utf-8", "replace") for p in paths}
-    if not any(re.search(LICENSE_TEXT[kind], t) for t in texts.values()):
-        raise ValueError(f"{repo}: không thấy giấy phép {kind} ở commit {commit} (đã xem: {paths})")
-    return texts
+    if any(re.search(LICENSE_TEXT[kind], t) for t in texts.values()):
+        return texts
+    if kind == "GPL-2.0" and any(GPL2_NOTICE.search(t) for t in texts.values()):
+        return texts | {"GPL-2.0.txt": GPL2_FULL.read_text(encoding="utf-8")}
+    seen = "\n".join(f"--- {p}\n{t[:1500]}" for p, t in texts.items())
+    raise ValueError(f"{repo}: không thấy giấy phép {kind} ở commit {commit}. Đã xem:\n{seen}")
 
 
 def info_of(text: str) -> dict[str, str]:

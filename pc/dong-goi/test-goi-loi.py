@@ -51,6 +51,14 @@ class PackTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 m.licenses("a/b", SHA, "GPL-2.0", fake(tree=tree, text=text))
 
+    def test_gpl_notice_without_full_text_gets_the_full_text(self):
+        notice = "distributed under the terms of the GNU General Public License as published by\nthe FSF; version 2 of the License."
+        files = m.licenses("a/b", SHA, "GPL-2.0", fake(tree=["stella/license.txt"], text=notice))
+        self.assertEqual(sorted(files), ["GPL-2.0.txt", "stella/license.txt"])
+        self.assertRegex(files["GPL-2.0.txt"], m.LICENSE_TEXT["GPL-2.0"])
+        with self.assertRaises(ValueError):
+            m.licenses("a/b", SHA, "GPL-2.0", fake(tree=["license.txt"], text="GNU General Public License, version 3"))
+
     def test_only_windows_64_bit_and_system_libraries(self):
         dll = bytearray(256)
         dll[:2], dll[0x3C], dll[128:132], dll[132:134] = b"MZ", 128, b"PE\0\0", b"\x64\x86"
