@@ -42,7 +42,7 @@ private fun selfCheck(games: File, out: File): Int {
     val found = GameScanner.scan(games)
     val report = found.mapIndexed { i, game ->
         val shot = File(out, "$i-${game.system.id}.png")
-        val result = retroArch.play(game, listOf("--max-frames=300", "--max-frames-ss", "--max-frames-ss-path=${shot.path}"))
+        val result = retroArch.play(game, found, listOf("--max-frames=300", "--max-frames-ss", "--max-frames-ss-path=${shot.path}"))
         "${game.system.id}\t${game.title}\t$result\t${shot.name}\t${shot.isFile}"
     }
     File(out, "ket-qua.tsv").writeText(report.joinToString("\n", postfix = "\n"))
@@ -111,7 +111,7 @@ private fun app() {
             if (state.playing != null) return
             state = state.copy(playing = game, error = null)
             scope.launch {
-                val result = withContext(Dispatchers.IO) { retroArch.play(game) }
+                val result = withContext(Dispatchers.IO) { retroArch.play(game, state.games) }
                 state = state.copy(playing = null, error = (result as? RetroArch.Result.Failed)?.message)
             }
         }

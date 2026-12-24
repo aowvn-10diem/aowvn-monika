@@ -64,7 +64,7 @@ class PcTest {
 
     @Test fun missingRetroArchGivesHelpfulError() {
         val game = PcGame("A", PcCatalog.systems.first(), File(tmp.root, "a.nds"))
-        val result = RetroArch(tmp.newFolder("trong"), PcData(tmp.newFolder("d"))).play(game)
+        val result = RetroArch(tmp.newFolder("trong"), PcData(tmp.newFolder("d"))).play(game, listOf(game))
         assertTrue((result as RetroArch.Result.Failed).message.contains("giải nén lại"))
     }
 
@@ -78,5 +78,111 @@ class PcTest {
         assertEquals("thuMucGame=D:/Game", file.readText())
         Properties().apply { setProperty("a", "1") }.storeSafely(file)
         assertTrue("a=1" in file.readText())
+    }
+
+    private fun game(path: String, bytes: Int = 1) = File(tmp.root, path).let {
+        it.parentFile.mkdirs(); it.writeBytes(ByteArray(bytes)); PcGame(it.nameWithoutExtension, PcCatalog.systems.first(), it)
+    }
+
+    @Test fun sameNamedFilesGetTheirOwnSave() {
+        val data = PcData(File(tmp.root, "dữ liệu"))
+        val a = game("A/Zelda.nds")
+        val b = game("B/zelda.nds", 2)
+        val library = listOf(a, b)
+        val slotA = SaveSlots(data).slotOf(a, library)
+        File(data.saves, "Zelda.srm").writeText("của A")
+        val slotB = SaveSlots(data).slotOf(b, library)
+        assertEquals("game mở trước giữ chỗ cũ", "", slotA)
+        assertTrue(slotB.isNotEmpty())
+        assertEquals("game mới tinh không nhận save của game khác", null, File(data.saves, slotB).list())
+        assertEquals("mở lại vẫn đúng chỗ", listOf("", slotB), library.map { SaveSlots(data).slotOf(it, library) })
+        assertEquals("của A", File(data.saves, "Zelda.srm").readText())
+    }
+
+    /** Save có từ trước khi sửa lỗi: cả hai game đều phải thấy, vì không biết save là của game nào. */
+    @Test fun oldSharedSaveReachesBothGamesUntouched() {
+        val data = PcData(File(tmp.root, "d"))
+        File(data.saves, "Zelda.srm").writeText("cũ")
+        File(data.states, "Zelda.state1").writeText("nhanh")
+        File(data.saves, "Zelda 2.srm").writeText("game khác")
+        val a = game("A/Zelda.nds")
+        val b = game("B/Zelda.zip", 2)
+        val slots = SaveSlots(data)
+        slots.slotOf(b, listOf(a, b))
+        File(data.saves, "Zelda.srm").writeText("B chơi tiếp")
+        val slotA = slots.slotOf(a, listOf(a, b))
+        assertEquals(listOf("Zelda.srm"), File(data.saves, slotA).list()!!.toList())
+        assertEquals("cũ", File(data.saves, "$slotA/Zelda.srm").readText())
+        assertEquals("nhanh", File(data.states, "$slotA/Zelda.state1").readText())
+        assertEquals("B chơi tiếp", File(data.saves, "Zelda.srm").readText())
+    }
+
+    /** Đổi tên thư mục game hay ổ rời đổi chữ: mỗi game phải thấy đúng save của mình, mở theo thứ tự nào cũng vậy. */
+    @Test fun movedTwinsKeepTheirOwnSaves() {
+        for (hashedWhilePlaying in listOf(true, false)) for (originalFirst in listOf(true, false)) {
+            val case = "băm=$hashedWhilePlaying, bản gốc trước=$originalFirst"
+            val root = tmp.newFolder()
+            fun at(dir: String, fill: Byte) = File(root, "$dir/Zelda.nds").let {
+                it.parentFile.mkdirs(); it.writeBytes(ByteArray(64) { fill }); PcGame("Zelda", PcCatalog.systems.first(), it)
+            }
+            val data = PcData(File(root, "d"))
+            val before = listOf(at("E/goc", 1), at("E/viet-hoa", 2))
+            val saves = before.map { g ->
+                SaveSlots(data).run { slotOf(g, before).also { if (hashedWhilePlaying) remember(g) } }.also { File(data.saves, "$it/Zelda.srm").apply { parentFile.mkdirs() }.writeText(g.file.parentFile.name) }
+            }
+            assertEquals(case, 2, saves.toSet().size)
+            assertTrue(File(root, "E").renameTo(File(root, "F")))
+            val after = before.map { it.copy(file = File(root, "F/${it.file.parentFile.name}/Zelda.nds")) }
+            for (g in if (originalFirst) after else after.reversed()) {
+                assertEquals(case, g.file.parentFile.name, File(data.saves, "${SaveSlots(data).slotOf(g, after)}/Zelda.srm").readText())
+            }
+        }
+    }
+
+    @Test fun missingDriveDoesNotGiveItsSaveAway() {
+        val data = PcData(File(tmp.root, "d"))
+        val old = game("A/Zelda.nds", 5)
+        val slots = SaveSlots(data)
+        slots.slotOf(old, listOf(old))
+        slots.remember(old)
+        old.file.delete()
+        val other = game("C/Zelda.nds", 5).apply { file.writeText("khác!") }
+        assertTrue("ổ rời của game cũ đang rút: game khác không được chiếm save", slots.slotOf(other, listOf(other)).isNotEmpty())
+        val moved = game("B/Zelda.nds", 5)
+        assertEquals("dời thư mục thì vẫn là game cũ", "", slots.slotOf(moved, listOf(moved, other)))
+    }
+
+    /** Vá Việt hóa đè lên tệp cũ: vẫn là chỗ save cũ, và sổ phải nhận ra nội dung mới khi tệp bị dời sau đó. */
+    @Test fun patchedInPlaceKeepsSaveAndIsRecognisedLater() {
+        val data = PcData(File(tmp.root, "d"))
+        val g = game("A/Zelda.nds", 5)
+        val slots = SaveSlots(data)
+        slots.slotOf(g, listOf(g)); slots.remember(g)
+        g.file.writeText("đã vá Việt hóa")
+        g.file.setLastModified(1_000_000)
+        assertEquals("", slots.slotOf(g, listOf(g)))
+        slots.remember(g)
+        val moved = File(tmp.root, "B").apply { mkdirs() }.resolve("Zelda.nds").also { g.file.renameTo(it) }
+        assertEquals("", slots.slotOf(g.copy(file = moved), listOf(g.copy(file = moved))))
+    }
+
+    @Test fun identicalCopyBringsTheSaveAlong() {
+        val data = PcData(File(tmp.root, "d"))
+        val a = game("A/Zelda.nds", 5)
+        val slots = SaveSlots(data)
+        slots.slotOf(a, listOf(a))
+        File(data.saves, "Zelda.srm").writeText("đang chơi")
+        val b = game("B/Zelda.nds", 5)
+        val slot = slots.slotOf(b, listOf(a, b))
+        assertTrue(slot.isNotEmpty())
+        assertEquals("đang chơi", File(data.saves, "$slot/Zelda.srm").readText())
+    }
+
+    @Test fun retroArchWritesIntoTheSlot() {
+        val data = PcData(File(tmp.root, "d"))
+        RetroArch(tmp.newFolder("ra"), data).writeConfigs("zelda-1a")
+        val cfg = File(data.dir, "retroarch-monika.cfg").readText()
+        assertTrue(cfg, "savefile_directory = \"${File(data.saves, "zelda-1a").path}\"" in cfg)
+        assertTrue(cfg, "savestate_directory = \"${File(data.states, "zelda-1a").path}\"" in cfg)
     }
 }
