@@ -18,7 +18,7 @@ rows = [r for r in rows if r not in broken]
 errors = [] if len(rows) == len(NEED) + 1 else [f"cần {len(NEED) + 1} game, có {len(rows)}"]
 for _, title, result, *_ in broken:
     print(f"{title}: {result}")
-    if not result.startswith("Failed"):
+    if not result.startswith(("Failed(message=Không mở được", "Failed(message=Thiếu tệp đĩa")):
         errors.append(f"{title}: phải báo lỗi")
 if len(broken) != 6:
     errors.append(f"cần 6 game hỏng, có {len(broken)}")

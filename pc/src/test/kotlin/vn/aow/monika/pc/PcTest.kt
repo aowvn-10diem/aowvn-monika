@@ -69,9 +69,8 @@ class PcTest {
     @Test fun loadFailureTalksAboutTheGameFile() {
         val retro = RetroArch(tmp.newFolder("ra"), PcData(tmp.newFolder("d")))
         val game = PcGame("Tekken", PcCatalog.systems.first { it.id == "ps1" }, File("t.chd"))
-        val log = tmp.newFile().apply { writeText("[INFO] x\n[ERROR] [Content] Failed to load content\n") }
-        assertTrue(retro.failure(game, 1, log).startsWith("Không mở được Tekken"))
-        assertTrue(retro.failure(game, -1073741819, tmp.newFile()).startsWith("Game dừng đột ngột"))
+        assertTrue(retro.failure(game, 1, File("log.txt")).startsWith("Không mở được Tekken"))
+        assertTrue(retro.failure(game, -1073741819, File("log.txt")).startsWith("Game dừng đột ngột"))
     }
 
     @Test fun scanFindsFilesFoldersAndZips() {

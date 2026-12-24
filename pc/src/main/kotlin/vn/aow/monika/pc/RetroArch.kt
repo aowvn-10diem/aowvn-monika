@@ -44,12 +44,11 @@ class RetroArch(
         return if (code == 0) Result.Played else Result.Failed(failure(game, code, out))
     }
 
-    /** RetroArch thoát với mã lỗi: không nạp được game thì nói về tệp game, còn lại là dừng giữa chừng. */
-    internal fun failure(game: PcGame, code: Int, log: File): String {
-        val notLoaded = runCatching { log.useLines { lines -> lines.any(LOAD_FAILED::containsMatchIn) } }.getOrDefault(false)
-        return if (notLoaded) "Không mở được ${game.title}. Tệp game có thể bị hỏng, bị thiếu hoặc không phải game ${game.system.name}. Nhật ký: ${log.path}"
+    /** RetroArch tự thoát với mã 1 khi không nạp được game hay không mở được đồ họa; mã khác là hỏng giữa chừng. */
+    internal fun failure(game: PcGame, code: Int, log: File): String =
+        if (code == 1) "Không mở được ${game.title}. Tệp game có thể bị hỏng hoặc không phải game ${game.system.name}. " +
+            "Nếu game khác của hệ này cũng không mở được, hãy cập nhật trình điều khiển card đồ họa. Nhật ký: ${log.path}"
         else "Game dừng đột ngột (mã $code). Nhật ký: ${log.path}"
-    }
 
     /** Game đĩa thiếu tệp thì lõi chỉ báo lỗi chung chung, nên kiểm trước. Cùng cách đọc `.cue`, `.m3u` với Android. */
     internal fun missingDiscFiles(rom: File): String? {
@@ -120,7 +119,6 @@ class RetroArch(
     internal companion object {
         private val DISC_LISTS = setOf("cue", "gdi", "m3u")
         private val TRACK = Regex("""^\s*\d+\s+\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(\S+(?: \S+)*?))(?:\s+-?\d+)?\s*$""")
-        private val LOAD_FAILED = Regex("failed to load (content|game)", RegexOption.IGNORE_CASE)
 
         fun render(values: Map<String, String>) = values.entries.joinToString("\n", postfix = "\n") { (k, v) -> "$k = \"$v\"" }
 
