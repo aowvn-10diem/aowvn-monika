@@ -71,6 +71,12 @@ class GameInfoResolver(
         return (fresh?.takeIf { it.isNotEmpty() } ?: cached ?: fresh)?.also { index = it }
     }
 
+    /** Tên bài đã tách sẵn của danh mục đang dùng; danh mục đổi thì tách lại. */
+    private var titles: Pair<List<vn.aow.monika.feed.Post>, List<GameName>>? = null
+
+    private fun titlesOf(posts: List<vn.aow.monika.feed.Post>): List<GameName> =
+        titles?.takeIf { it.first === posts }?.second ?: postNames(posts).also { titles = posts to it }
+
     /** Tăng mỗi khi có thêm thông tin → Thư viện vẽ lại. */
     val updated = MutableStateFlow(0)
 
@@ -100,20 +106,26 @@ class GameInfoResolver(
     /** Tra thông tin cho các game còn thiếu (chạy nền, tuần tự, bỏ qua nếu đang chạy). */
     suspend fun resolveAll(games: List<Game>) {
         if (!lock.tryLock()) return
+        var changed = 0
         try {
             val now = System.currentTimeMillis()
-            var changed = 0
+            var shown = now
             for (g in games.filter { needs(it, now) }.take(MAX_PER_RUN)) {
                 val old = synchronized(map) { map[g.key] }
                 val info = runCatching { resolve(g, old) }.getOrNull() ?: continue
                 synchronized(map) { map[g.key] = info }
                 if (info != old) changed++
-                if (changed > 0 && changed % 4 == 0) { save(); updated.value++ }
+                // Hiện dần mỗi giây một lần: ghi tệp và vẽ lại sau từng vài game làm thư viện lớn bị giật.
+                if (changed > 0 && System.currentTimeMillis() - shown >= SHOW_EVERY_MS) {
+                    save(); updated.value++; shown = System.currentTimeMillis()
+                }
             }
-            if (changed > 0) { save(); updated.value++ }
+            if (changed > 0) save()
         } finally {
             lock.unlock()
         }
+        // Báo sau khi nhả khóa: màn Thư viện nhận tin này là gọi tra tiếp [MAX_PER_RUN] game sau ngay.
+        if (changed > 0) updated.value++
     }
 
     private suspend fun resolve(g: Game, old: Info?): Info {
@@ -129,7 +141,7 @@ class GameInfoResolver(
         val own = g.system?.labels.orEmpty()
         // Nhãn của các hệ máy khác (bỏ nhãn chung như "Game Android Việt Hóa" của hệ APK — bài nào cũng có).
         val others = config().systems.filter { it.runner != "apk" }.flatMap { it.labels }.toSet() - own.toSet()
-        val best = posts?.let { match(candidates, own, it, others) }
+        val best = posts?.let { match(candidates, own, it, others, titlesOf(it)) }
         val now = System.currentTimeMillis()
         if (best != null) {
             return Info(
@@ -228,6 +240,7 @@ class GameInfoResolver(
         /** Tăng khi đổi cách khớp → tra lại mọi game. */
         const val VERSION = 4
         private const val MAX_PER_RUN = 40
+        private const val SHOW_EVERY_MS = 1_000L
         private const val MIN_SCORE = 0.6
 
         /** Ảnh là icon nhỏ đọc từ file game (vẽ giữa ô, giữ nét pixel) chứ không phải ảnh bìa. */
@@ -239,15 +252,24 @@ class GameInfoResolver(
         )
         private val ROMAN = mapOf("ii" to "2", "iii" to "3", "iv" to "4")
 
+        // Dựng một lần: các hàm dưới chạy cho hàng nghìn tên ảnh bìa.
+        private val NUMBER_PREFIX = Regex("""^\s*\d{3,5}\s*[-–]\s*""")
+        private val DASH = Regex("""\s+[-–]\s+(?=\p{L})""")
+        private val BRACKETS = Regex("""[\[(][^\])]*[\])]""")
+        private val VERSION_MARK = Regex("""(?i)\bv\d+(\s\d+)*\b""")
+        private val SPACES = Regex("""\s+""")
+        private val MARKS = Regex("""\p{M}+""")
+        private val NOT_WORD = Regex("""[^a-z0-9]+""")
+
         /** "1234 - Pokemon_Fire_Red (USA) [v1.1]" → "Pokemon Fire Red". */
         fun cleanName(s: String): String = GameMeta.cleanTitle(
             // Tên file dạng "Pokemon - HeartGold Version": " - " là 1 phần tên, không phải phần mô tả như tiêu đề bài.
             s.replace('_', ' ').replace('.', ' ')
-                .replace(Regex("""^\s*\d{3,5}\s*[-–]\s*"""), "")
-                .replace(Regex("""\s+[-–]\s+(?=\p{L})"""), " ")
-                .replace(Regex("""[\[(][^\])]*[\])]"""), " ")
-                .replace(Regex("""(?i)\bv\d+(\s\d+)*\b"""), " ")
-        ).replace(Regex("""\s+"""), " ").trim()
+                .replace(NUMBER_PREFIX, "")
+                .replace(DASH, " ")
+                .replace(BRACKETS, " ")
+                .replace(VERSION_MARK, " ")
+        ).replace(SPACES, " ").trim()
 
         /** Chữ HOA toàn bộ → Viết Hoa Đầu Từ. */
         fun pretty(s: String): String = if (s.any { it.isLowerCase() }) s
@@ -255,19 +277,21 @@ class GameInfoResolver(
 
         fun tokens(s: String): Set<String> = tokenList(s).toSet()
 
-        private fun tokenList(s: String): List<String> =
+        internal fun tokenList(s: String): List<String> =
             Normalizer.normalize(s.replace('đ', 'd').replace('Đ', 'D'), Normalizer.Form.NFD)
-                .replace(Regex("""\p{M}+"""), "").lowercase()
-                .split(Regex("""[^a-z0-9]+""")).map { ROMAN[it] ?: it }.filter { it.isNotEmpty() && it !in STOP }
+                .replace(MARKS, "").lowercase()
+                .split(NOT_WORD).map { ROMAN[it] ?: it }.filter { it.isNotEmpty() && it !in STOP }
 
         /** 2 từ coi là giống nhau: trùng hẳn, hoặc từ dài sai 1 chữ (≥5 ký tự) / 2 chữ (≥8) — "Plantium" ≈ "Platinum". Số phải trùng hẳn. */
-        private fun same(a: String, b: String): Boolean {
+        private fun same(x: GameName.Word, y: GameName.Word): Boolean {
+            val a = x.text
+            val b = y.text
             if (a == b) return true
-            if (a.any(Char::isDigit) || b.any(Char::isDigit)) return false
+            if (x.hasDigit || y.hasDigit) return false
             val n = minOf(a.length, b.length)
             val limit = when { n >= 8 -> 2; n >= 5 -> 1; else -> return false }
             if (kotlin.math.abs(a.length - b.length) > limit) return false
-            return levenshtein(a, b) <= limit
+            return x.mayDifferBy(limit, y) && levenshtein(a, b) <= limit
         }
 
         private fun levenshtein(a: String, b: String): Int {
@@ -284,16 +308,16 @@ class GameInfoResolver(
          * Điểm khớp tên game ↔ tên bài (0..1): chủ yếu là tỉ lệ từ khóa của tên game có trong tên bài (phải ≥ 60%),
          * cộng độ trùng 2 chiều để bài đúng game xếp trên bài tổng hợp / bản mod.
          */
-        fun score(query: String, title: String): Double {
-            val q = tokens(query)
-            if (q.isEmpty() || (q.size == 1 && q.first().length < 4)) return 0.0
-            val t = tokens(title)
+        fun score(query: String, title: String): Double = score(GameName(query), GameName(title))
+
+        internal fun score(query: GameName, title: GameName): Double {
+            val q = query.keys
+            if (q.isEmpty() || (q.size == 1 && q.first().text.length < 4)) return 0.0
+            val t = title.keys
             if (t.isEmpty()) return 0.0
             // "Mega Man" ≈ "Megaman": ghép 2 từ liền nhau của mỗi bên để so.
-            val tJoined = t + title.let(::tokenList).zipWithNext { x, y -> x + y }
-            val qList = tokenList(query)
-            val joinedHits = qList.zipWithNext().filter { (x, y) -> (x + y) in t }.flatMap { listOf(it.first, it.second) }.toSet()
-            val hit = q.count { a -> a in joinedHits || tJoined.any { b -> same(a, b) } }
+            val joinedHits = query.joined.flatMapIndexed { i, both -> if (both in t) listOf(query.words[i], query.words[i + 1]) else emptyList() }
+            val hit = q.count { a -> a in joinedHits || t.any { b -> same(a, b) } || title.joined.any { b -> same(a, b) } }
             val recall = hit.toDouble() / q.size
             // Tên file dài hơn tên bài ("Ghost Trick Phantom Detective" ↔ "Ghost Trick"): đủ mọi từ của tên bài (≥ 2 từ) cũng tính là khớp.
             val hitT = t.count { b -> q.any { a -> same(a, b) } }
@@ -309,11 +333,18 @@ class GameInfoResolver(
          * Chọn bài khớp nhất cho 1 game. Bài có nhãn đúng hệ máy +0.15; bài mang nhãn của hệ máy KHÁC ([otherLabels]) −0.5.
          * Ngưỡng 0.62 → thà để trống còn hơn gắn nhầm ảnh.
          */
-        fun match(names: List<String>, systemLabels: List<String>, posts: List<vn.aow.monika.feed.Post>, otherLabels: Set<String> = emptySet()): vn.aow.monika.feed.Post? {
+        fun match(names: List<String>, systemLabels: List<String>, posts: List<vn.aow.monika.feed.Post>, otherLabels: Set<String> = emptySet()): vn.aow.monika.feed.Post? =
+            match(names, systemLabels, posts, otherLabels, postNames(posts))
+
+        private fun postNames(posts: List<vn.aow.monika.feed.Post>) = posts.map { GameName(GameMeta.cleanTitle(it.title)) }
+
+        private fun match(
+            names: List<String>, systemLabels: List<String>, posts: List<vn.aow.monika.feed.Post>, otherLabels: Set<String>, titles: List<GameName>,
+        ): vn.aow.monika.feed.Post? {
             if (names.isEmpty()) return null
-            return posts.map { p ->
-                val title = GameMeta.cleanTitle(p.title)
-                var sc = names.maxOf { score(it, title) }
+            val queries = names.map(::GameName)
+            return posts.mapIndexed { i, p ->
+                var sc = queries.maxOf { score(it, titles[i]) }
                 if (sc > 0) when {
                     p.labels.any { it in systemLabels } -> sc += 0.15
                     p.labels.any { it in otherLabels } -> sc -= 0.5

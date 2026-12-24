@@ -43,7 +43,7 @@ open class MonikaApp : Application(), coil.ImageLoaderFactory {
         // #739: quét thư viện chỉ khi người chơi mở app, không chạy khi Android đánh thức tiến trình ở nền.
         StartupSteps.onFirstActivity(this) {
             scope.launch(Dispatchers.IO) {
-                vn.aow.monika.diag.Diagnostics.op(this@MonikaApp, "doc-thu-vien") { AppGraph.library.list() }
+                vn.aow.monika.diag.Diagnostics.op(this@MonikaApp, "doc-thu-vien") { AppGraph.library.listShared() }
                 // Ghép bản Việt hóa: báo "có bản Việt hóa" (không gọi mạng); lỗi nào cũng không làm hỏng khởi động.
                 runOptionalStep(StartupSteps.GHEP_OFFER) {
                     vn.aow.monika.ghep.GhepOfferCheck.run(this@MonikaApp, AppGraph.library.cached.orEmpty(), AppGraph.config.current)
