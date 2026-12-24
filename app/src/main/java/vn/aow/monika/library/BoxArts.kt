@@ -1,12 +1,18 @@
 package vn.aow.monika.library
 
-import android.net.Uri
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import vn.aow.monika.config.BoxArtConfig
+import vn.aow.monika.util.PercentText
 import java.io.File
 import java.lang.ref.SoftReference
 import java.util.concurrent.ConcurrentHashMap
+
+/** Hai việc mạng mà [BoxArts] cần: Android dùng OkHttp ([OkHttpBoxArtWeb]), bản PC dùng máy tải của nó. */
+interface BoxArtWeb {
+    /** Nội dung chữ của [url]; ném lỗi khi không tải được. */
+    fun text(url: String): String
+    /** Mã HTTP và Content-Type của [url], không tải nội dung; ném lỗi khi không hỏi được. */
+    fun head(url: String): Pair<Int, String?>
+}
 
 /**
  * Ảnh bìa theo tên game — cách Daijishō làm: kho libretro-thumbnails đặt tên ảnh đúng theo tên chuẩn No-Intro
@@ -15,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Dùng khi game KHÔNG có bài trên aow.vn (ưu tiên ảnh bìa Việt hóa của AowVN).
  */
 class BoxArts(
-    private val http: OkHttpClient,
+    private val web: BoxArtWeb,
     private val dir: File,
     private val config: () -> BoxArtConfig = { BoxArtConfig() },
     private val now: () -> Long = System::currentTimeMillis,
@@ -54,12 +60,7 @@ class BoxArts(
     }
 
     // diag: bỏ qua một nguồn hỏng thì thử nguồn kế, hỏng hết thì chờ rồi thử lại
-    private fun fetchNames(url: String): List<String>? = runCatching {
-        http.newCall(Request.Builder().url(url).build()).execute().use { r ->
-            check(r.isSuccessful)
-            parseNames(r.body!!.string())
-        }
-    }.getOrNull()?.takeIf { it.isNotEmpty() }
+    private fun fetchNames(url: String): List<String>? = runCatching { parseNames(web.text(url)) }.getOrNull()?.takeIf { it.isNotEmpty() }
 
     fun url(repo: String, name: String): String = imageUrls(config().imageSources, repo, name).first()
 
@@ -70,7 +71,7 @@ class BoxArts(
     fun find(repo: String, queries: List<String>, names: List<String>): String? {
         val best = best(queries, names) ?: return null
         val index = NameIndex.of(names)
-        val key = GameName(GameInfoResolver.cleanName(best))
+        val key = GameName(GameNames.cleanName(best))
         val same = index.filterIndexed { i, name -> name != best && index.entries[i].sameKeys(key) }
         return (listOf(best) + same.sortedByDescending(::regionBonus)).take(MAX_PROBES).firstOrNull { exists(repo, it) != false }
     }
@@ -80,9 +81,7 @@ class BoxArts(
         var unknown = false
         for (url in imageUrls(config().imageSources, repo, name)) {
             // diag: bỏ qua hỏi không được (mất mạng) là chuyện thường, kết quả "chưa biết"
-            val reply = runCatching {
-                http.newCall(Request.Builder().url(url).head().build()).execute().use { it.code to it.header("Content-Type") }
-            }.getOrNull()
+            val reply = runCatching { web.head(url) }.getOrNull()
             // 200 mà là chữ (tệp liên kết trong kho git) thì không phải ảnh.
             if (reply != null && reply.first in 200..299) {
                 if (reply.second?.startsWith("text/") != true) return true
@@ -102,7 +101,7 @@ class BoxArts(
 
         /** Đọc tên từ tệp DAT (mỗi khối `game (` lấy dòng `name` đầu) hoặc trang liệt kê HTML kiểu cũ. */
         fun parseNames(body: String): List<String> {
-            if (!body.startsWith("clrmamepro")) return HREF.findAll(body).map { Uri.decode(it.groupValues[1]) }.toList()
+            if (!body.startsWith("clrmamepro")) return HREF.findAll(body).map { PercentText.decode(it.groupValues[1]) }.toList()
             val names = LinkedHashSet<String>()
             var inGame = false
             body.lineSequence().forEach { line ->
@@ -116,9 +115,9 @@ class BoxArts(
         }
 
         private fun fill(template: String, repo: String, name: String) = template
-            .replace("{repo_}", Uri.encode(repo.replace(' ', '_')))
-            .replace("{repo}", Uri.encode(repo))
-            .replace("{name}", Uri.encode(name))
+            .replace("{repo_}", PercentText.encode(repo.replace(' ', '_')))
+            .replace("{repo}", PercentText.encode(repo))
+            .replace("{name}", PercentText.encode(name))
 
         /** Chỗ duy nhất dựng link ảnh bìa: theo thứ tự nguồn trong config. */
         fun imageUrls(sources: List<String>, repo: String, name: String): List<String> =
@@ -140,7 +139,7 @@ class BoxArts(
             }
             pattern.append(Regex.escape(template.substring(at)))
             val hit = Regex(pattern.toString()).matchEntire(url) ?: return null
-            val values = slots.zip(hit.groupValues.drop(1).map { Uri.decode(it) }).toMap()
+            val values = slots.zip(hit.groupValues.drop(1).map { PercentText.decode(it) }).toMap()
             val repo = values["repo"] ?: values["repo_"]?.replace('_', ' ') ?: return null
             return repo to (values["name"] ?: return null)
         }
@@ -165,14 +164,14 @@ class BoxArts(
         /** Tên ảnh khớp nhất với các tên của game (ngưỡng cao hơn aow.vn vì kho có hàng nghìn tên gần giống nhau). */
         fun best(names: List<String>, boxarts: List<String>): String? {
             if (names.isEmpty()) return null
-            val queries = names.map { GameName(GameInfoResolver.cleanName(it)) }.filter { it.keys.isNotEmpty() }
+            val queries = names.map { GameName(GameNames.cleanName(it)) }.filter { it.keys.isNotEmpty() }
             if (queries.isEmpty()) return null
             var bestName: String? = null
             var bestScore = 0.0
             NameIndex.of(boxarts).entries.forEachIndexed { i, name ->
                 val b = boxarts[i]
                 val sc = queries.maxOf { q ->
-                    val s = GameInfoResolver.score(q, name)
+                    val s = GameNames.score(q, name)
                     // Trùng khít cả bộ từ khóa → chắc chắn đúng game.
                     if (s > 0 && q.sameKeys(name)) s + 0.2 else s
                 }
