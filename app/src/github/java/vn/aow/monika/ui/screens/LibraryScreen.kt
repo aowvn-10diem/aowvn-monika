@@ -150,10 +150,11 @@ fun LibraryScreen(onSettings: () -> Unit) {
     // V132: cấu hình từ xa tăng bản → quét lại danh sách, không cần khởi động lại app.
     val config by AppGraph.config.config.collectAsState()
     val ghepTick by vn.aow.monika.ghep.GhepRequests.completed.collectAsState()
+    val firstGhepTick = remember { ghepTick }
     LaunchedEffect(reloadKey, playedTick, ghepTick, config.configVersion) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            // Mở màn lần đầu: dùng chung lượt quét lúc mở app. Vừa thêm/đổi game (reloadKey) thì quét mới.
-            val listed = withContext(Dispatchers.IO) { AppGraph.library.run { if (reloadKey == 0) listShared() else list() } to AppGraph.library.cachedDocuments }
+            // Mở màn lần đầu: dùng chung lượt quét lúc mở app. Vừa thêm/đổi game (reloadKey) hay ghép xong (ghepTick) thì quét mới.
+            val listed = withContext(Dispatchers.IO) { AppGraph.library.run { if (reloadKey == 0 && ghepTick == firstGhepTick) listShared() else list() } to AppGraph.library.cachedDocuments }
             documents = listed.second
             scanned = listed.first
             // Tải sẵn lõi giả lập cho các hệ đang có game (ngầm) → bấm Chơi vào game ngay.

@@ -40,25 +40,21 @@ class GameLibrary(
 ) {
 
     /** Danh sách lần quét gần nhất: mở tab Thư viện hiện ngay, không chớp màn "Chưa có game". */
-    @Volatile var cached: List<Game>? = null
-        private set
+    val cached: List<Game>? get() = shown.value
+
+    private val shown = ShownList(Game::key) { g -> info?.apply(g) ?: g }
 
     @Volatile var cachedDocuments: List<LibraryDocument> = emptyList()
         private set
 
     val scanner = DeviceScanner(context)
 
-    /** Lần quét gần nhất, trước khi gắn tên/ảnh ([refreshInfo] dựng lại danh sách từ đây). */
-    @Volatile private var scanned: List<Game>? = null
-
     /** Quét lại từ đĩa: đọc từng thư mục game, tốn công khi thư viện lớn. */
-    fun list(): List<Game> {
-        val internal = internalContents()
-        cachedDocuments = internal.documents
-        val found = internal.games + externalGames()
-        scanned = found
-        return found.map(::withInfo).also { cached = it; prefetchFor(it) }
-    }
+    fun list(): List<Game> = shown.scan(
+        work = { internalContents() to externalGames() },
+        items = { (internal, external) -> internal.games + external },
+        published = { (internal, _) -> cachedDocuments = internal.documents },
+    ).also { prefetchFor(it) }
 
     private val shared = SharedRun(::list)
 
@@ -69,12 +65,7 @@ class GameLibrary(
     fun listShared(): List<Game> = shared.get()
 
     /** Vừa tra thêm được tên/ảnh ([GameInfoResolver.updated]): gắn vào danh sách đã có, không đọc lại đĩa. Null = chưa quét lần nào. */
-    fun refreshInfo(): List<Game>? {
-        val keep = cached?.mapTo(HashSet()) { it.key } ?: return null // game vừa xóa/ẩn đã rời [cached], không cho hiện lại
-        return scanned?.filter { it.key in keep }?.map(::withInfo)?.also { cached = it }
-    }
-
-    private fun withInfo(g: Game): Game = info?.apply(g) ?: g
+    fun refreshInfo(): List<Game>? = shown.redecorate()
 
     private val prefetched = HashSet<String>()
 
@@ -143,7 +134,7 @@ class GameLibrary(
     ): GameDeleteOutcome {
         if (game.external) {
             scanner.hide(game.key)
-            cached = cached?.filterNot { it.key == game.key }
+            shown.remove(game.key)
             return GameDeleteOutcome(
                 deleted = true, backup = null,
                 message = "Đã ẩn \"${game.name}\" khỏi Thư viện. Tệp game trong máy và save không bị xoá.",
@@ -182,7 +173,7 @@ class GameLibrary(
             )
         }
         val ok = game.dir.deleteRecursively() || !game.dir.exists()
-        cached = cached?.filterNot { it.key == game.key && ok }
+        if (ok) shown.remove(game.key)
         val kept = saved.file?.let {
             "Bản sao lưu thư mục game: ${it.absolutePath}" +
                 (if (saved.notes.isEmpty()) "" else "\nGhi chú: " + saved.notes.joinToString(" "))
