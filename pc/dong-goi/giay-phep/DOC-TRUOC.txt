@@ -9,16 +9,9 @@ AowVN Monika PC dùng các phần mềm mã nguồn mở sau. Mỗi phần chạ
 - Fluent UI System Icons và Fluent Emoji của Microsoft: MIT. Toàn văn trong Fluent-Icons-MIT.txt.
 - Font Manrope: SIL Open Font License 1.1, toàn văn trong Manrope-OFL.txt. Mã nguồn: https://github.com/googlefonts/manrope
 
-- Lõi các hệ máy khác, mỗi lõi ghi đúng commit của bản dựng:
-  - Gambatte (Game Boy): GPLv2. https://github.com/libretro/gambatte-libretro/tree/6924c76ba03dadddc6e97fa3660f3d3bc08faa94
-  - FCEUmm (NES): GPLv2. https://github.com/libretro/libretro-fceumm/tree/5cd4a43e16a7f3cd35628d481c347a0a98cfdfa2
-  - Beetle PCE Fast (PC Engine): GPLv2. https://github.com/libretro/beetle-pce-fast-libretro/tree/7e9b257b8a591cb7e00f9e55371edba19db9799c
-  - Handy (Atari Lynx): zlib. https://github.com/libretro/libretro-handy/tree/fca239207e9c111da3e85d2faf0b1b9d7524e498
-  - Stella 2014 (Atari 2600): GPLv2. https://github.com/libretro/stella2014-libretro/tree/3cc89f0d316d6c924a5e3f4011d17421df58e615
-  - ProSystem (Atari 7800): GPLv2. https://github.com/libretro/prosystem-libretro/tree/acae250da8d98b8b9707cd499e2a0bf6d8500652
-  - Beetle Cygne (WonderSwan): GPLv2. https://github.com/libretro/beetle-wswan-libretro/tree/2aeb47d3a58bf0360c686f842d9bb5bd201306fe
-  - Beetle NeoPop (Neo Geo Pocket): GPLv2. https://github.com/libretro/beetle-ngp-libretro/tree/139fe34c8dfc5585d6ee1793a7902bca79d544de
-  Toàn văn GPLv2 ở thu-vien/GPL-2.0.txt.
+- Lõi các hệ máy khác: giấy phép và đúng commit mã nguồn của từng lõi nằm trong thư mục loi/<tên lõi>.
+  Gambatte (Game Boy), FCEUmm (NES), Beetle PCE Fast (PC Engine), Stella 2014 (Atari 2600), ProSystem (Atari 7800),
+  Beetle Cygne (WonderSwan), Beetle NeoPop (Neo Geo Pocket): GPLv2. Handy (Atari Lynx): zlib.
 
 RetroArch và các lõi là bản dựng gốc của dự án libretro, không chỉnh sửa:
 https://buildbot.libretro.com/stable/1.22.2/windows/x86_64/

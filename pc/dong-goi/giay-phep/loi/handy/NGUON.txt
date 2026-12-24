@@ -1,0 +1,4 @@
+Handy (Atari Lynx)
+Giấy phép: Zlib
+Mã nguồn: https://github.com/libretro/libretro-handy/tree/fca239207e9c111da3e85d2faf0b1b9d7524e498
+Bản dựng gốc của libretro, không chỉnh sửa: https://buildbot.libretro.com/stable/1.22.2/windows/x86_64/RetroArch_cores.7z

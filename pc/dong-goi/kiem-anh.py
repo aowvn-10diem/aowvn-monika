@@ -12,14 +12,13 @@ if not (out / "ket-qua.tsv").is_file():
 rows = list(csv.reader((out / "ket-qua.tsv").read_text(encoding="utf-8").splitlines(), delimiter="\t"))
 # Phần màn hình phải đúng màu: NDS chỉ tô màn trên; máy Atari có viền đen quanh hình.
 NEED = {"nds": 0.3, "gba": 0.9, "gbc": 0.9, "nes": 0.9, "pce": 0.9, "lynx": 0.9, "a2600": 0.7, "a7800": 0.7, "ws": 0.9, "ngp": 0.9}
-GREEN = {"nds", "gbc"}
 errors = [] if len(rows) == len(NEED) + 1 else [f"cần {len(NEED) + 1} game, có {len(rows)}"]
 for system, title, result, shot, _ in rows:
     if not (out / shot).is_file():
         errors.append(f"{title}: không có ảnh ({result})")
         continue
     pixels = list(Image.open(out / shot).convert("RGB").getdata())
-    channel = 1 if system in GREEN else 0
+    channel = 1 if system == "nds" else 0
     # Mỗi lõi có bảng màu riêng, nên chỉ đòi một màu trội hẳn hai màu kia.
     hit = sum(1 for p in pixels if p[channel] > 100 and max(p[i] for i in range(3) if i != channel) * 2 < p[channel]) / len(pixels)
     need = NEED[system]

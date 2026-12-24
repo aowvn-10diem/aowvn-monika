@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tạo ROM thử tự viết (không chứa mã hay dữ liệu của ai) để CI chạy thật từng hệ máy.
 
-Mỗi ROM chỉ tô kín màn hình một màu rồi lặp mãi: NDS (màn trên) và Game Boy Color màu xanh lá, các hệ khác màu đỏ.
+Mỗi ROM chỉ tô kín màn hình một màu rồi lặp mãi: NDS màu xanh lá (màn trên), các hệ khác màu đỏ.
 Dùng: tao-rom-thu.py <thư mục ra>
 """
 import struct
@@ -68,12 +68,12 @@ def place(size: int, *parts: tuple[int, bytes]) -> bytes:
 
 
 def gbc() -> bytes:
-    """Xóa bộ nhớ hình rồi đặt màu số 0 của cả tám bảng màu thành xanh lá."""
+    """Xóa bộ nhớ hình rồi đặt màu số 0 của cả tám bảng màu thành đỏ."""
     code = bytes.fromhex(
         "AF E0 40 21 00 80 01 00 20"  # tắt màn; hl = 0x8000, bc = 0x2000
         "AF 22 0B 78 B1 20 F9"  # xóa hết
         "3E 80 E0 68 06 20"  # bảng màu nền, tự tăng; 32 màu
-        "3E E0 E0 69 3E 03 E0 69 05 20 F5"
+        "3E 1F E0 69 AF E0 69 05 20 F6"
         "3E 91 E0 40 18 FE"
     )
     rom = bytearray(place(0x8000, (0x100, bytes.fromhex("00 C3 50 01")), (0x134, b"MONIKATHU"), (0x143, b"\x80"), (0x150, code)))
@@ -167,7 +167,7 @@ if __name__ == "__main__":
     with zipfile.ZipFile(out / "Xanh nén.zip", "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("trong/Xanh nén.nds", nds())
     for name, rom in (
-        ("Xanh màu.gbc", gbc()), ("Đỏ 8 bit.nes", nes()), ("Đỏ PC Engine.pce", pce()), ("Đỏ 2600.a26", a2600()),
+        ("Đỏ màu.gbc", gbc()), ("Đỏ 8 bit.nes", nes()), ("Đỏ PC Engine.pce", pce()), ("Đỏ 2600.a26", a2600()),
         ("Đỏ 7800.a78", a7800()), ("Đỏ WonderSwan.wsc", wsc()), ("Đỏ Neo Geo.ngc", ngc()), ("Đỏ Lynx.lnx", lnx()),
     ):
         (out / name).write_bytes(rom)

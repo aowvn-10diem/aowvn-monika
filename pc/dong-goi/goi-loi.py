@@ -69,6 +69,26 @@ def commit_marks(data: bytes) -> list[str]:
     return sorted({m.decode() for m in re.findall(rb"[ -~] ([0-9a-f]{7,10})\0", data)})
 
 
+def check_bundled(dll: Path, folder: Path) -> None:
+    """Lõi đóng kèm trong gói app: commit ghi ở NGUON.txt phải là commit nằm trong chính tệp lõi, và có giấy phép đúng loại."""
+    data = dll.read_bytes()
+    check_dll(data)
+    extra = missing_dlls(subprocess.run(["objdump", "-p", str(dll)], check=True, capture_output=True, text=True).stdout)
+    if extra:
+        raise ValueError(f"cần thêm thư viện: {', '.join(extra)}")
+    about = (folder / "NGUON.txt").read_text(encoding="utf-8")
+    kind, commit = re.search(r"^Giấy phép: (\S+)$", about, re.MULTILINE), re.search(r"/tree/([0-9a-f]{40})$", about, re.MULTILINE)
+    if not kind or not commit:
+        raise ValueError("NGUON.txt thiếu giấy phép hoặc commit nguồn")
+    marks = commit_marks(data)
+    if not any(commit[1].startswith(m) for m in marks):
+        raise ValueError(f"NGUON.txt ghi commit {commit[1]}, trong lõi là {marks}")
+    if kind[1] == "GPL-2.0":
+        shutil.copy(GPL2_FULL, folder / "GPL-2.0.txt")
+    if not any(re.search(LICENSE_TEXT[kind[1]], f.read_text(encoding="utf-8")) for f in folder.glob("*.txt")):
+        raise ValueError(f"không có toàn văn giấy phép {kind[1]}")
+
+
 def source_commit(repo: str, marks: list[str], ask=gh) -> str:
     """Commit đầy đủ. Chỉ nhận khi đúng một mã trong lõi có thật ở kho nguồn; không đoán theo HEAD."""
     found = set()

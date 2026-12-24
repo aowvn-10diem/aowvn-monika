@@ -1,0 +1,4 @@
+Beetle Cygne (WonderSwan)
+Giấy phép: GPL-2.0
+Mã nguồn: https://github.com/libretro/beetle-wswan-libretro/tree/2aeb47d3a58bf0360c686f842d9bb5bd201306fe
+Bản dựng gốc của libretro, không chỉnh sửa: https://buildbot.libretro.com/stable/1.22.2/windows/x86_64/RetroArch_cores.7z

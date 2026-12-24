@@ -5,6 +5,7 @@ Bản ổn định trên kho libretro không đổi nội dung; mã SHA-256 sai 
 goi-loi.py dùng lại phiên bản, mã SHA-256 và hàm fetch ở đây.
 """
 import hashlib
+import importlib.util
 import re
 import shutil
 import subprocess
@@ -21,6 +22,7 @@ SHA256 = {
 CORES = (
     "melondsds", "mgba", "gambatte", "fceumm", "mednafen_pce_fast", "handy", "stella2014", "prosystem", "mednafen_wswan", "mednafen_ngp",
 )
+LICENSED_ABOVE = {"melondsds", "mgba"}  # giấy phép nằm ngay trong giay-phep/
 ROOT = "RetroArch-Win64/"
 # Bỏ cơ sở dữ liệu, bộ lọc hình, khung viền: hơn 350 MB mà bản này chưa dùng.
 FOLDERS = ("assets/ozone", "assets/pkg", "assets/COPYING", "autoconfig")
@@ -74,6 +76,17 @@ def main() -> None:
     android = pc.parent / "app/src/play/assets/licenses"
     shutil.copy(android / "fluentui-system-icons-LICENSE.txt", licenses / "Fluent-Icons-MIT.txt")
     shutil.copy(android / "spdx/Apache-2.0.txt", licenses / "Apache-2.0.txt")
+
+    # Mỗi lõi trong giay-phep/loi: đúng loại tệp, đúng commit nguồn đã ghi, có giấy phép.
+    spec = importlib.util.spec_from_file_location("goi", pc / "dong-goi" / "goi-loi.py")
+    goi = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(goi)
+    for core in CORES:
+        if core not in LICENSED_ABOVE:
+            try:
+                goi.check_bundled(target / "cores" / f"{core}_libretro.dll", licenses / "loi" / core)
+            except (ValueError, OSError) as e:
+                sys.exit(f"LỖI: {core}: {e}")
 
     # Tệp .dll nào phát kèm cũng phải có tên (và giấy phép) trong DOC-TRUOC.txt.
     listed = set(re.findall(r"[\w+.-]+\.dll", (licenses / "DOC-TRUOC.txt").read_text(encoding="utf-8")))
