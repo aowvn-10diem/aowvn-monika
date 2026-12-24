@@ -1,0 +1,15 @@
+Hãy vẽ ảnh nền cho vỏ một máy chơi game cầm tay, dựa trên ảnh mẫu đính kèm.
+
+PHONG CÁCH: {PHONG_CACH}
+HỆ MÁY: {HE_MAY}
+KHỔ ẢNH: {KHO_ANH}
+
+QUY TẮC BẮT BUỘC:
+1. Giữ đúng khổ ảnh như ảnh mẫu, vẽ kín toàn bộ, không viền trắng.
+2. Ô đen trong mẫu là màn hình game. App sẽ đặt game đè lên đúng chỗ đó: vẽ vùng này màu đen trơn, có thể trang trí khung viền sát quanh nó.
+3. Các hình mờ trong mẫu chỉ cho biết chỗ nút bấm. KHÔNG vẽ nút, KHÔNG vẽ hốc nút. Ở các chỗ đó để họa tiết êm, ít tương phản để nút nổi rõ.
+4. Đặt chi tiết quan trọng ở gần giữa, vì hai mép có thể bị cắt trên máy có màn dài.
+5. Không viết chữ, không logo, không nhân vật hay nhãn hiệu có bản quyền.
+6. Nhìn thẳng từ trên xuống, không vẽ bàn tay, không vẽ cảnh xung quanh máy.
+
+Chỉ trả về một ảnh.

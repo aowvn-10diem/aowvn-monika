@@ -19,6 +19,11 @@ import vn.aow.monika.ui.theme.*
 fun ControllerSettings(prefs: Prefs) {
     var options by remember(prefs) { mutableStateOf(prefs.controllerOptions) }
     val c = Monika.colors
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Text("Tự làm giao diện tay cầm: đổi nền, đổi nút, dời và phóng to từng nút, dùng ảnh AI vẽ, rồi đóng gói chia sẻ.",
+        style = Monika.type.caption, color = c.textSecondary)
+    SoftPillButton("Mở xưởng tay cầm", { context.startActivity(android.content.Intent(context, vn.aow.monika.runner.PadStudioActivity::class.java)) },
+        vn.aow.monika.R.drawable.ic_fluent_xbox_controller_24_regular)
     fun update(next: ControllerOptions) { options = next.bounded(); prefs.controllerOptions = options }
     Text("Rung khi nhấn", style = Monika.type.bodyStrong, color = c.text)
     val labels = mapOf(HapticLevel.OFF to "Tắt", HapticLevel.LIGHT to "Nhẹ", HapticLevel.MEDIUM to "Vừa", HapticLevel.STRONG to "Mạnh")

@@ -59,6 +59,7 @@ class RetroActivity : ComponentActivity() {
     private val sramSink by lazy { SramFile(sramFile) }
     private lateinit var stateFile: File
     private lateinit var root: FrameLayout
+    private lateinit var skinFrame: SkinFrame
     private val ui = InGameState()
     private var ready by mutableStateOf(false)
     private lateinit var cheats: CheatController
@@ -237,6 +238,7 @@ class RetroActivity : ComponentActivity() {
         root = FrameLayout(this).apply {
             addView(loading, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
+        skinFrame = SkinFrame(root, ui, layout)
         val overlay = ComposeView(this).apply {
             setContent {
                 MonikaTheme {
@@ -257,7 +259,7 @@ class RetroActivity : ComponentActivity() {
                             prefs.padScale = ui.scale
                             prefs.setPadOffset("dpad", ui.dpadOffset.x, ui.dpadOffset.y)
                             prefs.setPadOffset("face", ui.faceOffset.x, ui.faceOffset.y)
-                            showToast("Đã lưu vị trí phím")
+                            showToast("Đã lưu giao diện phím")
                         },
                         onOptions = { if (ready) openOptions(coreId) },
                         screen = screenCfg,
@@ -278,6 +280,7 @@ class RetroActivity : ComponentActivity() {
                         },
                         onPadHiddenChange = { AppGraph.prefs.padHidden = it },
                         padButtonFades = true,
+                        screenEditable = true,
                         extraActions = listOfNotNull(
                             if (raLoaded) vn.aow.monika.ui.theme.SheetAction("Thành tựu", vn.aow.monika.R.drawable.ic_fluent_star_24_regular) {
                                 raSheet = vn.aow.monika.achievements.parseInGameAchievements(com.swordfish.libretrodroid.RetroAchievements.describeJson()); raSheetOpen = true
@@ -308,7 +311,11 @@ class RetroActivity : ComponentActivity() {
         }
         setContentView(root)
         // Ẩn/hiện phím (người chơi bấm, cắm/rút tay cầm) thì tính lại khung game: ngang không còn tay cầm thì game phủ màn.
-        lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { ui.padVisible }.collect { applyLayout() } }
+        // Giao diện tay cầm đổi (nạp xong, đang chỉnh) cũng vậy.
+        lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { ui.padVisible to ui.skin }.collect { applyLayout() } }
+        lifecycleScope.launch { ui.skin = withContext(Dispatchers.IO) { vn.aow.monika.skin.PadSkinStore.of(this@RetroActivity).loadActive() } }
+        // Cỡ cửa sổ thật chỉ biết sau khi bày xong (và đổi khi xoay máy) → tính lại khung đặt theo tỉ lệ màn.
+        root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) root.post { applyLayout() } }
         // Biết vùng camera/cutout rồi mới đặt lại vị trí khung game.
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             applyLayout()
@@ -451,7 +458,7 @@ class RetroActivity : ComponentActivity() {
             val view = GLRetroView(this@RetroActivity, data)
             // Cầu nối chẩn đoán (t1–t3) đã gán sink trong onStart (pauseOriginGate); t0 cũng ở đó.
             lifecycle.addObserver(view)
-            root.addView(view, 0, gameLayoutParams().also(::reportGameBottom)) // Dưới màn chờ; màn chờ bỏ đi khi có khung hình đầu.
+            root.addView(view, 0, skinnedParams().also(::reportGameBottom)) // Dưới màn chờ; màn chờ bỏ đi khi có khung hình đầu.
             retroView = view
             applyScreenLayout(resources.configuration.orientation)
             // Lưới LCD nằm ngay trên khung game, dưới màn chờ và lớp giao diện.
@@ -590,9 +597,15 @@ class RetroActivity : ComponentActivity() {
         return FrameLayout.LayoutParams(MATCH_PARENT, box.height, Gravity.TOP).apply { topMargin = box.top }
     }
 
+    /** Khung game sau khi áp giao diện tay cầm; người chơi tự đặt màn hình thì bỏ lưới và phóng theo bội số nguyên. */
+    private fun skinnedParams(): FrameLayout.LayoutParams {
+        val default = gameLayoutParams()
+        return skinFrame.apply(default).also { if (it !== default) intScale = 0 }
+    }
+
     /** Đặt lại vị trí khung game + lưới LCD (cùng LayoutParams để khít nhau từng điểm ảnh). */
     private fun applyLayout() {
-        val lp = gameLayoutParams()
+        val lp = skinnedParams()
         reportGameBottom(lp)
         retroView?.layoutParams = lp
         gridView?.let { g ->

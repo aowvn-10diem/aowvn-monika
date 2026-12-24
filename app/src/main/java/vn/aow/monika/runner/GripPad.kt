@@ -34,19 +34,21 @@ internal fun GripPad(layout: PadLayout, state: InGameState, send: (Int, Int) -> 
         val stored = LocalControllerOptions.current
         // Tay cầm có bề ngang cố định: cỡ phím người chơi chọn chỉ được nhỏ đi, không phình ra ngoài.
         val options = stored.copy(size = stored.size.coerceAtMost(1f))
+        // Gói giao diện có nền riêng: tay cầm trong suốt để thấy nền đó.
+        val backdrop = state.padView(layout, true)?.hasBackdrop == true
         CompositionLocalProvider(LocalControllerOptions provides options, LocalControllerTurbo provides state.turbo,
-            LocalHandheldPad provides true, LocalPadOnDeck provides true) {
+            LocalHandheldPad provides true, LocalPadOnDeck provides !backdrop) {
             val useStick = layout.hasStick && (state.stickMode ?: layout.stickDefault)
             val gen = layout == PadLayout.GEN
             Box(Modifier.fillMaxSize()) {
                 // Trái
-                Grip(width, left = true, Modifier.align(Alignment.CenterStart).testTag(GRIP_LEFT_TAG)) {
+                Grip(width, left = true, clear = backdrop, Modifier.align(Alignment.CenterStart).testTag(GRIP_LEFT_TAG)) {
                     val (outer, inner) = when (layout) {
                         PadLayout.PS -> "L2" to "L"; PadLayout.N64 -> "Z" to "L"; PadLayout.DC -> "LT" to null; PadLayout.N3DS -> "ZL" to "L"
                         PadLayout.GB, PadLayout.RPG, PadLayout.GEN -> null to null; else -> null to "L"
                     }
                     Shoulders(outer, KeyEvent.KEYCODE_BUTTON_L2, inner, KeyEvent.KEYCODE_BUTTON_L1, left = true, send)
-                    GripArea(state, state.dpadOffset, { state.dpadOffset = it }) {
+                    GripArea(state, state.dpadOffset) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             if (useStick) MonikaStick({ x, y -> motion(STICK_LEFT, x, y) }) else MonikaDPad(send)
                             if (layout.hasStick) {
@@ -64,13 +66,13 @@ internal fun GripPad(layout: PadLayout, state: InGameState, send: (Int, Int) -> 
                     }
                 }
                 // Phải
-                Grip(width, left = false, Modifier.align(Alignment.CenterEnd).testTag(GRIP_RIGHT_TAG)) {
+                Grip(width, left = false, clear = backdrop, Modifier.align(Alignment.CenterEnd).testTag(GRIP_RIGHT_TAG)) {
                     val (outer, inner) = when (layout) {
                         PadLayout.PS -> "R2" to "R"; PadLayout.DC -> "RT" to null; PadLayout.N3DS -> "ZR" to "R"
                         PadLayout.GB, PadLayout.RPG, PadLayout.GEN -> null to null; else -> null to "R"
                     }
                     Shoulders(outer, KeyEvent.KEYCODE_BUTTON_R2, inner, KeyEvent.KEYCODE_BUTTON_R1, left = false, send)
-                    GripArea(state, state.faceOffset, { state.faceOffset = it }) {
+                    GripArea(state, state.faceOffset) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             // Tay 6 nút: hàng X Y Z nằm ngay trên A B C.
                             if (gen) Row {
@@ -96,17 +98,17 @@ internal fun GripPad(layout: PadLayout, state: InGameState, send: (Int, Int) -> 
 
 /**
  * Khoảng giữa tay cầm cho cụm phím. Độ dời và cỡ dùng chung với màn dọc nên khi vẽ bị giới hạn: phóng to tối đa vừa khoảng,
- * dời không quá mép → cụm phím luôn nằm trọn, không bị tay cầm cắt. Giá trị đã lưu chỉ đổi khi người chơi kéo ở màn này.
+ * dời không quá mép → cụm phím luôn nằm trọn, không bị tay cầm cắt.
  */
 @Composable
-private fun ColumnScope.GripArea(state: InGameState, offset: Offset, onSet: (Offset) -> Unit, content: @Composable () -> Unit) {
+private fun ColumnScope.GripArea(state: InGameState, offset: Offset, content: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
         val area = IntSize(constraints.maxWidth, constraints.maxHeight)
         var size by remember { mutableStateOf(IntSize.Zero) }
         val scale = if (size.width > 0 && size.height > 0)
             minOf(state.scale, area.width / size.width.toFloat(), area.height / size.height.toFloat()) else minOf(state.scale, 1f)
         val shown = GripFrame.keepInside(offset, size, scale, area)
-        Movable(state, shown, { drag -> onSet(GripFrame.keepInside(shown + drag, size, scale, area)) }, scale) {
+        Movable(shown, scale) {
             Box(Modifier.wrapContentSize(unbounded = true).onSizeChanged { size = it }) { content() }
         }
     }
@@ -114,13 +116,13 @@ private fun ColumnScope.GripArea(state: InGameState, offset: Offset, onSet: (Off
 
 /** Nửa mặt máy: nền kem cao hết màn, bo góc và viền gradient ở cạnh giáp game. */
 @Composable
-private fun Grip(width: Dp, left: Boolean, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+private fun Grip(width: Dp, left: Boolean, clear: Boolean, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     fun shape(radius: Dp) = if (left) RoundedCornerShape(topEnd = radius, bottomEnd = radius)
         else RoundedCornerShape(topStart = radius, bottomStart = radius)
     Box(
-        modifier.width(width).fillMaxHeight().clip(shape(30.dp)).background(primaryGradient())
+        modifier.width(width).fillMaxHeight().then(if (clear) Modifier else Modifier.clip(shape(30.dp)).background(primaryGradient())
             .padding(start = if (left) 0.dp else 3.dp, end = if (left) 3.dp else 0.dp)
-            .clip(shape(28.dp)).background(Monika.colors.controlSurface),
+            .clip(shape(28.dp)).background(Monika.colors.controlSurface)),
     ) {
         Column(
             Modifier.fillMaxSize()

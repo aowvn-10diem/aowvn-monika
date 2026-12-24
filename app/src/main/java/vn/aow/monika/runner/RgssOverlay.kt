@@ -25,9 +25,16 @@ fun RgssOverlay(
     onOpacity: () -> Unit,
     onExit: () -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // Dùng giao diện tay cầm đã làm cho RPG; game SDL phủ kín màn nên bỏ phần nền và vị trí màn hình.
+    androidx.compose.runtime.LaunchedEffect(state) {
+        state.skin = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { vn.aow.monika.skin.PadSkinStore.of(context).loadActive()?.padOnly() }
+    }
     MonikaTheme {
-        Box(Modifier.fillMaxSize()) {
-            VirtualPad(PadLayout.RPG, state, onSend, { _, _, _ -> }, Modifier.align(Alignment.BottomCenter))
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            SkinnedPad(PadLayout.RPG, state, landscape = maxWidth > maxHeight, onSend, { _, _, _ -> }) {
+                VirtualPad(PadLayout.RPG, state, onSend, { _, _, _ -> }, Modifier.align(Alignment.BottomCenter))
+            }
             GameMenuButton(state.menuOpen, { state.menuOpen = !state.menuOpen }, Modifier.align(Alignment.TopEnd))
             MonikaMenuSheet(
                 state.menuOpen, { state.menuOpen = false }, title = title, subtitle = "RPG Maker (XP/VX/Ace)",

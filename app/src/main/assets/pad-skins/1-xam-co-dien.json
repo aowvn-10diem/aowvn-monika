@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "name": "Xám cổ điển",
+  "author": "Aow Monika",
+  "colors": {
+    "*": "#3A3A40",
+    "face-right": "#9B2458",
+    "face-bottom": "#9B2458",
+    "face-left": "#9B2458",
+    "face-top": "#9B2458",
+    "pill": "#7B7A78",
+    "shoulder": "#7B7A78"
+  },
+  "views": {
+    "*/doc": {
+      "backgroundColor": "#CFCBC0",
+      "backgroundColor2": "#B3AEA2"
+    },
+    "*/ngang": {
+      "backgroundColor": "#CFCBC0",
+      "backgroundColor2": "#B3AEA2"
+    }
+  }
+}
