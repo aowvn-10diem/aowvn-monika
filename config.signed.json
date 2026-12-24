@@ -1,14 +1,14 @@
-v1:9130cd5e4ea176017d59474a67bad15a7f6a3bd8ee6871963dce470159670d8201cc7d5f5c87f7892331ee424975f9049bc141193aeeb10a68e7d8decda2bf0f
+v1:cfbe7943221fdc0d7ddb80aeb0cc449cef4ab9891cd941b23bff0fed3b43f532857605902f29d43750a2267bf36dc36525aae45b7bdb88a0abf3872f2a6c5705
 {
   "documentExtensions": ["pdf", "doc", "docx", "txt", "epub"],
-  "configVersion": 85,
+  "configVersion": 86,
   "_huong_dan": "Sửa file này rồi push lên nhánh main là app tự cập nhật (không cần phát hành APK mới). Chi tiết: docs/CAP-NHAT.md",
   "app": {
-    "latestVersionCode": 76,
-    "latestVersionName": "0.8.31",
+    "latestVersionCode": 77,
+    "latestVersionName": "0.8.32",
     "minVersionCode": 1,
-    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.31/AowVN-Monika-v0.8.31.apk",
-    "changelog": "Bản 0.8.31: Một gói Việt hóa dùng được cho nhiều bản ROM của cùng một game."
+    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.32/AowVN-Monika-v0.8.32.apk",
+    "changelog": "Bản 0.8.32: ROM bị cắt đuôi hoặc đệm thêm vẫn ghép được; chưa đúng bản thì hiện mã CRC32 để chép."
   },
   "security": {
     "officialCertSha256": "c46902e97029a96593f43c38abd9871170a7519d90992a0b5466c752d45ab20c"
