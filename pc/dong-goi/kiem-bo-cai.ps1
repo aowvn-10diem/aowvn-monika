@@ -2,6 +2,20 @@
 param([string]$App, [string]$PhienBan, [string]$Ra, [string]$Anh)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+Add-Type @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+public static class CuaSoCai {
+  delegate bool Moi(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Moi m, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  public static Dictionary<IntPtr, string> TatCa() {
+    var ra = new Dictionary<IntPtr, string>();
+    EnumWindows((h, l) => { var s = new StringBuilder(300); if (IsWindowVisible(h) && GetWindowText(h, s, 300) > 0) ra[h] = s.ToString(); return true; }, IntPtr.Zero);
+    return ra;
+  }
+}
+'@
 New-Item -ItemType Directory -Force $Ra, $Anh | Out-Null
 $loi = @()
 function Kiem($dat, $ten) { Write-Host "$(if ($dat) { 'ĐẠT' } else { 'LỖI' }): $ten"; if (-not $dat) { $script:loi += $ten } }
@@ -21,19 +35,20 @@ function Chup($ten) {
 function CuaSoApp { Get-Process MonikaPC -ErrorAction Ignore | Where-Object MainWindowTitle -eq 'AowVN Monika' | Select-Object -First 1 }
 function ChoApp { for ($i = 0; $i -lt 60; $i++) { $p = CuaSoApp; if ($p) { Start-Sleep 4; return $p }; Start-Sleep -Milliseconds 500 } }
 function Chay($tep) { (Start-Process $tep -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru).ExitCode }
-function ThongTin { Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -eq 'AowVN Monika' }
+function ThongTin { Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction Ignore | Where-Object DisplayName -eq 'AowVN Monika' }
 
 # Bấm qua từng trang như người dùng, ghi lại mọi chữ hiện ra.
 function BamCai($tep) {
   Start-Process $tep | Out-Null
-  $goc = [System.Windows.Automation.AutomationElement]::RootElement
   $moi = [System.Windows.Automation.Condition]::TrueCondition
   $chu = [ordered]@{}; $trang = 0
   for ($i = 0; $i -lt 240; $i++) {
     Start-Sleep -Milliseconds 500
-    $cua = $goc.FindAll('Children', $moi) | Where-Object { $_.Current.Name -eq 'Cài đặt AowVN Monika' } | Select-Object -First 1
-    if (-not $cua) { if ($trang) { break } else { continue } }
+    # Cửa sổ bộ cài thuộc về một cửa sổ ẩn nên không nằm ngay dưới gốc của UI Automation; tìm bằng hàm của Windows.
+    $ma = [CuaSoCai]::TatCa().GetEnumerator() | Where-Object Value -eq 'Cài đặt AowVN Monika' | Select-Object -First 1
+    if (-not $ma) { if ($trang) { break } elseif ($i -gt 60) { break } else { continue } }
     try {
+      $cua = [System.Windows.Automation.AutomationElement]::FromHandle($ma.Key)
       $o = @($cua.FindAll('Descendants', $moi) | Where-Object { -not $_.Current.IsOffscreen })
       $o | ForEach-Object { if ($_.Current.Name) { $chu[$_.Current.Name] = 1 } }
       $nut = $o | Where-Object { $_.Current.IsEnabled -and $_.Current.Name -match '^&?(Tiếp tục|Cài đặt|Hoàn tất)' -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' } | Select-Object -First 1
@@ -46,16 +61,22 @@ function BamCai($tep) {
     } catch { Write-Host "Trang vừa đổi: $($_.Exception.Message)" }
   }
   $chu.Keys | ForEach-Object { Write-Host "  chữ: $_" }
+  if ($trang -lt 3) { # ghi đủ dấu vết rồi cài lặng lẽ để các bước sau vẫn kiểm được
+    Chup 'bo-cai-ket'
+    [CuaSoCai]::TatCa().Values | ForEach-Object { Write-Host "  cửa sổ đang mở: $_" }
+    Get-Process '*cai-dat*' -ErrorAction Ignore | Stop-Process -Force
+    [void](Chay $tep); Start-Process "$cho\MonikaPC.exe"
+  }
   Kiem ($trang -ge 3) "bấm qua $trang trang của bộ cài"
   $anh = @($chu.Keys | Where-Object { $_ -match '\b(Setup|Next|Install|Finish|Cancel|Back|Browse|folder|Please|Launch|Select|will|click)\b' })
   Kiem (-not $anh) "bộ cài toàn chữ Việt $($anh -join ' | ')"
 }
 
+$cho = "$env:LOCALAPPDATA\Programs\AowVN Monika PC"
 $cu = Dung '0.0.1' "$env:RUNNER_TEMP\bo-cai-cu" 'zip/1'
 $moi = Dung $PhienBan $Ra 'lzma2/max'
 Write-Host "Bộ cài: $([math]::Round((Get-Item $moi).Length / 1MB)) MB"
 
-$cho = "$env:LOCALAPPDATA\Programs\AowVN Monika PC"
 $loiTat = "$([Environment]::GetFolderPath('Programs'))\AowVN Monika.lnk", "$([Environment]::GetFolderPath('Desktop'))\AowVN Monika.lnk"
 $save = "$env:LOCALAPPDATA\AowVN Monika PC\save\Zelda.srm"
 New-Item -ItemType Directory -Force (Split-Path $save) | Out-Null
