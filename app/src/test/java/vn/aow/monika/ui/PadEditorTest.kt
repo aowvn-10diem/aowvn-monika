@@ -285,7 +285,7 @@ class PadEditorTest {
         assertTrue(root.background is PadBackdrop)
         root.layout(0, 0, 2000, 1000)
         assertEquals(750, frame.apply(default).leftMargin)
-        s.padVisible = false
+        s.setPadManualHidden(true)
         assertSame(default, frame.apply(default))
         assertNull(root.background)
     }
