@@ -123,7 +123,7 @@ AI vẽ thiếu hoặc lệch nút nào thì app báo tên nút đó. Bạn bả
 
 **Gói giao diện**: mục **Gói** có sẵn 4 gói. **Chia sẻ gói** gửi giao diện của bạn cho bạn bè thành một tệp `.monikaskin`; người nhận bấm **Nhập gói**.
 
-Giới hạn hiện nay: hai màn hình của NDS và 3DS dời chung một khung. Game RPG Maker XP, VX, Ace chỉ đổi được nút. Game Java dùng bàn phím riêng, chưa dùng được gói.
+Giới hạn hiện nay: hai màn hình của NDS và 3DS dời chung một khung. Game RPG Maker XP, VX, Ace chỉ đổi được nút. Game Java lấy hình, màu nút và nền của gói; muốn dời phím thì dùng mục sửa bố cục phím trong menu game Java. Nền chỉ hiện ở game Java khi bạn đã bấm **Dùng cho mọi hệ máy**.
 
 ### Cài đặt chung
 - **Cài đặt** → **Tay cầm ảo**: rung khi bấm, hiệu ứng lún, cỡ nút, độ mờ.

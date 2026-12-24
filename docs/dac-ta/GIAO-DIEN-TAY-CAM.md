@@ -1,7 +1,7 @@
 # Giao diện tay cầm tự làm và gói `.monikaskin`
 
 - Yêu cầu: chủ dự án, 24/12/2026
-- Trạng thái: PR 1 đang duyệt
+- Trạng thái: đang duyệt (#908)
 
 ### 1. Mục tiêu
 Người chơi tự dời, đổi cỡ, đổi màu, đổi ảnh từng nút, nền và màn hình game trên mọi hệ máy, nhờ AI vẽ bộ nút từ ảnh mẫu và câu lệnh có sẵn, rồi gói lại để chia sẻ.
@@ -40,10 +40,7 @@ Giới hạn 40 MB mỗi gói, 12 MB mỗi ảnh, 200 tệp. Tên có đường 
 Bản Play: có, không thêm lượt gọi mạng nào. Config: không đổi.
 
 ### 8. Chia PR
-| # | Phạm vi |
-|---|---|
-| 1 | Giả lập libretro, 3DS, RPG Maker; xưởng tay cầm trong Cài đặt |
-| 2 | Bàn phím game Java |
+Một PR: giả lập libretro, 3DS, RPG Maker, xưởng tay cầm, và hình nút + nền cho bàn phím game Java (`J2mePadSkin.kt` đưa gói sang `AowPadSkin` của `:j2me`; vị trí phím Java vẫn do trình sửa phím sẵn có giữ).
 
 ### 9. Rủi ro
 Vị trí phím người chơi đã chỉnh ở bản cũ giữ nguyên khi chưa dùng gói, và là điểm xuất phát khi mở trình chỉnh. Save không bị đụng.

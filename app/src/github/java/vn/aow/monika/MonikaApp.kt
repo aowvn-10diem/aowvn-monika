@@ -131,6 +131,7 @@ open class MonikaApp : Application(), coil.ImageLoaderFactory {
         J2meRuntime.init(this)
         // Menu trong game Java = menu popup Monika (cùng thiết kế với giả lập khác).
         J2meRuntime.menuPresenter = vn.aow.monika.runner.J2meMenu
+        vn.aow.monika.runner.J2mePadSkin.install(this)
     }
 
     private fun isCrashProcess(): Boolean =
