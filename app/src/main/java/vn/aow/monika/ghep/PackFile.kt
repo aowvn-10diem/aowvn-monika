@@ -1,6 +1,5 @@
 package vn.aow.monika.ghep
 
-import android.content.Context
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import vn.aow.monika.config.PatchEntry
@@ -42,14 +41,4 @@ object PackFile {
         return file.patches.filter(::valid).distinctBy { it.id }.take(MAX_ENTRIES)
     }
 
-    /** Đọc tệp trong assets; APK thường không có tệp này → rỗng. */
-    fun read(context: Context): List<PatchEntry> {
-        val text = runCatching {
-            context.assets.open(ASSET).use { s ->
-                val bytes = s.readBytes()
-                if (bytes.size > MAX_BYTES) null else String(bytes, Charsets.UTF_8)
-            }
-        }.getOrNull()
-        return parse(text)
-    }
 }

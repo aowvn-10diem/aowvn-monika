@@ -1,6 +1,7 @@
 package vn.aow.monika.ui
 
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import vn.aow.monika.ghep.read
 import vn.aow.monika.AppGraph
 import android.content.Intent
 import android.os.Build

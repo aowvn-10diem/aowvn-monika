@@ -31,11 +31,50 @@ class GripFrameTest {
 
     @Test fun portraitNeverHasGrips() = assertEquals(0, grip(4f / 3f, w = 390, h = 844))
 
-    /** 3DS (Citra khai 0,8333) và NDS đổi được bố cục hai màn → luôn giữ kiểu đè. */
-    @Test fun dualScreenSystemsKeepKeysOnTop() {
+    /** NDS luôn giữ kiểu đè; 3DS chỉ có tay cầm khi hai màn xếp chồng (bố cục mặc định của lõi). */
+    @Test fun dualScreenSystems() {
         assertFalse(GripFrame.allows(PadLayout.NDS))
-        assertFalse(GripFrame.allows(PadLayout.N3DS))
+        assertTrue(GripFrame.allows(PadLayout.N3DS, GripFrame.isStacked(null)))
+        assertTrue(GripFrame.allows(PadLayout.N3DS, GripFrame.isStacked("Default Top-Bottom Screen")))
+        listOf("Single Screen Only", "Large Screen, Small Screen", "Side by Side").forEach {
+            assertFalse(it, GripFrame.allows(PadLayout.N3DS, GripFrame.isStacked(it)))
+        }
         assertTrue(GripFrame.allows(PadLayout.PS))
+    }
+
+    private fun land(layout: PadLayout, aspect: Float, visible: Boolean, stacked: Boolean = true) =
+        GameFrame.landscape(851, 393, 1f, 0, layout, aspect, visible, null, stacked)
+
+    @Test fun n3dsLandscapeGetsGripsWithoutShrinking() {
+        val box = land(PadLayout.N3DS, 400f / 480f, true)
+        assertTrue(box.grip >= GripFrame.MIN_DP)
+        assertEquals(393, box.height)
+        assertTrue(box.width >= 393 * 400 / 480)
+    }
+
+    /** Bố cục 3DS khác mặc định: không tay cầm, nhường dải đáy cho nút ẩn/hiện phím. */
+    @Test fun otherN3dsLayoutsLeaveRoomForTheToggle() {
+        val box = land(PadLayout.N3DS, 400f / 480f, true, stacked = false)
+        assertEquals(0, box.grip)
+        assertEquals(393 - GameFrame.CORNER_BOTTOM_DP, box.height)
+    }
+
+    @Test fun hiddenKeysGiveTheWholeScreenBack() {
+        for (layout in PadLayout.entries) for (aspect in listOf(DsFrame.ASPECT * 4f, 480f / 272f, 4f / 3f)) for (stacked in listOf(true, false))
+            assertEquals("$layout $aspect", GameFrame.Box(0, 0, 851, 393), land(layout, aspect, visible = false, stacked = stacked))
+    }
+
+    private fun n3ds(w: Int, h: Int, inset: Int = 0, visible: Boolean = true) =
+        GameFrame.portrait(w, h, 1f, inset, PadLayout.N3DS, 400f / 480f, false, null, visible)
+
+    @Test fun n3dsPortraitShrinksAtMostTenPercent() {
+        for ((w, h) in listOf(393 to 851, 360 to 640, 360 to 800, 412 to 915, 600 to 800, 384 to 854)) for (inset in listOf(0, 30, 40)) {
+            val full = n3ds(w, h, inset, visible = false).height
+            val shown = n3ds(w, h, inset).height
+            assertTrue("$w x $h: $shown / $full", shown <= full && shown >= full * .9f - 1)
+        }
+        // Máy cao đủ chỗ thì không thu.
+        assertEquals(n3ds(412, 915, visible = false), n3ds(412, 915))
     }
 
     @Test fun keysNeverLeaveTheGripArea() {

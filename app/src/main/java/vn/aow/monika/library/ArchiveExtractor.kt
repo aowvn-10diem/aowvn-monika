@@ -34,6 +34,23 @@ object ArchiveExtractor {
      */
     class NeedsExtractorPackException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
+    /**
+     * Bộ nhiều phần còn thiếu phần (đang tải dở là chuyện thường): không phải sai mật khẩu, cũng không phải file hỏng
+     * → nơi gọi chờ phần tiếp theo và chỉ ghi vệt, không lập báo cáo `op-fail`.
+     */
+    class MissingPartException(cause: Throwable? = null) :
+        IOException("Bộ file nén còn thiếu phần. Hãy tải đủ các phần rồi thử lại.", cause), vn.aow.monika.ui.UserFacingError
+
+    /** Biết trước là không đủ chỗ (so cỡ sau giải nén với chỗ trống): dừng trước khi ghi, không làm đầy máy người chơi. */
+    class NoSpaceException(need: Long, free: Long) :
+        IOException("Máy thiếu chỗ trống: cần khoảng ${(need + MEGABYTE - 1) / MEGABYTE} MB, còn ${free / MEGABYTE} MB. Xoá bớt tệp hoặc game không chơi rồi thử lại."),
+        vn.aow.monika.ui.UserFacingError, vn.aow.monika.diag.KnownFailure {
+        override val expected get() = true
+        override val diagCode: String? get() = null
+    }
+
+    private const val MEGABYTE = 1024L * 1024
+
     /** Câu cho người chơi bản Google Play khi gặp .rar/.7z mà không có thư viện 7-Zip. */
     const val PLAY_NO_RAR_7Z = "Bản Google Play chưa mở được tệp .rar/.7z. Hãy giải nén trên máy tính hoặc dùng tệp .zip."
 
@@ -62,19 +79,22 @@ object ArchiveExtractor {
     fun extractParts(parts: List<File>, target: File, passwords: List<String>, progress: ExtractProgress? = null, stage: ExtractStage? = null) {
         requireSources(parts, stage)
         target.mkdirs()
+        var zipError: Throwable? = null
         // zip thường: bộ giải Java nhanh, không cần tải thêm gì.
         if (parts.size == 1 && parts[0].extension.equals("zip", ignoreCase = true)) {
             // diag: bỏ qua — lỗi giữ lại để rơi về 7-Zip (PasswordException ném lại) ngay dưới.
             val e = runCatching { ZipExtractor.extract(parts[0], target, passwords, progress, stage) }.exceptionOrNull() ?: return
             clearExtractTarget(target, stage)
             // Hàm tiến độ ném lỗi hủy để dừng giải: đừng rơi sang bộ giải khác.
-            if (e is PasswordException || e is CancellationException) throw e
+            // Hết chỗ thì bộ giải nào cũng hỏng (và gói 7-Zip cũng không tải về được): báo đúng nguyên nhân ngay.
+            if (e is PasswordException || e is CancellationException || isNoSpace(e)) throw e
             // zip lạ mà zip4j không đọc được (nén kiểu hiếm, hỏng nhẹ…) → thử 7-Zip.
+            zipError = e
         }
         // diag: bỏ qua — lỗi được đổi thành NeedsExtractorPackException/IOException cho tầng trên, không nuốt.
         val e7 = runCatching { SevenZipNative.extract(parts, target, passwords, progress, stage) }.exceptionOrNull() ?: return
         clearExtractTarget(target, stage)
-        if (e7 is PasswordException || e7 is CancellationException) throw e7
+        if (e7 is PasswordException || e7 is CancellationException || isNoSpace(e7)) throw e7
         // 7-Zip native không nạp/tải được (máy lạ, mất mạng) và là 7z → bộ giải 7z thuần Java.
         if (e7 is UnsatisfiedLinkError || e7 is net.sf.sevenzipjbinding.SevenZipNativeInitializationException) {
             if (is7z(parts.first())) {
@@ -83,9 +103,11 @@ object ArchiveExtractor {
                     return
                 } catch (e3: IOException) { // diag: bỏ qua — PasswordException ném lại, lỗi khác đổi thành thông báo cho người chơi ngay dưới.
                     clearExtractTarget(target, stage)
-                    if (e3 is PasswordException) throw e3
+                    if (e3 is PasswordException || isNoSpace(e3)) throw e3
                 }
             }
+            // .zip hỏng mà máy không có 7-Zip: báo lỗi của chính tệp zip, đừng bảo người chơi đi kiểm tra mạng.
+            zipError?.takeUnless { ZipExtractor.needsOtherExtractor(it) }?.let { throw it }
             throw extractorUnavailable(e7)
         }
         throw if (e7 is IOException) e7 else IOException("Không giải nén được: ${e7.message}", e7)
@@ -99,6 +121,21 @@ object ArchiveExtractor {
         if (parts.all { it.isFile }) return
         stage?.at("mat-file-nen")
         throw vn.aow.monika.ui.UserFacingIOException("File nén không còn trên máy. Hãy tải hoặc thêm lại file rồi thử.")
+    }
+
+    /** Hết chỗ trống: biết trước ([NoSpaceException]) hoặc hệ điều hành báo khi đang ghi. */
+    internal fun isNoSpace(e: Throwable?): Boolean = e is NoSpaceException ||
+        vn.aow.monika.ui.UserErrorText.classify(e).first == vn.aow.monika.ui.UserErrorText.Kind.NO_SPACE
+
+    /**
+     * Dừng trước khi ghi nếu [need] byte không vừa chỗ trống của [target]. `usableSpace` = 0 nghĩa là hệ thống không
+     * trả lời được → không chặn, lỗi ghi thật (nếu có) sẽ báo sau.
+     */
+    internal fun requireSpace(target: File, need: Long, stage: ExtractStage?) {
+        val free = target.usableSpace
+        if (free !in 1 until need) return
+        stage?.at("thieu-cho-trong")
+        throw NoSpaceException(need, free)
     }
 
     fun is7z(file: File): Boolean {

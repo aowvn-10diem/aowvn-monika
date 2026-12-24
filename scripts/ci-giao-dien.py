@@ -283,8 +283,31 @@ def screen_size():
 
 
 def lock_rotation(landscape):
-    """Khóa chiều màn hình qua dịch vụ cửa sổ; chỉ ghi vào settings thì máy ảo Android 14 không xoay."""
-    print(sh('settings put system accelerometer_rotation 0; settings put system user_rotation %d; wm user-rotation lock %d 2>&1' % (landscape, landscape)).strip())
+    sh('settings put system accelerometer_rotation 0; settings put system user_rotation %d; wm user-rotation lock %d' % (landscape, landscape))
+    if not landscape:
+        sh('wm size reset')
+
+
+def make_landscape():
+    """App đang mở: đưa màn hình về ngang. Máy ảo có thể bỏ qua lệnh khóa chiều, khi đó nghiêng cảm biến, rồi đổi cỡ màn."""
+    def tilt():
+        sh('wm user-rotation free; settings put system accelerometer_rotation 1')
+        adb('emu', 'sensor', 'set', 'acceleration', '9.8:0:0')
+
+    def resize():
+        lock_rotation(False)
+        adb('emu', 'sensor', 'set', 'acceleration', '0:9.8:0.8')
+        sh('wm size 2400x1080')
+
+    for how, act in (('khóa chiều', lambda: lock_rotation(True)), ('nghiêng cảm biến', tilt), ('đổi cỡ màn', resize)):
+        act()
+        time.sleep(4)
+        w, h = screen_size()
+        if w > h:
+            print(f'xoay ngang bằng cách: {how}, màn {w}x{h}')
+            return
+        print(f'cách "{how}" không xoay, màn {w}x{h}\n' + sh('dumpsys window displays | grep -iE "rotation|orientation" | head -15'))
+    raise Stuck(f'máy ảo không xoay ngang, màn {w}x{h}')
 
 
 def in_game(seconds=180):
@@ -311,7 +334,7 @@ def newcomer(label, way):
     rom.write_bytes(gba_rom())
     adb('push', str(rom), '/sdcard/Download/Game mau D2.gba', check=True)
     sh('settings put system font_scale %s' % ('2.0' if way == 'chu200' else '1.0'))
-    lock_rotation(way == 'ngang')
+    lock_rotation(False)
     time.sleep(3)
     pad = Pad() if way == 'taycam' else None
     hand = Hand(pad)
@@ -322,10 +345,9 @@ def newcomer(label, way):
         if not wait('Tìm game trong máy|Chào bạn', 60):
             raise Stuck('không thấy màn chào')
         time.sleep(1)
+        if way == 'ngang':
+            make_landscape()
         shot(f'{name}-1-chao')
-        w, h = screen_size()
-        if (w > h) != (way == 'ngang'):
-            raise Stuck(f'máy ảo không xoay đúng chiều, màn {w}x{h}')
         hand.press('^Tìm game trong máy$', 'Tìm game trong máy')
         shot(f'{name}-2-quyen')
         hand.press_system('Allow access|Cho phép', 'bật công tắc cho phép')
@@ -528,6 +550,8 @@ def main():
     time.sleep(3)
     adb('wait-for-device')
     sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0')
+    # Máy ảo chậm: hộp "Pixel Launcher isn't responding" che mất app. Tắt hộp thoại hệ thống; app văng thì vẫn thấy trong logcat.
+    sh('settings put global hide_error_dialogs 1')
     print('Android', sh('getprop ro.build.version.release').strip(), '· RAM', sh('grep MemTotal /proc/meminfo').strip())
     ok = run_newcomer(apks) if a.viec == 'nguoi-moi' else run_measure(apks, a.vong, a.profile)
     return 0 if ok else 1

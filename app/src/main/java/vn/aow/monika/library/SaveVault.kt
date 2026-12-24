@@ -5,6 +5,8 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -101,11 +103,25 @@ object SaveVault {
                 File(javaData ?: continue, "${java.groupValues[1]}/${java.groupValues[2]}")
             } else File(c.filesDir, name)
             if (!target.parentFile!!.isDirectory && !target.parentFile!!.mkdirs()) throw IOException("chưa tạo được thư mục save")
-            File(staged.dir, name).copyTo(target, overwrite = true)
+            replace(File(staged.dir, name), target)
             count++
             if (java != null && java.groupValues[3] == "rsh") removeStaleRecords(target, "$JAVA_PREFIX${java.groupValues[1]}", incoming)
         }
         return count
+    }
+
+    /** Chép ra tệp tạm cạnh đích rồi đổi tên đè: hết chỗ giữa chừng thì save đang có ở [target] còn nguyên. */
+    private fun replace(source: File, target: File) {
+        val temp = File.createTempFile(".monika-save-", ".tmp", target.parentFile)
+        try {
+            temp.outputStream().use { out ->
+                source.inputStream().use { it.copyTo(out) }
+                out.fd.sync()
+            }
+            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            temp.delete()
+        }
     }
 
     private fun removeStaleRecords(header: File, prefix: String, incoming: Set<String>) {

@@ -23,11 +23,15 @@ import vn.aow.monika.AppGraph
 import vn.aow.monika.R
 import vn.aow.monika.ui.screens.allFilesAccessIntent
 import vn.aow.monika.ui.screens.rememberStorageWriteAsk
+import vn.aow.monika.ui.theme.rememberGamepadMode
 
 /** Câu nói trước khi Android hỏi quyền: vì sao cần, bật gì, Monika làm gì với tệp. */
 internal fun githubFindNote(sdk: Int = Build.VERSION.SDK_INT): String =
     if (sdk >= 30) "Để tự tìm game, Monika cần quyền đọc tệp trong máy. Android sẽ mở trang cài đặt: bật công tắc cho Aow Monika rồi quay lại. Monika chỉ đọc để tìm game, không xóa hay gửi tệp của bạn đi đâu."
     else "Để tự tìm game, Monika cần quyền đọc bộ nhớ. Android sẽ hỏi, bạn chọn Cho phép. Monika chỉ đọc để tìm game, không xóa hay gửi tệp của bạn đi đâu."
+
+/** Trang cấp quyền của Android 14 không cho phím hướng của tay cầm đi tới công tắc; app không sửa được nên nói trước. */
+internal const val PAD_ACCESS_NOTE = " Nếu tay cầm không tới được công tắc đó, bạn chạm màn hình để bật."
 
 /**
  * Bản GitHub: "Tìm game trong máy" → mở thẳng màn cấp quyền của Android → quay lại thì tự quét
@@ -106,7 +110,7 @@ fun OnboardingRoute(onDone: (openLibrary: Boolean) -> Unit) {
         actions = OnboardingActions(
             primaryLabel = "Tìm game trong máy",
             primaryIcon = R.drawable.ic_fluent_search_24_regular,
-            primaryNote = githubFindNote(),
+            primaryNote = githubFindNote() + if (Build.VERSION.SDK_INT >= 30 && rememberGamepadMode()) PAD_ACCESS_NOTE else "",
             onPrimary = ::findGames,
             startTip = "Bấm Tìm game trong máy, Monika tự tìm và xếp game cho bạn.",
             secondaryLabel = "Chọn tệp game",

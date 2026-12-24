@@ -3,7 +3,11 @@ on:
   pull_request:
     paths: ['scripts/ci-renpy-pack.sh', 'scripts/ci-renpy-menu.sh', 'scripts/*renpy-bytecode*', 'scripts/*renpy8-config*', '.github/workflows/check-renpy-pack.yml', 'tools/pack-check/**']
 permissions: {contents: read}
-concurrency: {group: 'v45-${{ github.ref }}', cancel-in-progress: true}
+# Head mới của PR hủy lượt cũ. Lượt ngoài PR (main, chạy tay, lịch) có nhóm riêng nên không bao giờ bị hủy:
+# phát hành cần xanh đúng SHA.
+concurrency:
+  group: v45-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   pack:
     runs-on: ubuntu-latest

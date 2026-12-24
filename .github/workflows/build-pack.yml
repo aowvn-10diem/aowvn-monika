@@ -2,7 +2,7 @@ name: Tạo Monika Pack
 
 # Chạy tay. Lấy APK bản CHÍNH THỨC mới nhất, thêm assets/monika-pack.json và tệp vá, ký lại bằng khóa phát hành sẵn có.
 # Không tạo release, tag hay đăng đi đâu: APK chỉ nằm trong artifact của lượt chạy.
-# Tải tệp vá ở job `va` (không secret, chỉ đọc), tách khỏi job ký. Đầu vào đọc từ tệp sự kiện nên link không vào log.
+# Tải tệp vá ở job `va` (không secret, chỉ đọc), tách khỏi job ký. Job `pc` đóng Monika PC kèm cùng gói, không ký. Đầu vào đọc từ tệp sự kiện nên link không vào log.
 on:
   workflow_dispatch:
     inputs:
@@ -100,5 +100,51 @@ jobs:
         with:
           name: monika-pack
           path: ${{ runner.temp }}/ra/
+          if-no-files-found: error
+          retention-days: 14
+  pc:
+    needs: va
+    if: github.repository == 'aowvn-10diem/aowvn-monika' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 21}
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        with: {cache-provider: basic}
+      - uses: actions/cache@v4
+        with:
+          path: pc/build/tai-ve
+          key: retroarch-${{ hashFiles('pc/dong-goi/chuan-bi-retroarch.py') }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: monika-pack-vao
+          path: ${{ runner.temp }}/vao
+      - name: Đóng Monika PC
+        shell: pwsh
+        run: |
+          python -m pip install --quiet pillow==11.3.0
+          python pc/dong-goi/chuan-bi-retroarch.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./gradlew.bat -p pc createDistributable --console=plain
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # Như monika-pc.yml: cho phép đặt app trong thư mục có dấu.
+          $mt = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\mt.exe" | Sort-Object FullName | Select-Object -Last 1
+          $exe = 'pc\build\compose\binaries\main\app\MonikaPC\MonikaPC.exe'
+          Set-ItemProperty $exe IsReadOnly $false
+          & $mt.FullName -nologo -manifest pc\dong-goi\utf8.manifest "-updateresource:$exe;#1"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Đặt gói cạnh MonikaPC.exe
+        shell: bash
+        run: python scripts/build-pack.py pc --pack "$RUNNER_TEMP/vao/monika-pack.json" --patches "$RUNNER_TEMP/vao/va" --app pc/build/compose/binaries/main/app/MonikaPC
+      - uses: actions/upload-artifact@v7
+        with:
+          name: monika-pack-pc
+          path: pc/build/compose/binaries/main/app
           if-no-files-found: error
           retention-days: 14

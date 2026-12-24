@@ -186,7 +186,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
                         when {
                             r.pending -> messages += r.error.orEmpty()
                             r.error == null -> { messages += "Đã thêm: ${r.dir.name}"; added = r.dir }
-                            else -> messages += "\"${r.dir.name}\" chưa giải nén được: ${r.error}\nBấm \"Giải nén\" ở game đó để thử lại."
+                            else -> messages += "\"${r.dir.name}\" chưa giải nén được: " + r.extractFailureText("Bấm \"Giải nén\" ở game đó để thử lại.")
                         }
                     }
                     .onFailure { messages += vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.ADD_GAME) }

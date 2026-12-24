@@ -40,3 +40,28 @@ internal object SramWriter {
         }
     }
 }
+
+/**
+ * Nơi ghi `.srm` của một phiên chơi.
+ *
+ * [unread] = lúc mở game có tệp `.srm` mà **không đọc được** ([SramLoad.Outcome.Unreadable]): bộ nhớ save của lõi đang
+ * trống, ghi đè như thường là xoá mất save của người chơi. Khi đó save trống thì không ghi; có nội dung mới thì dời
+ * tệp cũ sang `<tên>.giu-lai[-n]` rồi mới ghi; dời không được thì thôi, giữ tệp cũ.
+ */
+internal class SramFile(private val file: File) {
+    @Volatile var unread = false
+
+    @Synchronized
+    fun write(bytes: ByteArray): Boolean {
+        if (unread) {
+            if (bytes.all { it == bytes[0] }) return true
+            if (file.exists() && !file.renameTo(keptName())) return false
+        }
+        return SramWriter.writeAtomic(file, bytes).also { if (it) unread = false }
+    }
+
+    private fun keptName(): File = generateSequence(1) { it + 1 }
+        .map { File(file.parentFile, file.name + KEPT + if (it == 1) "" else "-$it") }.first { !it.exists() }
+
+    private companion object { const val KEPT = ".giu-lai" }
+}

@@ -63,6 +63,9 @@ for core in CORES:
 licenses = target.parent / "giay-phep"
 shutil.copytree(pc / "dong-goi" / "giay-phep", licenses, dirs_exist_ok=True)
 shutil.copy(pc.parent / "LICENSE", licenses / "AowVN-Monika-GPLv3.txt")
+android = pc.parent / "app/src/play/assets/licenses"
+shutil.copy(android / "fluentui-system-icons-LICENSE.txt", licenses / "Fluent-Icons-MIT.txt")
+shutil.copy(android / "spdx/Apache-2.0.txt", licenses / "Apache-2.0.txt")
 
 logo = Image.open(pc.parent / "app/src/main/res/drawable-nodpi/monika_logo.webp").convert("RGBA")
 logo.save(pc / "build" / "monika.ico", sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])
