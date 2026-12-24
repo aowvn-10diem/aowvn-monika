@@ -4,6 +4,7 @@
 Bản ổn định trên kho libretro không đổi nội dung; mã SHA-256 sai thì dừng. Cần lệnh 7z và Pillow.
 """
 import hashlib
+import re
 import shutil
 import subprocess
 import sys
@@ -53,6 +54,9 @@ for archive, names in KEEP.items():
     subprocess.run(["7z", "x", "-y", "-bso0", "-bsp0", f"-o{work}", str(path), *(ROOT + n for n in names)], check=True)
 subprocess.run(["7z", "e", "-y", "-bso0", "-bsp0", f"-o{work / ROOT}", str(fetch("RetroArch.7z")), ROOT + "*.dll"], check=True)
 
+# Trình đọc màn hình NVDA: retroarch.exe không liên kết tới, thiếu thì vẫn chạy.
+(work / ROOT / "nvdaControllerClient64.dll").unlink(missing_ok=True)
+
 shutil.rmtree(target, ignore_errors=True)
 target.parent.mkdir(parents=True, exist_ok=True)
 shutil.move(str(work / ROOT.rstrip("/")), target)
@@ -66,6 +70,12 @@ shutil.copy(pc.parent / "LICENSE", licenses / "AowVN-Monika-GPLv3.txt")
 android = pc.parent / "app/src/play/assets/licenses"
 shutil.copy(android / "fluentui-system-icons-LICENSE.txt", licenses / "Fluent-Icons-MIT.txt")
 shutil.copy(android / "spdx/Apache-2.0.txt", licenses / "Apache-2.0.txt")
+
+# Tệp .dll nào phát kèm cũng phải có tên (và giấy phép) trong DOC-TRUOC.txt.
+listed = set(re.findall(r"[\w+.-]+\.dll", (licenses / "DOC-TRUOC.txt").read_text(encoding="utf-8")))
+missing = sorted(f.name for f in target.rglob("*.dll") if f.name not in listed)
+if missing:
+    sys.exit(f"LỖI: chưa ghi giấy phép trong giay-phep/DOC-TRUOC.txt: {', '.join(missing)}")
 
 logo = Image.open(pc.parent / "app/src/main/res/drawable-nodpi/monika_logo.webp").convert("RGBA")
 logo.save(pc / "build" / "monika.ico", sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])
