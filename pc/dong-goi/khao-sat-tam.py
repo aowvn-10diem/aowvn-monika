@@ -19,7 +19,8 @@ for core, (repo, commit) in C.items():
     t = take(core, repo, commit, "", True)
     subs = {x["path"]: x["sha"] for x in t["tree"] if x["type"] == "commit"}
     if not subs: continue
-    mods = raw(repo, ".gitmodules", commit).decode()
+    try: mods = raw(repo, ".gitmodules", commit).decode()
+    except Exception as e: print("   lỗi không có .gitmodules", core); continue
     urls = dict(re.findall(r"path = (\S+)\s+url = (\S+)", mods))
     for p, sha in subs.items():
         r = re.sub(r"^(https://|git@)github.com[/:]|(\.git)?/?$", "", urls.get(p, ""))

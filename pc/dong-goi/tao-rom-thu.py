@@ -230,7 +230,7 @@ def n64() -> bytes:
 def dreamcast() -> bytes:
     """Rãnh dữ liệu của đĩa Dreamcast: mã SH-4 trong IP.BIN bật khung hình 640x480 16 bit rồi tô mãi."""
     video = 0xA05F8000
-    setup = [(video + 0x40, 0x00FF0000), (video + 0x50, 0), (video + 0x54, 0), (video + 0x5C, 0x177D3F), (video + 0x44, 0xD), (video + 0xE8, 0x160000)]
+    setup = [(video + 0x40, 0x00FF0000), (video + 0x50, 0), (video + 0x54, 0), (video + 0x5C, 0x177D3F), (video + 0x44, 0x5), (video + 0xE8, 0x160000)]
     code, consts = [], []
 
     def load(register: int, value: int):
