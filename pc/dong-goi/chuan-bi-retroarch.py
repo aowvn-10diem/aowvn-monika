@@ -21,6 +21,7 @@ SHA256 = {
 }
 CORES = (
     "melondsds", "mgba", "gambatte", "fceumm", "mednafen_pce_fast", "handy", "stella2014", "prosystem", "mednafen_wswan", "mednafen_ngp",
+    "pcsx_rearmed", "flycast",
 )
 LICENSED_ABOVE = {"melondsds", "mgba"}  # giấy phép nằm ngay trong giay-phep/
 ROOT = "RetroArch-Win64/"

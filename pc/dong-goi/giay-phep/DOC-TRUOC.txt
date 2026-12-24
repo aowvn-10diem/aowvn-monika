@@ -11,7 +11,7 @@ AowVN Monika PC dùng các phần mềm mã nguồn mở sau. Mỗi phần chạ
 
 - Lõi các hệ máy khác: giấy phép và đúng commit mã nguồn của từng lõi nằm trong thư mục loi/<tên lõi>.
   Gambatte (Game Boy), FCEUmm (NES), Beetle PCE Fast (PC Engine), Stella 2014 (Atari 2600), ProSystem (Atari 7800),
-  Beetle Cygne (WonderSwan), Beetle NeoPop (Neo Geo Pocket): GPLv2. Handy (Atari Lynx): zlib.
+  Beetle Cygne (WonderSwan), Beetle NeoPop (Neo Geo Pocket), PCSX ReARMed (PS1), Flycast (Dreamcast): GPLv2. Handy (Atari Lynx): zlib.
 
 RetroArch và các lõi là bản dựng gốc của dự án libretro, không chỉnh sửa:
 https://buildbot.libretro.com/stable/1.22.2/windows/x86_64/
@@ -68,7 +68,8 @@ Giấy phép rộng:
 - winpthreads (libwinpthread-1.dll): MIT và BSD. https://www.mingw-w64.org/
 
 Lõi: melondsds_libretro.dll, mgba_libretro.dll, gambatte_libretro.dll, fceumm_libretro.dll, mednafen_pce_fast_libretro.dll,
-handy_libretro.dll, stella2014_libretro.dll, prosystem_libretro.dll, mednafen_wswan_libretro.dll, mednafen_ngp_libretro.dll (xem ở trên).
+handy_libretro.dll, stella2014_libretro.dll, prosystem_libretro.dll, mednafen_wswan_libretro.dll, mednafen_ngp_libretro.dll,
+pcsx_rearmed_libretro.dll, flycast_libretro.dll (xem ở trên).
 Java (thư mục runtime): OpenJDK, GPLv2 kèm ngoại lệ Classpath; giấy phép từng phần ở runtime/legal.
 skiko-windows-x64.dll và Skia: xem Compose Multiplatform ở trên.
 

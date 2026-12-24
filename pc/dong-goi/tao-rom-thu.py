@@ -158,6 +158,102 @@ def lnx() -> bytes:
     return b"\x80\x08" + struct.pack(">2H", at, len(code) + 10) + b"BS93" + code
 
 
+def mips(order: str, writes, start: int, words: int, colour: int) -> bytes:
+    """Mã MIPS: ghi các thanh ghi (địa chỉ, giá trị) rồi tô mãi `words` từ 32 bit từ `start`; words = 0 thì đứng yên."""
+    def li(register: int, value: int):
+        return [0x3C000000 | register << 16 | value >> 16, 0x34000000 | register << 21 | register << 16 | value & 0xFFFF]
+
+    code = []
+    for address, value in writes:
+        code += [*li(8, address), *li(9, value), 0xAD090000]  # sw $9, 0($8)
+    if words:
+        body = [*li(8, start), *li(9, colour), *li(10, words), 0xAD090000, 0x25080004, 0x254AFFFF, 0x1540FFFC, 0]
+        code += [*body, 0x10000000 | -(len(body) + 1) & 0xFFFF, 0]
+    else:
+        code += [0x1000FFFF, 0]
+    return struct.pack(f"{order}{len(code)}I", *code)
+
+
+def iso(files: dict[str, bytes], base: int = 0) -> bytes:
+    """Đĩa ISO 9660 tối thiểu, sector 2048 byte; `base` là sector đầu của rãnh."""
+    def both(n: int) -> bytes:
+        return struct.pack("<I", n) + struct.pack(">I", n)
+
+    def record(name: bytes, at: int, size: int, folder: bool) -> bytes:
+        length = 33 + len(name) + (len(name) + 1) % 2
+        head = bytes([length, 0]) + both(base + at) + both(size) + bytes([126, 12, 24, 0, 0, 0, 0, 2 if folder else 0, 0, 0, 1, 0, 0, 1, len(name)])
+        return (head + name).ljust(length, b"\0")
+
+    at, entries, blocks = 22, b"", b""
+    for name, data in files.items():
+        entries += record(name.encode() + b";1", at, len(data), False)
+        block = data.ljust(-(-len(data) // 2048) * 2048, b"\0")
+        blocks, at = blocks + block, at + len(block) // 2048
+    root = record(b"\0", 20, 2048, True)
+    table = struct.pack("<BBIH", 1, 0, base + 20, 1) + b"\0\0", struct.pack(">BBIH", 1, 0, base + 20, 1) + b"\0\0"
+    volume = place(
+        2048, (0, b"\x01CD001\x01"), (8, b" " * 32), (40, b"MONIKATHU".ljust(32)), (80, both(at)), (120, b"\1\0\0\1" * 2), (128, b"\0\x08\x08\0"),
+        (132, both(10)), (140, struct.pack("<I", base + 18)), (148, struct.pack(">I", base + 19)), (156, root), (881, b"\x01"),
+    )
+    end = place(2048, (0, b"\xFFCD001\x01"))
+    folder = root + record(b"\1", 20, 2048, True) + entries
+    return bytes(16 * 2048) + volume + end + table[0].ljust(2048, b"\0") + table[1].ljust(2048, b"\0") + folder.ljust(4096, b"\0") + blocks
+
+
+def ps1() -> bytes:
+    """Đĩa PS1 có một chương trình tô kín bộ nhớ hình 320x240 bằng một lệnh của chip hình."""
+    draw, control = 0x1F801810, 0x1F801814
+    code = mips("<", [
+        (control, 0x00000000), (control, 0x08000001), (control, 0x05000000), (control, 0x06C60260), (control, 0x07040010), (control, 0x03000000),
+        (draw, 0x020000FF), (draw, 0x00000000), (draw, 0x01000140),
+    ], 0, 0, 0)
+    size = 2048
+    exe = place(4096, (0, b"PS-X EXE"), (0x10, struct.pack("<4I", 0x80010000, 0, 0x80010000, size)), (0x30, struct.pack("<I", 0x801FFFF0)), (2048, code))
+    data = iso({"MONIKA.EXE": exe, "SYSTEM.CNF": b"BOOT = cdrom:\\MONIKA.EXE;1\r\nTCB = 4\r\nEVENT = 10\r\nSTACK = 801FFFF0\r\n"})
+    data = data.ljust(300 * 2048, b"\0")
+    out = b""
+    for i in range(len(data) // 2048):  # sector 2352 byte, Mode 2 Form 1
+        second, frame = divmod(i + 150, 75)
+        clock = bytes(int(str(n), 16) for n in (second // 60, second % 60, frame))
+        out += b"\0" + b"\xFF" * 10 + b"\0" + clock + b"\2" + b"\0\0\x08\0" * 2 + data[i * 2048:(i + 1) * 2048] + bytes(280)
+    return out
+
+
+def dreamcast() -> bytes:
+    """Rãnh dữ liệu của đĩa Dreamcast: mã SH-4 trong IP.BIN bật khung hình 640x480 16 bit rồi tô mãi."""
+    video = 0xA05F8000
+    setup = [(video + 0x40, 0x00FF0000), (video + 0x50, 0), (video + 0x54, 0), (video + 0x5C, 0x177D3F), (video + 0x44, 0x5), (video + 0xE8, 0x160000)]
+    code, consts = [], []
+
+    def load(register: int, value: int):
+        consts.append(value)
+        code.append((register, len(consts) - 1))
+
+    for address, value in setup:
+        load(0, address)
+        load(1, value)
+        code.append(0x2012)  # mov.l r1,@r0
+    again = len(code)
+    load(0, 0xA5000000)
+    load(1, 0xF800F800)
+    load(2, 640 * 480 // 2)
+    code += [0x2012, 0x7004, 0x4210, 0x8BFB]  # mov.l ; add #4,r0 ; dt r2 ; bf
+    code += [0xA000 | (again - len(code) - 2) & 0xFFF, 0x0009]
+    code += [0x0009] * (len(code) % 2)
+    out = b""
+    for i, op in enumerate(code):
+        if isinstance(op, tuple):
+            op = 0xD000 | op[0] << 8 | (len(code) // 2 + op[1] - i // 2 - 1)
+        out += struct.pack("<H", op)
+    out += b"".join(struct.pack("<I", c) for c in consts)
+    boot = place(
+        0x8000, (0, b"SEGA SEGAKATANA SEGA ENTERPRISES0000 GD-ROM1/1  JUE     E000F10 T-00000   V1.00020261224        1ST_READ.BIN    MONIKA          "),
+        (0x80, b"MONIKA THU".ljust(128)), (0x300, out),
+    )
+    disc = iso({"1ST_READ.BIN": out.ljust(2048, b"\0")}, base=45000)
+    return (boot + disc[len(boot):]).ljust(600 * 2048, b"\0")
+
+
 if __name__ == "__main__":
     out = Path(sys.argv[1])
     # Tên có dấu, có khoảng trắng và nằm trong .zip: đúng những thứ hay làm hỏng đường dẫn trên Windows.
@@ -171,3 +267,18 @@ if __name__ == "__main__":
         ("Đỏ 7800.a78", a7800()), ("Đỏ WonderSwan.wsc", wsc()), ("Đỏ Neo Geo.ngc", ngc()), ("Đỏ Lynx.lnx", lnx()),
     ):
         (out / name).write_bytes(rom)
+    disc = out / "Đĩa thử"
+    disc.mkdir(exist_ok=True)
+    (disc / "Đỏ PS1.bin").write_bytes(ps1())
+    (disc / "Đỏ PS1.cue").write_text('FILE "Đỏ PS1.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n', encoding="utf-8")
+    (disc / "ranh1.bin").write_bytes(bytes(300 * 2048))
+    (disc / "ranh2.raw").write_bytes(bytes(300 * 2352))
+    (disc / "ranh3.bin").write_bytes(dreamcast())
+    (disc / "Đỏ Dreamcast.gdi").write_text("3\n1 0 4 2048 ranh1.bin 0\n2 450 0 2352 ranh2.raw 0\n3 45000 4 2048 ranh3.bin 0\n", encoding="utf-8")
+    # Game hỏng hoặc thiếu tệp: app phải báo lỗi, không được đứng im hay tự đóng.
+    broken = out / "Game hỏng"
+    broken.mkdir(exist_ok=True)
+    (broken / "Hỏng thiếu bin.cue").write_text('FILE "khong-co.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n', encoding="utf-8")
+    (broken / "Hỏng thiếu rãnh.gdi").write_text("1\n1 0 4 2048 khong-co.bin 0\n", encoding="utf-8")
+    for ext in ("chd", "nes", "cdi"):
+        (broken / f"Hỏng ruột {ext}.{ext}").write_bytes(b"khong phai game " * 64)

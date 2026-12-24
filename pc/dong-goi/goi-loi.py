@@ -42,7 +42,8 @@ GPL2_FULL = HERE.parent.parent / "app/src/play/assets/licenses/spdx/GPL-2.0.txt"
 LICENSE_NAME = re.compile(r"(copying|licen[cs]e)(\.(txt|md))?", re.IGNORECASE)
 # Thư viện có sẵn trong mọi máy Windows 10 trở lên; lõi cần thêm tệp khác thì phải xem lại chứ không gói thiếu.
 SYSTEM_DLLS = {
-    "advapi32.dll", "gdi32.dll", "kernel32.dll", "msvcrt.dll", "ole32.dll", "shell32.dll", "user32.dll", "winmm.dll", "ws2_32.dll",
+    "advapi32.dll", "d3dcompiler_47.dll", "gdi32.dll", "iphlpapi.dll", "kernel32.dll", "msvcrt.dll", "mswsock.dll", "ole32.dll", "opengl32.dll",
+    "shell32.dll", "user32.dll", "winmm.dll", "ws2_32.dll",
 }
 
 
@@ -80,9 +81,8 @@ def check_bundled(dll: Path, folder: Path) -> None:
     kind, commit = re.search(r"^Giấy phép: (\S+)$", about, re.MULTILINE), re.search(r"/tree/([0-9a-f]{40})$", about, re.MULTILINE)
     if not kind or not commit:
         raise ValueError("NGUON.txt thiếu giấy phép hoặc commit nguồn")
-    marks = commit_marks(data)
-    if not any(commit[1].startswith(m) for m in marks):
-        raise ValueError(f"NGUON.txt ghi commit {commit[1]}, trong lõi là {marks}")
+    if commit[1][:7].encode() not in data:
+        raise ValueError(f"trong lõi không có mã của commit {commit[1]} ghi ở NGUON.txt")
     if kind[1] == "GPL-2.0":
         shutil.copy(GPL2_FULL, folder / "GPL-2.0.txt")
     if not any(re.search(LICENSE_TEXT[kind[1]], f.read_text(encoding="utf-8")) for f in folder.glob("*.txt")):

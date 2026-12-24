@@ -9,6 +9,7 @@ on:
       - '.github/workflows/monika-pc.yml'
       - 'app/src/main/java/vn/aow/monika/library/GameMeta.kt'
       - 'app/src/main/java/vn/aow/monika/library/NdsContent.kt'
+      - 'app/src/main/java/vn/aow/monika/library/DiscSet.kt'
       - 'app/src/main/java/vn/aow/monika/feed/Thumbs.kt'
       - 'app/src/main/java/vn/aow/monika/config/PatchEntry.kt'
       - 'app/src/main/java/vn/aow/monika/ghep/PackFile.kt'

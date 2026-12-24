@@ -29,12 +29,23 @@ object GameScanner {
             .filter { it.isFile }
             .distinctBy { it.absolutePath }
             .mapNotNull { gameOf(it, systems) }
+            .toList().let { games -> discsOf(games).let { discs -> games.filterNot { (it.system.id to it.file.absoluteFile) in discs } } }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
-            .toList()
+
+    /** Đĩa đã nằm trong `.m3u` của cùng máy thì không hiện riêng: người chơi mở `.m3u` để đổi đĩa giữa chừng. */
+    private fun discsOf(games: List<PcGame>): Set<Pair<String, File>> = games.filter { it.file.extension.equals("m3u", ignoreCase = true) }
+        .flatMap { set -> playlist(set.file).map { set.system.id to it.absoluteFile } }.toSet()
+
+    private fun playlist(m3u: File): List<File> = runCatching { m3u.readLines() }.getOrDefault(emptyList()).map { it.trim() }
+        .filter { it.isNotEmpty() && !it.startsWith("#") }.map { File(m3u.parentFile, it.replace('\\', '/')) }
+
+    /** `.m3u` dùng chung cho nhiều máy: đĩa đầu tiên cho biết máy nào, ví dụ `.gdi` là Dreamcast. */
+    private fun systemOf(file: File, ext: String, systems: List<PcSystem>): PcSystem? =
+        (if (ext == "m3u") playlist(file).firstOrNull()?.let { PcCatalog.forExtension(it.extension, systems) } else null) ?: PcCatalog.forExtension(ext, systems)
 
     private fun gameOf(file: File, systems: List<PcSystem>): PcGame? {
         val ext = file.extension.lowercase()
-        PcCatalog.forExtension(ext, systems)?.let { return PcGame(title(file.nameWithoutExtension), it, file) }
+        systemOf(file, ext, systems)?.let { return PcGame(title(file.nameWithoutExtension), it, file) }
         if (ext != "zip") return null
         // Tệp nén hỏng hoặc đang tải dở: bỏ qua, không làm hỏng cả lượt quét.
         val entry = runCatching {

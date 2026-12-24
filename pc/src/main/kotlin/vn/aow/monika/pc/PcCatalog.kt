@@ -39,7 +39,7 @@ data class PcConfig(
 
 object PcCatalog {
     /** Hệ đã đóng kèm lõi. Thêm hệ: thêm id ở đây và thêm lõi trong dong-goi/chuan-bi-retroarch.py. */
-    private val BUNDLED = setOf("nds", "gba", "gbc", "nes", "pce", "lynx", "a2600", "a7800", "ws", "ngp")
+    private val BUNDLED = setOf("nds", "gba", "gbc", "nes", "pce", "lynx", "a2600", "a7800", "ws", "ngp", "ps1", "dc")
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -51,8 +51,13 @@ object PcCatalog {
         parse(text)
     }
 
+    /** Đĩa Famicom cần tệp BIOS mà bản PC chưa có chỗ đặt: không nhận, để người chơi khỏi mở rồi gặp lỗi. */
+    private val NEEDS_BIOS = setOf("fds")
+
     /** Hệ chơi được trên PC lúc này. */
-    val systems: List<PcSystem> by lazy { config.systems.filter { it.id in BUNDLED && it.core != null } }
+    val systems: List<PcSystem> by lazy {
+        config.systems.filter { it.id in BUNDLED && it.core != null }.map { it.copy(extensions = it.extensions - NEEDS_BIOS) }
+    }
 
     fun forExtension(ext: String, from: List<PcSystem> = systems): PcSystem? = from.firstOrNull { ext.lowercase() in it.extensions }
 }

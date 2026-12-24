@@ -1,0 +1,4 @@
+Flycast (Dreamcast)
+Giấy phép: GPL-2.0
+Mã nguồn, kèm submodule: https://github.com/flyinghead/flycast/tree/1dac3695fda391cfb4e03bd9f62c8018248b9365
+Bản dựng gốc của libretro, không chỉnh sửa: https://buildbot.libretro.com/stable/1.22.2/windows/x86_64/RetroArch_cores.7z
