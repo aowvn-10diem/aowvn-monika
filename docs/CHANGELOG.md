@@ -2,9 +2,9 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
-## [v0.8.32](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.32) (Bản thử)
+## [v0.8.32](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.32) (Bản ổn định)
 <!-- bien-tap: v0.8.32 -->
-> Phát hành ngày 24/12/2026 (UTC) dạng bản thử.
+> Phát hành ngày 24/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 24/12/2026 (UTC).
 
 - **Mới:** Bản ROM bị cắt bớt phần trống ở cuối, hoặc bị đệm thêm cho dài ra, nay vẫn ghép được bản Việt hóa nếu gói có ghi đủ mã kiểm tra. ROM gốc của bạn giữ nguyên. ([#935](https://github.com/aowvn-10diem/aowvn-monika/pull/935))
 - **Mới:** Khi chưa đúng bản ROM, Monika hiện mã CRC32 của tệp bạn đang có kèm nút chép, để bạn gửi cho người làm gói. ([#935](https://github.com/aowvn-10diem/aowvn-monika/pull/935))
