@@ -28,7 +28,7 @@ fun RgssOverlay(
     val context = androidx.compose.ui.platform.LocalContext.current
     // Dùng giao diện tay cầm đã làm cho RPG; game SDL phủ kín màn nên bỏ phần nền và vị trí màn hình.
     androidx.compose.runtime.LaunchedEffect(state) {
-        state.skin = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { vn.aow.monika.skin.PadSkinStore.of(context).loadActive()?.padOnly() }
+        state.skin = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { vn.aow.monika.skin.PadSkinStore.of(context).loadActive(PadLayout.RPG.skinKey)?.padOnly() }
     }
     MonikaTheme {
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {

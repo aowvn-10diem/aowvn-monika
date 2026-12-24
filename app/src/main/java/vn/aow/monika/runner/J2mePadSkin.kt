@@ -30,7 +30,7 @@ object J2mePadSkin {
     })
 
     // diag: bỏ qua gói lỗi — bàn phím giữ kiểu mặc định, game vẫn chơi được.
-    private fun load(context: Context) { scope.launch { AowPadSkin.set(runCatching { PadSkinStore.of(context).loadActive()?.let(::JavaSkin) }.getOrNull()) } }
+    private fun load(context: Context) { scope.launch { AowPadSkin.set(runCatching { PadSkinStore.of(context).loadActive(JavaSkin.KEY)?.let(::JavaSkin) }.getOrNull()) } }
 }
 
 /** Phím game Java mượn hình và màu của nhóm nút nào trong gói. Phím gần vuông nên ảnh lấy từ các nút tròn. */

@@ -313,7 +313,7 @@ class RetroActivity : ComponentActivity() {
         // Ẩn/hiện phím (người chơi bấm, cắm/rút tay cầm) thì tính lại khung game: ngang không còn tay cầm thì game phủ màn.
         // Giao diện tay cầm đổi (nạp xong, đang chỉnh) cũng vậy.
         lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { ui.padVisible to ui.skin }.collect { applyLayout() } }
-        lifecycleScope.launch { ui.skin = withContext(Dispatchers.IO) { vn.aow.monika.skin.PadSkinStore.of(this@RetroActivity).loadActive() } }
+        lifecycleScope.launch { ui.skin = withContext(Dispatchers.IO) { vn.aow.monika.skin.PadSkinStore.of(this@RetroActivity).loadActive(layout.skinKey) } }
         // Cỡ cửa sổ thật chỉ biết sau khi bày xong (và đổi khi xoay máy) → tính lại khung đặt theo tỉ lệ màn.
         root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) root.post { applyLayout() } }
         // Biết vùng camera/cutout rồi mới đặt lại vị trí khung game.

@@ -44,7 +44,15 @@ class PadSkinStore(private val root: File, private val builtins: () -> Map<Strin
         if (!tmp.renameTo(activeFile)) { activeFile.delete(); if (!tmp.renameTo(activeFile)) throw SkinException("Không lưu được lựa chọn giao diện.") }
     }
 
+    /** App bị tắt giữa hai lần đổi tên trong [replace]: gói chỉ còn ở `<mã>.cu` → đổi lại tên thật. */
+    private fun recover(id: String) {
+        val old = File(root, id + OLD)
+        if (!old.isDirectory || File(root, id).exists()) return
+        synchronized(LOCK) { if (!File(root, id).exists()) old.renameTo(File(root, id)) }
+    }
+
     fun list(): List<SkinEntry> {
+        root.list().orEmpty().filter { it.endsWith(OLD) }.map { it.removeSuffix(OLD) }.filter(ID::matches).forEach(::recover)
         val own = root.listFiles { f -> f.isDirectory && ID.matches(f.name) }.orEmpty()
             .mapNotNull { dir -> read(dir.name)?.let { SkinEntry(dir.name, it, false) } }.sortedBy { it.skin.name.lowercase() }
         // diag: bỏ qua gói có sẵn không đọc được — có test kiểm mọi gói có sẵn, hỏng thì chỉ thiếu một dòng.
@@ -56,16 +64,35 @@ class PadSkinStore(private val root: File, private val builtins: () -> Map<Strin
         // diag: bỏ qua gói hỏng — coi như không có, người chơi thấy bộ nút mặc định.
         if (id.startsWith(BUILTIN)) return builtins()[id]?.let { runCatching { PadSkin.decode(it) }.getOrNull() }
         if (!ID.matches(id)) return null
+        recover(id)
         return runCatching { PadSkin.decode(File(root, "$id/$JSON_NAME").readText()) }.getOrNull()
     }
 
     fun isBuiltin(id: String) = id.startsWith(BUILTIN)
 
-    fun load(id: String): LoadedSkin? = read(id)?.let { skin ->
-        LoadedSkin(skin, skin.files.mapNotNull { name -> decode(File(root, "$id/$name"))?.let { name to it } }.toMap())
+    /**
+     * Nạp gói để chơi hệ máy [layout] (`PadLayout.skinKey`; null = chỉ nền dùng chung). Chỉ giải mã nền mà hệ máy đó dùng và dừng ở
+     * [MAX_PIXELS], nên gói nặng tới đâu cũng không làm hết RAM; ảnh vượt trần thì nút đó dùng hình mặc định.
+     */
+    fun load(id: String, layout: String?): LoadedSkin? = read(id)?.let { skin ->
+        val dir = File(root, id)
+        var left = MAX_PIXELS
+        LoadedSkin(skin, wanted(skin, layout).mapNotNull { (name, side) ->
+            val file = File(dir, name)
+            val cost = pixels(file, side)
+            if (cost > left) return@mapNotNull null
+            decode(file, side)?.let { left -= cost; name to it }
+        }.toMap())
     }
 
-    fun loadActive(): LoadedSkin? = activeId()?.let(::load)
+    fun loadActive(layout: String?): LoadedSkin? = activeId()?.let { load(it, layout) }
+
+    /** Ảnh cần cho một hệ máy → cạnh dài nhất khi giải mã; ảnh nút trước, nền sau. */
+    private fun wanted(skin: PadSkin, layout: String?): Map<String, Int> {
+        val keys = listOfNotNull(layout, PadSkin.ANY)
+        val backdrops = skin.views.filterKeys { it.substringBefore('/') in keys }.values.mapNotNull { it.background }
+        return skin.images.values.associateWith { BUTTON_SIDE } + backdrops.associateWith { MAX_SIDE }
+    }
 
     /** Mở phiên chỉnh: thư mục nháp chứa bản sao ảnh của gói [id] (null hoặc gói có sẵn = tạo gói mới). */
     fun edit(id: String?): SkinEdit {
@@ -94,6 +121,7 @@ class PadSkinStore(private val root: File, private val builtins: () -> Map<Strin
     fun delete(id: String) {
         if (!ID.matches(id)) return
         if (activeId() == id) setActive(null)
+        File(root, id + OLD).deleteRecursively() // trước, kẻo bị coi là gói cần khôi phục
         File(root, id).deleteRecursively()
     }
 
@@ -146,8 +174,15 @@ class PadSkinStore(private val root: File, private val builtins: () -> Map<Strin
                     }
                 }
             } catch (e: java.util.zip.ZipException) { throw SkinException("Tệp này không phải gói giao diện tay cầm.", e) }
+            // Tên tệp trong zip sai mã hóa thì ZipInputStream ném IllegalArgumentException.
+            catch (e: IllegalArgumentException) { throw SkinException("Gói bị hỏng. Bạn tải lại rồi thử nhé.", e) }
             catch (e: java.io.EOFException) { throw SkinException("Gói bị thiếu dữ liệu. Bạn tải lại rồi thử nhé.", e) }
             val skin = PadSkin.decode(json ?: throw SkinException("Tệp này không phải gói giao diện tay cầm."))
+            // Trần bộ nhớ tính trên cỡ sau giải mã: ảnh một màu nén rất nhỏ nên giới hạn dung lượng tệp không chặn được.
+            (skin.views.keys.map { it.substringBefore('/') } + PadSkin.ANY).toSet().forEach { layout ->
+                if (wanted(skin, layout).entries.sumOf { (name, side) -> pixels(File(tmp, name), side) } > MAX_PIXELS)
+                    throw SkinException("Gói có quá nhiều ảnh lớn, máy không đủ bộ nhớ để chạy.")
+            }
             skin.files.forEach { name ->
                 if (decode(File(tmp, name)) == null) throw SkinException("Gói thiếu ảnh hoặc ảnh bị hỏng: $name")
             }
@@ -158,9 +193,9 @@ class PadSkinStore(private val root: File, private val builtins: () -> Map<Strin
     }
 
     /** Ghi [skin] cùng các ảnh nó dùng (lấy từ [images]) vào gói [id]. */
-    private fun replace(id: String, skin: PadSkin, images: File) {
+    private fun replace(id: String, skin: PadSkin, images: File) = synchronized(LOCK) {
         val fresh = File(root, "$id.moi").apply { deleteRecursively(); mkdirs() }
-        val old = File(root, "$id.cu").apply { deleteRecursively() }
+        val old = File(root, id + OLD).apply { deleteRecursively() }
         val target = File(root, id)
         try {
             skin.files.forEach { name -> File(images, name).takeIf { it.isFile }?.copyTo(File(fresh, name)) }
@@ -177,6 +212,8 @@ class PadSkinStore(private val root: File, private val builtins: () -> Map<Strin
     }
 
     companion object {
+        private const val OLD = ".cu"
+        private val LOCK = Any()
         const val JSON_NAME = "skin.json"
         const val EXTENSION = "monikaskin"
         const val BUILTIN = "san-"
@@ -189,6 +226,10 @@ class PadSkinStore(private val root: File, private val builtins: () -> Map<Strin
         private const val MAX_FILES = 200
         /** Cạnh dài nhất của ảnh khi giữ trong bộ nhớ. */
         const val MAX_SIDE = 2048
+        /** Cạnh dài nhất của ảnh nút: nút lớn nhất trên màn cũng hiếm khi quá cỡ này. */
+        const val BUTTON_SIDE = 512
+        /** Tổng điểm ảnh giữ trong bộ nhớ cho một hệ máy (4 byte mỗi điểm, tức 80 MB): đủ 4 nền cỡ tối đa và mọi nút. */
+        const val MAX_PIXELS = 20 * 1024 * 1024L
         private val ID = Regex("g[0-9a-f]{8}")
         private const val ASSETS = "pad-skins"
 
@@ -204,15 +245,28 @@ class PadSkinStore(private val root: File, private val builtins: () -> Map<Strin
         /** Đọc ảnh, tự thu nhỏ ảnh quá lớn. null = không phải ảnh. */
         fun decode(file: File, maxSide: Int = MAX_SIDE): ImageBitmap? = decodeBitmap({ file.inputStream() }, maxSide)?.asImageBitmap()
 
+        /** Cỡ ảnh ghi trong đầu tệp, chưa giải mã; (0, 0) hoặc âm = không phải ảnh. */
+        private fun bounds(open: () -> InputStream?): Pair<Int, Int> {
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            open()?.use { BitmapFactory.decodeStream(it, null, o) }
+            return o.outWidth to o.outHeight
+        }
+
+        private fun sample(w: Int, h: Int, maxSide: Int): Int { var s = 1; while (maxOf(w, h) / s > maxSide) s *= 2; return s }
+
+        /** Số điểm ảnh sau khi giải mã với cạnh dài nhất [maxSide]. */
+        internal fun pixels(file: File, maxSide: Int): Long {
+            // diag: bỏ qua tệp không đọc được — tính 0, bước giải mã ngay sau đó sẽ báo thiếu ảnh.
+            val (w, h) = runCatching { bounds { file.inputStream() } }.getOrDefault(0 to 0)
+            if (w <= 0 || h <= 0) return 0
+            val s = sample(w, h, maxSide)
+            return (w / s).coerceAtLeast(1).toLong() * (h / s).coerceAtLeast(1)
+        }
+
         fun decodeBitmap(open: () -> InputStream?, maxSide: Int = MAX_SIDE): Bitmap? = try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            open()?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            val side = maxOf(bounds.outWidth, bounds.outHeight)
-            if (minOf(bounds.outWidth, bounds.outHeight) <= 0) null else {
-                var sample = 1
-                while (side / sample > maxSide) sample *= 2
-                open()?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
-            }
+            val (w, h) = bounds(open)
+            if (minOf(w, h) <= 0) null
+            else open()?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample(w, h, maxSide) }) }
         } catch (_: java.io.IOException) { null } catch (_: SecurityException) { null } catch (_: OutOfMemoryError) { null }
     }
 }

@@ -105,7 +105,7 @@ internal class PadEditorModel(private val context: Context, val state: InGameSta
         val (session, loaded) = withContext(Dispatchers.IO) {
             activeId = store.activeId()
             entries = store.list()
-            before = activeId?.let(store::load)
+            before = activeId?.let { store.load(it, layout.skinKey) }
             val e = store.edit(activeId)
             e to LoadedSkin(e.start, before?.bitmaps.orEmpty())
         }
@@ -205,9 +205,9 @@ internal class PadEditorModel(private val context: Context, val state: InGameSta
         PadSkinStore.decodeBitmap({ context.contentResolver.openInputStream(uri) }, maxSide)
     } ?: throw SkinException("Không mở được ảnh này.")
 
-    private suspend fun attach(files: Collection<String>) {
+    private suspend fun attach(files: Collection<String>, maxSide: Int = PadSkinStore.BUTTON_SIDE) {
         val dir = edit?.dir ?: return
-        val loaded = withContext(Dispatchers.IO) { files.mapNotNull { n -> PadSkinStore.decode(java.io.File(dir, n))?.let { n to it } } }
+        val loaded = withContext(Dispatchers.IO) { files.mapNotNull { n -> PadSkinStore.decode(java.io.File(dir, n), maxSide)?.let { n to it } } }
         state.skin = state.skin?.let { it.copy(bitmaps = it.bitmaps + loaded) }
     }
 
@@ -234,7 +234,7 @@ internal class PadEditorModel(private val context: Context, val state: InGameSta
         val e = edit ?: return@task
         val bmp = picture(uri, PadSkinStore.MAX_SIDE)
         val file = withContext(Dispatchers.IO) { e.addImage("nen", bmp, photo = !bmp.hasAlpha()) }
-        attach(listOf(file))
+        attach(listOf(file), PadSkinStore.MAX_SIDE)
         backdrop { it.copy(background = file, backgroundColor = null, backgroundColor2 = null) }
     }
 
@@ -284,7 +284,7 @@ internal class PadEditorModel(private val context: Context, val state: InGameSta
 
     private suspend fun close(reload: Boolean) {
         val e = edit ?: return
-        val now = withContext(Dispatchers.IO) { store.discard(e); if (reload) store.loadActive() else null }
+        val now = withContext(Dispatchers.IO) { store.discard(e); if (reload) store.loadActive(layout.skinKey) else null }
         edit = null
         state.skin = now
     }

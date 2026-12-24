@@ -96,7 +96,7 @@ class PadEditorTest {
         val id = store.activeId()!!
         assertEquals(PadSkin.DEFAULT_NAME, store.read(id)!!.name)
         // Vào chơi: nút A ở chỗ mới và vẫn gửi đúng mã phím.
-        rule.runOnIdle { state = InGameState().apply { skin = store.loadActive() } }
+        rule.runOnIdle { state = InGameState().apply { skin = store.loadActive("gba") } }
         rule.mainClock.advanceTimeBy(500)
         rule.runOnIdle { assertTrue(state.padView(PadLayout.GBA, false)!!.places.isNotEmpty()) }
         val box = rule.onNodeWithContentDescription("Nút A").fetchSemanticsNode().boundsInRoot
@@ -209,7 +209,7 @@ class PadEditorTest {
         stage()
         packs.forEach { p ->
             assertTrue(p.skin.view("snes", false)!!.hasBackdrop)
-            rule.runOnIdle { state = InGameState().apply { skin = store.load(p.id) } }
+            rule.runOnIdle { state = InGameState().apply { skin = store.load(p.id, "snes") } }
             rule.mainClock.advanceTimeBy(4_500)
             picture("giao-dien-goi-${p.id}")
         }
@@ -227,10 +227,10 @@ class PadEditorTest {
         s.export(s.activeId()!!, out)
         val id = s.import(ByteArrayInputStream(out.toByteArray()))
         assertEquals(skin, s.read(id))
-        assertEquals(9, s.load(id)!!.bitmaps.size)
+        assertEquals(9, s.load(id, null)!!.bitmaps.size)
         stage()
         listOf(PadLayout.GBA, PadLayout.PS, PadLayout.N64).forEach { l ->
-            rule.runOnIdle { layout = l; state = InGameState().apply { this.skin = s.load(id) } }
+            rule.runOnIdle { layout = l; state = InGameState().apply { this.skin = s.load(id, l.name.lowercase()) } }
             rule.mainClock.advanceTimeBy(4_500)
             picture("giao-dien-ai-${l.name.lowercase()}")
         }
@@ -266,6 +266,56 @@ class PadEditorTest {
         store.import(ByteArrayInputStream(zip("../../thoat.png" to ByteArray(9), "skin.json" to "{}".toByteArray())))
         assertFalse(File(root.parentFile!!.parentFile, "thoat.png").exists())
         assertFalse(File(root.parentFile, "thoat.png").exists())
+    }
+
+    /** Ảnh một màu nén còn vài KB nhưng giải mã ra 16 MB: nhập thì từ chối, đã lỡ có trên máy thì nạp vẫn dừng ở trần. */
+    @Test fun pixelBombIsRefusedAndNeverFullyLoaded() {
+        fun flat(side: Int) = ByteArrayOutputStream().also { Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        val big = flat(2048)
+        val names = (0 until 100).map { "b$it.png" }
+        val button = flat(512)
+        val json = PadSkin(images = names.withIndex().associate { (i, n) -> "k$i" to n }).encode().toByteArray()
+        val bomb = zip("skin.json" to json, *names.map { it to button }.toTypedArray())
+        assertTrue(assertThrows(SkinException::class.java) { store.import(ByteArrayInputStream(bomb)) }.message!!.contains("ảnh lớn"))
+        val id = "g0000000a"
+        val dir = File(rule.activity.filesDir, "pad-skins/$id").apply { mkdirs() }
+        File(dir, "skin.json").writeBytes(json); names.forEach { File(dir, it).writeBytes(button) }
+        val total = store.load(id, "gba")!!.bitmaps.values.sumOf { it.width.toLong() * it.height }
+        assertTrue("$total", total in 1..PadSkinStore.MAX_PIXELS)
+        // Ảnh nút lớn được thu nhỏ; nền của hệ máy khác không nạp.
+        val views = mapOf("gba/doc" to PadView(background = "n1.png"), "nds/doc" to PadView(background = "n2.png"))
+        val ok = store.import(ByteArrayInputStream(zip("skin.json" to PadSkin(images = mapOf("a" to "a.png"), views = views).encode().toByteArray(),
+            "a.png" to big, "n1.png" to big, "n2.png" to big)))
+        val loaded = store.load(ok, "gba")!!.bitmaps
+        assertEquals(setOf("a.png", "n1.png"), loaded.keys)
+        assertEquals(512, loaded.getValue("a.png").width)
+        assertEquals(2048, loaded.getValue("n1.png").width)
+    }
+
+    /** Tên tệp trong zip không phải UTF-8 hợp lệ: báo gói hỏng, không văng app. */
+    @Test fun badlyEncodedNameIsReported() {
+        val bytes = zip("skin.json" to "{}".toByteArray(), "zzzz.png" to ByteArray(4))
+        val at = String(bytes, Charsets.ISO_8859_1).indexOf("zzzz.png")
+        bytes[at] = 0xFF.toByte(); bytes[at + 1] = 0xFE.toByte()
+        bytes[at - 30 + 7] = (bytes[at - 30 + 7].toInt() or 0x08).toByte() // cờ "tên là UTF-8"
+        assertThrows(SkinException::class.java) { store.import(ByteArrayInputStream(bytes)) }
+        // Zip thật trên máy có thể ném thẳng IllegalArgumentException từ luồng đọc.
+        assertThrows(SkinException::class.java) { store.import(object : java.io.InputStream() { override fun read(): Int = throw IllegalArgumentException("MALFORMED") }) }
+        assertTrue(File(rule.activity.filesDir, "pad-skins").list().orEmpty().isEmpty())
+    }
+
+    /** App bị tắt giữa lúc lưu: gói còn ở thư mục ".cu" thì tự về chỗ cũ; xóa gói thì bản ".cu" không sống lại. */
+    @Test fun interruptedSaveIsRecovered() {
+        val id = store.import(ByteArrayInputStream(zip("skin.json" to PadSkin(name = "Còn đây").encode().toByteArray())))
+        store.setActive(id)
+        val root = File(rule.activity.filesDir, "pad-skins")
+        assertTrue(File(root, id).renameTo(File(root, "$id.cu")))
+        assertEquals("Còn đây", store.list().single { !it.builtin }.skin.name)
+        assertTrue(File(root, id).renameTo(File(root, "$id.cu")))
+        assertEquals(id, store.activeId())
+        File(root, id).copyRecursively(File(root, "$id.cu"))
+        store.delete(id)
+        assertTrue(store.list().all { it.builtin })
     }
 
     /** Màn chơi thật: khung game và nền theo gói; ngang mà ẩn phím thì trả khung gốc, không nền. */

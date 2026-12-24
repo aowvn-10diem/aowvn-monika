@@ -209,7 +209,7 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
                 surface.layoutParams = skinnedParams().also(::reportGameBottom)
             }
         }
-        lifecycleScope.launch { ui.skin = withContext(Dispatchers.IO) { vn.aow.monika.skin.PadSkinStore.of(this@AzaharActivity).loadActive() } }
+        lifecycleScope.launch { ui.skin = withContext(Dispatchers.IO) { vn.aow.monika.skin.PadSkinStore.of(this@AzaharActivity).loadActive("n3ds") } }
         root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
             if (r - l != or - ol || b - t != ob - ot) root.post { surface.layoutParams = skinnedParams().also(::reportGameBottom) }
         }
