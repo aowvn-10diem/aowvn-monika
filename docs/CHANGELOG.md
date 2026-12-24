@@ -2,6 +2,16 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
+## [v0.8.30](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.30) (Bản thử)
+<!-- bien-tap: v0.8.30 -->
+> Phát hành ngày 24/12/2026 (UTC) dạng bản thử.
+
+- **Mới:** Xưởng tay cầm: tự dời, đổi cỡ, đổi màu, đổi ảnh từng nút, đổi nền và màn hình game, rồi gói thành tệp `.monikaskin` để chia sẻ. ([#908](https://github.com/aowvn-10diem/aowvn-monika/pull/908), [#916](https://github.com/aowvn-10diem/aowvn-monika/pull/916))
+- **Mới:** Nhờ Gemini hoặc ChatGPT vẽ bộ nút, đưa ảnh vào là Monika tự tách nền và cắt thành nút. ([#908](https://github.com/aowvn-10diem/aowvn-monika/pull/908))
+- **Sửa lỗi:** Thư viện nhiều game chạy nhẹ máy hơn; game vừa thêm không còn tạm biến mất. ([#894](https://github.com/aowvn-10diem/aowvn-monika/pull/894), [#913](https://github.com/aowvn-10diem/aowvn-monika/pull/913))
+- **Sửa lỗi:** Hết chỗ khi đang giải nén thì báo lỗi, không coi là đã xong. ([#889](https://github.com/aowvn-10diem/aowvn-monika/pull/889))
+- Nội bộ: cập nhật cấu hình bản 0.8.29 ([#909](https://github.com/aowvn-10diem/aowvn-monika/pull/909)).
+
 ## [v0.8.29](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.29) (Bản ổn định)
 <!-- bien-tap: v0.8.29 -->
 > Phát hành ngày 24/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 24/12/2026 (UTC).
