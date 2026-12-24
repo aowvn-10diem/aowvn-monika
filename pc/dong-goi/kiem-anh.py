@@ -12,7 +12,7 @@ if not (out / "ket-qua.tsv").is_file():
 rows = list(csv.reader((out / "ket-qua.tsv").read_text(encoding="utf-8").splitlines(), delimiter="\t"))
 # Phần màn hình phải đúng màu: NDS chỉ tô màn trên; máy Atari có viền đen quanh hình.
 NEED = {"nds": 0.3, "gba": 0.9, "gbc": 0.9, "nes": 0.9, "pce": 0.9, "lynx": 0.9, "a2600": 0.7, "a7800": 0.7, "ws": 0.9, "ngp": 0.9,
-        "ps1": 0.9, "n64": 0.8, "dc": 0.9}
+        "ps1": 0.9, "dc": 0.9}
 broken = [r for r in rows if r[1].startswith("Hỏng")]
 rows = [r for r in rows if r not in broken]
 errors = [] if len(rows) == len(NEED) + 1 else [f"cần {len(NEED) + 1} game, có {len(rows)}"]
@@ -20,8 +20,8 @@ for _, title, result, *_ in broken:
     print(f"{title}: {result}")
     if not result.startswith(("Failed(message=Không mở được", "Failed(message=Thiếu tệp đĩa")):
         errors.append(f"{title}: phải báo lỗi")
-if len(broken) != 6:
-    errors.append(f"cần 6 game hỏng, có {len(broken)}")
+if len(broken) != 5:
+    errors.append(f"cần 5 game hỏng, có {len(broken)}")
 for system, title, result, shot, _ in rows:
     if not (out / shot).is_file():
         errors.append(f"{title}: không có ảnh ({result})")

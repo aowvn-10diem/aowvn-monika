@@ -219,14 +219,6 @@ def ps1() -> bytes:
     return out
 
 
-def n64() -> bytes:
-    """Chương trình nằm ngay trong đoạn khởi động: bật màn 320x240 16 bit rồi tô mãi bộ nhớ hình."""
-    video = 0xA4400000
-    values = (0x3302, 0x100000, 320, 2, 0, 0x03E52239, 0x20D, 0xC15, 0x0C150C15, 0x006C02EC, 0x002501FF, 0x000E0204, 0x200, 0x400)
-    code = mips(">", [(video + 4 * i, v) for i, v in enumerate(values)], 0xA0100000, 320 * 240 // 2, 0xF801F801)
-    return place(0x200000, (0, struct.pack(">4I", 0x80371240, 0xF, 0x80000400, 0x1444)), (0x20, b"MONIKA THU".ljust(20)), (0x3B, b"NMTE"), (0x40, code))
-
-
 def dreamcast() -> bytes:
     """Rãnh dữ liệu của đĩa Dreamcast: mã SH-4 trong IP.BIN bật khung hình 640x480 16 bit rồi tô mãi."""
     video = 0xA05F8000
@@ -273,7 +265,6 @@ if __name__ == "__main__":
     for name, rom in (
         ("Đỏ màu.gbc", gbc()), ("Đỏ 8 bit.nes", nes()), ("Đỏ PC Engine.pce", pce()), ("Đỏ 2600.a26", a2600()),
         ("Đỏ 7800.a78", a7800()), ("Đỏ WonderSwan.wsc", wsc()), ("Đỏ Neo Geo.ngc", ngc()), ("Đỏ Lynx.lnx", lnx()),
-        ("Đỏ N64.z64", n64()),
     ):
         (out / name).write_bytes(rom)
     disc = out / "Đĩa thử"
@@ -289,5 +280,5 @@ if __name__ == "__main__":
     broken.mkdir(exist_ok=True)
     (broken / "Hỏng thiếu bin.cue").write_text('FILE "khong-co.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n', encoding="utf-8")
     (broken / "Hỏng thiếu rãnh.gdi").write_text("1\n1 0 4 2048 khong-co.bin 0\n", encoding="utf-8")
-    for ext in ("chd", "nes", "z64", "cdi"):
+    for ext in ("chd", "nes", "cdi"):
         (broken / f"Hỏng ruột {ext}.{ext}").write_bytes(b"khong phai game " * 64)

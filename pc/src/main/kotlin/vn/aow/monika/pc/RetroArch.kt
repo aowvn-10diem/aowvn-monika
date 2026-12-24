@@ -25,7 +25,7 @@ class RetroArch(
 
     /** Chặn tới khi người chơi thoát game. [library] để biết game nào trùng tên tệp với [game]. */
     fun play(game: PcGame, library: List<PcGame>, extraArgs: List<String> = emptyList()): Result {
-        val core = File(home, "cores/${game.system.pcCore}_libretro.dll")
+        val core = File(home, "cores/${game.system.core}_libretro.dll")
         if (!exe.isFile || !core.isFile) return Result.Failed("Thiếu tệp của Monika PC. Hãy giải nén lại toàn bộ tệp .zip rồi mở lại.")
         if (!game.file.isFile) return Result.Failed("Không còn thấy tệp game: ${game.file.name}. Bấm Quét lại.")
         val rom = runCatching { romFile(game) }.getOrElse { return Result.Failed("Không giải nén được game: ${it.message}") }
@@ -61,7 +61,8 @@ class RetroArch(
     /** Dòng của `.gdi`: số rãnh, vị trí, loại, cỡ sector, tên tệp, độ lệch. */
     private fun missingTracks(gdi: File): List<String> =
         runCatching { gdi.readLines() }.getOrDefault(emptyList()).drop(1).mapNotNull { TRACK.find(it) }.map { it.groupValues[1].ifEmpty { it.groupValues[2] } }
-            .filterNot { File(gdi.parentFile, it).isFile }
+            // Tên không đọc được theo UTF-8 thì không chắc là thiếu: để lõi tự báo.
+            .filterNot { '\uFFFD' in it || File(gdi.parentFile, it).isFile }
 
     internal fun command(core: File, rom: File, extraArgs: List<String>) =
         listOf(exe.path, "--config", userConfig.path, "--appendconfig", forcedConfig.path, "-L", core.path, "--verbose") + extraArgs + rom.path
