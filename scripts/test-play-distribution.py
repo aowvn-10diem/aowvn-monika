@@ -224,6 +224,10 @@ class PlayBundledCoresTest(unittest.TestCase):
         self.assertEqual([], systems['nes'].get('altCores', []))
         self.assertGreaterEqual(len(systems), 10)
 
+    def test_windows_app_info_is_removed(self):
+        cfg = policy.for_play({**self.source, 'pcApp': {'latestVersionCode': 2, 'url': 'https://github.com/x/y/releases'}})
+        self.assertNotIn('pcApp', cfg)
+
     def test_play_official_certificate_is_separate_from_github(self):
         # PM 23/12: chứng thư bản Play là dòng riêng trong play-config.py; rỗng hoặc 64 hex thường, khác bản GitHub.
         self.assertEqual(policy.PLAY_OFFICIAL_CERT_SHA256, self.cfg['security']['officialCertSha256'])

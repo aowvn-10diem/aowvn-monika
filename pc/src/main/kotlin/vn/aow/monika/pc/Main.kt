@@ -47,6 +47,7 @@ private fun selfCheck(games: File, out: File): Int {
         val result = retroArch.play(game, found, listOf("--max-frames=300", "--max-frames-ss", "--max-frames-ss-path=${shot.path}"))
         "${game.system.id}\t${game.title}\t$result\t${shot.name}\t${shot.isFile}"
     }
+    File(out, "ban-moi.txt").writeText(UpdateCheck.selfCheck())
     File(out, "ket-qua.tsv").writeText(report.joinToString("\n", postfix = "\n"))
     return if (found.isNotEmpty() && report.all { "\tPlayed\t" in it && it.endsWith("true") }) 0 else 1
 }
@@ -74,6 +75,7 @@ private fun app() {
         var window by remember { mutableStateOf<ComposeWindow?>(null) }
         var state by remember { mutableStateOf(LibraryState(folders = data.gameDirs.map { it.path })) }
         var appearance by remember { mutableStateOf(data.appearance) }
+        var update by remember { mutableStateOf<PcAppInfo?>(null) }
 
         val actions = remember {
             object : ShellActions {
@@ -162,6 +164,10 @@ private fun app() {
             LaunchedEffect(Unit) {
                 watchPads({ this@Window.window.isFocused && state.playing == null }, { shell.padConnected = it }, shell::onPad)
             }
+            LaunchedEffect(Unit) {
+                update = withContext(Dispatchers.IO) { runCatching { UpdateCheck(data.dir).find() }.getOrNull() }
+                shell.newVersion = update?.latestVersionName
+            }
             LaunchedEffect(state.games, feedOn) { covers.resolve(state.games, feedOn) }
             MonikaTheme(dark) {
                 if (PackGate(packs, data, shell, ::play, onPatched = { state = state.copy(folders = data.gameDirs.map { it.path }); actions.rescan() }) { packs = Result.success(emptyList()) }) return@MonikaTheme
@@ -175,7 +181,7 @@ private fun app() {
                                 state.folders, appearance, feedOn, VERSION, actions::pickFolder,
                                 onRemoveFolder = { actions.useFolders(state.folders - it) },
                                 onAppearance = { appearance = it; data.appearance = it }, onFeed = ::turnFeed,
-                                onOpenSaves = { openFolder(data.saves) },
+                                onOpenSaves = { openFolder(data.saves) }, checksDaily = UpdateCheck.OFFICIAL, update = update, onUpdate = { update?.let { Web.browse(it.url) } },
                             )
                         }
                     }

@@ -35,6 +35,8 @@ data class PcConfig(
     val feed: PcFeedConfig = PcFeedConfig(),
     val community: PcCommunity = PcCommunity(),
     val boxArt: BoxArtConfig = BoxArtConfig(),
+    val pcApp: PcAppInfo = PcAppInfo(),
+    val official: OfficialConfig = OfficialConfig(),
 )
 
 object PcCatalog {
