@@ -10,6 +10,7 @@
 AppId={{4346F133-95B8-4F44-BB31-DAC73CE66FE9}
 AppName=AowVN Monika
 AppVersion={#PhienBan}
+AppVerName=AowVN Monika {#PhienBan}
 AppPublisher=AowVN
 AppPublisherURL=https://www.aow.vn
 VersionInfoVersion={#PhienBan}

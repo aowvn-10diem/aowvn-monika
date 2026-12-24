@@ -44,8 +44,7 @@ function BamCai($tep) {
   $chu = [ordered]@{}; $trang = 0
   for ($i = 0; $i -lt 240; $i++) {
     Start-Sleep -Milliseconds 500
-    # Cửa sổ bộ cài thuộc về một cửa sổ ẩn nên không nằm ngay dưới gốc của UI Automation; tìm bằng hàm của Windows.
-    $ma = [CuaSoCai]::TatCa().GetEnumerator() | Where-Object Value -eq 'Cài đặt AowVN Monika' | Select-Object -First 1
+    $ma = [CuaSoCai]::TatCa().GetEnumerator() | Where-Object Value -like 'Cài đặt AowVN Monika*' | Select-Object -First 1
     if (-not $ma) { if ($trang) { break } elseif ($i -gt 60) { break } else { continue } }
     try {
       $cua = [System.Windows.Automation.AutomationElement]::FromHandle($ma.Key)
@@ -68,7 +67,7 @@ function BamCai($tep) {
     [void](Chay $tep); Start-Process "$cho\MonikaPC.exe"
   }
   Kiem ($trang -ge 3) "bấm qua $trang trang của bộ cài"
-  $anh = @($chu.Keys | Where-Object { $_ -match '\b(Setup|Next|Install|Finish|Cancel|Back|Browse|folder|Please|Launch|Select|will|click)\b' })
+  $anh = @($chu.Keys | Where-Object { $_ -match '\b(Setup|Next|Install|Finish|Cancel|Back|Browse|folder|Please|Launch|Select|will|click|version)\b' })
   Kiem (-not $anh) "bộ cài toàn chữ Việt $($anh -join ' | ')"
 }
 
