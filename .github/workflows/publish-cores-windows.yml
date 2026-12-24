@@ -35,6 +35,7 @@ jobs:
           NUMBER: ${{ inputs.number || '1' }}
         run: |
           python3 pc/dong-goi/test-goi-loi.py
+          python3 pc/dong-goi/khao-sat-tam.py
           python3 pc/dong-goi/goi-loi.py --out out --tag "cores-windows-$NUMBER"
       - uses: actions/upload-artifact@v7
         with:
