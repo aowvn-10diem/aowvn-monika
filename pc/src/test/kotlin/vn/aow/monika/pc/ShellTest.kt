@@ -54,7 +54,7 @@ class ShellTest {
             when (page) {
                 Page.HOME, Page.LIBRARY -> LibraryScreen(state, view, plays, { emptyList() }, {}, {}, onPlay, {})
                 Page.KEYS -> KeysScreen()
-                Page.SETTINGS -> SettingsScreen(state.folders, Appearance.SYSTEM, false, "0.1.0", {}, {}, {}, {}, {})
+                Page.SETTINGS -> SettingsScreen(state.folders, Appearance.SYSTEM, false, "0.1.0", {}, {}, {}, {}, {}, update = shell.newVersion?.let { PcAppInfo(2, it, changelog = "Thêm PS1, Dreamcast và tám máy đời cũ.") })
             }
         }
     }
@@ -273,6 +273,8 @@ class ShellTest {
         shot("ti-le-200", shell(), list, true, 1920, 1080, 2f)
         shot("ti-le-200-man-1366", shell(), LibraryState(), false, 1366, 688, 2f)
         shot("toan-man-hinh", shell(), list, true, 1920, 1080, 1f)
+        shot("ban-moi-toi", shell(Page.SETTINGS).apply { newVersion = "0.2.0" }, list, true, 1120, 720, 1f)
+        shot("ban-moi-hep", shell(Page.SETTINGS).apply { newVersion = "0.2.0" }, list, false, WindowPlace.MIN_WIDTH, WindowPlace.MIN_HEIGHT, 1f)
         val pad = shell().apply { padConnected = true }
         view.open = games[2].file.path
         shot("trang-game-toi", shell(), list, true, 1120, 720, 1f)

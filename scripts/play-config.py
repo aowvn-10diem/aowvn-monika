@@ -66,6 +66,8 @@ def for_play(source, cores=None):
             cfg.pop(key)
     cfg['app'] = {}
     cfg.pop('official', None)
+    # Bản Windows và link tải của nó không liên quan tới app trên Play ([A131]).
+    cfg.pop('pcApp', None)
     # Trang chủ nhiều kệ chỉ có ở bản GitHub (khối này còn chứa ghi chú nhắc aow.vn).
     cfg.pop('home', None)
     # [A65] Bản Play không đăng nhập: không mở Custom Tab sang aow.vn (bỏ nghĩa vụ trang xoá tài khoản),

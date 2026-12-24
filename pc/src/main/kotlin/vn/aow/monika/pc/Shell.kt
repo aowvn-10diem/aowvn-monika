@@ -65,6 +65,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -95,6 +96,9 @@ class Shell(private val actions: ShellActions) {
     var showFocus by mutableStateOf(false)
         internal set
     var padConnected by mutableStateOf(false)
+
+    /** Tên bản mới, hiện dưới các mục ở thanh trái; null khi đang dùng bản mới nhất. */
+    var newVersion by mutableStateOf<String?>(null)
 
     /** Trang đang mở xử lý Esc và nút B trước, vd. đóng trang game; trả false thì về Trang chủ. */
     internal var onBack: (() -> Boolean)? = null
@@ -277,6 +281,13 @@ private fun NavPane(shell: Shell, wide: Boolean) {
         }
         Spacer(Modifier.height(12.dp))
         Page.entries.forEach { NavItem(it, it == shell.page, wide) { shell.page = it } }
+        shell.newVersion?.let { name ->
+            Text(
+                if (wide) "Có bản mới $name" else "Bản mới", style = Monika.type.caption, color = c.chipText, textAlign = TextAlign.Center, maxLines = 2,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).background(c.chip, Radius.thumb)
+                    .tap(Radius.thumb, label = "Mở Cài đặt để xem bản mới") { shell.page = Page.SETTINGS }.padding(horizontal = 8.dp, vertical = 10.dp),
+            )
+        }
     }
 }
 

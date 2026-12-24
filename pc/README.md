@@ -15,3 +15,5 @@ Trang chủ: `Feed.kt` (đọc feed aow.vn, bản lưu), `HomePage.kt` (nối d�
 Thư viện: `LibraryScreen.kt` (tìm, lọc, xếp), `GamePage.kt` (trang một game), `GameScanner.kt` (quét nhiều thư mục), `PlayLog.kt` (lượt chơi), `SaveSlots.kt` (chỗ save).
 
 Ảnh bìa: `Covers.kt`. Bài aow.vn khớp tên thì lấy ảnh bài (khi bài viết đang bật), không thì ảnh trong kho libretro-thumbnails theo `boxArt` của config. Phần so tên dùng thẳng `GameName.kt` và `BoxArts.kt` của Android.
+
+Báo bản mới: `Update.kt` đọc mục `pcApp` trong config có chữ ký ở monika.aow.vn, tối đa một lần mỗi ngày, chỉ ở bản dựng từ kho chính. Phát hành bản mới thì tăng `tenPhienBan` và `maPhienBan` trong `pc/build.gradle.kts`.

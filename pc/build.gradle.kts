@@ -82,14 +82,19 @@ tasks.test {
     systemProperty("anhChup", layout.buildDirectory.file("anh-chup").get().asFile.path)
 }
 
+/** Phiên bản của gói PC, riêng với app Android. Phát hành bản mới thì tăng cả hai; mã là số mà `pcApp` trong config so với. */
+val tenPhienBan = "0.1.0"
+val maPhienBan = 1
+
 compose.desktop.application {
     mainClass = "vn.aow.monika.pc.MainKt"
+    jvmArgs("-Dmonika.maPhienBan=$maPhienBan")
     // CI của kho chính đặt biến này; bản tự dựng thì không (V193: bài viết tắt mặc định).
     if (System.getenv("MONIKA_CHINH_CHU") == "true") jvmArgs("-Dmonika.chinhChu=true")
     nativeDistributions {
         targetFormats(TargetFormat.Msi)
         packageName = "MonikaPC"
-        packageVersion = "0.1.0"
+        packageVersion = tenPhienBan
         description = "AowVN Monika cho máy tính"
         vendor = "AowVN"
         // Thư mục này do dong-goi/chuan-bi-retroarch.py tạo (RetroArch, lõi, giấy phép).

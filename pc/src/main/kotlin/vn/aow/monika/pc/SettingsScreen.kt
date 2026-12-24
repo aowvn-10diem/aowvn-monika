@@ -20,8 +20,15 @@ import androidx.compose.ui.unit.dp
 fun SettingsScreen(
     folders: List<String>, appearance: Appearance, feedOn: Boolean, version: String,
     onPickFolder: () -> Unit, onRemoveFolder: (String) -> Unit, onAppearance: (Appearance) -> Unit, onFeed: (Boolean) -> Unit, onOpenSaves: () -> Unit,
+    checksDaily: Boolean = true, update: PcAppInfo? = null, onUpdate: () -> Unit = {},
 ) = ScrollPage("Cài đặt") {
     val c = Monika.colors
+    if (update != null) MonikaCard {
+        Text("Có bản mới ${update.latestVersionName}", style = Monika.type.cardTitle, color = c.text)
+        if (update.changelog.isNotBlank()) Text(update.changelog, style = Monika.type.body, color = c.textSecondary)
+        Text("Tải tệp .zip mới, giải nén rồi mở. Save và cài đặt của bạn vẫn giữ nguyên.", style = Monika.type.body, color = c.textSecondary)
+        PrimaryButton("Mở trang tải", onClick = onUpdate)
+    }
     MonikaCard {
         Text("Giao diện", style = Monika.type.cardTitle, color = c.text)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -47,13 +54,13 @@ fun SettingsScreen(
     }
     MonikaCard {
         Text("Bài viết từ aow.vn", style = Monika.type.cardTitle, color = c.text)
-        Text("Hiện game Việt hóa mới ở Trang chủ. Tắt thì Monika không gọi tới aow.vn.", style = Monika.type.body, color = c.textSecondary)
+        Text("Hiện game Việt hóa mới ở Trang chủ. Tắt thì Monika không tải bài từ aow.vn.", style = Monika.type.body, color = c.textSecondary)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ChoiceChip("Bật", feedOn) { onFeed(true) }
             ChoiceChip("Tắt", !feedOn) { onFeed(false) }
         }
     }
-    Text("Monika PC $version, bản chạy thử", style = Monika.type.caption, color = c.textSecondary)
+    Text("Monika PC $version." + if (checksDaily) " Mỗi ngày một lần, Monika xem có bản mới ở monika.aow.vn." else "", style = Monika.type.caption, color = c.textSecondary)
 }
 
 private val IN_GAME = listOf(
