@@ -102,6 +102,7 @@ ApplicationsFound=Các ứng dụng sau đang dùng tệp cần thay. Nên để
 ApplicationsFound2=Các ứng dụng sau đang dùng tệp cần thay. Nên để bộ cài tự đóng chúng. Nếu đang chơi game thì hãy lưu game trước.
 CloseApplications=&Tự đóng các ứng dụng này
 DontCloseApplications=&Không đóng
+CannotContinue=Không thể cài tiếp. Bấm Hủy để thoát.
 ErrorCloseApplications=Chưa đóng được hết các ứng dụng. Hãy tự đóng chúng rồi tiếp tục.
 WizardInstalling=Đang cài
 InstallingLabel=Vui lòng chờ trong lúc cài [name].
@@ -128,6 +129,27 @@ UninstalledMost=Đã gỡ %1, nhưng còn vài tệp chưa xóa được. Bạn 
 function CoBanCu: Boolean;
 begin
   Result := FileExists(ExpandConstant('{app}\MonikaPC.exe'));
+end;
+
+{ Bản nâng cấp dọn app và runtime, nên không bao giờ cài vào nơi hai thư mục này là của người dùng. }
+function LoiNoiCai: String;
+begin
+  Result := '';
+  if not CoBanCu and (DirExists(ExpandConstant('{app}\app')) or DirExists(ExpandConstant('{app}\runtime'))) then
+    Result := 'Thư mục này đang có đồ của bạn (app hoặc runtime). Hãy chọn thư mục khác để Monika không đụng tới chúng.';
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := WizardSilent or (CurPageID <> wpSelectDir) or (LoiNoiCai = '');
+  if not Result then
+    MsgBox(LoiNoiCai, mbError, MB_OK);
+end;
+
+{ Chặn cả khi cài lặng lẽ, lúc đó không có trang chọn thư mục. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := LoiNoiCai;
 end;
 
 { Windows không cho ghi vào tệp .exe đang chạy. }

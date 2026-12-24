@@ -36,7 +36,10 @@ function Chup($ten) {
 }
 function CuaSoApp { Get-Process MonikaPC -ErrorAction Ignore | Where-Object MainWindowTitle -eq 'AowVN Monika' | Select-Object -First 1 }
 function ChoApp { for ($i = 0; $i -lt 60; $i++) { $p = CuaSoApp; if ($p) { Start-Sleep 4; return $p }; Start-Sleep -Milliseconds 500 } }
-function Chay($tep) { (Start-Process $tep -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru).ExitCode }
+function Chay($tep, $noi) {
+  $them = if ($noi) { "/DIR=`"$noi`"" } else { '/NORESTART' }
+  (Start-Process $tep -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', $them -Wait -PassThru).ExitCode
+}
 function ThongTin { Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction Ignore | Where-Object DisplayName -eq 'AowVN Monika' }
 
 # Bấm qua từng trang như người dùng, ghi lại mọi chữ hiện ra.
@@ -117,6 +120,30 @@ Write-Host '== Gỡ'
 Kiem (-not (Test-Path $cho)) "gỡ sạch thư mục cài $(Get-ChildItem $cho -Recurse -ErrorAction Ignore | Select-Object -First 5)"
 Kiem (-not (ThongTin) -and -not ($loiTat | Where-Object { Test-Path $_ })) 'không còn lối tắt và mục trong danh sách ứng dụng'
 Kiem ((Get-Content $save -Encoding utf8) -eq 'save của người chơi') 'save còn nguyên sau khi nâng cấp và gỡ'
+
+Write-Host '== Nơi cài đã có thư mục app hoặc runtime của người dùng thì phải từ chối'
+foreach ($ten in 'app', 'runtime') {
+  $rieng = "D:\Đồ của tôi $ten"
+  New-Item -ItemType Directory -Force "$rieng\$ten" | Out-Null
+  Set-Content "$rieng\$ten\tep-cua-toi.txt" 'của tôi' -Encoding utf8
+  $ma = Chay $moi $rieng
+  $con = @(Get-ChildItem $rieng -Recurse -File)
+  Kiem ($ma -ne 0 -and -not (ThongTin)) "có sẵn $ten thì không cài, mã $ma"
+  Kiem ($con.Count -eq 1 -and (Get-Content $con[0].FullName -Encoding utf8) -eq 'của tôi') "tệp trong $ten còn nguyên, không lẫn tệp nào của Monika"
+}
+
+Write-Host '== Cài, nâng cấp và gỡ ở nơi tự chọn, cạnh tệp của người dùng'
+$rieng = 'D:\Trò chơi của tôi'
+New-Item -ItemType Directory -Force "$rieng\game" | Out-Null
+Set-Content "$rieng\game\tep-cua-toi.txt" 'của tôi' -Encoding utf8
+Kiem ((Chay $cu $rieng) -eq 0 -and (Test-Path "$rieng\MonikaPC.exe")) 'cài vào nơi tự chọn'
+Set-Content "$rieng\app\thu-vien-cu.jar" 'cũ'
+Kiem ((Chay $moi) -eq 0 -and (ThongTin).DisplayVersion -eq $PhienBan) 'nâng cấp ở nơi tự chọn'
+Kiem (-not (Test-Path "$rieng\app\thu-vien-cu.jar") -and (Test-Path "$rieng\MonikaPC.exe") -and -not (Test-Path $cho)) 'bản mới vào đúng nơi đã chọn, đã dọn thư viện cũ'
+[void](Chay "$rieng\unins000.exe")
+$con = @(Get-ChildItem $rieng -Recurse -File)
+Kiem ($con.Count -eq 1 -and $con[0].Name -eq 'tep-cua-toi.txt' -and -not (ThongTin)) 'gỡ xong chỉ còn tệp của người dùng'
+Kiem ((Get-Content $save -Encoding utf8) -eq 'save của người chơi') 'save vẫn còn nguyên'
 
 if ($loi) { Write-Host "LỖI: $($loi -join '; ')"; exit 1 }
 Write-Host 'ĐẠT: bộ cài'
