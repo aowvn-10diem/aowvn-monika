@@ -7,6 +7,7 @@ Bản Windows của AowVN Monika. Đặc tả: `docs/dac-ta/V213-monika-pc.md`. 
 - Lõi tải thêm: `goi-loi.py` tách từng lõi từ gói RetroArch đã ghim, kèm giấy phép và nguồn; workflow `publish-cores-windows.yml` đăng lên kho packs khi PM bấm chạy.
 - Workflow `monika-pc.yml` làm đủ các bước trên và tự mở game thử.
 - `pc/dong-goi/kiem-cua-so.ps1`: mở tệp `.exe` ở tỉ lệ 100 đến 200%, kiểm cỡ cửa sổ, màu thanh tiêu đề, F11 và chỗ đã nhớ. Ảnh ở artifact `monika-pc-anh-kiem`.
+- Bộ cài: `cai-dat.iss` (Inno Setup, có sẵn trên máy dựng của GitHub), cài cho riêng người dùng. `kiem-bo-cai.ps1` cài, nâng cấp và gỡ thử. Không bao giờ đổi `AppId`.
 
 Khung app: `Shell.kt` (thanh trái, phím tắt, tay cầm), `WindowPlace.kt` (chỗ và cỡ cửa sổ), `Windows.kt` (hàm của Windows). Màn mới: thêm vào `enum Page`. Ô bấm được dùng `Modifier.tap` để có sẵn chuột, phím và tay cầm.
 

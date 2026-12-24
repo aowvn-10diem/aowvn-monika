@@ -1,0 +1,97 @@
+# Dựng bộ cài rồi dùng như người dùng: bấm từng bước để cài bản cũ, nâng cấp khi app đang mở, gỡ. Save phải còn nguyên.
+param([string]$App, [string]$PhienBan, [string]$Ra, [string]$Anh)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+New-Item -ItemType Directory -Force $Ra, $Anh | Out-Null
+$loi = @()
+function Kiem($dat, $ten) { Write-Host "$(if ($dat) { 'ĐẠT' } else { 'LỖI' }): $ten"; if (-not $dat) { $script:loi += $ten } }
+function Dung($banSo, $noiRa, $nen) {
+  $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+  if (-not (Test-Path $iscc)) { throw 'Máy dựng không có Inno Setup 6' }
+  & $iscc /Qp "/DPhienBan=$banSo" "/DNguon=$App" "/DBieuTuong=$PWD\pc\build\monika.ico" "/DNen=$nen" "/O$noiRa" "$PSScriptRoot\cai-dat.iss" | Out-Host
+  if ($LASTEXITCODE) { throw "Không dựng được bộ cài $banSo" }
+  "$noiRa\MonikaPC-$banSo-cai-dat.exe"
+}
+function Chup($ten) {
+  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $a = [System.Drawing.Bitmap]::new($b.Width, $b.Height)
+  [System.Drawing.Graphics]::FromImage($a).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+  $a.Save("$Anh\$ten.png")
+}
+function CuaSoApp { Get-Process MonikaPC -ErrorAction Ignore | Where-Object MainWindowTitle -eq 'AowVN Monika' | Select-Object -First 1 }
+function ChoApp { for ($i = 0; $i -lt 60; $i++) { $p = CuaSoApp; if ($p) { Start-Sleep 4; return $p }; Start-Sleep -Milliseconds 500 } }
+function Chay($tep) { (Start-Process $tep -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru).ExitCode }
+function ThongTin { Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -eq 'AowVN Monika' }
+
+# Bấm qua từng trang như người dùng, ghi lại mọi chữ hiện ra.
+function BamCai($tep) {
+  Start-Process $tep | Out-Null
+  $goc = [System.Windows.Automation.AutomationElement]::RootElement
+  $moi = [System.Windows.Automation.Condition]::TrueCondition
+  $chu = [ordered]@{}; $trang = 0
+  for ($i = 0; $i -lt 240; $i++) {
+    Start-Sleep -Milliseconds 500
+    $cua = $goc.FindAll('Children', $moi) | Where-Object { $_.Current.Name -eq 'Cài đặt AowVN Monika' } | Select-Object -First 1
+    if (-not $cua) { if ($trang) { break } else { continue } }
+    try {
+      $o = @($cua.FindAll('Descendants', $moi) | Where-Object { -not $_.Current.IsOffscreen })
+      $o | ForEach-Object { if ($_.Current.Name) { $chu[$_.Current.Name] = 1 } }
+      $nut = $o | Where-Object { $_.Current.IsEnabled -and $_.Current.Name -match '^&?(Tiếp tục|Cài đặt|Hoàn tất)' -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' } | Select-Object -First 1
+      if ($nut) {
+        $trang++; Chup "bo-cai-$trang"
+        Write-Host "Trang $trang, bấm: $($nut.Current.Name)"
+        $nut.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Start-Sleep 1
+      }
+    } catch { Write-Host "Trang vừa đổi: $($_.Exception.Message)" }
+  }
+  $chu.Keys | ForEach-Object { Write-Host "  chữ: $_" }
+  Kiem ($trang -ge 3) "bấm qua $trang trang của bộ cài"
+  $anh = @($chu.Keys | Where-Object { $_ -match '\b(Setup|Next|Install|Finish|Cancel|Back|Browse|folder|Please|Launch|Select|will|click)\b' })
+  Kiem (-not $anh) "bộ cài toàn chữ Việt $($anh -join ' | ')"
+}
+
+$cu = Dung '0.0.1' "$env:RUNNER_TEMP\bo-cai-cu" 'zip/1'
+$moi = Dung $PhienBan $Ra 'lzma2/max'
+Write-Host "Bộ cài: $([math]::Round((Get-Item $moi).Length / 1MB)) MB"
+
+$cho = "$env:LOCALAPPDATA\Programs\AowVN Monika PC"
+$loiTat = "$([Environment]::GetFolderPath('Programs'))\AowVN Monika.lnk", "$([Environment]::GetFolderPath('Desktop'))\AowVN Monika.lnk"
+$save = "$env:LOCALAPPDATA\AowVN Monika PC\save\Zelda.srm"
+New-Item -ItemType Directory -Force (Split-Path $save) | Out-Null
+Set-Content $save 'save của người chơi' -Encoding utf8
+
+Write-Host '== Cài mới'
+BamCai $cu
+Kiem ((ThongTin).DisplayVersion -eq '0.0.1') 'Windows thấy bản 0.0.1 trong danh sách ứng dụng của riêng người dùng'
+Kiem (-not ($loiTat | Where-Object { -not (Test-Path $_) })) 'có lối tắt ở menu Start và màn hình nền'
+$p = ChoApp
+Kiem ($p -and $p.Path -eq "$cho\MonikaPC.exe") "cài xong app tự mở từ $($p.Path)"
+Chup 'app-da-cai'
+
+Write-Host '== Gỡ khi app đang mở thì phải dừng, không gỡ dở'
+[void](Chay "$cho\unins000.exe")
+Kiem ((Test-Path "$cho\MonikaPC.exe") -and (Test-Path "$cho\app\MonikaPC.cfg") -and (ThongTin)) 'app đang mở nên chưa gỡ gì'
+
+Write-Host '== Nâng cấp khi app đang mở'
+Set-Content "$cho\app\thu-vien-cu.jar" 'cũ'
+$ma = Chay $moi
+Kiem ($ma -eq 0) "nâng cấp xong, mã $ma"
+Kiem (@(ThongTin).Count -eq 1 -and (ThongTin).DisplayVersion -eq $PhienBan) "chỉ còn một bản, là $PhienBan"
+Kiem (-not (Test-Path "$cho\app\thu-vien-cu.jar")) 'dọn thư viện của bản cũ'
+$khac = Compare-Object (Get-ChildItem $App -Recurse -File | ForEach-Object { $_.FullName.Substring($App.Length) }) (Get-ChildItem $cho -Recurse -File | Where-Object Name -notlike 'unins*' | ForEach-Object { $_.FullName.Substring($cho.Length) })
+Kiem (-not $khac) "đủ tệp như bản .zip $($khac | Select-Object -First 5 | Out-String)"
+Start-Process $loiTat[0]
+$p = ChoApp
+Kiem ([bool]$p) 'mở được bản mới bằng lối tắt'
+if ($p) { [void]$p.CloseMainWindow(); [void]$p.WaitForExit(10000) }
+Get-Process MonikaPC -ErrorAction Ignore | Wait-Process -Timeout 10 -ErrorAction Ignore
+
+Write-Host '== Gỡ'
+[void](Chay "$cho\unins000.exe")
+Kiem (-not (Test-Path $cho)) "gỡ sạch thư mục cài $(Get-ChildItem $cho -Recurse -ErrorAction Ignore | Select-Object -First 5)"
+Kiem (-not (ThongTin) -and -not ($loiTat | Where-Object { Test-Path $_ })) 'không còn lối tắt và mục trong danh sách ứng dụng'
+Kiem ((Get-Content $save -Encoding utf8) -eq 'save của người chơi') 'save còn nguyên sau khi nâng cấp và gỡ'
+
+if ($loi) { Write-Host "LỖI: $($loi -join '; ')"; exit 1 }
+Write-Host 'ĐẠT: bộ cài'

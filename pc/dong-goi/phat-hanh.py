@@ -9,6 +9,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import zipfile
 from pathlib import Path
 
@@ -30,6 +31,10 @@ def version(gradle: str) -> tuple[str, int]:
     if not name or not code or int(code[1]) < 1:
         raise ValueError("pc/build.gradle.kts phải có tenPhienBan dạng 1.2.3 và maPhienBan từ 1 trở lên")
     return name[1], int(code[1])
+
+
+def setup_name(name: str) -> str:
+    return f"MonikaPC-{name}-cai-dat.exe"
 
 
 def check_newer(code: int, config: dict) -> None:
@@ -55,20 +60,25 @@ def check_app(app: Path, code: int, needed: tuple) -> list[Path]:
     return files
 
 
-def notes(name: str, code: int, archive: str, digest: str, commit: str) -> str:
+def notes(name: str, code: int, digests: dict[str, str], commit: str) -> str:
     tag = f"pc-v{name}"
     sample = json.dumps({"pcApp": {"latestVersionCode": code, "latestVersionName": name, "url": f"{REPO}/releases/tag/{tag}", "changelog": ""}}, indent=2, ensure_ascii=False)
+    setup, archive = setup_name(name), f"MonikaPC-{name}.zip"
+    sums = "\n".join(f"- `{file}`: `{digest}`" for file, digest in digests.items())
     return f"""# Monika PC {name}
 
 Bản Windows 64-bit của AowVN Monika.
 
-1. Tải `{archive}` và giải nén ra một thư mục.
-2. Mở `MonikaPC.exe`. Bản này chưa ký số nên Windows có thể hiện cảnh báo: bấm **Thông tin thêm** rồi **Vẫn chạy**.
-3. Đang dùng bản cũ thì giải nén bản mới rồi mở. Save và cài đặt vẫn giữ nguyên.
+1. Tải `{setup}` rồi mở. Không cần quyền quản trị.
+2. Bản này chưa ký số nên Windows có thể hiện cảnh báo: bấm **Thông tin thêm** rồi **Vẫn chạy**.
+3. Đang dùng bản cũ thì cứ cài đè lên. Save và cài đặt vẫn giữ nguyên, kể cả khi gỡ app.
+
+Không muốn cài thì tải `{archive}`, giải nén ra một thư mục rồi mở `MonikaPC.exe`.
 
 Gói không kèm game hay BIOS. Giấy phép của từng phần nằm trong thư mục `giay-phep`; mã nguồn của Monika ở [commit {commit[:8]}]({REPO}/tree/{commit}).
 
-SHA-256 của `{archive}`: `{digest}`
+SHA-256:
+{sums}
 
 <!-- PM: sau khi đăng, thêm vào config rồi tăng configVersion để app báo bản mới:
 {sample}
@@ -84,13 +94,23 @@ def write_zip(path: Path, app: Path, files: list[Path]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--app", type=Path, required=True, help="thư mục MonikaPC đã dựng")
-    parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--commit", required=True)
+    parser.add_argument("--version", action="store_true", help="chỉ in phiên bản")
+    parser.add_argument("--app", type=Path, help="thư mục MonikaPC đã dựng")
+    parser.add_argument("--installer", type=Path, help="thư mục chứa bộ cài đã dựng")
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--commit")
     args = parser.parse_args()
     root = HERE.parent.parent
     try:
         name, code = version((HERE.parent / "build.gradle.kts").read_text(encoding="utf-8"))
+        if args.version:
+            print(name)
+            return
+        if not (args.app and args.installer and args.out and args.commit):
+            parser.error("cần đủ --app, --installer, --out, --commit")
+        setup = args.installer / setup_name(name)
+        if not setup.is_file():
+            raise ValueError(f"thiếu bộ cài {setup.name}")
         check_newer(code, json.loads((root / "config/monika-config.json").read_text(encoding="utf-8")))
         files = check_app(args.app, code, cores())
     except ValueError as e:
@@ -98,13 +118,14 @@ def main() -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     archive = args.out / f"MonikaPC-{name}.zip"
     write_zip(archive, args.app, files)
-    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-    (args.out / f"SHA256SUMS-pc-v{name}.txt").write_text(f"{digest}  {archive.name}\n", encoding="utf-8")
-    (args.out / "ghi-chu.md").write_text(notes(name, code, archive.name, digest, args.commit), encoding="utf-8")
+    shutil.copy2(setup, args.out)
+    digests = {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in (args.out / setup.name, archive)}
+    (args.out / f"SHA256SUMS-pc-v{name}.txt").write_text("".join(f"{digest}  {file}\n" for file, digest in digests.items()), encoding="utf-8")
+    (args.out / "ghi-chu.md").write_text(notes(name, code, digests, args.commit), encoding="utf-8")
     if "GITHUB_OUTPUT" in os.environ:
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
             f.write(f"tag=pc-v{name}\n")
-    print(f"ĐẠT: {archive.name}, {archive.stat().st_size / 1e6:.0f} MB, {len(files)} tệp, SHA-256 {digest}")
+    print(f"ĐẠT: {archive.name}, {archive.stat().st_size / 1e6:.0f} MB, {len(files)} tệp; {setup.name}, {setup.stat().st_size / 1e6:.0f} MB")
 
 
 if __name__ == "__main__":

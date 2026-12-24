@@ -112,6 +112,11 @@ jobs:
           # Thư mục tạm có dấu như máy của người dùng tên có dấu: thư viện gọi hàm Windows giải nén tệp vào đây.
           $env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force 'D:\Người dùng\Bình Minh\Tạm').FullName
           pc\dong-goi\kiem-cua-so.ps1 -App 'D:\Máy tính\Monika thử' -DuLieu 'D:\Người dùng\Bình Minh' -Rom 'D:\thu\rom' -Ra "$PWD\pc\build\tu-kiem\cua-so"
+      - name: Dựng bộ cài, cài, nâng cấp rồi gỡ như người dùng
+        shell: pwsh
+        run: |
+          $ban = python pc/dong-goi/phat-hanh.py --version
+          pc\dong-goi\kiem-bo-cai.ps1 -App "$PWD\pc\build\compose\binaries\main\app\MonikaPC" -PhienBan $ban -Ra "$PWD\pc\build\bo-cai" -Anh "$PWD\pc\build\tu-kiem\bo-cai"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -124,4 +129,10 @@ jobs:
         with:
           name: MonikaPC-chay-thu
           path: pc/build/compose/binaries/main/app
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MonikaPC-bo-cai
+          path: pc/build/bo-cai
+          if-no-files-found: error
           retention-days: 14
