@@ -4,6 +4,7 @@ Bản Windows của AowVN Monika. Đặc tả: `docs/dac-ta/V213-monika-pc.md`. 
 
 - Test và chụp màn hình: `./gradlew -p pc test` (ảnh ở `pc/build/anh-chup`).
 - Đóng gói (chỉ trên Windows, cần Python, Pillow và 7z): `python pc/dong-goi/chuan-bi-retroarch.py` rồi `gradlew.bat -p pc createDistributable`.
+- Lõi tải thêm: `goi-loi.py` tách từng lõi từ gói RetroArch đã ghim, kèm giấy phép và nguồn; workflow `publish-cores-windows.yml` đăng lên kho packs khi PM bấm chạy.
 - Workflow `monika-pc.yml` làm đủ các bước trên và tự mở game thử.
 - `pc/dong-goi/kiem-cua-so.ps1`: mở tệp `.exe` ở tỉ lệ 100 đến 200%, kiểm cỡ cửa sổ, màu thanh tiêu đề, F11 và chỗ đã nhớ. Ảnh ở artifact `monika-pc-anh-kiem`.
 
