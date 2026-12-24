@@ -118,8 +118,8 @@ private fun app() {
         // Monika Pack: cạnh app có gói thì mở thẳng màn ghép, tới khi ghép xong hoặc người chơi đóng.
         var packs by remember { mutableStateOf(runCatching { PcPack.loadAll(PcPack.appDir()).takeUnless { all -> all.all { it.isDone(data) } }.orEmpty() }) }
         val library = remember { LibraryView() }
-        val feed = remember { HomeFeed(Feed(config.feed.url, data.cache), scope) }
-        var feedOn by remember { mutableStateOf(data.feedChoice ?: config.feed.enabled) }
+        val feed = remember { HomeFeed(Feed(config.feed.url, data.cache), scope, onError = { File(data.logs, "bai-viet.txt").writeText("$it\n") }) }
+        var feedOn by remember { mutableStateOf(data.feedOn(config.feed.enabled)) }
         fun turnFeed(on: Boolean) { feedOn = on; data.feedChoice = on }
 
         fun play(game: PcGame) {

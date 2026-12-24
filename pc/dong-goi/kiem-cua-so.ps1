@@ -102,7 +102,8 @@ Kiem ($a.Trai -eq $b.Trai -and $a.Phai -eq $b.Phai -and $a.Duoi -eq $b.Duoi) "Es
 Dong $p
 
 # Trang chủ với bài thật từ aow.vn. Mạng hay trang web hỏng không phải lỗi của app nên chỉ ghi chú, không làm đỏ.
-CaiDat @('baiViet=true')
+# Chưa chọn gì trong Cài đặt: bản chính chủ phải tự hiện bài.
+CaiDat @()
 $p = Mo '1'
 Start-Sleep 8
 $anh = Chup 'trang-chu'
@@ -111,7 +112,8 @@ for ($x = 240; $x -lt 1000; $x += 5) { for ($y = 60; $y -lt 380; $y += 5) { $mau
 $bai = Get-ChildItem "$DuLieu\AowVN Monika PC\bo-dem" -Filter 'feed-*.json' -ErrorAction Ignore
 $hinh = Get-ChildItem "$DuLieu\AowVN Monika PC\bo-dem\anh" -ErrorAction Ignore
 Write-Host "GHI CHÚ: Trang chủ tải $(@($bai).Count) danh sách, $(@($hinh).Count) ảnh, vùng thẻ lớn có $($mau.Count) màu"
-Get-Content "$Ra\loi-java.txt" -ErrorAction Ignore | Select-Object -First 20 | Write-Host
+Get-Content "$DuLieu\AowVN Monika PC\nhat-ky\bai-viet.txt", "$Ra\loi-java.txt" -ErrorAction Ignore | Select-Object -First 20 | Write-Host
+if (-not $bai) { curl.exe -sSL -m 20 -A MonikaPC -o NUL -w 'curl: HTTP %{http_code}, %{num_redirects} lần chuyển, tới %{url_effective}, %{size_download} byte\n' 'https://www.aow.vn/feeds/posts/summary?alt=json&max-results=3' 2>&1 | Write-Host }
 Dong $p
 
 if ($script:loi) { Write-Host "LỖI: $($script:loi -join '; ')"; exit 1 }

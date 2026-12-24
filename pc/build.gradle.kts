@@ -75,6 +75,8 @@ tasks.test {
 
 compose.desktop.application {
     mainClass = "vn.aow.monika.pc.MainKt"
+    // CI của kho chính đặt biến này; bản tự dựng thì không (V193: bài viết tắt mặc định).
+    if (System.getenv("MONIKA_CHINH_CHU") == "true") jvmArgs("-Dmonika.chinhChu=true")
     nativeDistributions {
         targetFormats(TargetFormat.Msi)
         packageName = "MonikaPC"
