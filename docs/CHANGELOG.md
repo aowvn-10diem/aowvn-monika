@@ -2,6 +2,14 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
+## [v0.8.32](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.32) (Bản thử)
+<!-- bien-tap: v0.8.32 -->
+> Phát hành ngày 24/12/2026 (UTC) dạng bản thử.
+
+- **Mới:** Bản ROM bị cắt bớt phần trống ở cuối, hoặc bị đệm thêm cho dài ra, nay vẫn ghép được bản Việt hóa nếu gói có ghi đủ mã kiểm tra. ROM gốc của bạn giữ nguyên. ([#935](https://github.com/aowvn-10diem/aowvn-monika/pull/935))
+- **Mới:** Khi chưa đúng bản ROM, Monika hiện mã CRC32 của tệp bạn đang có kèm nút chép, để bạn gửi cho người làm gói. ([#935](https://github.com/aowvn-10diem/aowvn-monika/pull/935))
+- Nội bộ: cập nhật cấu hình bản 0.8.31 ([#930](https://github.com/aowvn-10diem/aowvn-monika/pull/930)), bản PC thêm PS1, Dreamcast và 8 hệ máy nhẹ ([#922](https://github.com/aowvn-10diem/aowvn-monika/pull/922), [#926](https://github.com/aowvn-10diem/aowvn-monika/pull/926), [#929](https://github.com/aowvn-10diem/aowvn-monika/pull/929)), cập nhật thư viện dùng khi build ([#928](https://github.com/aowvn-10diem/aowvn-monika/pull/928)), ghi lại đề xuất vá từng tệp trong ROM NDS ([#934](https://github.com/aowvn-10diem/aowvn-monika/pull/934)).
+
 ## [v0.8.31](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.31) (Bản ổn định)
 <!-- bien-tap: v0.8.31 -->
 > Phát hành ngày 24/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 24/12/2026 (UTC).
