@@ -24,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import vn.aow.monika.library.BoxArts
 import java.awt.Desktop
 import java.awt.Dimension
 import java.io.File
@@ -55,7 +56,12 @@ private fun app() {
     val data = PcData()
     val retroArch = RetroArch(data = data)
     val config = PcCatalog.config
-    val images = Images(File(data.cache, "anh"))
+    val boxArt = config.boxArt
+    // Ảnh bìa có nhiều nguồn: nguồn đầu hỏng thì thử nguồn kế theo config.
+    val images = Images(File(data.cache, "anh")) { url ->
+        val urls = BoxArts.alternatives(boxArt.imageSources, url) ?: listOf(url)
+        urls.dropLast(1).firstNotNullOfOrNull { runCatching { Images.fetch(it) }.getOrNull() } ?: Images.fetch(urls.last())
+    }
     val plays = PlayLog(data)
     val screens = WindowPlace.screens()
     val place = WindowPlace.fit(data.window, screens)
@@ -120,6 +126,7 @@ private fun app() {
         val library = remember { LibraryView() }
         val feed = remember { HomeFeed(Feed(config.feed.url, data.cache), scope, onError = { File(data.logs, "bai-viet.txt").writeText("$it\n") }) }
         var feedOn by remember { mutableStateOf(data.feedOn(config.feed.enabled)) }
+        val covers = remember { Covers(File(data.dir, "anh-bia.json"), BoxArts(Covers.web, File(data.cache, "ten-anh-bia"), { boxArt }), config.systems, posts = Feed(config.feed.url, data.cache)::index) }
         fun turnFeed(on: Boolean) { feedOn = on; data.feedChoice = on }
 
         fun play(game: PcGame) {
@@ -155,9 +162,10 @@ private fun app() {
             LaunchedEffect(Unit) {
                 watchPads({ this@Window.window.isFocused && state.playing == null }, { shell.padConnected = it }, shell::onPad)
             }
+            LaunchedEffect(state.games, feedOn) { covers.resolve(state.games, feedOn) }
             MonikaTheme(dark) {
                 if (PackGate(packs, data, shell, ::play, onPatched = { state = state.copy(folders = data.gameDirs.map { it.path }); actions.rescan() }) { packs = Result.success(emptyList()) }) return@MonikaTheme
-                CompositionLocalProvider(LocalImages provides images) {
+                CompositionLocalProvider(LocalImages provides images, LocalCovers provides covers) {
                     ShellFrame(shell) { page ->
                         when (page) {
                             Page.HOME -> HomePage(config, state, plays, feed, feedOn, turnOnFeed = { turnFeed(true) }, openLibrary = { library.open = it?.file?.path; shell.page = Page.LIBRARY }, play = ::play)

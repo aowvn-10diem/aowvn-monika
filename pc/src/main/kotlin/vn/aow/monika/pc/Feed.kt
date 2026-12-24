@@ -43,7 +43,29 @@ class Feed(private val url: String, private val cacheDir: File, private val read
         return posts
     }
 
+    /** Mọi bài để tìm ảnh bìa cho game trong máy (khoảng 300 bài, 2 đến 3 lượt gọi), dùng lại trong một ngày. Mất mạng thì trả bản cũ. */
+    fun index(): List<Post>? {
+        val old = cached(INDEX)
+        if (old != null && System.currentTimeMillis() - file(INDEX).lastModified() < INDEX_TTL_MS) return old
+        val summary = url.trimEnd('/').replace("/posts/default", "/posts/summary")
+        val fresh = runCatching {
+            buildList {
+                for (page in 0 until INDEX_PAGES) {
+                    val posts = parse(read("$summary?alt=json&orderby=published&start-index=${page * INDEX_PAGE + 1}&max-results=$INDEX_PAGE"))
+                    addAll(posts)
+                    if (posts.size < INDEX_PAGE) break
+                }
+            }
+        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return old
+        runCatching { file(INDEX).replaceSafely { it.write(Json.encodeToString(fresh)) } }
+        return fresh
+    }
+
     companion object {
+        private const val INDEX = "index"
+        private const val INDEX_PAGE = 150
+        private const val INDEX_PAGES = 10
+        private const val INDEX_TTL_MS = 24L * 3600 * 1000
         private const val MAX_BYTES = 8 * 1024 * 1024
 
         fun parse(text: String): List<Post> {

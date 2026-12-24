@@ -2,6 +2,7 @@ package vn.aow.monika.pc
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import vn.aow.monika.config.BoxArtConfig
 import vn.aow.monika.config.HomeConfig
 
 /** Một hệ máy trong `config/monika-config.json` (cùng tệp với Android). */
@@ -13,6 +14,8 @@ data class PcSystem(
     val extensions: List<String> = emptyList(),
     /** Nhãn bài trên aow.vn của hệ này. */
     val labels: List<String> = emptyList(),
+    /** Kho ảnh bìa libretro-thumbnails của hệ này. */
+    val thumbnails: List<String> = emptyList(),
 )
 
 @Serializable
@@ -31,6 +34,7 @@ data class PcConfig(
     val home: HomeConfig = HomeConfig(),
     val feed: PcFeedConfig = PcFeedConfig(),
     val community: PcCommunity = PcCommunity(),
+    val boxArt: BoxArtConfig = BoxArtConfig(),
 )
 
 object PcCatalog {
