@@ -2,6 +2,13 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
+## [v0.8.31](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.31) (Bản thử)
+<!-- bien-tap: v0.8.31 -->
+> Phát hành ngày 24/12/2026 (UTC) dạng bản thử.
+
+- **Mới:** Một gói Việt hóa nhận được nhiều bản ROM của cùng một game (ví dụ bản Mỹ và bản châu Âu) nếu người làm gói thêm sẵn. Monika tự nhận bản bạn đang có, ghép xong tự kiểm lại, sai thì xóa. ([#923](https://github.com/aowvn-10diem/aowvn-monika/pull/923))
+- Nội bộ: cập nhật cấu hình bản 0.8.30 ([#919](https://github.com/aowvn-10diem/aowvn-monika/pull/919)), tách phần tìm ảnh bìa để bản PC dùng chung ([#911](https://github.com/aowvn-10diem/aowvn-monika/pull/911)), siết kiểm tra bản vá quá lớn khi gói khai cỡ ROM bằng 0 ([#923](https://github.com/aowvn-10diem/aowvn-monika/pull/923)).
+
 ## [v0.8.30](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.30) (Bản ổn định)
 <!-- bien-tap: v0.8.30 -->
 > Phát hành ngày 24/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 24/12/2026 (UTC).

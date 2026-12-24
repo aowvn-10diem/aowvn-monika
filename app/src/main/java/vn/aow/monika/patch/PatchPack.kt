@@ -183,7 +183,7 @@ object PatchPack {
             if (outputSize <= 0) throw PatchPackException("outputSize không hợp lệ.")
             if (patchFile != PATCHES) throw PatchPackException("patchFile của gói dạng 2 phải là $PATCHES.")
             if (discs.last() != 1) throw PatchPackException("Gói dạng 2 chưa hỗ trợ game nhiều đĩa.")
-            if (sources.any { suspiciousPatch(it.length, it.size ?: outputSize) }) {
+            if (sources.any { suspiciousPatch(it.length, it.size?.takeIf { s -> s > 0 } ?: outputSize) }) {
                 throw PatchPackException("Gói này có bản vá lớn bất thường nên Monika không dùng.")
             }
         }

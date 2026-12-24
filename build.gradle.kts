@@ -55,6 +55,15 @@ subprojects {
     }
 }
 
+// Dependabot 75: module thư viện còn phân giải guava cũ (acra-http của `:j2me`, Robolectric của `:reader`, nền chạy test
+// của AGP). APK đã được `:app` ghim; khối này ghim nốt mọi module để cây phụ thuộc gửi lên GitHub không còn bản lỗi.
+subprojects {
+    val guava = rootProject.the<VersionCatalogsExtension>().named("libs").findVersion("guava").get().requiredVersion
+    configurations.configureEach {
+        resolutionStrategy.force("com.google.guava:guava:$guava")
+    }
+}
+
 // V212 PR 2b: mỗi lõi bản Google Play là một module Play Feature Delivery `:playcore_<lõi>` (thư mục
 // `playcores/<lõi>/`, chỉ có manifest; tải khi người chơi mở hệ đó). settings.gradle.kts chỉ include các module này
 // khi dựng bản Play với `-Pmonika.playModules=true`, nên build GitHub/debug/CI thường không đổi, không chậm thêm.

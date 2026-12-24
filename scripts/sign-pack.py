@@ -16,11 +16,25 @@ from pathlib import Path
 DOMAIN = b"monika-pack-sig-v1\n"
 PREFIX = "monika-sig:v1:"
 MAX_BYTES = 257 * 1024 * 1024
+MAX_PLAIN_PATCH = 8 * 1024 * 1024
 
 _spec = importlib.util.spec_from_file_location("sign_config", Path(__file__).with_name("sign-config.py"))
 sign_config = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sign_config)
 sign_config.ENV_KEY = "PACK_ED25519_PRIVKEY"  # load_seed() đọc biến này, không đụng khóa config
+
+
+def check_sizes(manifest, patch_bytes):
+    """Không ký bản vá lớn bất thường (hơn 8 MB và hơn 50% cỡ ROM): có thể chứa gần cả game."""
+    sources = manifest.get("sources") or []
+    multi = manifest.get("formatVersion") == 2
+    for source in sources:
+        length = source.get("length", 0) if multi else patch_bytes
+        if multi and not 0 <= source.get("offset", -1) <= patch_bytes - length:
+            raise SystemExit("đoạn vá nằm ngoài patches.bin")
+        rom_size = source.get("size") or manifest.get("outputSize") or 0
+        if length > MAX_PLAIN_PATCH and rom_size > 0 and length > rom_size // 2:
+            raise SystemExit("bản vá lớn bất thường (hơn 8 MB và hơn nửa game): không ký")
 
 
 def read_manifest(path):
@@ -40,11 +54,16 @@ def read_manifest(path):
             if manifest.get("patchFile") != patch_name:
                 raise SystemExit("patchFile không khớp tệp trong gói")
             digest = hashlib.sha256()
+            total = 0
             with z.open(patch_name) as f:
                 while block := f.read(65536):
+                    total += len(block)
+                    if total > MAX_BYTES:
+                        raise SystemExit("gói quá lớn")
                     digest.update(block)
             if digest.hexdigest() != str(manifest.get("patchSha256", "")).lower():
                 raise SystemExit("patchSha256 không khớp tệp bản vá")
+            check_sizes(manifest, total)
     except (zipfile.BadZipFile, ValueError) as error:
         raise SystemExit(f"gói hỏng: {error}")
     return raw

@@ -27,6 +27,7 @@ from pathlib import Path
 ASSET = "assets/monika-pack.json"
 PATCH_DIR = "assets/monika-patch/"
 MARKER = PATCH_DIR + "ho-tro.txt"  # app đọc được tệp vá nằm trong APK thì có tệp này
+MARKER_V2 = PATCH_DIR + "goi-2.txt"  # app ghép được gói dạng 2: nhiều bản ROM, mỗi bản một tệp vá (V214)
 CONFIG = Path(__file__).resolve().parents[1] / "config/monika-config.json"
 MAX_PACK_BYTES = 64 * 1024
 MAX_PATCH_BYTES = 256 * 1024 * 1024
@@ -35,6 +36,8 @@ MAX_PATCH_SECONDS = 600
 # Đầu tệp của các định dạng app áp được (PatchFormats.detect). Tệp khác, gồm ROM và trang web, bị từ chối.
 PATCH_MAGICS = (b"PATCH", b"BPS1", b"UPS1", b"\xd6\xc3\xc4", b"PPF10", b"PPF20", b"PPF30", b"APS1", b"NINJA2")
 MAX_ENTRIES = 16
+MAX_ROMS = 16  # số bản ROM của một mục dạng 2, kể cả bản chính
+MAX_PLAIN_PATCH = 8 * 1024 * 1024
 MAX_TEXT = 256
 
 # Bản sao của MonikaConfig.kt; test-build-pack.py báo đỏ khi hai bên lệch nhau.
@@ -52,6 +55,8 @@ PATH_PREFIXES = {
 }
 
 ENTRY_KEYS = {"id", "title", "system", "romCrc32", "romSha1", "romSize", "patchUrl", "patchSha256", "version", "note", "romRegion"}
+MULTI_KEYS = {"outputSha1", "outputSize", "otherRoms"}
+ROM_KEYS = {"romCrc32", "romSha1", "romSize", "romRegion", "patchUrl", "patchSha256"}
 ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 
 
@@ -107,15 +112,25 @@ def system_ids(config: dict) -> set[str]:
     return {s["id"] for s in config.get("systems", [])}
 
 
-def check_entry(entry: object, systems: set[str]) -> dict:
+def suspicious_patch(patch_bytes: int, rom_size: int) -> bool:
+    """Bản vá lớn bất thường (có thể chứa gần cả game): hơn 8 MB và hơn 50% cỡ ROM. Cùng luật với app."""
+    return patch_bytes > MAX_PLAIN_PATCH and rom_size > 0 and patch_bytes > rom_size // 2
+
+
+def rom_list(entry: dict) -> list[dict]:
+    """Mọi bản ROM của một mục: bản chính rồi các bản trong otherRoms."""
+    return [entry, *entry.get("otherRoms", [])]
+
+
+def check_entry(entry: object, systems: set[str], version: int = 1) -> dict:
     if not isinstance(entry, dict):
         raise PackError("mỗi mục patches phải là một đối tượng")
-    extra = set(entry) - ENTRY_KEYS
+    extra = set(entry) - ENTRY_KEYS - (MULTI_KEYS if version == 2 else set())
     if extra:
         raise PackError(f"trường lạ: {', '.join(sorted(extra))}")
 
-    def text(key: str, required: bool = False, limit: int = MAX_TEXT) -> str:
-        value = entry.get(key, "")
+    def text(key: str, required: bool = False, limit: int = MAX_TEXT, where: dict = entry) -> str:
+        value = where.get(key, "")
         if not isinstance(value, str) or len(value) > limit or re.search(r"[\x00-\x1f]", value):
             raise PackError(f"trường {key} sai kiểu, quá dài hoặc có ký tự điều khiển")
         if required and not value.strip():
@@ -128,37 +143,57 @@ def check_entry(entry: object, systems: set[str]) -> dict:
     text("title", True)
     if text("system", True) not in systems:
         raise PackError(f"hệ máy {entry['system']!r} không có trong config")
-    if not re.fullmatch(r"[0-9a-fA-F]{8}", text("romCrc32", True)):
-        raise PackError("romCrc32 phải đúng 8 ký tự hex")
-    if not re.fullmatch(r"(?:[0-9a-fA-F]{40})?", text("romSha1")):
-        raise PackError("romSha1 phải đúng 40 ký tự hex")
-    size = entry.get("romSize", 0)
-    if not isinstance(size, int) or isinstance(size, bool) or not 0 <= size < 2 ** 63:
-        raise PackError("romSize phải là số nguyên không âm")
-    problem = link_problem(text("patchUrl", True, 2048))
-    if problem:
-        raise PackError(f"patchUrl: {problem}")
-    if not re.fullmatch(r"[0-9a-fA-F]{64}", text("patchSha256", True)):
-        raise PackError("patchSha256 phải đúng 64 ký tự hex")
+    def number(key: str, where: dict) -> int:
+        value = where.get(key, 0)
+        if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value < 2 ** 63:
+            raise PackError(f"{key} phải là số nguyên không âm")
+        return value
+
+    def rom(where: dict) -> None:
+        if not re.fullmatch(r"[0-9a-fA-F]{8}", text("romCrc32", True, where=where)):
+            raise PackError("romCrc32 phải đúng 8 ký tự hex")
+        if not re.fullmatch(r"(?:[0-9a-fA-F]{40})?", text("romSha1", where=where)):
+            raise PackError("romSha1 phải đúng 40 ký tự hex")
+        number("romSize", where)
+        problem = link_problem(text("patchUrl", True, 2048, where))
+        if problem:
+            raise PackError(f"patchUrl: {problem}")
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", text("patchSha256", True, where=where)):
+            raise PackError("patchSha256 phải đúng 64 ký tự hex")
+        text("romRegion", where=where)
+
+    rom(entry)
     text("version")
     text("note")
-    text("romRegion")
+    if MULTI_KEYS & set(entry):
+        if not re.fullmatch(r"[0-9a-fA-F]{40}", text("outputSha1", True)):
+            raise PackError("outputSha1 phải đúng 40 ký tự hex")
+        if number("outputSize", entry) <= 0:
+            raise PackError("thiếu outputSize (cỡ ROM kết quả)")
+        others = entry.get("otherRoms", [])
+        if not isinstance(others, list) or len(others) >= MAX_ROMS:
+            raise PackError(f"otherRoms tối đa {MAX_ROMS - 1} bản")
+        for other in others:
+            if not isinstance(other, dict) or set(other) - ROM_KEYS:
+                raise PackError("mỗi mục otherRoms chỉ gồm " + ", ".join(sorted(ROM_KEYS)))
+            rom(other)
     return entry
 
 
 def check_pack(pack: object, config: dict) -> dict:
     if not isinstance(pack, dict) or set(pack) - {"formatVersion", "patches"}:
         raise PackError("monika-pack.json chỉ gồm formatVersion và patches")
-    if pack.get("formatVersion", 1) != 1:
-        raise PackError("formatVersion phải là 1")
+    version = pack.get("formatVersion", 1)
+    if version not in (1, 2):
+        raise PackError("formatVersion phải là 1 hoặc 2")
     patches = pack.get("patches")
     if not isinstance(patches, list) or not 1 <= len(patches) <= MAX_ENTRIES:
         raise PackError(f"patches cần từ 1 đến {MAX_ENTRIES} mục")
     systems = system_ids(config)
-    entries = [check_entry(e, systems) for e in patches]
+    entries = [check_entry(e, systems, version) for e in patches]
     if len({e["id"] for e in entries}) != len(entries):
         raise PackError("id bị trùng")
-    return {"formatVersion": 1, "patches": entries}
+    return {"formatVersion": version, "patches": entries}
 
 
 class _HttpsRedirect(urllib.request.HTTPRedirectHandler):
@@ -244,17 +279,18 @@ def prepare(value: str, config: dict, fetcher=fetch, patch_fetcher=fetch_patch, 
             mask=lambda url: None) -> bytes:
     """Kiểm gói và tải từng tệp vá. Kết quả chỉ giữ patchUrl là link công khai app tải được; link khác bị bỏ."""
     pack = check_pack(resolve(value, config, fetcher), config)
-    for entry in pack["patches"]:
-        mask(entry["patchUrl"])
-        mask(direct_link(entry["patchUrl"]))
+    roms = [(entry, rom) for entry in pack["patches"] for rom in rom_list(entry)]
+    for _, rom in roms:
+        mask(rom["patchUrl"])
+        mask(direct_link(rom["patchUrl"]))
     out = patches
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
     total = 0
-    for entry in pack["patches"]:
+    for entry, rom in roms:
         digest = hashlib.sha256()
         head = bytearray()
-        wanted = entry["patchSha256"].lower()
+        wanted = rom["patchSha256"].lower()
         part = None if out is None else out / (wanted + ".part")
         size = 0
         with open(os.devnull if part is None else part, "wb") as sink:
@@ -265,7 +301,7 @@ def prepare(value: str, config: dict, fetcher=fetch, patch_fetcher=fetch_patch, 
                 head.extend(block[:8 - len(head)])
                 sink.write(block)
 
-            patch_fetcher(direct_link(entry["patchUrl"]), MAX_PATCH_BYTES, take)
+            patch_fetcher(direct_link(rom["patchUrl"]), MAX_PATCH_BYTES, take)
         total += size
         if total > MAX_TOTAL_PATCH_BYTES:
             raise PackError(f"tổng các tệp vá quá lớn (tối đa {MAX_TOTAL_PATCH_BYTES // (1024 * 1024)} MB)")
@@ -273,27 +309,43 @@ def prepare(value: str, config: dict, fetcher=fetch, patch_fetcher=fetch_patch, 
             raise PackError(f"{entry['id']}: tệp tại patchUrl không khớp patchSha256")
         if not bytes(head).startswith(PATCH_MAGICS):
             raise PackError(f"{entry['id']}: tệp tại patchUrl không phải bản vá IPS/BPS/UPS/xdelta/PPF/APS/RUP")
+        if suspicious_patch(size, rom.get("romSize") or entry.get("outputSize", 0)):
+            raise PackError(f"{entry['id']}: bản vá lớn bất thường (hơn 8 MB và hơn nửa game), có thể chứa gần cả game")
         if part is not None:
             part.replace(out / wanted)
-    public = [{k: v for k, v in e.items() if k != "patchUrl" or url_problem(v) is None} for e in pack["patches"]]
-    return pack_bytes(public)
+    public = without_links(pack["patches"], lambda url: url_problem(url) is not None)
+    return pack_bytes(public, pack["formatVersion"])
 
 
-def pack_bytes(entries: list[dict]) -> bytes:
-    data = json.dumps({"formatVersion": 1, "patches": entries}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+def without_links(entries: list[dict], drop) -> list[dict]:
+    """Bỏ patchUrl (cả trong otherRoms) khi drop(url) đúng."""
+    def strip(value: dict) -> dict:
+        return {k: v for k, v in value.items() if k != "patchUrl" or not drop(v)}
+
+    out = []
+    for entry in entries:
+        kept = strip(entry)
+        if "otherRoms" in kept:
+            kept["otherRoms"] = [strip(r) for r in kept["otherRoms"]]
+        out.append(kept)
+    return out
+
+
+def pack_bytes(entries: list[dict], version: int = 1) -> bytes:
+    data = json.dumps({"formatVersion": version, "patches": entries}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if len(data) > MAX_PACK_BYTES:
         raise PackError("monika-pack.json vượt 64 KB")
     return data
 
 
-def public_pack(entries: list[dict]) -> bytes:
+def public_pack(entries: list[dict], version: int = 1) -> bytes:
     """monika-pack.json đi kèm tệp vá: không còn link nào."""
-    return pack_bytes([{k: v for k, v in e.items() if k != "patchUrl"} for e in entries])
+    return pack_bytes(without_links(entries, lambda url: True), version)
 
 
 def copy_patches(entries: list[dict], patches: Path, folder: Path) -> list[str]:
     """Chép tệp vá đã kiểm vào [folder]/monika-patch/, kiểm lại SHA-256. Trả về tên tệp đã chép."""
-    names = sorted({e["patchSha256"].lower() for e in entries})
+    names = sorted({r["patchSha256"].lower() for e in entries for r in rom_list(e)})
     (folder / "monika-patch").mkdir(parents=True, exist_ok=True)
     for sha in names:
         source = patches / sha
@@ -307,9 +359,10 @@ def add_to_pc(pack: Path, patches: Path, app: Path) -> None:
     """Đặt gói cạnh MonikaPC.exe: monika-pack.json và monika-patch/<sha256>."""
     if not app.is_dir():
         raise PackError(f"không thấy thư mục app {app.name}")
-    entries = json.loads(pack.read_bytes())["patches"]
+    content = json.loads(pack.read_bytes())
+    entries = content["patches"]
     copy_patches(entries, patches, app)
-    (app / "monika-pack.json").write_bytes(public_pack(entries))
+    (app / "monika-pack.json").write_bytes(public_pack(entries, content.get("formatVersion", 1)))
 
 
 def inject(apk: Path, pack: Path, out: Path, patches: Path | None = None) -> bytes:
@@ -321,14 +374,17 @@ def inject(apk: Path, pack: Path, out: Path, patches: Path | None = None) -> byt
         names = set(z.namelist())
     if ASSET in names:
         raise PackError("APK gốc đã có sẵn monika-pack.json")
-    entries = json.loads(pack.read_bytes())["patches"]
+    content = json.loads(pack.read_bytes())
+    entries, version = content["patches"], content.get("formatVersion", 1)
     embed = patches is not None and MARKER in names
+    if version == 2 and not (embed and MARKER_V2 in names):
+        raise PackError("bản app chính thức mới nhất chưa ghép được gói nhiều bản ROM (dạng 2). Chờ bản app mới")
     if not embed:
         missing = [e["id"] for e in entries if url_problem(e.get("patchUrl", ""))]
         if missing:
             raise PackError(f"{', '.join(missing)}: bản app chính thức mới nhất chưa đọc được tệp vá trong gói. "
                             "Đăng tệp vá lên GitHub của aowvn-10diem hoặc aow.vn, hoặc chờ bản app mới")
-    data = public_pack(entries) if embed else pack.read_bytes()
+    data = public_pack(entries, version) if embed else pack.read_bytes()
     added = [ASSET]
     out = out.resolve()
     shutil.copyfile(apk, out)
