@@ -32,6 +32,11 @@ Có hai loại gói:
 
 Lượt chạy đỏ thì dòng lỗi đầu tiên nói rõ lý do, thường là đường dẫn sai hoặc tệp đã đăng khác tệp đã chọn. Tệp vá tối đa 256 MB mỗi tệp, 512 MB cả gói.
 
+## Một gói cho nhiều bản game (USA, Europe, Rev 1…)
+Làm cho mỗi bản game gốc một tệp vá, **tất cả phải ra cùng một ROM Việt hóa**. Người chơi có bản nào trong số đó cũng ghép được. Trang tạo gói bản mới có nút **Thêm bản ROM khác**, tự ghép thử từng tệp vá và chỉ tạo gói khi mọi kết quả giống hệt nhau (IPS, BPS, UPS, xdelta). Một mục nhận tối đa 16 bản.
+- Cần app bản mới hơn 0.8.30; app cũ mở gói `.monikapatch` loại này sẽ báo cần cập nhật.
+- Tệp vá hơn 8 MB **và** hơn nửa cỡ game bị từ chối, vì có thể chứa gần cả game: hãy làm lại bản vá từ đúng bản gốc đó.
+
 ## Người chơi thấy gì
 Cài APK (kể cả chưa từng có Monika), mở app là vào màn **Ghép bản Việt hóa** của game và bấm **Ghép ngay**. Cần có sẵn game gốc trong máy: bấm **Tự động tìm game** để app tự tìm, game để nguyên tệp `.zip`, `.rar`, `.7z` cũng được, hoặc chọn thẳng tệp. Chưa ghép xong thì lần mở sau app lại vào màn này.
 

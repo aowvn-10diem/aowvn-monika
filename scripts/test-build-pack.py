@@ -36,6 +36,54 @@ def fake(url, limit, sink):
 
 
 class BuildPackTest(unittest.TestCase):
+    def test_pack_with_several_roms(self):
+        europe = b"PATCHEUROPE"
+        multi = entry(outputSha1="c" * 40, outputSize=16,
+                      otherRoms=[{"romCrc32": "55667788", "romSize": 16, "romRegion": "Europe",
+                                  "patchUrl": URL + "2", "patchSha256": hashlib.sha256(europe).hexdigest()}])
+        value = json.dumps({"formatVersion": 2, "patches": [multi]})
+
+        def two(url, limit, sink):
+            sink(europe if url.endswith("2") else PATCH)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            data = bp.prepare(value, CONFIG, two, patch_fetcher=two, patches=tmp / "va")
+            self.assertEqual(json.loads(data)["formatVersion"], 2)
+            self.assertEqual(len(list((tmp / "va").iterdir())), 2)
+            (tmp / "p.json").write_bytes(data)
+            app = tmp / "app"
+            app.mkdir()
+            bp.add_to_pc(tmp / "p.json", tmp / "va", app)
+            written = json.loads((app / "monika-pack.json").read_text(encoding="utf-8"))
+            self.assertEqual(written["formatVersion"], 2)
+            self.assertNotIn("patchUrl", json.dumps(written))
+            self.assertEqual(len(list((app / "monika-patch").iterdir())), 2)
+            # APK chỉ đọc gói dạng 1 thì không dựng.
+            apk = tmp / "cu.apk"
+            with zipfile.ZipFile(apk, "w") as z:
+                z.writestr(bp.MARKER, "x")
+            with self.assertRaisesRegex(bp.PackError, "dạng 2"):
+                bp.inject(apk, tmp / "p.json", tmp / "ra.apk", tmp / "va")
+            if shutil.which("zip"):
+                with zipfile.ZipFile(apk, "a") as z:
+                    z.writestr(bp.MARKER_V2, "x")
+                bp.inject(apk, tmp / "p.json", tmp / "ra.apk", tmp / "va")
+                with zipfile.ZipFile(tmp / "ra.apk") as z:
+                    self.assertEqual(sum(n.startswith(bp.PATCH_DIR) for n in z.namelist()), 4)
+
+        self.fails(text(multi), "trường lạ")
+        self.fails(value.replace("c" * 40, "c"), "outputSha1", fetcher=two)
+        self.fails(value, "không khớp patchSha256")
+
+    def test_refuses_suspiciously_large_patch(self):
+        big = b"PATCH" + bytes(bp.MAX_PLAIN_PATCH)
+
+        def large(url, limit, sink):
+            sink(big)
+
+        self.fails(text(entry(patchSha256=hashlib.sha256(big).hexdigest())), "lớn bất thường", fetcher=large)
+
     def fails(self, value, message, config=CONFIG, fetcher=fake):
         with self.assertRaisesRegex(bp.PackError, message):
             bp.prepare(value, config, fetcher, patch_fetcher=fetcher)
