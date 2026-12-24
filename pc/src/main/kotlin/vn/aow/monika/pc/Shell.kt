@@ -96,6 +96,12 @@ class Shell(private val actions: ShellActions) {
         internal set
     var padConnected by mutableStateOf(false)
 
+    /** Trang đang mở xử lý Esc và nút B trước, vd. đóng trang game; trả false thì về Trang chủ. */
+    internal var onBack: (() -> Boolean)? = null
+
+    /** Ctrl+F: đưa con trỏ vào ô tìm của trang đang mở. */
+    internal var onFind: (() -> Unit)? = null
+
     internal var focusManager: FocusManager? = null
     internal var hasFocus = false
     internal val content = FocusRequester()
@@ -119,6 +125,7 @@ class Shell(private val actions: ShellActions) {
                 return false
             }
             e.key == Key.O -> actions.pickFolder()
+            e.key == Key.F -> { page = Page.LIBRARY; onFind?.invoke() }
             e.key == Key.Tab -> turnPage(if (e.isShiftPressed) -1 else 1)
             e.key in PAGE_KEYS -> page = Page.entries[PAGE_KEYS.indexOf(e.key)]
             else -> return false
@@ -167,7 +174,7 @@ class Shell(private val actions: ShellActions) {
     }
 
     private fun back() {
-        if (!actions.leaveFullscreen()) page = Page.HOME
+        if (!actions.leaveFullscreen() && onBack?.invoke() != true) page = Page.HOME
     }
 
     private fun turnPage(step: Int) {

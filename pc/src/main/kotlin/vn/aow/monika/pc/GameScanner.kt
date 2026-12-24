@@ -5,7 +5,10 @@ import java.io.File
 import java.util.zip.ZipFile
 
 /** @param inZip tên tệp game nằm trong [file] khi [file] là .zip; null khi [file] chính là tệp game. */
-data class PcGame(val title: String, val system: PcSystem, val file: File, val inZip: String? = null)
+data class PcGame(val title: String, val system: PcSystem, val file: File, val inZip: String? = null) {
+    /** Lúc tệp được chép vào máy hoặc sửa lần cuối. */
+    val added: Long by lazy { file.lastModified() }
+}
 
 /**
  * Nhiều chương trình nén trên Windows ghi tên tệp bằng bảng mã cũ; đọc theo UTF-8 mặc định thì Java từ chối cả tệp nén.
@@ -17,10 +20,14 @@ internal fun openZip(file: File) = ZipFile(file, Charsets.ISO_8859_1)
 object GameScanner {
     private const val MAX_DEPTH = 6
 
-    fun scan(root: File, systems: List<PcSystem> = PcCatalog.systems): List<PcGame> =
-        root.walkTopDown().maxDepth(MAX_DEPTH)
-            .onEnter { !it.isHidden || it == root }
+    fun scan(root: File, systems: List<PcSystem> = PcCatalog.systems): List<PcGame> = scan(listOf(root), systems)
+
+    /** Thư mục lồng nhau thì mỗi tệp chỉ tính một lần; thư mục không còn (ổ rời đã rút) thì bỏ qua. */
+    fun scan(roots: List<File>, systems: List<PcSystem> = PcCatalog.systems): List<PcGame> =
+        roots.asSequence().filter { it.isDirectory }
+            .flatMap { root -> root.walkTopDown().maxDepth(MAX_DEPTH).onEnter { !it.isHidden || it == root } }
             .filter { it.isFile }
+            .distinctBy { it.absolutePath }
             .mapNotNull { gameOf(it, systems) }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
             .toList()

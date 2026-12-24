@@ -51,6 +51,7 @@ class HomeTest {
     @Test fun parsesBloggerFeed() {
         val post = Feed.parse(json(1)).single()
         assertEquals(Post("0", "Pokemon Fire Red", "2026-12-10T05:49:26.000+07:00", "http://www.aow.vn/2026/12/0.html", listOf("Game NDS Việt Hóa"), "https://blogger.googleusercontent.com/img/0/s72-c/a.jpg"), post)
+        assertEquals("bài trùng mã làm kệ văng", 2, Feed.parse("""{"feed":{"entry":[${entry(1, "a")},${entry(1, "b")},${entry(2, "a")}]}}""").size)
         assertEquals("feed không có bài", emptyList<Post>(), Feed.parse("""{"feed":{}}"""))
         assertTrue(runCatching { Feed.parse("<html>bảo trì</html>") }.exceptionOrNull() is IOException)
         assertEquals("NDS", shortLabel("Game NDS Việt Hóa"))
@@ -148,6 +149,11 @@ class HomeTest {
         assertEquals(1, calls)
         assertNull(Images(dir) { "không phải ảnh".toByteArray() }.load("https://x/b"))
         assertEquals("ảnh hỏng không được lưu", 1, dir.list()!!.size)
+        dir.listFiles()!!.single().writeText("ghi dở lúc tắt máy")
+        assertNotNull("tệp hỏng thì tải lại", Images(dir) { calls++; picture(1) }.load("https://x/a"))
+        assertEquals(2, calls)
+        assertNotNull(Images(dir) { throw IOException() }.load("https://x/a"))
+        assertEquals("không sót tệp tạm", 1, dir.list()!!.size)
         Images(dir).trim(max = 10)
         assertEquals(0, dir.list()!!.size)
     }
@@ -169,7 +175,7 @@ class HomeTest {
         val content: @Composable () -> Unit = {
             MonikaTheme(dark) {
                 CompositionLocalProvider(LocalImages provides images) {
-                    ShellFrame(shell) { HomePage(config, LibraryState("D:\\Game", games), plays, feed, feedOn, {}, {}, {}, {}) }
+                    ShellFrame(shell) { HomePage(config, LibraryState(listOf("D:\\Game"), games), plays, feed, feedOn, {}, {}, {}, {}) }
                 }
             }
         }

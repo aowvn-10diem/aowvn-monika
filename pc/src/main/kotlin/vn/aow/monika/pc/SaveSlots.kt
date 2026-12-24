@@ -51,6 +51,15 @@ class SaveSlots(private val data: PcData) {
         return slot
     }
 
+    /** Các tệp save và save nhanh hiện có của [game], mới nhất trước. Chưa chơi lần nào trên bản này thì xem chỗ chung. */
+    fun filesOf(game: PcGame): List<File> {
+        val slot = synchronized(this) { load().find { it.path == game.file.absolutePath } }?.slot.orEmpty()
+        return listOf(data.saves, data.states).flatMap { root -> filesOf(game.saveName, File(root, slot)) }.sortedByDescending { it.lastModified() }
+    }
+
+    /** Tên save là tên game, rồi tới dấu chấm: Zelda.srm, Zelda.state1, Zelda.state.png. */
+    private fun filesOf(name: String, dir: File) = dir.listFiles { f -> f.isFile && f.name.lowercase().startsWith("$name.") }.orEmpty().toList()
+
     /** Tính mã băm còn thiếu của [game], gọi lúc game đang chạy để người chơi không phải chờ. Tệp đã đổi nội dung thì tính lại. */
     fun remember(game: PcGame) {
         val path = game.file.absolutePath
@@ -74,8 +83,7 @@ class SaveSlots(private val data: PcData) {
     /** Chép save và save nhanh của [name]; không bao giờ đè lên tệp đã có. */
     private fun copy(name: String, from: String, to: String) {
         for (root in listOf(data.saves, data.states)) {
-            // Tên save là tên game, rồi tới dấu chấm: Zelda.srm, Zelda.state1, Zelda.state.png.
-            File(root, from).listFiles { f -> f.isFile && f.name.lowercase().startsWith("$name.") }?.forEach {
+            filesOf(name, File(root, from)).forEach {
                 val target = File(File(root, to).apply { mkdirs() }, it.name)
                 if (!target.exists()) it.copyTo(target)
             }

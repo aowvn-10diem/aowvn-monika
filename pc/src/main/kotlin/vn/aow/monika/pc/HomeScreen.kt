@@ -58,7 +58,8 @@ class HomeActions(
     val openPost: (Post) -> Unit,
     val openLabel: (String?) -> Unit,
     val openChannel: (PcChannel) -> Unit,
-    val openLibrary: () -> Unit,
+    /** Mở Thư viện, vào thẳng trang của game nếu có. */
+    val openLibrary: (PcGame?) -> Unit,
     val play: (PcGame) -> Unit,
 )
 
@@ -126,8 +127,8 @@ private fun LazyListScope.section(section: HomeSection, ui: HomeUi, latest: Home
             }
         }
         "unplayed" -> if (ui.unplayed.isNotEmpty()) item(key = "unplayed") {
-            Shelf(title("Có trong máy, chưa chơi"), "Thư viện", actions.openLibrary) {
-                items(ui.unplayed, key = { it.file.path }) { g -> GameCover(g, !ui.playing) { actions.play(g) } }
+            Shelf(title("Có trong máy, chưa chơi"), "Thư viện", { actions.openLibrary(null) }) {
+                items(ui.unplayed, key = { it.file.path }) { g -> GameCover(g) { actions.openLibrary(g) } }
             }
         }
         "community" -> if (ui.channels.isNotEmpty()) item(key = "community") { Community(title("Cộng đồng AowVN"), ui.channels, actions.openChannel) }
@@ -256,9 +257,9 @@ private fun PostShelf(title: String, posts: List<Post>?, style: ShelfStyle, onOp
 }
 
 @Composable
-private fun CardFrame(width: Dp, ratio: Float, title: String, subtitle: String, titleLines: Int, onClick: (() -> Unit)?, enabled: Boolean = true, image: @Composable () -> Unit) {
+private fun CardFrame(width: Dp, ratio: Float, title: String, subtitle: String, titleLines: Int, onClick: (() -> Unit)?, image: @Composable () -> Unit) {
     val c = Monika.colors
-    Column(Modifier.then(if (onClick != null) Modifier.tap(Radius.medium, label = title, enabled = enabled, onClick = onClick) else Modifier).padding(CARD_PAD).width(width)) {
+    Column(Modifier.then(if (onClick != null) Modifier.tap(Radius.medium, label = title, onClick = onClick) else Modifier).padding(CARD_PAD).width(width)) {
         Box(Modifier.fillMaxWidth().aspectRatio(ratio).clip(Radius.thumb)) { image() }
         Spacer(Modifier.height(8.dp))
         Text(subtitle, style = Monika.type.caption, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -286,7 +287,7 @@ private fun Tile(post: Post, width: Dp, onClick: () -> Unit) {
 }
 
 @Composable
-private fun GameCover(game: PcGame, enabled: Boolean, onClick: () -> Unit) = CardFrame(156.dp, 0.8f, game.title, game.system.name, 2, onClick, enabled) {
+private fun GameCover(game: PcGame, onClick: () -> Unit) = CardFrame(156.dp, 0.8f, game.title, game.system.name, 2, onClick) {
     Box(Modifier.fillMaxSize().background(placeholder(game.title)), contentAlignment = Alignment.Center) { Emoji("fluent3d_video_game", 72.dp) }
 }
 
@@ -304,7 +305,7 @@ private fun ContinueCard(title: String, game: PcGame, enabled: Boolean, onPlay: 
                 Text(game.title, style = Monika.type.cardTitle, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(game.system.name, style = Monika.type.caption, color = c.textSecondary, maxLines = 1)
             }
-            if (enabled) PrimaryButton("Chơi tiếp", onPlay) else Text("Đang chơi", style = Monika.type.bodyStrong, color = c.textSecondary)
+            if (enabled) PrimaryButton("Chơi tiếp", onClick = onPlay) else Text("Đang chơi", style = Monika.type.bodyStrong, color = c.textSecondary)
         }
     }
 }
@@ -366,6 +367,6 @@ private fun Notice(emoji: String, title: String, detail: String, action: String,
             Text(title, style = Monika.type.cardTitle, color = c.text)
             Text(detail, style = Monika.type.body, color = c.textSecondary)
         }
-        PrimaryButton(action, onAction)
+        PrimaryButton(action, onClick = onAction)
     }
 }

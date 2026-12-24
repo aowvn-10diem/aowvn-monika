@@ -44,7 +44,7 @@ val taiNguyenChung = tasks.register<Sync>("taiNguyenChung") {
     from("$android/res/drawable-nodpi") { include("monika_wordmark_on_light.webp", "monika_wordmark_on_dark.webp", "monika_logo.webp") }
     from("$android/res/drawable-nodpi") { include("fluent3d_*.webp"); into("emoji") }
     from("$android/res/drawable") {
-        include(listOf("home", "library", "keyboard", "settings", "chevron_right").map { "ic_fluent_${it}_24_*.xml" })
+        include(listOf("home", "library", "keyboard", "settings", "chevron_right", "search", "dismiss", "play", "arrow_left").map { "ic_fluent_${it}_24_*.xml" })
         into("icon")
     }
     into(layout.buildDirectory.dir("tai-nguyen-chung"))

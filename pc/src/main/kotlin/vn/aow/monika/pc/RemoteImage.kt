@@ -31,13 +31,23 @@ class Images(private val dir: File, private val read: (String) -> ByteArray = { 
         gate.withPermit {
             ready(url) ?: runCatching {
                 val file = File(dir, MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) })
-                val bytes = if (file.isFile) file.readBytes().also { file.setLastModified(System.currentTimeMillis()) } else read(url)
-                val image = Image.makeFromEncoded(bytes).toComposeImageBitmap()
-                if (!file.isFile) runCatching { dir.mkdirs(); file.writeBytes(bytes) }
+                val image = saved(file) ?: read(url).let { bytes ->
+                    decode(bytes).also { runCatching { dir.mkdirs(); file.replaceWith { it.writeBytes(bytes) } } }
+                }
                 synchronized(memory) { memory[url] = image }
                 image
             }.getOrNull()
         }
+    }
+
+    private fun decode(bytes: ByteArray) = Image.makeFromEncoded(bytes).toComposeImageBitmap()
+
+    /** Ảnh đã lưu; tệp hỏng thì xóa để tải lại. */
+    private fun saved(file: File): ImageBitmap? {
+        if (!file.isFile) return null
+        val image = runCatching { decode(file.readBytes()) }.getOrNull()
+        if (image == null) file.delete() else file.setLastModified(System.currentTimeMillis())
+        return image
     }
 
     /** Giữ thư mục ảnh dưới [max] byte, xóa ảnh lâu không xem trước. */

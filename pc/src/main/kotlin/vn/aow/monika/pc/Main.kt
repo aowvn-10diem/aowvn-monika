@@ -66,7 +66,7 @@ private fun app() {
             position = WindowPosition(place.x.dp, place.y.dp), size = DpSize(place.width.dp, place.height.dp),
         )
         var window by remember { mutableStateOf<ComposeWindow?>(null) }
-        var state by remember { mutableStateOf(LibraryState(folder = data.gameDir?.path)) }
+        var state by remember { mutableStateOf(LibraryState(folders = data.gameDirs.map { it.path })) }
         var appearance by remember { mutableStateOf(data.appearance) }
 
         val actions = remember {
@@ -75,24 +75,29 @@ private fun app() {
 
                 override fun pickFolder() {
                     if (state.playing != null) return
-                    val chooser = JFileChooser(state.folder).apply {
+                    val chooser = JFileChooser(state.folders.lastOrNull()).apply {
                         fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
                         dialogTitle = "Chọn thư mục chứa game"
                     }
                     if (chooser.showOpenDialog(window) != JFileChooser.APPROVE_OPTION) return
-                    data.gameDir = chooser.selectedFile
-                    state = state.copy(folder = chooser.selectedFile.path, games = emptyList(), scanning = false)
+                    useFolders(state.folders + chooser.selectedFile.absolutePath)
+                }
+
+                fun useFolders(folders: List<String>) {
+                    val kept = folders.distinct()
+                    data.gameDirs = kept.map(::File)
+                    state = state.copy(folders = kept, games = if (kept.isEmpty()) emptyList() else state.games, scanning = false)
                     rescan()
                 }
 
                 override fun rescan() {
-                    val folder = state.folder ?: return
-                    if (state.scanning || state.playing != null) return
+                    val folders = state.folders
+                    if (folders.isEmpty() || state.scanning || state.playing != null) return
                     state = state.copy(scanning = true, error = null)
                     scope.launch {
-                        val games = withContext(Dispatchers.IO) { GameScanner.scan(File(folder)) }
+                        val games = withContext(Dispatchers.IO) { GameScanner.scan(folders.map(::File)) }
                         // Người dùng có thể đã đổi thư mục trong lúc quét.
-                        if (state.folder == folder) state = state.copy(games = games, scanning = false)
+                        if (state.folders == folders) state = state.copy(games = games, scanning = false)
                     }
                 }
 
@@ -112,6 +117,7 @@ private fun app() {
         val shell = remember { Shell(actions) }
         // Monika Pack: cạnh app có gói thì mở thẳng màn ghép, tới khi ghép xong hoặc người chơi đóng.
         var packs by remember { mutableStateOf(runCatching { PcPack.loadAll(PcPack.appDir()).takeUnless { all -> all.all { it.isDone(data) } }.orEmpty() }) }
+        val library = remember { LibraryView() }
         val feed = remember { HomeFeed(Feed(config.feed.url, data.cache), scope, onError = { File(data.logs, "bai-viet.txt").writeText("$it\n") }) }
         var feedOn by remember { mutableStateOf(data.feedOn(config.feed.enabled)) }
         fun turnFeed(on: Boolean) { feedOn = on; data.feedChoice = on }
@@ -150,17 +156,18 @@ private fun app() {
                 watchPads({ this@Window.window.isFocused && state.playing == null }, { shell.padConnected = it }, shell::onPad)
             }
             MonikaTheme(dark) {
-                if (PackGate(packs, data, shell, ::play, onPatched = { state = state.copy(folder = data.gameDir?.path); actions.rescan() }) { packs = Result.success(emptyList()) }) return@MonikaTheme
+                if (PackGate(packs, data, shell, ::play, onPatched = { state = state.copy(folders = data.gameDirs.map { it.path }); actions.rescan() }) { packs = Result.success(emptyList()) }) return@MonikaTheme
                 CompositionLocalProvider(LocalImages provides images) {
                     ShellFrame(shell) { page ->
                         when (page) {
-                            Page.HOME -> HomePage(config, state, plays, feed, feedOn, turnOnFeed = { turnFeed(true) }, openLibrary = { shell.page = Page.LIBRARY }, play = ::play)
-                            Page.LIBRARY -> LibraryScreen(state, actions::pickFolder, actions::rescan, ::play)
+                            Page.HOME -> HomePage(config, state, plays, feed, feedOn, turnOnFeed = { turnFeed(true) }, openLibrary = { library.open = it?.file?.path; shell.page = Page.LIBRARY }, play = ::play)
+                            Page.LIBRARY -> LibraryScreen(state, library, plays, retroArch.slots::filesOf, actions::pickFolder, actions::rescan, ::play, ::openFolder)
                             Page.KEYS -> KeysScreen()
                             Page.SETTINGS -> SettingsScreen(
-                                state.folder, appearance, feedOn, VERSION, actions::pickFolder,
+                                state.folders, appearance, feedOn, VERSION, actions::pickFolder,
+                                onRemoveFolder = { actions.useFolders(state.folders - it) },
                                 onAppearance = { appearance = it; data.appearance = it }, onFeed = ::turnFeed,
-                                onOpenSaves = { runCatching { Desktop.getDesktop().open(data.saves) } },
+                                onOpenSaves = { openFolder(data.saves) },
                             )
                         }
                     }
@@ -169,6 +176,8 @@ private fun app() {
         }
     }
 }
+
+private fun openFolder(dir: File) { runCatching { Desktop.getDesktop().open(dir) } }
 
 /** jpackage tự đặt; chạy từ Gradle thì không có. */
 private val VERSION = System.getProperty("jpackage.app-version") ?: "dev"

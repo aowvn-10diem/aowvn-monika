@@ -35,8 +35,8 @@ import kotlinx.coroutines.launch
 /* Thành phần giao diện dùng chung của bản PC. Màn hình chỉ ghép từ đây và token Monika.*. */
 
 @Composable
-fun PrimaryButton(label: String, onClick: () -> Unit) {
-    Box(Modifier.background(primaryGradient(), Radius.pill).tap(Radius.pill, onClick = onClick).padding(horizontal = 28.dp, vertical = 14.dp)) {
+fun PrimaryButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(modifier.background(primaryGradient(), Radius.pill).tap(Radius.pill, onClick = onClick).padding(horizontal = 28.dp, vertical = 14.dp)) {
         Text(label, style = Monika.type.button, color = Monika.colors.controlInk)
     }
 }

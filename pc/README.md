@@ -10,3 +10,5 @@ Bản Windows của AowVN Monika. Đặc tả: `docs/dac-ta/V213-monika-pc.md`. 
 Khung app: `Shell.kt` (thanh trái, phím tắt, tay cầm), `WindowPlace.kt` (chỗ và cỡ cửa sổ), `Windows.kt` (hàm của Windows). Màn mới: thêm vào `enum Page`. Ô bấm được dùng `Modifier.tap` để có sẵn chuột, phím và tay cầm.
 
 Trang chủ: `Feed.kt` (đọc feed aow.vn, bản lưu), `HomePage.kt` (nối dữ liệu), `HomeScreen.kt` (giao diện), `RemoteImage.kt` (ảnh). Các mục và thứ tự lấy từ `home` trong `config/monika-config.json`. Bấm bài thì mở trình duyệt.
+
+Thư viện: `LibraryScreen.kt` (tìm, lọc, xếp), `GamePage.kt` (trang một game), `GameScanner.kt` (quét nhiều thư mục), `PlayLog.kt` (lượt chơi), `SaveSlots.kt` (chỗ save).

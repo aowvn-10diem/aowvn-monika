@@ -17,9 +17,19 @@ class PcData(val dir: File = defaultDir()) {
 
     init { listOf(saves, states, logs, cache).forEach { it.mkdirs() } }
 
-    var gameDir: File?
-        get() = get("thuMucGame")?.let(::File)?.takeIf { it.isDirectory }
-        set(value) = set("thuMucGame", value?.absolutePath)
+    /** Các thư mục game, cách nhau bằng `|` vì Windows cấm ký tự này trong tên. Bản cũ chỉ ghi một thư mục, đọc vẫn đúng. */
+    var gameDirs: List<File>
+        get() = get("thuMucGame").orEmpty().split('|').filter { it.isNotBlank() }.map(::File)
+        set(value) = set("thuMucGame", value.joinToString("|") { it.absolutePath }.ifEmpty { null })
+
+    /** Thư mục đang mở được để ghi bản ghép và mở hộp chọn; bỏ qua ổ rời đã rút. */
+    val gameDir: File? get() = gameDirs.firstOrNull { it.isDirectory }
+
+    /** Chỗ ghi bản ghép: không còn thư mục nào mở được thì dùng thư mục `Game` cạnh save. */
+    val patchedDir: File get() = gameDir ?: File(dir, "Game")
+
+    /** Thêm vào danh sách nếu chưa có, giữ nguyên mục cũ. */
+    fun addGameDir(folder: File) { if (gameDirs.none { it.absoluteFile == folder.absoluteFile }) gameDirs += folder }
 
     var appearance: Appearance
         get() = Appearance.entries.firstOrNull { it.name == get("giaoDien") } ?: Appearance.SYSTEM
@@ -59,9 +69,11 @@ class PcData(val dir: File = defaultDir()) {
 
 internal fun Properties.storeSafely(file: File) = file.replaceSafely { store(it, null) }
 
+internal fun File.replaceSafely(write: (Writer) -> Unit) = replaceWith { it.writer(Charsets.UTF_8).use(write) }
+
 /** Ghi ra tệp tạm rồi đổi tên: tắt máy giữa chừng thì tệp cũ vẫn còn nguyên. */
-internal fun File.replaceSafely(write: (Writer) -> Unit) {
+internal fun File.replaceWith(write: (File) -> Unit) {
     val temp = File(parentFile, "$name.tam")
-    temp.writer(Charsets.UTF_8).use(write)
+    write(temp)
     Files.move(temp.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
 }

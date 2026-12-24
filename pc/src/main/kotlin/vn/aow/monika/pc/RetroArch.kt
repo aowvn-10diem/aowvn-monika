@@ -14,7 +14,7 @@ class RetroArch(
     /** Cấu hình người chơi tự chỉnh trong RetroArch được giữ ở đây; mục bắt buộc nằm ở tệp ghi đè. */
     private val userConfig = File(data.dir, "retroarch.cfg")
     private val forcedConfig = File(data.dir, "retroarch-monika.cfg")
-    private val slots = SaveSlots(data)
+    val slots = SaveSlots(data)
 
     sealed interface Result {
         data object Played : Result
