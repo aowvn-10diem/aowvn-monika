@@ -33,7 +33,7 @@ Mỗi PR một việc, có ảnh trước và sau.
 | 3 | Hai game trùng tên tệp không dùng chung save | 2 | #899, đã gộp |
 | 4 | Trang chủ: các kệ như Android, đọc feed aow.vn, bấm tải thì mở trình duyệt | 3 | #910 |
 | 5 | Thư viện: tìm, lọc, sắp xếp, trang một game, chơi gần đây, nhiều thư mục | 4 | #911 |
-| 6 | Tách phần chung khỏi `:app`, chỉ dời tệp (mục 8) | PM khóa tệp | |
+| 6 | Dùng thẳng mã Android qua `maChung`, không dời tệp (mục 8, [A122]) | — | làm dần trong từng PR |
 | 7 | Ảnh bìa game (`boxArt`) | 5, 6 | |
 | 8 | Tải lõi Windows khi cần, đủ hệ giả lập | 5 | |
 | 9 | Ghép Việt hóa bằng gói Monika Pack | 2 | #902, đã gộp |
@@ -42,15 +42,18 @@ Mỗi PR một việc, có ảnh trước và sau.
 ### 7. Rủi ro
 Save nằm ở `%LOCALAPPDATA%\AowVN Monika PC\save`, ngoài thư mục app, nên thay bản mới không mất. Không gọi Worker. RetroArch và hai lõi (melonDS DS GPLv3, mGBA MPL 2.0) là bản gốc, kèm giấy phép trong thư mục `giay-phep`. Bộ này chưa ký số nên Windows sẽ cảnh báo khi mở lần đầu.
 
-### 8. Tệp dời khỏi `:app`
-Đo trên main `f0d845a`: 61 tệp (5.148 dòng) biên dịch được cho desktop mà không phải sửa. Chỉ dời tệp bản PC thật sự dùng; phần còn lại (cài APK, chẩn đoán Android, tài khoản) để nguyên trong `:app`. Tên gói giữ nguyên nên nơi gọi không đổi.
+### 8. Mã Android dùng cho bản PC
+[A122]: không tạo module chung và không dời tệp khỏi `:app`. Tác vụ `maChung` trong `pc/build.gradle.kts` biên dịch thẳng tệp từ `app/`, nên không có bản sao. Hàm nào chỉ vướng một dòng `android.*` thì tách hàm thuần ngay trong `:app`, PR nhỏ, có test so trước và sau.
 
-| Lượt | Tệp (dưới `app/src/main/java/vn/aow/monika/`) | Để làm gì |
+Đo trên main `f0d845a`: 61 tệp (5.148 dòng) biên dịch được cho desktop mà không phải sửa. Tệp bản PC dùng hoặc sẽ dùng (dưới `app/src/main/java/vn/aow/monika/`):
+
+| Tệp | Để làm gì | Trạng thái |
 |---|---|---|
-| 1 | `library/GameMeta.kt`, `library/NdsContent.kt`, `library/NdsBanner.kt`, `library/DiscSet.kt`, `library/RomSniff.kt`, `feed/Thumbs.kt`, `config/HomeConfig.kt` | Trang chủ, Thư viện |
-| 2 | `patch/DiscPatchers.kt`, `patch/PatchApplier.kt`, `patch/PatchIo.kt`, `patch/PatchModels.kt`, `patch/RomHashCache.kt`, `patch/RomPatcher.kt`, `patch/XdeltaPatcher.kt`, `ui/ghep/RomRegion.kt`, `util/SafeZipPath.kt` | Ghép Việt hóa |
-| 3 | `library/SaveFormats.kt`, `library/ConsoleSaveFormats.kt` | Chuyển save với điện thoại |
+| `library/GameMeta.kt`, `library/NdsContent.kt`, `feed/Thumbs.kt` | Thư viện, ảnh | đã dùng |
+| `config/HomeConfig.kt` | Trang chủ | #910 |
+| `config/PatchEntry.kt`, `ghep/PackFile.kt`, 9 tệp trong `patch/`, 3 tệp trong `ui/ghep/` | Ghép Việt hóa | đã dùng (#902) |
+| `library/GameName.kt`, `library/BoxArts.kt`, phần so tên trong `library/GameInfoResolver.kt` | Ảnh bìa game | cần tách hàm thuần trước; PM đã giao ba tệp cho Duet |
+| `library/NdsBanner.kt`, `library/DiscSet.kt`, `library/RomSniff.kt` | Icon NDS, game nhiều đĩa, đoán hệ máy | khi làm đủ hệ giả lập |
+| `library/SaveFormats.kt`, `library/ConsoleSaveFormats.kt` | Chuyển save với điện thoại | sau |
 
-Lượt 2 đi kèm `config/PatchEntry.kt`, `ghep/PackFile.kt` và các tệp `patch/`, `ui/ghep/` mà #902 đã dùng (xem `maChung` trong `pc/build.gradle.kts`).
-
-Ảnh bìa cần thêm `library/GameInfoResolver.kt` và `library/BoxArts.kt`; `BoxArts.kt` còn dùng `android.net.Uri` nên phải sửa nhỏ trước, làm PR riêng sau #894 (PM đã đồng ý khóa hai tệp này cho Duet). Trước khi có module chung, `pc/` biên dịch thẳng tệp cần dùng từ `app/` (tác vụ `maChung`), nên không có bản sao.
+Đổi tên hay xóa một tệp đã dùng thì phải sửa `maChung` và `paths` của `.github/workflows/monika-pc.yml` cùng lúc.
