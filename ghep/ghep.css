@@ -22,3 +22,6 @@ button:disabled { opacity: .45; cursor: default; }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; }
 small, .muted { color: var(--muted); font-size: 14px; }
 [hidden] { display: none !important; }
+
+fieldset { border: 1px solid var(--line, #8884); border-radius: 12px; margin: 12px 0; padding: 4px 14px 14px; }
+fieldset input, fieldset select { display: block; margin-top: 6px; font-weight: 400; }

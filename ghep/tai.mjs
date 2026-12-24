@@ -1,7 +1,7 @@
 // Trang một link: ?goi=<tên thư mục trong va/>. Android tải APK, máy tính ghép ngay trên trình duyệt.
 // Mọi chữ hiển thị đi qua textContent, không dùng innerHTML.
 import {
-  openPackage, applyPatch, hashRomFile, matchRom, romForSource, deviceKind, GhepError, MAX_ROM_BYTES,
+  openPackage, applyPatch, patchFor, checkOutput, hashRomFile, matchRom, romForSource, deviceKind, GhepError, MAX_ROM_BYTES,
 } from './ghep-core.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -83,7 +83,8 @@ $('apply').addEventListener('click', async () => {
   msg($('result'), 'Đang ghép…');
   try {
     const rom = new Uint8Array(await file.arrayBuffer());
-    const out = applyPatch(romForSource(rom, source), pack.patch, pack.manifest.patchFormat);
+    const out = applyPatch(romForSource(rom, source), patchFor(pack, source), pack.manifest.patchFormat);
+    await checkOutput(pack.manifest, out);
     if (mine !== run) return;
     resultUrl = URL.createObjectURL(new Blob([out], { type: 'application/octet-stream' }));
     const a = el('a', 'Tải game đã Việt hóa', 'button');

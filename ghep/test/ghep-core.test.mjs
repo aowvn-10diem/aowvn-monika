@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   crc32, applyPatch, matchRom, parseManifest, openPackage, readPackage,
   hashRomFile, sha256Hex, GhepError, buildPackage, patchUrlProblem, romForSource, slug,
-  adler32, deviceKind, guessRegion,
+  adler32, deviceKind, guessRegion, patchFor, checkOutput, suspiciousPatch, MAX_PLAIN_PATCH,
 } from '../ghep-core.mjs';
 
 const enc = new TextEncoder();
@@ -356,3 +356,26 @@ test('adler32 và nhận thiết bị cho trang một link', () => {
   assert.equal(deviceKind('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'pc');
 });
 
+test('gói nhiều bản ROM: mỗi bản dùng đúng tệp vá, ra cùng một kết quả', async () => {
+  const target = Uint8Array.from({ length: 64 }, (_, i) => i);
+  const roms = [10, 20].map((spot) => { const r = target.slice(); r[spot] = 0x7f; return r; });
+  const patches = roms.map((r) => bpsReplace(r, target));
+  const hashed = await Promise.all(roms.map((r, i) => hashRomFile(new File([r], `Game ${i}.gba`))));
+  const base = { patch: patches[0], rom: hashed[0], romBytes: roms[0], game: 'Thử', system: 'gba', version: '1.0', patchUrl: 'https://aow.vn/a.bps' };
+  const made = await buildPackage({ ...base, others: [{ patch: patches[1], rom: hashed[1], romBytes: roms[1], patchUrl: 'https://aow.vn/b.bps', region: 'Europe' }] });
+  assert.equal(made.packVersion, 2);
+  assert.equal(made.packEntry.otherRoms.length, 1);
+  const pack = await openPackage(made.zip);
+  assert.equal(pack.manifest.formatVersion, 2);
+  for (let i = 0; i < 2; i++) {
+    const source = pack.manifest.sources.find((x) => matchRom(x, hashed[i]));
+    const out = applyPatch(roms[i], patchFor(pack, source), pack.manifest.patchFormat);
+    await checkOutput(pack.manifest, out);
+    assert.deepEqual(out, target);
+  }
+  await assert.rejects(checkOutput(pack.manifest, roms[0]), GhepError);
+  const other = target.slice(); other[0] = 9;
+  await assert.rejects(buildPackage({ ...base, others: [{ patch: bpsReplace(roms[1], other), rom: hashed[1], romBytes: roms[1] }] }), /kết quả khác/);
+  assert.equal(suspiciousPatch(MAX_PLAIN_PATCH + 1, 1024), true);
+  assert.equal(suspiciousPatch(MAX_PLAIN_PATCH, 1024), false);
+});

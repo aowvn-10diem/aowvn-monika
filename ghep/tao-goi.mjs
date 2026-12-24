@@ -24,6 +24,37 @@ $('rom').addEventListener('change', () => {
   if (file) $('region').value = guessRegion(file.name);
 });
 
+$('addRom').addEventListener('click', () => {
+  const block = $('otherRom').content.firstElementChild.cloneNode(true);
+  block.querySelector('[data-remove]').addEventListener('click', () => block.remove());
+  block.querySelector('[data-rom]').addEventListener('change', (ev) => {
+    const file = ev.target.files[0];
+    if (file) block.querySelector('[data-region]').value = guessRegion(file.name);
+  });
+  $('others').append(block);
+});
+
+const bytesOf = async (file) => new Uint8Array(await file.arrayBuffer());
+
+/** Các khối "Bản game khác" → dữ liệu cho buildPackage. */
+async function readOthers() {
+  const out = [];
+  for (const block of $('others').children) {
+    const patchFile = block.querySelector('[data-patch]').files[0];
+    const romFile = block.querySelector('[data-rom]').files[0];
+    if (!patchFile || !romFile) throw new GhepError('Mỗi bản game khác cần đủ tệp bản vá và tệp game gốc.');
+    if (patchFile.size > MAX_PATCH_BYTES) throw new GhepError('Tệp bản vá quá lớn (tối đa 256 MB).');
+    out.push({
+      patch: await bytesOf(patchFile),
+      rom: await hashRomFile(romFile),
+      romBytes: romFile.size <= MAX_ROM_BYTES ? await bytesOf(romFile) : null,
+      patchUrl: block.querySelector('[data-url]').value,
+      region: block.querySelector('[data-region]').value,
+    });
+  }
+  return out;
+}
+
 function link(text, data, name, type) {
   const url = URL.createObjectURL(new Blob([data], { type }));
   urls.push(url);
@@ -55,12 +86,13 @@ $('form').addEventListener('submit', async (ev) => {
       version: $('version').value,
       patchUrl: $('url').value,
       region: $('region').value,
+      others: await readOthers(),
     });
     box.replaceChildren(el('div', 'Đã tạo gói.', 'msg ok'), ...made.warnings.map((w) => el('div', w, 'msg')));
     box.append(link('Tải gói .monikapatch', made.zip, `${made.id}.monikapatch`, 'application/octet-stream'));
     if (made.packEntry) {
       // Một dòng để dán thẳng vào ô nhập của lệnh "Tạo Monika Pack".
-      const json = JSON.stringify({ formatVersion: 1, patches: [made.packEntry] });
+      const json = JSON.stringify({ formatVersion: made.packVersion, patches: [made.packEntry] });
       const area = document.createElement('textarea');
       area.readOnly = true;
       area.value = json;

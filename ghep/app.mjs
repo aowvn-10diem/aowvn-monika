@@ -1,6 +1,6 @@
 // Giao diện trang ghép bản Việt hóa. Mọi chữ hiển thị đi qua textContent, không dùng innerHTML.
 import {
-  openPackage, applyPatch, detectFormat, hashRomFile, matchRom, romForSource, extOf,
+  openPackage, applyPatch, patchFor, checkOutput, detectFormat, hashRomFile, matchRom, romForSource, extOf,
   GhepError, WEB_APPLY_FORMATS, MAX_PATCH_BYTES, MAX_ROM_BYTES,
 } from './ghep-core.mjs';
 
@@ -37,6 +37,7 @@ function showPackInfo(p) {
   row('Game', m.game);
   row('Hệ máy', m.system.toUpperCase());
   row('Bản Việt hóa', m.version);
+  if (m.sources.length > 1) box.append(el('div', 'Có một trong các bản dưới đây là ghép được.', 'msg'));
   for (const s of m.sources) {
     row('Cần game', s.nameHint || '(người làm gói không ghi tên)');
     row('Mã kiểm tra', s.crc32 ? `CRC32 ${s.crc32}` : `SHA-1 ${s.sha1}`);
@@ -117,7 +118,8 @@ $('apply').addEventListener('click', async () => {
   msg($('result'), 'Đang ghép…');
   try {
     const rom = new Uint8Array(await file.arrayBuffer());
-    const out = applyPatch(romForSource(rom, source), pack.patch, pack.raw ? pack.format : pack.manifest.patchFormat);
+    const out = applyPatch(romForSource(rom, source), pack.raw ? pack.patch : patchFor(pack, source), pack.raw ? pack.format : pack.manifest.patchFormat);
+    if (!pack.raw) await checkOutput(pack.manifest, out);
     if (run !== romRun) return;
     const ext = extOf(file.name);
     const name = pack.raw ? `${file.name.replace(/\.[^.]*$/, '')} (Việt hóa)${ext ? '.' + ext : ''}` : pack.manifest.outputName;

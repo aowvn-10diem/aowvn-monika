@@ -13,6 +13,12 @@ export const WEB_APPLY_FORMATS = new Set(['IPS', 'BPS', 'UPS', 'XDELTA']);
 
 export class GhepError extends Error {}
 
+/** Bản vá lớn bất thường (có thể chứa gần cả game): hơn 8 MB và hơn 50% cỡ ROM. Giống app và build-pack.py. */
+export const MAX_PLAIN_PATCH = 8 * 1024 * 1024;
+export const suspiciousPatch = (patchBytes, romSize) => patchBytes > MAX_PLAIN_PATCH && romSize > 0 && patchBytes > romSize / 2;
+const TOO_BIG = 'Bản vá lớn bất thường (hơn 8 MB và hơn nửa game), có thể chứa gần cả game.';
+const PATCHES = 'patches.bin';
+
 const fail = (msg) => { throw new GhepError(msg); };
 
 // ---------- CRC32 & hash ----------
@@ -117,7 +123,9 @@ export const isFileName = (name) => name.trim() !== '' && !name.startsWith('.') 
 /** Kiểm và chuẩn hóa manifest. Ném GhepError bằng tiếng Việt khi sai. */
 export function parseManifest(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('Manifest không đúng định dạng.');
-  if (raw.formatVersion !== 1) fail('Gói này cần phiên bản Monika mới hơn để mở.');
+  if (raw.formatVersion !== 1 && raw.formatVersion !== 2) fail('Gói này cần phiên bản Monika mới hơn để mở.');
+  // Dạng 2 (V214): nhiều bản ROM, mỗi bản một đoạn vá trong patches.bin, cùng một kết quả.
+  const multi = raw.formatVersion === 2;
   const str = (k, max = 256) => {
     if (typeof raw[k] !== 'string' || !raw[k].trim() || raw[k].length > max) fail(`Manifest thiếu hoặc sai trường "${k}".`);
     return raw[k];
@@ -147,7 +155,15 @@ export function parseManifest(raw) {
     if (!crc && !sha) fail('Mỗi nguồn ROM cần crc32 hoặc sha1.');
     const size = s.size == null ? null : Number(s.size);
     if (size != null && (!Number.isInteger(size) || size <= 0)) fail('size của ROM không hợp lệ.');
+    let part = {};
+    if (multi) {
+      const { offset, length } = s;
+      if (!Number.isInteger(offset) || !Number.isInteger(length) || offset < 0 || length <= 0
+        || offset + length > MAX_PATCH_BYTES) fail('offset/length của bản vá không hợp lệ.');
+      part = { offset, length };
+    }
     return {
+      ...part,
       crc32: crc,
       sha1: sha,
       size,
@@ -159,7 +175,28 @@ export function parseManifest(raw) {
 
   // Giống app: đường dẫn ngoài danh sách thì bỏ qua, không từ chối cả gói. Trang ghép không bao giờ tải gì.
   const patchUrl = typeof raw.patchUrl === 'string' && !patchUrlProblem(raw.patchUrl) ? raw.patchUrl : null;
-  return { formatVersion: 1, id, game, system, patchFormat, patchFile, patchSha256, version, outputName, sources, patchUrl };
+  const out = { formatVersion: raw.formatVersion, id, game, system, patchFormat, patchFile, patchSha256, version, outputName, sources, patchUrl };
+  if (!multi) return out;
+  const outputSha1 = String(raw.outputSha1 ?? '').toLowerCase();
+  if (!HEX40.test(outputSha1) || !Number.isInteger(raw.outputSize) || raw.outputSize <= 0) fail('Gói dạng 2 thiếu mã ROM kết quả.');
+  if (patchFile !== PATCHES || sources.some((s) => s.disc !== 1)) fail('Gói dạng 2 không đúng định dạng.');
+  if (sources.some((s) => suspiciousPatch(s.length, s.size || raw.outputSize))) fail(TOO_BIG);
+  return { ...out, outputSha1, outputSize: raw.outputSize };
+}
+
+/** Tệp vá dùng cho ROM khớp `source`. */
+export function patchFor(pack, source) {
+  if (pack.manifest.formatVersion !== 2) return pack.patch;
+  if (source.offset + source.length > pack.patch.length) fail('Gói hỏng: đoạn vá nằm ngoài tệp.');
+  return pack.patch.subarray(source.offset, source.offset + source.length);
+}
+
+/** Gói dạng 2 ghim ROM kết quả: sai thì không đưa tệp cho người chơi. */
+export async function checkOutput(manifest, out) {
+  if (manifest.formatVersion !== 2) return;
+  if (out.length !== manifest.outputSize || (await sha1Hex(out)) !== manifest.outputSha1) {
+    fail('Ghép ra kết quả sai nên không tạo tệp. Hãy tải lại gói.');
+  }
 }
 
 // ---------- Đọc zip (chỉ 2 mục, không giải nén tùy tiện) ----------
@@ -657,7 +694,7 @@ export function makeZip(entries) {
  * Tạo gói từ bản vá + ROM gốc. `rom` là kết quả hashRomFile, `romBytes` null khi ROM quá lớn để thử ghép.
  * Trả về { id, manifest, zip, packEntry, warnings }; packEntry = null khi không làm được Monika Pack (lý do trong warnings).
  */
-export async function buildPackage({ patch, rom, romBytes, game, system, version, patchUrl = '', region = '' }) {
+export async function buildPackage({ patch, rom, romBytes, game, system, version, patchUrl = '', region = '', others = [] }) {
   const title = game.trim();
   if (!title || title.length > 200) fail('Hãy nhập tên game (tối đa 200 ký tự).');
   if (!system) fail('Hãy chọn hệ máy.');
@@ -698,6 +735,12 @@ export async function buildPackage({ patch, rom, romBytes, game, system, version
   if (url) { const bad = linkProblem(url); if (bad) fail(bad); }
   const appUrl = url && !patchUrlProblem(url) ? url : '';
 
+  if (suspiciousPatch(patch.length, size)) fail(TOO_BIG);
+  if (others.length) {
+    return buildMulti({
+      patch, rom, romBytes, others, headerless, format, id, title, system, ver, outputName, url, region, warnings,
+    });
+  }
   const patchSha256 = await sha256Hex(patch);
   const source = { crc32: v.crc32, ...(v.sha1 ? { sha1: v.sha1 } : {}), size, ...(headerless ? { headerless: true } : {}), nameHint: rom.name.slice(0, 160) };
   const manifest = {
@@ -715,7 +758,63 @@ export async function buildPackage({ patch, rom, romBytes, game, system, version
   } else if (url) {
     packEntry = { id, title, system, romCrc32: v.crc32, romSha1: v.sha1 || '', romSize: size, patchUrl: url, patchSha256, version: ver, ...(region ? { romRegion: region } : {}) };
   }
-  return { id, manifest, zip, packEntry, warnings };
+  return { id, manifest, zip, packEntry, packVersion: 1, warnings };
+}
+
+/** Nhiều bản ROM: ghép thử từng tệp vá, chỉ tạo gói khi mọi kết quả giống hệt nhau. */
+async function buildMulti({ patch, rom, romBytes, others, headerless, format, id, title, system, ver, outputName, url, region, warnings }) {
+  if (others.length >= MAX_SOURCES) fail(`Một gói nhận tối đa ${MAX_SOURCES} bản game.`);
+  if (!WEB_APPLY_FORMATS.has(format) || !romBytes) fail('Gói nhiều bản chỉ làm được với IPS, BPS, UPS, xdelta và game tối đa 256 MB.');
+  if (headerless) fail('Gói nhiều bản chưa hỗ trợ game có phần đầu (header). Hãy bỏ header trước.');
+  const output = applyPatch(romBytes, patch, format);
+  const outputSha1 = await sha1Hex(output);
+  const list = [{ patch, rom, region, url }];
+  for (const [i, other] of others.entries()) {
+    const name = `Bản thêm thứ ${i + 1}`;
+    if (ARCHIVE_EXT.has(extOf(other.rom.name))) fail(`${name}: tệp game đang là tệp nén. Hãy giải nén trước.`);
+    if (detectFormat(other.patch) !== format) fail(`${name}: tệp vá phải cùng loại ${format} với bản đầu.`);
+    if (!other.romBytes) fail(`${name}: game lớn hơn 256 MB, trang không ghép thử được.`);
+    if ((await sha1Hex(applyPatch(other.romBytes, other.patch, format))) !== outputSha1) {
+      fail(`${name}: ghép ra kết quả khác bản đầu. Mọi tệp vá phải ra cùng một ROM Việt hóa.`);
+    }
+    if (suspiciousPatch(other.patch.length, other.rom.size)) fail(`${name}: ${TOO_BIG}`);
+    if (list.some((x) => x.rom.crc32 === other.rom.crc32)) fail(`${name}: trùng với một bản game đã chọn.`);
+    const otherUrl = other.patchUrl?.trim() ? encodeUrl(other.patchUrl) : '';
+    if (otherUrl) { const bad = linkProblem(otherUrl); if (bad) fail(`${name}: ${bad}`); }
+    list.push({ patch: other.patch, rom: other.rom, region: other.region || '', url: otherUrl });
+  }
+
+  const blob = new Uint8Array(list.reduce((n, x) => n + x.patch.length, 0));
+  if (blob.length > MAX_PATCH_BYTES) fail('Tổng các tệp vá quá lớn (tối đa 256 MB).');
+  const sources = [];
+  let offset = 0;
+  for (const x of list) {
+    blob.set(x.patch, offset);
+    sources.push({ crc32: x.rom.crc32, sha1: x.rom.sha1, size: x.rom.size, nameHint: x.rom.name.slice(0, 160), offset, length: x.patch.length });
+    offset += x.patch.length;
+  }
+  const manifest = {
+    formatVersion: 2, id, game: title, system, patchFormat: format, patchFile: PATCHES, patchSha256: await sha256Hex(blob),
+    version: ver, outputName, outputSha1, outputSize: output.length, sources,
+  };
+  const zip = makeZip([
+    { name: 'manifest.json', data: new TextEncoder().encode(JSON.stringify(manifest, null, 2)) },
+    { name: PATCHES, data: blob },
+  ]);
+  warnings.push('Gói nhiều bản cần app Monika mới hơn 0.8.30.');
+
+  let packEntry = null;
+  if (list.every((x) => x.url)) {
+    const roms = await Promise.all(list.map(async (x) => ({
+      romCrc32: x.rom.crc32, romSha1: x.rom.sha1 || '', romSize: x.rom.size, patchUrl: x.url,
+      patchSha256: await sha256Hex(x.patch), ...(x.region ? { romRegion: x.region } : {}),
+    })));
+    const [first, ...rest] = roms;
+    packEntry = { id, title, system, version: ver, ...first, outputSha1, outputSize: output.length, otherRoms: rest };
+  } else if (list.some((x) => x.url)) {
+    warnings.push('Muốn làm Monika Pack thì mỗi bản game cần một đường dẫn tải tệp vá.');
+  }
+  return { id, manifest, zip, packEntry, packVersion: 2, warnings };
 }
 
 // ---------- Trang một link (tai.html) ----------
