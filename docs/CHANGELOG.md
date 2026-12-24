@@ -2,6 +2,19 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
+## [v0.8.29](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.29) (Bản thử)
+<!-- bien-tap: v0.8.29 -->
+> Phát hành ngày 24/12/2026 (UTC) dạng bản thử.
+
+- **Mới:** Phím ảo NDS, 3DS, PSP có viền sáng, thấy rõ trên nền đen. ([#892](https://github.com/aowvn-10diem/aowvn-monika/pull/892))
+- **Mới:** Phím 3DS và GBA dễ bấm hơn; ẩn phím ở màn ngang thì hình phủ kín. ([#900](https://github.com/aowvn-10diem/aowvn-monika/pull/900))
+- **Mới:** Người mới dùng cỡ chữ lớn thấy ngay nút chính, chữ không bị cắt; app nói trước chỗ tay cầm không bấm được. ([#898](https://github.com/aowvn-10diem/aowvn-monika/pull/898))
+- **Sửa lỗi:** Save an toàn hơn: không ghi đè save đang đọc hỏng, tắt máy giữa chừng không làm hỏng save. ([#888](https://github.com/aowvn-10diem/aowvn-monika/pull/888))
+- **Sửa lỗi:** Nhập game hoặc giải nén không được thì báo đúng nguyên nhân, không để lại game dở. ([#887](https://github.com/aowvn-10diem/aowvn-monika/pull/887))
+- **Sửa lỗi:** Game Java rời màn chơi thì chạy chậm lại, đỡ tốn pin và đỡ nóng máy. ([#891](https://github.com/aowvn-10diem/aowvn-monika/pull/891))
+- **Sửa lỗi:** Mất mạng khi tải cấu hình không còn gửi báo cáo lỗi giả. ([#897](https://github.com/aowvn-10diem/aowvn-monika/pull/897))
+- Nội bộ: cập nhật cấu hình bản 0.8.28 ([#901](https://github.com/aowvn-10diem/aowvn-monika/pull/901)).
+
 ## [v0.8.28](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.28) (Bản ổn định)
 <!-- bien-tap: v0.8.28 -->
 > Phát hành ngày 23/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 23/12/2026 (UTC).
