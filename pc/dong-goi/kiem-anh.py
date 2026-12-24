@@ -19,8 +19,9 @@ for system, title, result, shot, _ in rows:
         continue
     pixels = list(Image.open(out / shot).convert("RGB").getdata())
     channel = 1 if system == "nds" else 0
-    # Mỗi lõi có bảng màu riêng, nên chỉ đòi một màu trội hẳn hai màu kia.
-    hit = sum(1 for p in pixels if p[channel] > 100 and max(p[i] for i in range(3) if i != channel) * 2 < p[channel]) / len(pixels)
+    # Mỗi lõi có bảng màu riêng nên chỉ đòi một màu trội hẳn, gấp rưỡi hai màu kia: lõi Game Boy giả
+    # màn hình máy thật nên đỏ thuần ra (230, 97, 115). Màn trắng, đen hay xám đều không đạt.
+    hit = sum(1 for p in pixels if p[channel] > 100 and max(p[i] for i in range(3) if i != channel) * 1.5 < p[channel]) / len(pixels)
     need = NEED[system]
     print(f"{title}: {hit:.0%} điểm ảnh đúng màu, giữa hình {pixels[len(pixels) // 2 + 7]}, {result}")
     if hit < need or result != "Played":
