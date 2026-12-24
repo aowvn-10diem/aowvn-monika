@@ -42,6 +42,27 @@
   <small>Đường dẫn https nào tải thẳng được tệp vá cũng dùng được, kể cả Pixeldrain. Tệp vá được nhét vào gói nên người chơi không thấy đường dẫn.</small>
 </section>
 <section>
+  <p>Người chơi có nhiều bản game khác nhau (USA, Europe, Rev 1…)? Thêm mỗi bản một tệp vá, tất cả phải ra cùng một ROM Việt hóa.</p>
+  <div id="others"></div>
+  <button id="addRom" type="button">Thêm bản ROM khác</button>
+  <template id="otherRom">
+    <fieldset>
+      <legend>Bản game khác</legend>
+      <label>Tệp bản vá<input type="file" data-patch required></label>
+      <label>Tệp game gốc<input type="file" data-rom required></label>
+      <label>Bản nước<select data-region>
+        <option value="">Không ghi</option>
+        <option value="USA">Mỹ (USA)</option>
+        <option value="Europe">Châu Âu (Europe)</option>
+        <option value="Japan">Nhật (Japan)</option>
+        <option value="UK">Anh (UK)</option>
+      </select></label>
+      <label>Đường dẫn tải tệp bản vá (chỉ cần khi làm Monika Pack)<input type="url" maxlength="2048" data-url></label>
+      <button type="button" data-remove>Bỏ bản này</button>
+    </fieldset>
+  </template>
+</section>
+<section>
   <button id="make" type="submit">Tạo gói</button>
   <div id="result" role="status" aria-live="polite"></div>
 </section>
