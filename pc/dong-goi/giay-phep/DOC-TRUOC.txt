@@ -68,7 +68,8 @@ Giấy phép rộng:
 - winpthreads (libwinpthread-1.dll): MIT và BSD. https://www.mingw-w64.org/
 
 Lõi: melondsds_libretro.dll, mgba_libretro.dll, gambatte_libretro.dll, fceumm_libretro.dll, mednafen_pce_fast_libretro.dll,
-handy_libretro.dll, stella2014_libretro.dll, prosystem_libretro.dll, mednafen_wswan_libretro.dll, mednafen_ngp_libretro.dll (xem ở trên).
+handy_libretro.dll, stella2014_libretro.dll, prosystem_libretro.dll, mednafen_wswan_libretro.dll, mednafen_ngp_libretro.dll,
+pcsx_rearmed_libretro.dll, mupen64plus_next_libretro.dll, flycast_libretro.dll (xem ở trên).
 Java (thư mục runtime): OpenJDK, GPLv2 kèm ngoại lệ Classpath; giấy phép từng phần ở runtime/legal.
 skiko-windows-x64.dll và Skia: xem Compose Multiplatform ở trên.
 

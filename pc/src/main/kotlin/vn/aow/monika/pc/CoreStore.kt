@@ -6,7 +6,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
-/** Một lõi Windows tải khi cần: mục `pcCores.<id>` trong `config/monika-config.json`, id trùng `systems[].core`. */
+/** Một lõi Windows tải khi cần: mục `pcCores.<id>` trong `config/monika-config.json`, id là [PcSystem.pcCore]. */
 @Serializable
 data class PcCore(val url: String = "", val sha256: String = "", val version: String = "") {
     val valid: Boolean get() = Web.secure(url) != null && SHA.matches(sha256) && VERSION.matches(version)

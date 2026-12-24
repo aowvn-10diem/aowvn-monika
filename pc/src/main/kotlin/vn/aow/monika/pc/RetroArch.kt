@@ -27,7 +27,7 @@ class RetroArch(
      * [onDownload] báo số byte đã tải khi hệ này còn thiếu lõi, null khi tải xong.
      */
     fun play(game: PcGame, library: List<PcGame>, extraArgs: List<String> = emptyList(), onDownload: (Long?) -> Unit = {}): Result {
-        val id = game.system.core.orEmpty()
+        val id = game.system.pcCore.orEmpty()
         if (exe.isFile && cores.canDownload(id)) {
             onDownload(0)
             runCatching { cores.fetch(id, onDownload) }.onFailure {

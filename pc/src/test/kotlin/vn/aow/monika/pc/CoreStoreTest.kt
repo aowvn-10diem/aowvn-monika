@@ -79,9 +79,9 @@ class CoreStoreTest {
 
     @Test fun systemAppearsOnlyWhenItsCoreIsBundledOrDownloadable() {
         val sha = "a".repeat(64)
-        fun ids(pcCores: String) = PcCatalog.playable(PcCatalog.parse("""{"systems":[{"id":"gba","name":"GBA","core":"mgba"},{"id":"ps1","name":"PS1","core":"pcsx_rearmed"},{"id":"flash","name":"Flash"}]$pcCores}""")).map { it.id }
+        fun ids(pcCores: String) = PcCatalog.playable(PcCatalog.parse("""{"systems":[{"id":"gba","name":"GBA","core":"mgba"},{"id":"3ds","name":"3DS","core":"citra"},{"id":"flash","name":"Flash"}]$pcCores}""")).map { it.id }
         assertEquals(listOf("gba"), ids(""))
-        assertEquals(listOf("gba", "ps1"), ids(""","pcCores":{"pcsx_rearmed":{"url":"https://a.vn/x.zip","sha256":"$sha","version":"v1"}}"""))
+        assertEquals(listOf("gba", "3ds"), ids(""","pcCores":{"citra":{"url":"https://a.vn/x.zip","sha256":"$sha","version":"v1"}}"""))
     }
 
     @Test fun downloadedCoreIsPassedToRetroArchWithItsOwnInfoFolder() {

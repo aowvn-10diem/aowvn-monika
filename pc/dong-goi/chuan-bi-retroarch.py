@@ -21,8 +21,9 @@ SHA256 = {
 }
 CORES = (
     "melondsds", "mgba", "gambatte", "fceumm", "mednafen_pce_fast", "handy", "stella2014", "prosystem", "mednafen_wswan", "mednafen_ngp",
+    "pcsx_rearmed", "mupen64plus_next", "flycast",
 )
-LICENSED_ABOVE = {"melondsds", "mgba"}  # giấy phép nằm ngay trong giay-phep/
+LICENSED_ABOVE = {"melondsds", "mgba", "pcsx_rearmed", "mupen64plus_next", "flycast"}  # TẠM ba lõi cuối; giấy phép nằm ngay trong giay-phep/
 ROOT = "RetroArch-Win64/"
 # Bỏ cơ sở dữ liệu, bộ lọc hình, khung viền: hơn 350 MB mà bản này chưa dùng.
 FOLDERS = ("assets/ozone", "assets/pkg", "assets/COPYING", "autoconfig")

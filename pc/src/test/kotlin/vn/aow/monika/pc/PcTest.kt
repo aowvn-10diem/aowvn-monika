@@ -24,8 +24,8 @@ class PcTest {
     @Test fun everySystemHasItsCorePackaged() {
         val packaged = Regex("""CORES = \(([^)]*)\)""").find(File("dong-goi/chuan-bi-retroarch.py").readText())!!.groupValues[1]
         val cores = Regex("\"(\\w+)\"").findAll(packaged).map { it.groupValues[1] }.toSet()
-        assertEquals(cores, PcCatalog.systems.map { it.core }.toSet())
-        assertEquals(10, PcCatalog.systems.size)
+        assertEquals(cores, PcCatalog.systems.map { it.pcCore }.toSet())
+        assertEquals(13, PcCatalog.systems.size)
     }
 
     @Test fun scanFindsFilesFoldersAndZips() {

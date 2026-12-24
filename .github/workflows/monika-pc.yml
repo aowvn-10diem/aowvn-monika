@@ -77,6 +77,9 @@ jobs:
             New-Item -ItemType Directory -Force (Split-Path $app), $duLieu | Out-Null
             Copy-Item pc/build/compose/binaries/main/app/MonikaPC $app -Recurse
             $env:LOCALAPPDATA = $duLieu
+            # Máy của GitHub không có card đồ họa nên N64 phải vẽ bằng phần mềm; máy người chơi dùng mặc định của lõi.
+            $n64 = New-Item -ItemType Directory -Force "$duLieu\AowVN Monika PC\tuy-chon-loi\Mupen64Plus-Next"
+            Set-Content "$n64\Mupen64Plus-Next.opt" 'mupen64plus-rdp-plugin = "angrylion"', 'mupen64plus-rsp-plugin = "parallel"' -Encoding ascii
             $out = "$PWD\pc\build\tu-kiem\$ten"
             New-Item -ItemType Directory -Force $out | Out-Null
             $p = Start-Process "$app\MonikaPC.exe" -PassThru -ArgumentList '--tu-kiem', "`"$PWD\pc\build\rom-thu`"", "`"$out`""

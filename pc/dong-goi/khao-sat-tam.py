@@ -1,17 +1,35 @@
-"""TẠM: tìm commit nguồn của lõi PSP, 3DS. Xóa trước khi bỏ nháp."""
-import importlib.util, re, subprocess
+"""TẠM: in giấy phép của ba lõi (cả submodule) thành tar.gz base64 để chép vào kho. Xóa trước khi bỏ nháp."""
+import base64, configparser, importlib.util, io, json, re, tarfile
 from pathlib import Path
 spec = importlib.util.spec_from_file_location("goi", Path(__file__).with_name("goi-loi.py"))
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+C = {"pcsx_rearmed": ("libretro/pcsx_rearmed", "228c14e10e9a8fae0ead8adf30daad2cdd8655b9"), "mupen64plus_next": ("libretro/mupen64plus-libretro-nx", "680e033fc8ed1a49df7b156d97164e0050ee13bc"),
+     "flycast": ("flyinghead/flycast", "1dac3695fda391cfb4e03bd9f62c8018248b9365")}
+raw = lambda r, p, c: m.gh(f"repos/{r}/contents/{p}?ref={c}", "-H", "Accept: application/vnd.github.raw")
+out = io.BytesIO(); tar = tarfile.open(fileobj=out, mode="w:gz")
+def add(name, data):
+    i = tarfile.TarInfo(name); i.size = len(data); tar.addfile(i, io.BytesIO(data))
+def take(core, repo, commit, at, deep):
+    t = json.loads(m.gh(f"repos/{repo}/git/trees/{commit}" + ("?recursive=1" if deep else "")))
+    for x in t["tree"]:
+        if x["type"] == "blob" and re.fullmatch(r"(?i)(copying|licen[cs]e|notice|copyright)([.-][a-z0-9.-]+)?", x["path"].rsplit("/", 1)[-1]):
+            print("  ", core, at + x["path"], x["size"]); add(f"{core}/{at}{x['path']}", raw(repo, x["path"], commit))
+    return t
+for core, (repo, commit) in C.items():
+    t = take(core, repo, commit, "", True)
+    subs = {x["path"]: x["sha"] for x in t["tree"] if x["type"] == "commit"}
+    if not subs: continue
+    mods = raw(repo, ".gitmodules", commit).decode()
+    urls = dict(re.findall(r"path = (\S+)\s+url = (\S+)", mods))
+    for p, sha in subs.items():
+        r = re.sub(r"^(https://|git@)github.com[/:]|(\.git)?/?$", "", urls.get(p, ""))
+        try: take(core, r, sha, p + "/", False)
+        except Exception as e: print("   lỗi", p, r, str(e)[:200])
+tar.close(); b = base64.b64encode(out.getvalue()).decode()
+print("=== B64", len(b))
+for i in range(0, len(b), 4000): print("B64 " + b[i:i + 4000])
+import subprocess
 m.retroarch.cache = m.HERE.parent / "build" / "tai-ve"
-W = Path("/tmp/ks"); RA = m.retroarch
-cores = RA.fetch("RetroArch_cores.7z"); main = RA.fetch("RetroArch.7z")
-for c in ("ppsspp", "citra"):
-    subprocess.run(["7z", "e", "-y", "-bso0", "-bsp0", f"-o{W}", str(cores), f"{RA.ROOT}cores/{c}_libretro.dll"], check=True)
-    d = (W / f"{c}_libretro.dll").read_bytes()
-    print("==", c)
-    for pat in (rb"[ -~]{0,60}v?1\.1\d\.[ -~]{1,40}", rb"[ -~]{0,40}-g[0-9a-f]{7,10}[ -~]{0,20}", rb"[ -~]{0,30}20(?:19|2\d)-[01]\d-[0-3]\d[ -~]{0,30}",
-                rb"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [ 0-3]\d 20\d\d", rb"[ -~]{0,80}(?:2e8b42f|007fb63e)[ -~]{0,60}", rb"[ -~]{0,40}(?:refs/heads|HEAD|master|libretro)[ -~]{0,40}"):
-        print("  ", pat[:30], sorted({x.decode() for x in re.findall(pat, d)})[:25])
-    at = d.find({"ppsspp": b"2e8b42f", "citra": b"007fb63e"}[c]); print("  quanh:", d[max(0, at - 200):at + 200])
-print(subprocess.run("7z l " + str(main) + " | grep -i -E 'ppsspp|dolphin-emu' | head", shell=True, capture_output=True, text=True).stdout)
+subprocess.run(["7z", "e", "-y", "-bso0", "-bsp0", "-o/tmp/ks", str(m.retroarch.fetch("RetroArch_cores.7z")), f"{m.retroarch.ROOT}cores/citra_libretro.dll"], check=True)
+d = Path("/tmp/ks/citra_libretro.dll").read_bytes()
+at = d.find(b"2025-11-19T18:48:37Z"); print("citra quanh ngày dựng:", d[at - 600:at + 600])
