@@ -91,4 +91,36 @@ class PackTest {
         json.writeText("""{"formatVersion":1,"patches":[$one,${one.replace("\"id\":\"thu\"", "\"id\":\"hai\"")}]}""")
         assertEquals(listOf("thu", "hai"), PcPack.loadAll(dir).map { it.entry.id })
     }
+
+    @Test fun `goi dang 2 - ban ROM thu hai dung tep va rieng, ket qua sai thi khong de lai gi`() {
+        val target = rom.copyOf().also { it[0] = 'V'.code.toByte(); it[1] = 'N'.code.toByte() }
+        val other = rom.copyOf().also { it[0] = 'V'.code.toByte(); it[1] = 0x7F }
+        /** IPS chỉ sửa byte 1: áp lên bản chính thì byte 0 vẫn sai. */
+        val second = "PATCH".toByteArray() + byteArrayOf(0, 0, 1, 0, 1) + "N".toByteArray() + "EOF".toByteArray()
+        fun sha1(b: ByteArray) = MessageDigest.getInstance("SHA-1").digest(b).joinToString("") { "%02x".format(it) }
+        fun dir(output: ByteArray) = tmp.newFolder().also { d ->
+            File(d, "monika-pack.json").writeText(
+                """{"formatVersion":2,"patches":[{"id":"thu","title":"Game","system":"gba","romCrc32":"${crc(rom)}",
+                   "romSize":${rom.size},"patchSha256":"${sha(ips)}","version":"1.0","romRegion":"USA",
+                   "outputSha1":"${sha1(output)}","outputSize":${output.size},
+                   "otherRoms":[{"romCrc32":"${crc(other)}","romSize":${other.size},"romRegion":"Europe","patchSha256":"${sha(second)}"}]}]}""",
+            )
+            File(d, "monika-patch").mkdirs()
+            File(d, "monika-patch/${sha(ips)}").writeBytes(ips)
+            File(d, "monika-patch/${sha(second)}").writeBytes(second)
+        }
+        val files = tmp.newFolder("roms")
+        val europe = File(files, "Game (Europe).gba").apply { writeBytes(other) }
+
+        val pack = PcPack.loadAll(dir(target)).single()
+        assertEquals(2, pack.wanted.size)
+        val out = pack.apply(pack.check(europe).found.single(), tmp.newFolder("ra"))
+        assertArrayEquals(target, out.readBytes())
+
+        val wrongPack = PcPack.loadAll(dir(rom)).single()
+        val games = tmp.newFolder("sai")
+        val error = runCatching { wrongPack.apply(wrongPack.check(europe).found.single(), games) }.exceptionOrNull()
+        assertEquals(GhepText.WRONG_OUTPUT, error?.message)
+        assertTrue(games.list()!!.isEmpty())
+    }
 }

@@ -100,6 +100,11 @@ class PcTest {
         val files = SaveSlots(data).filesOf(game("A/Zelda.nds"))
         assertEquals(setOf("Save trong game", "Save nhanh 0", "Save nhanh 3", "Save tự động"), files.map(::saveKind).toSet())
         assertEquals(4, files.size)
+        // Game trùng tên chưa chơi lần nào không được hiện save của game đã giữ chỗ chung.
+        val (first, second) = game("A/Zelda.nds") to game("B/Zelda.nds")
+        SaveSlots(data).slotOf(first, listOf(first))
+        assertEquals(4, SaveSlots(data).filesOf(first).size)
+        assertEquals(emptyList<File>(), SaveSlots(data).filesOf(second))
         assertEquals(listOf("1 KB", "5 MB", "1,5 GB"), listOf(10L, 5L shl 20, 3L shl 29).map(::sizeText))
     }
 

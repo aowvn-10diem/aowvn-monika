@@ -288,7 +288,10 @@ private fun Tile(post: Post, width: Dp, onClick: () -> Unit) {
 
 @Composable
 private fun GameCover(game: PcGame, onClick: () -> Unit) = CardFrame(156.dp, 0.8f, game.title, game.system.name, 2, onClick) {
-    Box(Modifier.fillMaxSize().background(placeholder(game.title)), contentAlignment = Alignment.Center) { Emoji("fluent3d_video_game", 72.dp) }
+    Box(Modifier.fillMaxSize().background(placeholder(game.title)), contentAlignment = Alignment.Center) {
+        Emoji("fluent3d_video_game", 72.dp)
+        RemoteImage(LocalCovers.current?.get(game), Modifier.fillMaxSize())
+    }
 }
 
 @Composable
@@ -300,7 +303,10 @@ private fun ContinueCard(title: String, game: PcGame, enabled: Boolean, onPlay: 
             Modifier.fillMaxWidth().background(c.surface, Radius.medium).border(1.dp, c.track, Radius.medium).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Box(Modifier.size(64.dp).background(placeholder(game.title), Radius.thumb), contentAlignment = Alignment.Center) { Emoji("fluent3d_video_game", 40.dp) }
+            Box(Modifier.size(64.dp).clip(Radius.thumb).background(placeholder(game.title)), contentAlignment = Alignment.Center) {
+                Emoji("fluent3d_video_game", 40.dp)
+                RemoteImage(LocalCovers.current?.get(game), Modifier.fillMaxSize())
+            }
             Column(Modifier.weight(1f)) {
                 Text(game.title, style = Monika.type.cardTitle, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(game.system.name, style = Monika.type.caption, color = c.textSecondary, maxLines = 1)

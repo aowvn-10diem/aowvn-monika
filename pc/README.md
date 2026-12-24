@@ -13,3 +13,5 @@ Khung app: `Shell.kt` (thanh trái, phím tắt, tay cầm), `WindowPlace.kt` (c
 Trang chủ: `Feed.kt` (đọc feed aow.vn, bản lưu), `HomePage.kt` (nối dữ liệu), `HomeScreen.kt` (giao diện), `RemoteImage.kt` (ảnh). Các mục và thứ tự lấy từ `home` trong `config/monika-config.json`. Bấm bài thì mở trình duyệt.
 
 Thư viện: `LibraryScreen.kt` (tìm, lọc, xếp), `GamePage.kt` (trang một game), `GameScanner.kt` (quét nhiều thư mục), `PlayLog.kt` (lượt chơi), `SaveSlots.kt` (chỗ save).
+
+Ảnh bìa: `Covers.kt`. Bài aow.vn khớp tên thì lấy ảnh bài (khi bài viết đang bật), không thì ảnh trong kho libretro-thumbnails theo `boxArt` của config. Phần so tên dùng thẳng `GameName.kt` và `BoxArts.kt` của Android.

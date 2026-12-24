@@ -18,6 +18,11 @@ on:
       - 'app/src/main/java/vn/aow/monika/ui/ghep/RomRegion.kt'
       - 'app/src/github/java/vn/aow/monika/ui/FlavorText.kt'
       - 'app/src/main/java/vn/aow/monika/config/HomeConfig.kt'
+      - 'app/src/main/java/vn/aow/monika/config/BoxArtConfig.kt'
+      - 'app/src/main/java/vn/aow/monika/library/BoxArts.kt'
+      - 'app/src/main/java/vn/aow/monika/library/GameName.kt'
+      - 'app/src/main/java/vn/aow/monika/library/NdsBanner.kt'
+      - 'app/src/main/java/vn/aow/monika/util/PercentText.kt'
       - 'app/src/main/java/vn/aow/monika/ui/theme/Theme.kt'
       - 'gradle/libs.versions.toml'
   workflow_dispatch:

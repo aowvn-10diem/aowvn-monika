@@ -17,6 +17,11 @@ data class RomSource(
     val nameHint: String = "",
     /** Nước phát hành của ROM (vd "USA"), chỉ để hiển thị; lấy từ mục `patches.romRegion`. */
     val region: String = "",
+    /** Gói `.monikapatch` dạng 2: chỗ của tệp vá cho bản này trong `patches.bin`. */
+    val offset: Long = 0,
+    val length: Long = 0,
+    /** Monika Pack dạng 2: tệp vá riêng của bản này. */
+    val patchSha256: String? = null,
 )
 
 data class PatchManifest(
@@ -34,6 +39,9 @@ data class PatchManifest(
     val patchUrl: String? = null,
     /** true khi gói mang chữ ký AowVN đúng, false khi không ký; null khi app chưa có khóa để kiểm ([PackSignature]). */
     val signed: Boolean? = null,
+    /** Gói dạng 2 ghim ROM kết quả; gói dạng 1 không có. */
+    val outputSha1: String? = null,
+    val outputSize: Long? = null,
 )
 
 /** Kết quả băm 1 tệp ROM. headerless* != null khi tệp có header cần bỏ (SNES 512 byte, NES iNES 16 byte). */

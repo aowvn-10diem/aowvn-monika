@@ -32,6 +32,12 @@ val maChung = tasks.register<Sync>("maChung") {
             "vn/aow/monika/ui/ghep/GhepText.kt",
             "vn/aow/monika/ui/ghep/RomRegion.kt",
             "vn/aow/monika/config/HomeConfig.kt",
+            // Ảnh bìa game.
+            "vn/aow/monika/config/BoxArtConfig.kt",
+            "vn/aow/monika/library/BoxArts.kt",
+            "vn/aow/monika/library/GameName.kt",
+            "vn/aow/monika/library/NdsBanner.kt",
+            "vn/aow/monika/util/PercentText.kt",
         )
     }
     from("../app/src/github/java") { include("vn/aow/monika/ui/FlavorText.kt") }

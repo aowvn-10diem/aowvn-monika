@@ -18,7 +18,7 @@ class PackAndOffersTest {
     @Test fun `pack hong, qua lon, phien ban moi deu tra rong`() {
         assertTrue(PackFile.parse(null).isEmpty())
         assertTrue(PackFile.parse("khong phai json").isEmpty())
-        assertTrue(PackFile.parse("""{"formatVersion":2,"patches":[{"id":"a","title":"A","romCrc32":"a1b2c3d4"}]}""").isEmpty())
+        assertTrue(PackFile.parse("""{"formatVersion":3,"patches":[{"id":"a","title":"A","romCrc32":"a1b2c3d4"}]}""").isEmpty())
         assertTrue(PackFile.parse(" ".repeat(PackFile.MAX_BYTES + 1)).isEmpty())
     }
 
