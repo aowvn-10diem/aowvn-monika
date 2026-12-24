@@ -213,9 +213,9 @@ class GhepEngineImplTest {
         assertTrue(e.findRoms(info, emptyList()) {}.isEmpty())
         assertEquals(
             setOf(
-                WrongRom("Dragon Quest (Europe).gba", WrongRom.Reason.HASH),
-                WrongRom("dragon_quest_japan.gba", WrongRom.Reason.SIZE),
-                WrongRom("Dragon Quest (Korea).gba (trong tai.zip)", WrongRom.Reason.HASH),
+                WrongRom("Dragon Quest (Europe).gba", WrongRom.Reason.HASH, crc(other)),
+                WrongRom("dragon_quest_japan.gba", WrongRom.Reason.SIZE, crc(ByteArray(32))),
+                WrongRom("Dragon Quest (Korea).gba (trong tai.zip)", WrongRom.Reason.HASH, crc(other)),
             ),
             e.wrongRoms().toSet(),
         )
@@ -251,8 +251,66 @@ class GhepEngineImplTest {
         val info = e.openEntry(entry)
         assertTrue("ảnh bìa theo tên game và vùng", info.covers.first().endsWith("/Plants%20vs.%20Zombies%20(USA).png"))
         assertTrue(e.findRoms(info, emptyList()) {}.isEmpty())
-        assertEquals(listOf(WrongRom("abc.nds", WrongRom.Reason.HASH)), e.wrongRoms())
+        assertEquals(listOf(WrongRom("abc.nds", WrongRom.Reason.HASH, crc(goc.copyOf().also { it[0x100] = 1 }))), e.wrongRoms())
         org.junit.Assert.assertNotNull(e.gameIcon())
+    }
+
+    /** ROM đủ cỡ 128 byte: nửa đầu là dữ liệu, nửa sau là đệm 0xFF. */
+    private val full = ByteArray(128) { if (it < 64) it.toByte() else 0xFF.toByte() }
+    private val patched = full.copyOf().also { it[4] = 0xAA.toByte(); it[5] = 0xBB.toByte() }
+    private fun sha1(b: ByteArray) = MessageDigest.getInstance("SHA-1").digest(b).joinToString("") { "%02x".format(it) }
+
+    private fun fullPack(sha1: String = sha1(full)) = vn.aow.monika.config.PatchEntry(
+        id = "du", title = "Dragon Quest", system = "gba", romCrc32 = crc(full), romSha1 = sha1, romSize = full.size.toLong(),
+        patchSha256 = sha256(ips),
+    )
+
+    private fun packedDevice(storage: File) = GhepEngineImpl(app, ConfigRepository(app, OkHttpClient(), configPublicKeyHex = ""), OkHttpClient(),
+        allowDownload = false, downloads = { null }, storage = { listOf(storage) }, packedPatch = { ips.inputStream() })
+
+    private fun patchOne(may: File, name: String, bytes: ByteArray, pick: Boolean = false): ByteArray? = runBlocking {
+        val src = may.put(name, bytes)
+        val e = packedDevice(if (pick) fresh("trong-rong") else may)
+        val info = e.openEntry(fullPack())
+        val found = e.findRoms(info, if (pick) listOf(Uri.fromFile(src)) else emptyList()) {}
+        val out = found.singleOrNull()?.let {
+            val msg = e.apply(info, it)
+            File(GameStorage.games(app), msg.substringAfter('"').substringBefore('"')).listFiles()!!.single { f -> f.extension == "gba" }.readBytes()
+        }
+        assertArrayEquals("ROM gốc phải giữ nguyên", bytes, src.readBytes())
+        out
+    }
+
+    @Test fun `ROM bi cat duoi hoac dem thua FF van ghep ra dung ban, khong sua tep goc`() {
+        assertArrayEquals(patched, patchOne(fresh("cat"), "Dragon Quest (USA).gba", full.copyOf(70)))
+        assertArrayEquals(patched, patchOne(fresh("dem"), "Dragon Quest (USA).gba", full + ByteArray(200_000) { 0xFF.toByte() }))
+        // Tên lạ nhưng người chơi chọn thẳng tệp này.
+        assertArrayEquals(patched, patchOne(fresh("chon"), "abc.gba", full.copyOf(64), pick = true))
+    }
+
+    @Test fun `ROM bi cat duoi nam trong tep nen cung ghep duoc`() = runBlocking {
+        val may = fresh("cat-zip")
+        zip("cat.zip", "Dragon Quest (USA).gba", full.copyOf(70)).copyTo(File(may, "cat.zip"))
+        val e = packedDevice(may)
+        val info = e.openEntry(fullPack())
+        val found = e.findRoms(info, emptyList()) {}
+        assertEquals("Dragon Quest (USA).gba", found.single().name)
+        assertTrue(e.apply(info, found.single()).contains("Đã ghép"))
+    }
+
+    @Test fun `duoi thua co du lieu khac FF hoac goi chi co CRC32 thi khong nhan va bao CRC32`() = runBlocking {
+        val may = fresh("du-lieu")
+        val extra = full + ByteArray(10) { 1 }
+        may.put("Dragon Quest (USA).gba", extra)
+        val e = packedDevice(may)
+        assertTrue(e.findRoms(e.openEntry(fullPack()), emptyList()) {}.isEmpty())
+        assertEquals(listOf(WrongRom("Dragon Quest (USA).gba", WrongRom.Reason.SIZE, crc(extra))), e.wrongRoms())
+
+        val cut = fresh("chi-crc")
+        cut.put("Dragon Quest (USA).gba", full.copyOf(70))
+        val f = packedDevice(cut)
+        assertTrue(f.findRoms(f.openEntry(fullPack(sha1 = "")), emptyList()) {}.isEmpty())
+        assertEquals(listOf(WrongRom("Dragon Quest (USA).gba", WrongRom.Reason.SIZE, crc(full.copyOf(70)))), f.wrongRoms())
     }
 
     @Test fun `nhan ra cung game theo ten tep, khong nham phan tiep theo`() {

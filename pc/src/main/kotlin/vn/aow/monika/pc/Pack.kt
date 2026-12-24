@@ -3,6 +3,7 @@ package vn.aow.monika.pc
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import vn.aow.monika.config.PatchEntry
+import vn.aow.monika.ghep.GameArt
 import vn.aow.monika.ghep.PackFile
 import vn.aow.monika.patch.PatchApplier
 import vn.aow.monika.patch.PatchFormats
@@ -10,6 +11,7 @@ import vn.aow.monika.patch.PatchManifest
 import vn.aow.monika.patch.PatchMatcher
 import vn.aow.monika.patch.RomHash
 import vn.aow.monika.patch.RomInfo
+import vn.aow.monika.patch.RomResize
 import vn.aow.monika.patch.SeekableSource
 import vn.aow.monika.patch.PatchFormat
 import vn.aow.monika.patch.outputMatches
@@ -26,8 +28,11 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 
-/** Tệp ROM khớp gói. @param inZip tên tệp game nằm trong [file] khi [file] là .zip. */
-data class PcRom(val file: File, val inZip: String? = null, val patchSha256: String? = null) {
+/**
+ * Tệp ROM khớp gói. @param inZip tên tệp game nằm trong [file] khi [file] là .zip.
+ * @param resizeTo ROM khớp nhờ cắt/đệm 0xFF: cỡ đã kiểm, bản vá áp lên đúng cỡ này.
+ */
+data class PcRom(val file: File, val inZip: String? = null, val patchSha256: String? = null, val resizeTo: Long? = null) {
     val name: String get() = if (inZip == null) file.name else "${inZip.substringAfterLast('/')} (trong ${file.name})"
 }
 
@@ -50,26 +55,38 @@ class PcPack internal constructor(
     }
 
     private val accepts = PatchMatcher.accepts(manifest)
+    private val names = listOf(manifest.game) + manifest.sources.map { GameArt.stem(it.nameHint) }.filter { it.isNotBlank() }
+
+    private fun sameName(path: String) = GameArt.sameGame(GameArt.stem(path.substringAfterLast('/')), names)
 
     /** Người chơi chọn thẳng một tệp: đúng bản thì có trong `found`, không thì nói vì sao. */
     fun check(file: File): PackScan {
         if (file.extension.equals("zip", ignoreCase = true)) {
-            val found = inZip(file)
+            val found = inZip(file) ?: resizedInZip(file, anyName = true)
             return if (found != null) PackScan(found = listOf(found))
             else PackScan(wrong = listOf(WrongRom(file.name, WrongRom.Reason.ARCHIVE)))
         }
-        if (!accepts(file.name, file.length())) return PackScan(wrong = listOf(WrongRom(file.name, WrongRom.Reason.SIZE)))
+        if (!accepts(file.name, file.length())) {
+            val (rom, crc) = runCatching { resized(file) }.getOrElse { throw GhepException("Không mở được ROM.") }
+            return if (rom != null) PackScan(found = listOf(rom))
+            else PackScan(wrong = listOf(WrongRom(file.name, WrongRom.Reason.SIZE, crc ?: crcOf(file))))
+        }
         val info = runCatching { file.inputStream().use { RomHash.hash(it, file.length(), file.name, file.path) } }
             .getOrElse { throw GhepException("Không mở được ROM.") }
         val source = sourceFor(info)
         return if (source != null) PackScan(found = listOf(PcRom(file, patchSha256 = source.patchSha256)))
-        else PackScan(wrong = listOf(WrongRom(file.name, WrongRom.Reason.HASH)))
+        else PackScan(wrong = listOf(WrongRom(file.name, WrongRom.Reason.HASH, info.crc32)))
     }
 
-    /** Tìm trong các thư mục [roots]. Chỉ băm tệp đúng đuôi (hoặc .zip) và đúng cỡ. [stop] = người chơi bấm dừng. */
+    /**
+     * Tìm trong các thư mục [roots]. Chỉ băm tệp đúng đuôi (hoặc .zip) và đúng cỡ. [stop] = người chơi bấm dừng.
+     * Không thấy thì mới thử đưa tệp lệch cỡ của đúng game này về cỡ gói khai ([RomResize]).
+     */
     fun find(roots: List<File>, stop: () -> Boolean = { false }): PackScan {
         val found = mutableListOf<PcRom>()
         val wrong = mutableListOf<WrongRom>()
+        val offSize = mutableListOf<File>()
+        val zips = mutableListOf<File>()
         val files = roots.asSequence().filter { it.isDirectory }.flatMap { root ->
             root.walkTopDown().maxDepth(MAX_DEPTH).onEnter { !it.isHidden || it == root }.filter { it.isFile }
         }.distinctBy { it.absolutePath }
@@ -78,14 +95,58 @@ class PcPack internal constructor(
             val ext = file.extension.lowercase()
             if (ext != "zip" && ext !in extensions) continue
             val result = runCatching {
-                if (ext == "zip") PackScan(found = listOfNotNull(inZip(file)))
-                else if (accepts(file.name, file.length())) check(file) else PackScan()
+                when {
+                    ext == "zip" -> PackScan(found = listOfNotNull(inZip(file).also { if (it == null) zips += file }))
+                    accepts(file.name, file.length()) -> check(file)
+                    else -> PackScan().also { if (file.length() > 0 && sameName(file.name) && !patched(file)) offSize += file }
+                }
             }.getOrNull() ?: continue
             found += result.found
             wrong += result.wrong
         }
+        if (found.isEmpty()) {
+            for (file in offSize) {
+                if (stop()) break
+                val (rom, crc) = runCatching { resized(file) }.getOrNull() ?: continue
+                if (rom != null) found += rom
+                else wrong += WrongRom(file.name, WrongRom.Reason.SIZE, crc ?: crcOf(file).takeIf { wrong.size < GhepText.MAX_WRONG_SHOWN })
+            }
+            for (file in zips) {
+                if (stop()) break
+                resizedInZip(file, anyName = false)?.let { found += it }
+            }
+        }
         return PackScan(found, if (found.isEmpty()) wrong.distinct() else emptyList())
     }
+
+    /** Bản Monika đã ghép thì không phải ROM gốc. */
+    private fun patched(file: File) = file.parentFile?.name?.contains("(Việt hóa") == true
+
+    private fun crcOf(file: File): String? =
+        runCatching { file.inputStream().use { RomHash.hash(it, file.length(), file.name, file.path) }.crc32 }.getOrNull()
+
+    /** Tệp lệch cỡ: khớp sau khi cắt/đệm thì trả ROM; kèm CRC32 của tệp như đang có (null = chưa đọc). */
+    private fun resized(file: File): Pair<PcRom?, String?> {
+        val targets = SeekableSource.of(file).use { RomResize.targets(manifest, it) }
+        if (targets.isEmpty()) return null to null
+        val result = file.inputStream().use { RomResize.read(manifest, it, targets, file.name, file.path) }
+        val rom = result.rom?.let { PcRom(file, patchSha256 = sourceFor(it)?.patchSha256, resizeTo = it.size) }
+        return rom to result.crc32
+    }
+
+    private fun resizedInZip(file: File, anyName: Boolean): PcRom? = runCatching {
+        openZip(file).use { zip ->
+            zip.entries().asSequence()
+                .filter { !it.isDirectory && it.name.substringAfterLast('.', "").lowercase() in extensions && !accepts(it.name, it.size) }
+                .filter { anyName || sameName(it.name) || sameName(file.name) }
+                .firstNotNullOfOrNull { e ->
+                    val targets = RomResize.targets(manifest, e.size)
+                    if (targets.isEmpty()) return@firstNotNullOfOrNull null
+                    zip.getInputStream(e).use { RomResize.read(manifest, it, targets, e.name, file.path) }.rom
+                        ?.let { PcRom(file, e.name, sourceFor(it)?.patchSha256, it.size) }
+                }
+        }
+    }.getOrNull()
 
     private fun sourceFor(info: RomInfo) = manifest.sources.firstOrNull { PatchMatcher.matches(it, info) }
 
@@ -113,7 +174,9 @@ class PcPack internal constructor(
         try {
             if (unpacked != null) unzip(rom, unpacked)
             val (file, format) = rom.patchSha256?.let { parts[it] } ?: (patch to manifest.patchFormat)
-            SeekableSource.of(unpacked ?: rom.file).use { PatchApplier.apply(it, file, out, format, onProgress) }
+            SeekableSource.of(unpacked ?: rom.file).use { raw ->
+                PatchApplier.apply(rom.resizeTo?.let { raw.resize(it) } ?: raw, file, out, format, onProgress)
+            }
             if (!manifest.outputMatches(out)) throw GhepException(GhepText.WRONG_OUTPUT)
             ok = true
             return out

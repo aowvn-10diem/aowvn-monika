@@ -19,6 +19,7 @@ val maChung = tasks.register<Sync>("maChung") {
             // Monika Pack: cùng lõi ghép, cùng lời báo với Android.
             "vn/aow/monika/config/PatchEntry.kt",
             "vn/aow/monika/ghep/PackFile.kt",
+            "vn/aow/monika/ghep/GameArt.kt",
             "vn/aow/monika/patch/DiscPatchers.kt",
             "vn/aow/monika/patch/PackManifest.kt",
             "vn/aow/monika/patch/PatchApplier.kt",
@@ -27,6 +28,7 @@ val maChung = tasks.register<Sync>("maChung") {
             "vn/aow/monika/patch/PatchModels.kt",
             "vn/aow/monika/patch/RomHash.kt",
             "vn/aow/monika/patch/RomPatcher.kt",
+            "vn/aow/monika/patch/RomResize.kt",
             "vn/aow/monika/patch/XdeltaPatcher.kt",
             "vn/aow/monika/ui/ghep/GhepRom.kt",
             "vn/aow/monika/ui/ghep/GhepText.kt",

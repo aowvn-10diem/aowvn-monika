@@ -43,6 +43,7 @@ import vn.aow.monika.patch.PatchPackException
 import vn.aow.monika.patch.RomHash
 import vn.aow.monika.patch.RomIndex
 import vn.aow.monika.patch.RomInfo
+import vn.aow.monika.patch.RomResize
 import vn.aow.monika.patch.RomSource
 import vn.aow.monika.patch.SeekableSource
 import vn.aow.monika.ui.ghep.FoundRom
@@ -82,7 +83,9 @@ private const val MAX_BANNER_CHECKS = 100
  * - Gói `.monikapatch` hoặc mục `patches` (config/Pack: hash + URL) → cùng một [PatchManifest] nội bộ.
  * - Quét ROM trong Thư viện + thư mục người chơi chọn; không gửi hash ra ngoài, không gọi Worker.
  * - Quét cả bộ nhớ máy khi đã có quyền (lọc theo đuôi và cỡ trước khi băm). Không thấy ROM rời thì tự mở zip/rar/7z ([RomArchive]).
- * - Vẫn không thấy thì báo tệp đúng game nhưng sai bản; chỉ đọc, không ghép.
+ * - ROM bị cắt đuôi hoặc đệm thừa 0xFF được đưa về đúng cỡ rồi kiểm mã ([RomResize]); chỉ thử tệp đúng tên game
+ *   (hoặc tên ghi trong ROM NDS, hoặc tệp người chơi chọn thẳng).
+ * - Vẫn không thấy thì báo tệp đúng game nhưng sai bản kèm CRC32; chỉ đọc, không ghép.
  * - Tệp vá nằm sẵn trong APK (Monika Pack, `assets/monika-patch/<sha256>`) thì dùng luôn, không cần mạng.
  *   Còn lại chỉ tải cho mục đã qua [PatchEntry.safePatchUrl] (bản Play không tải).
  * - Ghi tệp MỚI trong thư mục game mới; ROM gốc không bị đụng.
@@ -219,7 +222,7 @@ class GhepEngineImpl(
             wrong = emptyList()
             icon = null
             unpackDir().deleteRecursively()
-            val look = Look(l.manifest, accept)
+            val look = Look(l.manifest, accept, extraRoots.toSet())
             // Tệp nén người chơi chọn thẳng tách riêng; còn lại (tệp ROM, thư mục) quét như thường.
             val picked = mutableListOf<Pair<Uri, String>>()
             val roots = mutableListOf(Uri.fromFile(GameStorage.games(context)))
@@ -229,14 +232,19 @@ class GhepEngineImpl(
                 if (name == null) roots += uri else picked += uri to name
             }
             // Một lượt đi cây cho cả ba việc: tệp để băm, tệp nén để mở, tệp đúng game nhưng sai bản.
-            val near = RomIndex.list(context, roots, check = { ctx.ensureActive() }) { name, size -> accept(name, size) || look.wanted(name, size) }
+            val near = RomIndex.list(context, roots, check = { ctx.ensureActive() }) { name, size ->
+                accept(name, size) || look.wanted(name, size) || (size > 0 && look.isRom(name))
+            }
             // Cả máy (kể cả thẻ nhớ): chỉ nhận tệp đúng đuôi (hoặc tệp nén) để không băm ảnh, video.
             val far = RomIndex.list(context, storage().map(Uri::fromFile), skip = ::skipOnDevice, check = { ctx.ensureActive() }, accept = look::wanted)
             val files = (near + far).distinctBy { it.uri }
             // Ngoài các thư mục quen chỉ băm tệp đúng đuôi: gói không ghi cỡ thì bộ lọc cỡ nhận mọi tệp.
             val toHash = (near.filter { accept(it.name, it.size) } + far.filter { look.isRom(it.name) && accept(it.name, it.size) })
                 .distinctBy { it.uri }
-            var hits = hits(l.manifest, RomIndex.hash(context, toHash) { onProgress(it / 2) })
+            val hashed = RomIndex.hash(context, toHash) { onProgress(it / 2) }
+            look.remember(hashed)
+            var hits = hits(l.manifest, hashed)
+            if (hits.isEmpty()) hits = hits(l.manifest, resized(look, files))
             val mistakes = mutableListOf<WrongRom>()
             if (hits.isEmpty()) {
                 val nearUris = near.map { it.uri }.toSet()
@@ -255,6 +263,33 @@ class GhepEngineImpl(
             hits.map { FoundRom(it.uri, it.name, it.size) }
         }
 
+    /**
+     * Tệp lệch cỡ (chưa bị đọc ở lượt băm) của đúng game này: đưa về cỡ gói khai, mỗi tệp đọc một lượt.
+     * CRC32 của tệp như đang có được nhớ lại trong [look] để báo sai bản khỏi đọc lần nữa.
+     */
+    private suspend fun resized(look: Look, files: List<RomIndex.Candidate>, archive: String? = null): List<RomInfo> {
+        val ctx = currentCoroutineContext()
+        val out = mutableListOf<RomInfo>()
+        for (f in files) {
+            ctx.ensureActive()
+            if (!look.offSize(f, archive)) continue
+            try {
+                val targets = openSource(f.uri).use { RomResize.targets(look.manifest, it) }
+                if (targets.isEmpty()) continue
+                val input = f.file?.inputStream() ?: context.contentResolver.openInputStream(f.uri) ?: continue
+                val result = input.use {
+                    RomResize.read(look.manifest, it, targets, f.name, f.uri.toString()) { ctx.ensureActive() }
+                }
+                look.crcs[f.uri] = result.crc32
+                result.rom?.let { out += it }
+            } catch (e: IOException) { // diag: bỏ qua — tệp không đọc được thì coi như không khớp.
+            } catch (e: SecurityException) { // diag: bỏ qua — mất quyền đọc tệp.
+            } catch (e: GhepException) { // diag: bỏ qua — trình chọn tệp không mở được tệp.
+            }
+        }
+        return out
+    }
+
     override fun scanNote(): String? = note
 
     override fun wrongRoms(): List<WrongRom> = wrong
@@ -270,7 +305,7 @@ class GhepEngineImpl(
     }
 
     /** Thế nào là "tệp ROM của game này" trong một lượt quét. */
-    private inner class Look(val manifest: PatchManifest, val accept: (String, Long) -> Boolean) {
+    private inner class Look(val manifest: PatchManifest, val accept: (String, Long) -> Boolean, private val picked: Set<Uri> = emptySet()) {
         private val extensions: Set<String> = (
             config.current.systems.firstOrNull { it.id == manifest.system }?.extensions.orEmpty() +
                 manifest.sources.map { it.nameHint.substringAfterLast('.', "") }.filter { it.length in 1..4 }
@@ -281,7 +316,28 @@ class GhepEngineImpl(
 
         /** Icon lấy được từ một tệp sai bản. */
         var icon: ImageBitmap? = null
+        /** CRC32 của các tệp đã đọc trong lượt quét. */
+        val crcs = HashMap<Uri, String>()
         private var bannerChecks = 0
+        private val titles = HashMap<Uri, Boolean>()
+
+        fun remember(roms: List<RomInfo>) = roms.forEach { crcs[Uri.parse(it.uri)] = it.crc32 }
+
+        /** Bản Monika đã ghép thì không phải ROM gốc. */
+        private fun patched(f: RomIndex.Candidate) = f.file?.parentFile?.name?.contains("(Việt hóa") == true
+
+        /** Tên ghi trong ROM NDS có phải game này không (tệp đã đổi tên). */
+        private fun titleInRom(f: RomIndex.Candidate): Boolean {
+            if (!f.name.endsWith(".nds", ignoreCase = true)) return false
+            titles[f.uri]?.let { return it }
+            if (bannerChecks++ >= MAX_BANNER_CHECKS) return false
+            return (banner(f.uri)?.title?.let { GameArt.sameGame(it, names) } == true).also { titles[f.uri] = it }
+        }
+
+        /** Tệp ROM lệch cỡ đáng thử đưa về đúng cỡ. */
+        fun offSize(f: RomIndex.Candidate, archive: String?): Boolean =
+            isRom(f.name) && !accept(f.name, f.size) && !patched(f) && RomResize.targets(manifest, f.size).isNotEmpty() &&
+                (f.uri in picked || sameName(f.name) || (archive != null && sameName(archive)) || titleInRom(f))
 
         fun isRom(name: String): Boolean = name.substringAfterLast('.', "").lowercase() in extensions
 
@@ -291,20 +347,21 @@ class GhepEngineImpl(
             size > 0 && (ArchiveExtractor.isArchiveName(name) || (isRom(name) && (accept(name, size) || sameName(name))))
 
         /** Tệp trong [files] là game này nhưng không phải bản cần (bỏ qua bản Monika đã ghép). */
-        fun wrongAmong(files: List<RomIndex.Candidate>, inside: String? = null): List<WrongRom> {
+        suspend fun wrongAmong(files: List<RomIndex.Candidate>, inside: String? = null): List<WrongRom> {
             val out = mutableListOf<WrongRom>()
+            var reads = 0
             for (f in files) {
-                if (!isRom(f.name) || f.file?.parentFile?.name?.contains("(Việt hóa") == true) continue
+                if (!isRom(f.name) || patched(f)) continue
                 val rightSize = accept(f.name, f.size)
-                var same = sameName(f.name)
-                // Tên lạ nhưng đúng cỡ (đã đổi tên): xem tên ghi trong ROM.
-                if (!same && rightSize && f.name.endsWith(".nds", ignoreCase = true) && bannerChecks++ < MAX_BANNER_CHECKS) {
-                    same = banner(f.uri)?.title?.let { GameArt.sameGame(it, names) } == true
-                }
-                if (!same) continue
+                // Tên lạ nhưng đúng cỡ (đã đổi tên), hoặc đã đọc vì tên trong ROM khớp.
+                if (!sameName(f.name) && !(if (rightSize) titleInRom(f) else titles[f.uri] == true)) continue
                 if (icon == null) icon = bannerIcon(f.uri, f.name)
                 val shown = if (inside == null) f.name else "${f.name} (trong $inside)"
-                out += WrongRom(shown, if (rightSize) WrongRom.Reason.HASH else WrongRom.Reason.SIZE)
+                // Chỉ đọc thêm cho những tệp được hiện lên màn.
+                if (f.uri !in crcs && out.size < GhepText.MAX_WRONG_SHOWN && reads++ < GhepText.MAX_WRONG_SHOWN) {
+                    remember(RomIndex.hash(context, listOf(f)))
+                }
+                out += WrongRom(shown, if (rightSize) WrongRom.Reason.HASH else WrongRom.Reason.SIZE, crcs[f.uri])
             }
             return out
         }
@@ -368,8 +425,12 @@ class GhepEngineImpl(
                         tmp
                     }
                     // Tệp nén ngoài các thư mục quen: bên trong phải có tệp đúng đuôi mới mở.
-                    val inArchive: (String, Long) -> Boolean =
+                    val exact: (String, Long) -> Boolean =
                         if (a.far) { name, size -> look.isRom(name) && look.accept(name, size) } else look.accept
+                    val inArchive: (String, Long) -> Boolean = { name, size ->
+                        exact(name, size) || (look.isRom(name) && RomResize.targets(look.manifest, size).isNotEmpty() &&
+                            (look.sameName(name) || look.sameName(a.name)))
+                    }
                     val wanted = RomArchive.mayContain(file, config.current.archivePasswords, inArchive)
                     if (wanted == null) skipped += a.name
                     if (wanted == false && look.sameName(a.name)) mistakes += WrongRom(a.name, WrongRom.Reason.ARCHIVE)
@@ -378,7 +439,10 @@ class GhepEngineImpl(
                 opened++
                 val dir = RomArchive.unpack(context, uri, a.name, work, config.current.archivePasswords) { ctx.ensureActive() }
                 val inside = RomIndex.list(context, listOf(Uri.fromFile(dir))) { name, size -> size > 0 && (look.accept(name, size) || look.isRom(name)) }
-                val hits = hits(look.manifest, RomIndex.hash(context, inside.filter { look.accept(it.name, it.size) }))
+                val read = RomIndex.hash(context, inside.filter { look.accept(it.name, it.size) })
+                look.remember(read)
+                var hits = hits(look.manifest, read)
+                if (hits.isEmpty()) hits = hits(look.manifest, resized(look, inside, archive = a.name))
                 if (hits.isNotEmpty()) return hits
                 val here = look.wrongAmong(inside, inside = a.name)
                 mistakes.addAll(here.ifEmpty { if (look.sameName(a.name)) listOf(WrongRom(a.name, WrongRom.Reason.ARCHIVE)) else emptyList() })
@@ -427,7 +491,13 @@ class GhepEngineImpl(
             }
             openSource(Uri.parse(rom.uri)).use { raw ->
                 // Cỡ header theo quy tắc đặc tả mục 4 (SNES: size % 1024 == 512 → 512 byte; iNES → 16 byte), không dựa vào `source.size` vì có thể không khai.
-                val src = if (source.headerless) raw.slice(headerBytes(raw.size)) else raw
+                // ROM khớp nhờ cắt/đệm ([RomResize]) thì áp bản vá lên đúng cỡ đã kiểm.
+                val want = source.size
+                val src = when {
+                    source.headerless -> raw.slice(headerBytes(raw.size))
+                    want != null && want != raw.size -> raw.resize(want)
+                    else -> raw
+                }
                 PatchApplier.apply(src, patchFile, File(dir, outputName), part?.second ?: m.patchFormat)
             }
             if (!m.outputMatches(File(dir, outputName))) throw GhepException(GhepText.WRONG_OUTPUT)

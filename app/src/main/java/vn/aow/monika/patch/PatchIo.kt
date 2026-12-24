@@ -50,6 +50,21 @@ abstract class SeekableSource : Closeable {
         }
     }
 
+    /** Nguồn con dài đúng [length]: bỏ phần đuôi, hoặc đệm thêm 0xFF khi thiếu. Đóng nguồn con không đóng nguồn cha. */
+    fun resize(length: Long): SeekableSource {
+        require(length >= 0)
+        val parent = this
+        return object : SeekableSource() {
+            override val size = length
+            override fun readAt(pos: Long, buf: ByteArray, off: Int, len: Int): Int {
+                if (pos < parent.size) return parent.read(pos, buf, off, len)
+                java.util.Arrays.fill(buf, off, off + len, 0xFF.toByte())
+                return len
+            }
+            override fun close() {}
+        }
+    }
+
     companion object {
         fun of(file: File): SeekableSource {
             val raf = RandomAccessFile(file, "r")

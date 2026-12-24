@@ -87,12 +87,20 @@ class GhepScreenTest {
 
     @Test fun `dung game sai ban thi neu ten tep, ban can dung va khong co nut ghep`() {
         val vung = info.copy(wanted = listOf(WantedRom("Game A (USA).sfc", crc32 = "a1b2c3d4", region = "Mỹ (USA)")))
-        val wrong = listOf(WrongRom("Game A (Europe).sfc", WrongRom.Reason.HASH), WrongRom("Game A.zip", WrongRom.Reason.ARCHIVE))
+        val wrong = listOf(WrongRom("Game A (Europe).sfc", WrongRom.Reason.HASH, "0badc0de"), WrongRom("Game A.zip", WrongRom.Reason.ARCHIVE))
         show(GhepState.NeedRom(vung, wrong = wrong))
         rule.onNodeWithText(GhepText.WRONG_TITLE).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Game A (Europe).sfc").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(GhepText.WRONG_HASH).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(GhepText.WRONG_BODY).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("CRC32 của tệp này: 0BADC0DE").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(GhepText.SEND_CRC).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(GhepText.COPY_CRC).performScrollTo().performClick()
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithText(GhepText.COPIED).assertIsDisplayed()
+        val clipboard = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSystemService(android.content.ClipboardManager::class.java)
+        assertEquals("0BADC0DE", clipboard.primaryClip!!.getItemAt(0).text.toString())
         rule.onNodeWithText(GhepText.APPLY).assertDoesNotExist()
     }
 
