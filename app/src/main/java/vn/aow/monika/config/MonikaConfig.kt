@@ -499,42 +499,16 @@ data class J2meScreenConfig(
 
 
 /**
- * G3: 1 bản Việt hóa cho 1 ROM gốc. Chỉ khai báo hash để nhận diện — KHÔNG ghi tên tệp/link tải ROM
- * (luật bảo vệ repo, A65: bản Play không dẫn link ngoài). [patchUrl] rỗng = người chơi tự có tệp vá (mở `.monikapatch`/`.ips`/`.bps`/`.ups`).
+ * URL tải patch đã qua kiểm: bản Play ([allowDownload] = false) và URL rỗng/sai → null. Chỉ `https://` và
+ * host + đường dẫn nằm trong danh sách cứng của APK (`ALLOWED_DOWNLOAD_HOSTS`, config từ xa không mở rộng được).
  */
-@Serializable
-data class PatchEntry(
-    val id: String,
-    /** Tên game hiện cho người chơi, vd "Pokémon Fire Red". */
-    val title: String,
-    /** Id hệ máy trong `systems` (gba, nes, snes…). */
-    val system: String = "",
-    /** CRC32 ROM gốc tính trên cả tệp (gồm header nếu có), hex không phân biệt hoa/thường. */
-    val romCrc32: String,
-    val romSha1: String = "",
-    /** Kích thước cả tệp ROM gốc (byte, không bỏ header); 0 = không kiểm. */
-    val romSize: Long = 0,
-    val patchUrl: String = "",
-    val patchSha256: String = "",
-    /** Phiên bản Việt hóa, vd "1.2". */
-    val version: String = "",
-    /** Lời nhắn ngắn cho người chơi (không chứa link ROM). */
-    val note: String = "",
-    /** Nước phát hành của ROM gốc cần dùng, vd "USA", "Europe", "Japan", "UK"; rỗng = không ghi. */
-    val romRegion: String = "",
-) {
-    /**
-     * URL tải patch đã qua kiểm: bản Play ([allowDownload] = false) và URL rỗng/sai → null. Chỉ `https://` và
-     * host + đường dẫn nằm trong danh sách cứng của APK (`ALLOWED_DOWNLOAD_HOSTS`, config từ xa không mở rộng được).
-     */
-    fun safePatchUrl(allowDownload: Boolean): String? {
-        if (!allowDownload || patchUrl.isBlank()) return null
-        val uri = runCatching { java.net.URI(patchUrl.trim()) }.getOrNull() ?: return null
-        if (uri.scheme != "https" || uri.userInfo != null || uri.port != -1) return null
-        val host = uri.host?.lowercase() ?: return null
-        if (!isAllowedDownloadHost(host) || isRedirectOnlyDownloadHost(host)) return null
-        val path = uri.normalize().path.orEmpty()
-        if (!isAllowedDownloadPath(host, path) || path.contains("..")) return null
-        return patchUrl.trim()
-    }
+fun PatchEntry.safePatchUrl(allowDownload: Boolean): String? {
+    if (!allowDownload || patchUrl.isBlank()) return null
+    val uri = runCatching { java.net.URI(patchUrl.trim()) }.getOrNull() ?: return null
+    if (uri.scheme != "https" || uri.userInfo != null || uri.port != -1) return null
+    val host = uri.host?.lowercase() ?: return null
+    if (!isAllowedDownloadHost(host) || isRedirectOnlyDownloadHost(host)) return null
+    val path = uri.normalize().path.orEmpty()
+    if (!isAllowedDownloadPath(host, path) || path.contains("..")) return null
+    return patchUrl.trim()
 }

@@ -16,8 +16,24 @@ val maChung = tasks.register<Sync>("maChung") {
             "vn/aow/monika/library/GameMeta.kt",
             "vn/aow/monika/library/NdsContent.kt",
             "vn/aow/monika/feed/Thumbs.kt",
+            // Monika Pack: cùng lõi ghép, cùng lời báo với Android.
+            "vn/aow/monika/config/PatchEntry.kt",
+            "vn/aow/monika/ghep/PackFile.kt",
+            "vn/aow/monika/patch/DiscPatchers.kt",
+            "vn/aow/monika/patch/PackManifest.kt",
+            "vn/aow/monika/patch/PatchApplier.kt",
+            "vn/aow/monika/patch/PatchIo.kt",
+            "vn/aow/monika/patch/PatchMatcher.kt",
+            "vn/aow/monika/patch/PatchModels.kt",
+            "vn/aow/monika/patch/RomHash.kt",
+            "vn/aow/monika/patch/RomPatcher.kt",
+            "vn/aow/monika/patch/XdeltaPatcher.kt",
+            "vn/aow/monika/ui/ghep/GhepRom.kt",
+            "vn/aow/monika/ui/ghep/GhepText.kt",
+            "vn/aow/monika/ui/ghep/RomRegion.kt",
         )
     }
+    from("../app/src/github/java") { include("vn/aow/monika/ui/FlavorText.kt") }
     into(layout.buildDirectory.dir("ma-chung"))
 }
 /** Cấu hình, font, logo và icon cũng dùng chung với Android. */
@@ -42,6 +58,7 @@ dependencies {
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.xz) // bản vá xdelta nén LZMA
     implementation(libs.jna)
     testImplementation(libs.junit)
 }
