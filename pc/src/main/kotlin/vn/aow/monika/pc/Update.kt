@@ -73,11 +73,13 @@ class UpdateCheck(
         /** Ký tự làm trình duyệt hiểu link khác với chuỗi đã so. */
         private val FORBIDDEN = listOf("..", "%2e", "\\", "@")
 
-        /** CI gọi trong bản đóng gói: bộ Java đi kèm có kiểm được chữ ký không, và config thật có đọc được không. */
-        internal fun selfCheck(): String {
-            runCatching { KeyFactory.getInstance("Ed25519") }.onFailure { return "LỖI: bộ Java đi kèm thiếu Ed25519: $it" }
-            val signed = runCatching { Web.read(URL, MAX_BYTES) }.getOrElse { return "không tải được $URL: $it" }
-            return if (payload(signed, PUBLIC_KEY) != null) "ĐẠT: chữ ký config thật đúng" else "LỖI: chữ ký config thật không đúng"
+        /**
+         * CI gọi trong bản đóng gói, [signed] là config thật đang chạy ở monika.aow.vn. Đọc từ tệp vì trang đó chặn máy ngoài Việt Nam,
+         * trong đó có máy CI.
+         */
+        internal fun selfCheck(signed: File): String {
+            val bytes = runCatching { signed.readBytes() }.getOrElse { return "LỖI: không đọc được $signed: $it" }
+            return if (payload(bytes, PUBLIC_KEY) != null) "ĐẠT: chữ ký config thật đúng" else "LỖI: chữ ký config thật không đúng"
         }
 
         /** Dòng đầu `v1:<chữ ký>`, phần sau là nguyên văn config. Trả null khi sai định dạng hay sai chữ ký. */
