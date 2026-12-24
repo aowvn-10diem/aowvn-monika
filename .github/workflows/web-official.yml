@@ -34,3 +34,5 @@ jobs:
         env:
           CATALOG_CONFIG: ${{ github.workspace }}/app-catalog/config/monika-config.json
         run: '"$RUNNER_TEMP/web-browser/bin/python" tests/official.browser.py'
+      - name: Nút và mục bản Windows ở trang chủ
+        run: '"$RUNNER_TEMP/web-browser/bin/python" tests/pc.browser.py'
