@@ -26,4 +26,20 @@ data class PatchEntry(
     val note: String = "",
     /** Nước phát hành của ROM gốc cần dùng, vd "USA", "Europe", "Japan", "UK"; rỗng = không ghi. */
     val romRegion: String = "",
+    /** Gói dạng 2 (V214): SHA-1 và cỡ của ROM kết quả, mọi bản vá đều phải ra đúng tệp này. */
+    val outputSha1: String = "",
+    val outputSize: Long = 0,
+    /** Gói dạng 2: các bản ROM gốc khác cũng ghép được, mỗi bản một tệp vá. */
+    val otherRoms: List<PackRom> = emptyList(),
+)
+
+/** Một bản ROM gốc khác của cùng mục Monika Pack; tệp vá nằm sẵn trong gói theo [patchSha256]. */
+@Serializable
+data class PackRom(
+    val romCrc32: String,
+    val romSha1: String = "",
+    val romSize: Long = 0,
+    val romRegion: String = "",
+    val patchSha256: String,
+    val patchUrl: String = "",
 )

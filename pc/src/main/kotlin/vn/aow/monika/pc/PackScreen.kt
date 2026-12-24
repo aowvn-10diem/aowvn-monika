@@ -244,6 +244,7 @@ private fun Need(pack: PcPack, step: PackStep.Need, onSearch: () -> Unit, onPick
         Text(GhepText.WRONG_BODY, style = Monika.type.body, color = c.text)
     }
     MonikaCard {
+        if (pack.wanted.size > 1) Text(GhepText.ANY_OF, style = Monika.type.body, color = c.text)
         pack.wanted.forEach { w ->
             Text(GhepText.needTitle(w), style = Monika.type.sectionTitle, color = c.text)
             Text(GhepText.HASH_LABEL, style = Monika.type.bodyStrong, color = c.text)

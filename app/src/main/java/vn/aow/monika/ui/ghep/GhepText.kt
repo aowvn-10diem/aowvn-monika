@@ -4,6 +4,8 @@ package vn.aow.monika.ui.ghep
 object GhepText {
     const val PACKED_MISMATCH = "Tệp bản vá trong gói không khớp mã kiểm tra. Hãy tải lại gói."
     const val TITLE = "Ghép bản Việt hóa"
+    const val ANY_OF = "Có một trong các bản dưới đây là ghép được."
+    const val WRONG_OUTPUT = "Ghép ra kết quả sai nên Monika đã xóa. Hãy tải lại gói."
     const val READING = "Đang đọc gói patch…"
     const val SCANNING = "Đang tìm ROM đúng bản trong máy…"
     const val PICK_FILE = "Chọn tệp ROM"
