@@ -1,14 +1,14 @@
-v1:d473b6eef612443c17d14a1c1e6812759107d06268deeda3015f1c52ca46a1ebc2d11ec2f4f77fab238a61f0209e05a941131b6593078162eefdd75e47cabb06
+v1:678b9613b44152321b5ca1f61264b2cc3a1709ef9df0554cf2eb82ea6b389659b0cff852360b0053a4fb1f2e87e0188e6faf9e9c16c694e6c73085d8c85e4c00
 {
   "documentExtensions": ["pdf", "doc", "docx", "txt", "epub"],
-  "configVersion": 83,
+  "configVersion": 84,
   "_huong_dan": "Sửa file này rồi push lên nhánh main là app tự cập nhật (không cần phát hành APK mới). Chi tiết: docs/CAP-NHAT.md",
   "app": {
-    "latestVersionCode": 74,
-    "latestVersionName": "0.8.29",
+    "latestVersionCode": 75,
+    "latestVersionName": "0.8.30",
     "minVersionCode": 1,
-    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.29/AowVN-Monika-v0.8.29.apk",
-    "changelog": "Bản 0.8.29: Phím ảo dễ thấy, dễ bấm hơn; save an toàn hơn; sửa lỗi nhập game và game Java chạy nền."
+    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.30/AowVN-Monika-v0.8.30.apk",
+    "changelog": "Bản 0.8.30: Tự làm giao diện phím trong xưởng tay cầm; thư viện lớn chạy nhẹ hơn; hết chỗ khi giải nén thì báo lỗi."
   },
   "security": {
     "officialCertSha256": "c46902e97029a96593f43c38abd9871170a7519d90992a0b5466c752d45ab20c"
