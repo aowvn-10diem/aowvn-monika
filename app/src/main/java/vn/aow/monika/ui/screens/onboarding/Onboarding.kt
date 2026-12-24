@@ -54,6 +54,7 @@ import vn.aow.monika.ui.theme.MonikaIcon
 import vn.aow.monika.ui.theme.Radius
 import vn.aow.monika.ui.theme.Screen
 import vn.aow.monika.ui.theme.SoftPillButton
+import vn.aow.monika.ui.theme.isLargeText
 import vn.aow.monika.ui.theme.rememberGamepadMode
 
 /** Trạng thái màn chào (V212): mới mở, đang làm, đã có game để chơi, hoặc có chuyện cần báo. */
@@ -179,8 +180,11 @@ fun OnboardingScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         // Đã có game thì rút gọn giới thiệu để danh sách nằm ngay trên màn.
-                        OnboardingIntro(actions.startTip, compact = short || found != null, points = found == null)
+                        // Chữ phóng to: phần giới thiệu dài hơn một màn, nên nút chính đứng trước để thấy ngay.
+                        val actionsFirst = isLargeText() && found == null
+                        OnboardingIntro(actions.startTip, compact = short || found != null || actionsFirst, points = found == null && !actionsFirst)
                         OnboardingActionsColumn(phase, actions, onPlay, onFinish, primaryFocus, playFocus)
+                        if (actionsFirst) OnboardingPoints(actions.startTip, compact = true)
                     }
                 }
                 if (gamepad) GamepadHintBar(
@@ -202,11 +206,14 @@ private fun ColumnScope.OnboardingIntro(startTip: String, compact: Boolean, poin
             Text("Chơi game của bạn ngay trên điện thoại.", style = Monika.type.body, color = c.textSecondary)
         }
     }
-    if (points) {
-        OnboardingPoint(R.drawable.fluent3d_joystick, "Aow Monika là gì?", "Một app chơi được nhiều loại game: máy cầm tay, máy chơi game cũ, game Java, game web.", compact)
-        OnboardingPoint(R.drawable.fluent3d_file_folder, "Game lấy từ đâu?", "Bạn dùng tệp game của chính mình, ví dụ trong thư mục Tải xuống. Monika không kèm sẵn game.", compact)
-        OnboardingPoint(R.drawable.fluent3d_sparkles, "Bắt đầu thế nào?", startTip, compact)
-    }
+    if (points) OnboardingPoints(startTip, compact)
+}
+
+@Composable
+private fun OnboardingPoints(startTip: String, compact: Boolean) {
+    OnboardingPoint(R.drawable.fluent3d_joystick, "Aow Monika là gì?", "Một app chơi được nhiều loại game: máy cầm tay, máy chơi game cũ, game Java, game web.", compact)
+    OnboardingPoint(R.drawable.fluent3d_file_folder, "Game lấy từ đâu?", "Bạn dùng tệp game của chính mình, ví dụ trong thư mục Tải xuống. Monika không kèm sẵn game.", compact)
+    OnboardingPoint(R.drawable.fluent3d_sparkles, "Bắt đầu thế nào?", startTip, compact)
 }
 
 @Composable

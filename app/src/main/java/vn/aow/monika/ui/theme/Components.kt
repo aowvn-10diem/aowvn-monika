@@ -251,6 +251,7 @@ fun <T> ChipBar(
 fun SectionTabs(items: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val c = Monika.colors
     val motion = Monika.motion
+    val sidePadding = if (isLargeText()) 2.dp else 10.dp
     Row(
         modifier.clip(Radius.pill).background(c.chip).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -272,7 +273,7 @@ fun SectionTabs(items: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
                     .background(primaryGradient(), alpha = fade)
                     .focusRing(Radius.pill)
                     .selectable(selected = on, role = Role.Tab, onClick = { onSelect(index) })
-                    .padding(horizontal = 10.dp),
+                    .padding(horizontal = sidePadding),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -367,6 +368,10 @@ fun EmptyState(@DrawableRes image: Int, title: String, message: String, action: 
     }
 }
 
+/** Người chơi để chữ hệ thống từ 150% trở lên: chỗ nào chật thì xếp lại để chữ không bị cắt. */
+@Composable
+fun isLargeText(): Boolean = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
+
 /** Header: nút tròn trái — tiêu đề giữa — nút tròn phải. Nền trong suốt. */
 @Composable
 fun MonikaHeader(
@@ -379,14 +384,19 @@ fun MonikaHeader(
 ) {
     val c = Monika.colors
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(104.dp)) { left?.invoke() }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             if (titleContent != null) { titleContent(); return@Column }
-            Text(title, style = Monika.type.cardTitle.copy(fontSize = Monika.type.sectionTitle.fontSize), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, style = Monika.type.caption, color = c.textSecondary, maxLines = 1)
+            // Chữ phóng to: tiêu đề vốn đã lớn, giữ cỡ của thẻ để không thành "Thư v…".
+            val titleSize = if (isLargeText()) Monika.type.cardTitle.fontSize else Monika.type.sectionTitle.fontSize
+            Text(title, style = Monika.type.cardTitle.copy(fontSize = titleSize), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(
+                subtitle, style = Monika.type.caption, color = c.textSecondary,
+                maxLines = if (isLargeText()) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
         }
         Row(Modifier.width(104.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), content = right)
     }

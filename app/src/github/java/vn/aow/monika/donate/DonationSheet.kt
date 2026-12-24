@@ -44,9 +44,10 @@ fun DonationButton(modifier: Modifier = Modifier) {
 internal fun DonationAction(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = Monika.colors
     Row(modifier.heightIn(min = 48.dp).clip(Radius.pill).background(primaryGradient())
-        .clickable(onClickLabel = "Ủng hộ AowVN", onClick = onClick).padding(horizontal = 12.dp),
+        .clickable(onClickLabel = "Ủng hộ AowVN", onClick = onClick).padding(horizontal = if (isLargeText()) 8.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(painterResource(R.drawable.ic_fluent_heart_24_filled), null, Modifier.size(18.dp), tint = c.textOnDark)
+        // Chữ phóng to: ô 104dp chỉ đủ cho chữ, bỏ hình trái tim để không còn "Ủng…".
+        if (!isLargeText()) Icon(painterResource(R.drawable.ic_fluent_heart_24_filled), null, Modifier.size(18.dp), tint = c.textOnDark)
         Text("Ủng hộ", style = Monika.type.caption.copy(fontWeight = Monika.type.bodyStrong.fontWeight), color = c.textOnDark, maxLines = 1)
     }
 }
