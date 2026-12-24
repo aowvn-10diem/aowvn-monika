@@ -66,38 +66,38 @@ class ConfigRepositoryValidationTest {
     }
 
     @Test fun oldCacheWithoutExperimentalFlagFallsBackToBundledWarning() {
-        assertEquals(85, bundled)
+        assertEquals(86, bundled)
         cache.writeText(valid(38))
         val current = repo().current
-        assertEquals(85, current.configVersion)
+        assertEquals(86, current.configVersion)
         assertTrue(current.systems.single { it.id == "kirikiri" }.experimental)
     }
 
     @Test fun cache47WithoutConsoleSaveProfilesFallsBackToBundled69() {
         cache.writeText("""{"configVersion":47,"saveTransfer":{"systems":{}}}""")
         val current = repo().current
-        assertEquals(85, current.configVersion)
+        assertEquals(86, current.configVersion)
         assertEquals(setOf("java", "nds", "gba", "3ds", "psp", "ps1"), current.saveTransfer.systems.keys)
     }
 
     @Test fun cache39FallsBackToBundledDocumentConfiguration() {
         cache.writeText("""{"configVersion":39,"documentExtensions":[]}""")
         val current = repo().current
-        assertEquals(85, current.configVersion)
+        assertEquals(86, current.configVersion)
         assertEquals(listOf("pdf", "doc", "docx", "txt", "epub"), current.documentExtensions)
         assertTrue(current.systems.single { it.id == "kirikiri" }.experimental)
     }
 
-    @Test fun cache55WithStable088FallsBackToBundledStable0831() {
+    @Test fun cache55WithStable088FallsBackToBundledStable0832() {
         cache.writeText("""{"configVersion":55,"app":{"latestVersionCode":53,"latestVersionName":"0.8.8","minVersionCode":1,"apkUrl":"https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.8/AowVN-Monika-v0.8.8.apk"}}""")
         val current = repo().current
-        assertEquals(85, current.configVersion)
-        assertEquals(76, current.app.latestVersionCode)
-        assertEquals("0.8.31", current.app.latestVersionName)
+        assertEquals(86, current.configVersion)
+        assertEquals(77, current.app.latestVersionCode)
+        assertEquals("0.8.32", current.app.latestVersionName)
         assertEquals(1, current.app.minVersionCode)
-        assertEquals("https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.31/AowVN-Monika-v0.8.31.apk", current.app.apkUrl)
-        assertTrue(current.app.changelog.contains("Bản 0.8.31"))
-        assertEquals("Bản 0.8.31: Một gói Việt hóa dùng được cho nhiều bản ROM của cùng một game.", current.app.changelog)
+        assertEquals("https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.32/AowVN-Monika-v0.8.32.apk", current.app.apkUrl)
+        assertTrue(current.app.changelog.contains("Bản 0.8.32"))
+        assertEquals("Bản 0.8.32: ROM bị cắt đuôi hoặc đệm thêm vẫn ghép được; chưa đúng bản thì hiện mã CRC32 để chép.", current.app.changelog)
     }
 
     @Test fun downgradeFromRunningVersionIsRejectedAndOldBytesAreKept() = runBlocking {
