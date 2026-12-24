@@ -550,6 +550,8 @@ def main():
     time.sleep(3)
     adb('wait-for-device')
     sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0')
+    # Máy ảo chậm: hộp "Pixel Launcher isn't responding" che mất app. Tắt hộp thoại hệ thống; app văng thì vẫn thấy trong logcat.
+    sh('settings put global hide_error_dialogs 1')
     print('Android', sh('getprop ro.build.version.release').strip(), '· RAM', sh('grep MemTotal /proc/meminfo').strip())
     ok = run_newcomer(apks) if a.viec == 'nguoi-moi' else run_measure(apks, a.vong, a.profile)
     return 0 if ok else 1
