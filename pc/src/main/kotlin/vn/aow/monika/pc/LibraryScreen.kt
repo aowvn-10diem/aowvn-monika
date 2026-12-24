@@ -94,8 +94,8 @@ class LibraryView {
 }
 
 @Composable
-fun LibraryScreen(
-    state: LibraryState, view: LibraryView, plays: PlayLog, savesOf: (PcGame) -> List<File>,
+internal fun LibraryScreen(
+    state: LibraryState, view: LibraryView, plays: PlayLog, savesOf: (PcGame) -> List<File>, transferOf: (PcGame) -> SaveButtons?,
     onPickFolder: () -> Unit, onRescan: () -> Unit, onPlay: (PcGame) -> Unit, onOpenFolder: (File) -> Unit,
 ) {
     val shell = LocalShell.current
@@ -113,7 +113,7 @@ fun LibraryScreen(
     }
     when {
         state.playing != null -> Message("Đang chơi ${state.playing.title}", "Thoát game để quay lại danh sách.")
-        open != null -> GamePage(open, plays[open], savesOf, state.error, { view.open = null }, { onPlay(open) }, onOpenFolder)
+        open != null -> GamePage(open, plays[open], savesOf, transferOf(open), state.error, { view.open = null }, { onPlay(open) }, onOpenFolder)
         else -> Column(Modifier.fillMaxSize().padding(start = 28.dp, end = 12.dp, top = 24.dp)) {
             Header(state, onPickFolder, onRescan)
             Spacer(Modifier.height(16.dp))

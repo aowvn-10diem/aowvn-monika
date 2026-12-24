@@ -10,6 +10,8 @@ import java.util.Properties
 class PcData(val dir: File = defaultDir()) {
     val saves = File(dir, "save")
     val states = File(dir, "save-nhanh")
+    /** Save cũ, cất lại trước mỗi lần nhập save. */
+    val backups = File(dir, "save-sao-luu")
     val logs = File(dir, "nhat-ky")
     /** Bài và ảnh đã tải; xóa lúc nào cũng được. */
     val cache = File(dir, "bo-dem")
@@ -74,6 +76,10 @@ internal fun File.replaceSafely(write: (Writer) -> Unit) = replaceWith { it.writ
 /** Ghi ra tệp tạm rồi đổi tên: tắt máy giữa chừng thì tệp cũ vẫn còn nguyên. */
 internal fun File.replaceWith(write: (File) -> Unit) {
     val temp = File(parentFile, "$name.tam")
-    write(temp)
-    Files.move(temp.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    try {
+        write(temp)
+        Files.move(temp.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    } finally {
+        temp.delete()
+    }
 }

@@ -24,6 +24,11 @@ on:
       - 'app/src/main/java/vn/aow/monika/library/GameName.kt'
       - 'app/src/main/java/vn/aow/monika/library/NdsBanner.kt'
       - 'app/src/main/java/vn/aow/monika/util/PercentText.kt'
+      - 'app/src/main/java/vn/aow/monika/config/SaveTransferConfig.kt'
+      - 'app/src/main/java/vn/aow/monika/library/ConsoleSaveFormats.kt'
+      - 'app/src/main/java/vn/aow/monika/library/SaveFormats.kt'
+      - 'app/src/main/java/vn/aow/monika/library/SavePack.kt'
+      - 'app/src/test/resources/save/**'
       - 'app/src/main/java/vn/aow/monika/ui/theme/Theme.kt'
       - 'gradle/libs.versions.toml'
   workflow_dispatch:

@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import vn.aow.monika.config.BoxArtConfig
 import vn.aow.monika.config.HomeConfig
+import vn.aow.monika.config.SaveTransferConfig
 
 /** Một hệ máy trong `config/monika-config.json` (cùng tệp với Android). */
 @Serializable
@@ -16,7 +17,10 @@ data class PcSystem(
     val labels: List<String> = emptyList(),
     /** Kho ảnh bìa libretro-thumbnails của hệ này. */
     val thumbnails: List<String> = emptyList(),
-)
+) {
+    /** Thư mục con RetroArch tự tạo trong chỗ lưu save. */
+    val coreFolder: String get() = PcCatalog.CORE_FOLDERS.getValue(core!!)
+}
 
 @Serializable
 data class PcFeedConfig(val enabled: Boolean = false, val url: String = "https://www.aow.vn/feeds/posts/default")
@@ -37,11 +41,19 @@ data class PcConfig(
     val boxArt: BoxArtConfig = BoxArtConfig(),
     val pcApp: PcAppInfo = PcAppInfo(),
     val official: OfficialConfig = OfficialConfig(),
+    val saveTransfer: SaveTransferConfig = SaveTransferConfig(),
 )
 
 object PcCatalog {
     /** Hệ đã đóng kèm lõi. Thêm hệ: thêm id ở đây và thêm lõi trong dong-goi/chuan-bi-retroarch.py. */
     private val BUNDLED = setOf("nds", "gba", "gbc", "nes", "pce", "lynx", "a2600", "a7800", "ws", "ngp", "ps1", "dc")
+
+    /** Tên mà từng lõi tự khai với RetroArch, dùng làm tên thư mục save. Phép tự chạy của CI báo lỗi khi lõi đổi tên. */
+    internal val CORE_FOLDERS = mapOf(
+        "melondsds" to "melonDS DS", "mgba" to "mGBA", "gambatte" to "Gambatte", "fceumm" to "FCEUmm", "mednafen_pce_fast" to "Beetle PCE Fast",
+        "handy" to "Handy", "stella2014" to "Stella 2014", "prosystem" to "ProSystem", "mednafen_wswan" to "Beetle WonderSwan",
+        "mednafen_ngp" to "Beetle NeoPop", "pcsx_rearmed" to "PCSX-ReARMed", "flycast" to "Flycast",
+    )
 
     private val json = Json { ignoreUnknownKeys = true }
 

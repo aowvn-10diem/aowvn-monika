@@ -25,11 +25,15 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vn.aow.monika.library.BoxArts
+import vn.aow.monika.library.SavePack
+import vn.aow.monika.library.SaveTransferException
 import java.awt.Desktop
 import java.awt.Dimension
 import java.io.File
 import javax.swing.JFileChooser
+import javax.swing.JOptionPane
 import javax.swing.UIManager
+import javax.swing.filechooser.FileNameExtensionFilter
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
@@ -40,16 +44,51 @@ fun main(args: Array<String>) {
 /** CI gọi: mở từng game trong [games] bằng đúng đường chạy thật, chụp khung hình cuối vào [out]; [config] để kiểm chữ ký. */
 private fun selfCheck(games: File, out: File, config: File): Int {
     out.mkdirs()
-    val retroArch = RetroArch(data = PcData())
+    val data = PcData()
+    val retroArch = RetroArch(data = data)
     val found = GameScanner.scan(games)
     val report = found.mapIndexed { i, game ->
         val shot = File(out, "$i-${game.system.id}.png")
-        val result = retroArch.play(game, found, listOf("--max-frames=300", "--max-frames-ss", "--max-frames-ss-path=${shot.path}"))
+        val result = retroArch.play(game, found, FRAMES + listOf("--max-frames-ss", "--max-frames-ss-path=${shot.path}")).let {
+            val folder = game.system.coreFolder
+            if (it != RetroArch.Result.Played || data.saves.walk().maxDepth(2).any { dir -> dir.isDirectory && dir.name == folder }) it
+            else RetroArch.Result.Failed("RetroArch không lưu save vào thư mục $folder")
+        }
         "${game.system.id}\t${game.title}\t$result\t${shot.name}\t${shot.isFile}"
     }
+    File(out, "chuyen-save.txt").writeText(runCatching { checkSaves(SaveTransfer(data, retroArch), retroArch, found, out) }.fold({ "ĐẠT: $it" }, { "LỖI chuyển save: $it" }))
     File(out, "ban-moi.txt").writeText(UpdateCheck.selfCheck(config))
     File(out, "ket-qua.tsv").writeText(report.joinToString("\n", postfix = "\n"))
     return if (found.isNotEmpty() && report.all { "\tPlayed\t" in it && it.endsWith("true") }) 0 else 1
+}
+
+private val FRAMES = listOf("--max-frames=300")
+
+/** Xuất save game vừa ghi, sửa một byte, nhập lại, chơi tiếp: game thử tự ghi byte 1 = byte 0 + 1 nên biết nó có đọc save đã nhập không. */
+private fun checkSaves(transfer: SaveTransfer, retroArch: RetroArch, found: List<PcGame>, out: File): String {
+    val pack = File(out, "save-thu.zip")
+    fun exported(game: PcGame): ByteArray {
+        transfer.export(game, pack)
+        return pack.inputStream().use { SavePack.read(pack.name, it) }.getValue(SavePack.RAM)
+    }
+    fun next(b: Byte) = (b + 1).toByte()
+    val gba = found.first { it.system.id == "gba" }
+    val first = exported(gba)
+    check(first[1] == next(first[0])) { "game GBA ghi ${first[0]}, ${first[1]}" }
+    val mine = first.copyOf().also { it[0] = 65; it[1] = 0 }
+    pack.outputStream().use { SavePack.write(it, mapOf(SavePack.RAM to mine), transfer.manifest(gba)) }
+    val backup = checkNotNull(transfer.import(gba, found, pack).backup) { "không sao lưu save cũ" }
+    check(backup.listFiles()!!.single().readBytes().contentEquals(first)) { "bản sao lưu khác save cũ" }
+    check(retroArch.play(gba, found, FRAMES) == RetroArch.Result.Played) { "không chơi tiếp được" }
+    val after = exported(gba)
+    check(after[0] == 65.toByte() && after[1] == 66.toByte()) { "game không đọc save đã nhập: ${after[0]}, ${after[1]}" }
+    check(after.size == mine.size) { "cỡ save đổi từ ${mine.size} thành ${after.size}" }
+
+    val ps1 = found.first { it.system.id == "ps1" }
+    val card = exported(ps1)
+    transfer.import(ps1, found, pack)
+    check(retroArch.play(ps1, found, FRAMES) == RetroArch.Result.Played && exported(ps1).contentEquals(card)) { "thẻ nhớ PS1 đổi sau khi nhập" }
+    return "GBA ${after.size} byte, thẻ PS1 ${card.size} byte"
 }
 
 private fun app() {
@@ -122,6 +161,8 @@ private fun app() {
                 }
             }
         }
+        val transfer = remember { SaveTransfer(data, retroArch) }
+        val saveButtons = remember { saveButtons(transfer, { window }) { state.games } }
         val shell = remember { Shell(actions) }
         // Monika Pack: cạnh app có gói thì mở thẳng màn ghép, tới khi ghép xong hoặc người chơi đóng.
         var packs by remember { mutableStateOf(runCatching { PcPack.loadAll(PcPack.appDir()).takeUnless { all -> all.all { it.isDone(data) } }.orEmpty() }) }
@@ -175,7 +216,7 @@ private fun app() {
                     ShellFrame(shell) { page ->
                         when (page) {
                             Page.HOME -> HomePage(config, state, plays, feed, feedOn, turnOnFeed = { turnFeed(true) }, openLibrary = { library.open = it?.file?.path; shell.page = Page.LIBRARY }, play = ::play)
-                            Page.LIBRARY -> LibraryScreen(state, library, plays, retroArch.slots::filesOf, actions::pickFolder, actions::rescan, ::play, ::openFolder)
+                            Page.LIBRARY -> LibraryScreen(state, library, plays, retroArch.slots::filesOf, { saveButtons.takeIf { _ -> transfer.supports(it) } }, actions::pickFolder, actions::rescan, ::play, ::openFolder)
                             Page.KEYS -> KeysScreen()
                             Page.SETTINGS -> SettingsScreen(
                                 state.folders, appearance, feedOn, VERSION, actions::pickFolder,
@@ -189,6 +230,38 @@ private fun app() {
             }
         }
     }
+}
+
+private fun saveButtons(transfer: SaveTransfer, window: () -> ComposeWindow?, library: () -> List<PcGame>): SaveButtons {
+    suspend fun attempt(work: () -> SaveNote): SaveNote = withContext(Dispatchers.IO) {
+        try { work() } catch (e: Exception) {
+            SaveNote(if (e is SaveTransferException) e.message!! else "Không ghi được tệp: ${e.message}. Save cũ vẫn còn nguyên.", failed = true)
+        }
+    }
+    return SaveButtons(
+        export = { game ->
+            val chooser = JFileChooser().apply {
+                dialogTitle = "Xuất save của ${game.title}"
+                selectedFile = File(currentDirectory, SavePack.filename(game.title, game.system.id))
+            }
+            if (chooser.showSaveDialog(window()) != JFileChooser.APPROVE_OPTION) return@SaveButtons null
+            val to = chooser.selectedFile.let { if (it.extension.equals("zip", ignoreCase = true)) it else File(it.path + ".zip") }
+            if (to.exists() && JOptionPane.showConfirmDialog(window(), "${to.name} đã có. Ghi đè?", "Xuất save", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return@SaveButtons null
+            attempt { transfer.export(game, to); SaveNote("Đã xuất ${to.name}. Chép tệp này sang điện thoại, mở đúng game đó rồi nhập save.", folder = to.absoluteFile.parentFile, folderLabel = "Mở thư mục vừa xuất") }
+        },
+        import = { game ->
+            val chooser = JFileChooser().apply {
+                dialogTitle = "Nhập save cho ${game.title}"
+                fileFilter = FileNameExtensionFilter("Tệp save", *transfer.extensions(game).toTypedArray())
+            }
+            if (chooser.showOpenDialog(window()) != JFileChooser.APPROVE_OPTION) return@SaveButtons null
+            attempt {
+                val done = transfer.import(game, library(), chooser.selectedFile)
+                val kept = if (done.backup == null) "" else " Save cũ đã được cất lại; muốn quay về thì nhập tệp trong thư mục sao lưu."
+                SaveNote(done.message + kept, folder = done.backup, folderLabel = "Mở thư mục sao lưu")
+            }
+        },
+    )
 }
 
 private fun openFolder(dir: File) { runCatching { Desktop.getDesktop().open(dir) } }

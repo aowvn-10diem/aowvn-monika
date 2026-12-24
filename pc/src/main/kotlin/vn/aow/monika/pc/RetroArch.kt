@@ -2,9 +2,12 @@ package vn.aow.monika.pc
 
 import vn.aow.monika.library.DiscSet
 import vn.aow.monika.library.NdsContent
+import vn.aow.monika.library.SaveTransferException
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
+import kotlin.concurrent.withLock
 
 /** Chạy game bằng RetroArch đóng kèm, như một chương trình riêng. */
 class RetroArch(
@@ -18,13 +21,34 @@ class RetroArch(
     private val forcedConfig = File(data.dir, "retroarch-monika.cfg")
     val slots = SaveSlots(data)
 
+    /** Giữ suốt lúc game chạy, để không ai đọc hay thay save giữa chừng. */
+    private val gate = ReentrantLock()
+
     sealed interface Result {
         data object Played : Result
         data class Failed(val message: String) : Result
     }
 
     /** Chặn tới khi người chơi thoát game. [library] để biết game nào trùng tên tệp với [game]. */
-    fun play(game: PcGame, library: List<PcGame>, extraArgs: List<String> = emptyList()): Result {
+    fun play(game: PcGame, library: List<PcGame>, extraArgs: List<String> = emptyList()): Result = gate.withLock { start(game, library, extraArgs) }
+
+    /** Chỉ chạy [work] khi không có game nào đang mở, kể cả game mở từ một cửa sổ Monika khác. Trong lúc đó bấm Chơi thì phải chờ. */
+    fun <T> whileIdle(work: () -> T): T {
+        if (!gate.tryLock()) throw SaveTransferException(BUSY)
+        try {
+            if (isRunning()) throw SaveTransferException(BUSY)
+            return work()
+        } finally {
+            gate.unlock()
+        }
+    }
+
+    private fun isRunning(): Boolean {
+        val mine = exe.canonicalFile
+        return ProcessHandle.allProcesses().anyMatch { p -> p.info().command().map { runCatching { File(it).canonicalFile == mine }.getOrDefault(false) }.orElse(false) }
+    }
+
+    private fun start(game: PcGame, library: List<PcGame>, extraArgs: List<String>): Result {
         val core = File(home, "cores/${game.system.core}_libretro.dll")
         if (!exe.isFile || !core.isFile) return Result.Failed("Thiếu tệp của Monika PC. Hãy giải nén lại toàn bộ tệp .zip rồi mở lại.")
         if (!game.file.isFile) return Result.Failed("Không còn thấy tệp game: ${game.file.name}. Bấm Quét lại.")
@@ -99,6 +123,13 @@ class RetroArch(
                 mapOf(
                     "savefile_directory" to File(data.saves, slot).apply { mkdirs() }.path,
                     "savestate_directory" to File(data.states, slot).apply { mkdirs() }.path,
+                    // Trang game và phần chuyển save tìm save theo đúng cách xếp mặc định này.
+                    "sort_savefiles_enable" to "true",
+                    "sort_savestates_enable" to "true",
+                    "sort_savefiles_by_content_enable" to "false",
+                    "sort_savestates_by_content_enable" to "false",
+                    "savefiles_in_content_dir" to "false",
+                    "savestates_in_content_dir" to "false",
                     // Mặc định RetroArch ghi mấy thứ này cạnh tệp .exe: thay bản mới là mất.
                     "rgui_config_directory" to own("tuy-chon-loi"),
                     "system_directory" to own("he-thong"),
@@ -118,6 +149,7 @@ class RetroArch(
     private fun own(name: String): String = File(data.dir, name).apply { mkdirs() }.path
 
     internal companion object {
+        private const val BUSY = "Đang có game chạy. Hãy thoát game rồi làm lại."
         private val DISC_LISTS = setOf("cue", "gdi", "m3u")
         private val TRACK = Regex("""^\s*\d+\s+\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(\S+(?: \S+)*?))(?:\s+-?\d+)?\s*$""")
 

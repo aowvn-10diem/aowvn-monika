@@ -41,6 +41,11 @@ val maChung = tasks.register<Sync>("maChung") {
             "vn/aow/monika/library/GameName.kt",
             "vn/aow/monika/library/NdsBanner.kt",
             "vn/aow/monika/util/PercentText.kt",
+            // Chuyển save: cùng gói .zip với Android.
+            "vn/aow/monika/config/SaveTransferConfig.kt",
+            "vn/aow/monika/library/ConsoleSaveFormats.kt",
+            "vn/aow/monika/library/SaveFormats.kt",
+            "vn/aow/monika/library/SavePack.kt",
         )
     }
     from("../app/src/github/java") { include("vn/aow/monika/ui/FlavorText.kt") }
@@ -79,6 +84,9 @@ tasks.test {
     val theme = file("$android/java/vn/aow/monika/ui/theme/Theme.kt")
     inputs.file(theme)
     systemProperty("themeAndroid", theme.path)
+    val saveMau = file("../app/src/test/resources/save")
+    inputs.dir(saveMau)
+    systemProperty("saveMau", saveMau.path)
     systemProperty("anhChup", layout.buildDirectory.file("anh-chup").get().asFile.path)
 }
 
