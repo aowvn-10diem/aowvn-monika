@@ -33,6 +33,8 @@ async function load() {
   $('pack').href = base + goi.pack;
   if (String(goi.apk).startsWith('https://')) $('apk').href = goi.apk;
   else $('apk').closest('section').hidden = true;
+  if (String(goi.pc).startsWith('https://')) $('pcLink').href = goi.pc;
+  else { $('pcApp').hidden = true; $('pcApp').nextElementSibling.hidden = true; }
   show(deviceKind(navigator.userAgent));
 }
 
