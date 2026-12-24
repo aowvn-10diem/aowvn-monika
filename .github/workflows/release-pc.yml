@@ -69,7 +69,7 @@ jobs:
           # Danh sách có cả bản nháp; tìm theo tag thì không thấy bản nháp.
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > da-co.txt
           if grep -Fxq "$TAG" da-co.txt; then
-            echo "::error::$TAG đã có bản phát hành hoặc bản nháp. Tăng phiên bản, hoặc xóa bản nháp cũ rồi chạy lại"; exit 1
+            echo "::error::$TAG đã có bản phát hành hoặc bản nháp. Tăng tenPhienBan và maPhienBan rồi chạy lại"; exit 1
           fi
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2> loi.txt; then
             echo "::error::Tag $TAG đã có"; exit 1

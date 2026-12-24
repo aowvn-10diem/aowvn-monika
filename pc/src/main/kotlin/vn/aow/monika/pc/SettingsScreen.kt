@@ -26,7 +26,7 @@ fun SettingsScreen(
     if (update != null) MonikaCard {
         Text("Có bản mới ${update.latestVersionName}", style = Monika.type.cardTitle, color = c.text)
         if (update.changelog.isNotBlank()) Text(update.changelog, style = Monika.type.body, color = c.textSecondary)
-        Text("Tải tệp .zip mới, giải nén rồi mở. Save và cài đặt của bạn vẫn giữ nguyên.", style = Monika.type.body, color = c.textSecondary)
+        Text("Tải bộ cài mới rồi cài đè lên. Nếu dùng bản .zip thì giải nén bản mới rồi mở. Save và cài đặt của bạn vẫn giữ nguyên.", style = Monika.type.body, color = c.textSecondary)
         PrimaryButton("Mở trang tải", onClick = onUpdate)
     }
     MonikaCard {

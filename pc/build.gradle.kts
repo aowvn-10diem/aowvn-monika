@@ -83,8 +83,8 @@ tasks.test {
 }
 
 /** Phiên bản của gói PC, riêng với app Android. Phát hành bản mới thì tăng cả hai; mã là số mà `pcApp` trong config so với. */
-val tenPhienBan = "0.1.0"
-val maPhienBan = 1
+val tenPhienBan = "0.1.1"
+val maPhienBan = 2
 
 compose.desktop.application {
     mainClass = "vn.aow.monika.pc.MainKt"
