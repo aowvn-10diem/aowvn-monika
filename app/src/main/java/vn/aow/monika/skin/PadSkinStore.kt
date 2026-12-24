@@ -137,7 +137,12 @@ class PadSkinStore(private val root: File, private val builtins: () -> Map<Strin
                             if (wanted) bytes.write(buffer, 0, n)
                         }
                         if (entry.name == JSON_NAME) json = bytes.toString("UTF-8")
-                        else if (wanted) File(tmp, entry.name).writeBytes(bytes.toByteArray())
+                        else if (wanted) {
+                            // validFile đã cấm dấu gạch chéo và ".."; kiểm lại đường dẫn thật để không bao giờ ghi ra ngoài thư mục nháp.
+                            val out = File(tmp, entry.name)
+                            if (!out.canonicalPath.startsWith(tmp.canonicalPath + File.separator)) throw SkinException("Gói có tên tệp không hợp lệ.")
+                            out.writeBytes(bytes.toByteArray())
+                        }
                     }
                 }
             } catch (e: java.util.zip.ZipException) { throw SkinException("Tệp này không phải gói giao diện tay cầm.", e) }
