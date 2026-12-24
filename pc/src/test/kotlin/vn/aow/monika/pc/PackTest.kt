@@ -73,6 +73,50 @@ class PackTest {
         assertTrue(pack.find(listOf(dir)).found.isEmpty())
     }
 
+    private val full = ByteArray(4096) { if (it < 2000) (it % 251).toByte() else 0xFF.toByte() }
+
+    private fun fullPack(): PcPack {
+        val dir = tmp.newFolder()
+        val sha1 = MessageDigest.getInstance("SHA-1").digest(full).joinToString("") { "%02x".format(it) }
+        File(dir, "monika-pack.json").writeText(
+            """{"formatVersion":1,"patches":[{"id":"du","title":"Dragon Quest","system":"gba","romCrc32":"${crc(full)}",
+               "romSha1":"$sha1","romSize":${full.size},"patchSha256":"${sha(ips)}","version":"1.0"}]}""",
+        )
+        File(dir, "monika-patch").mkdirs()
+        File(dir, "monika-patch/${sha(ips)}").writeBytes(ips)
+        return PcPack.loadAll(dir).single()
+    }
+
+    @Test fun `ROM bi cat duoi hoac dem thua FF van ghep ra dung ban, khong sua tep goc`() {
+        val pack = fullPack()
+        val expected = "VN".toByteArray() + full.copyOfRange(2, full.size)
+        for ((name, bytes) in listOf("cat" to full.copyOf(2100), "dem" to full + ByteArray(100_000) { 0xFF.toByte() })) {
+            val dir = tmp.newFolder(name)
+            val src = File(dir, "Dragon Quest (USA).gba").apply { writeBytes(bytes) }
+            val found = pack.find(listOf(dir)).found.single()
+            assertArrayEquals(expected, pack.apply(found, tmp.newFolder("game-$name")).readBytes())
+            assertArrayEquals(bytes, src.readBytes())
+        }
+        val zips = tmp.newFolder("nen")
+        ZipOutputStream(File(zips, "a.zip").outputStream()).use {
+            it.putNextEntry(ZipEntry("Dragon Quest.gba")); it.write(full.copyOf(2100))
+        }
+        val inZip = pack.find(listOf(zips)).found.single()
+        assertArrayEquals(expected, pack.apply(inZip, tmp.newFolder("game-nen")).readBytes())
+    }
+
+    @Test fun `tep la lech co thi khong doc trong thu muc, chon thang thi van thu`() {
+        val pack = fullPack()
+        val dir = tmp.newFolder()
+        val renamed = File(dir, "abc.gba").apply { writeBytes(full.copyOf(2100)) }
+        assertTrue(pack.find(listOf(dir)).found.isEmpty())
+        assertEquals(full.size.toLong(), pack.check(renamed).found.single().resizeTo)
+        val extra = full + ByteArray(8) { 1 }
+        val bad = File(dir, "Dragon Quest.gba").apply { writeBytes(extra) }
+        assertEquals(WrongRom("Dragon Quest.gba", WrongRom.Reason.SIZE, crc(extra)), pack.check(bad).wrong.single())
+        assertEquals(crc(extra), pack.find(listOf(dir)).wrong.single().crc32)
+    }
+
     @Test fun `ghep xong thi khong hien lai, mat ban ghep thi hien lai`() {
         val pack = PcPack.loadAll(packDir()).single()
         val data = PcData(tmp.newFolder())

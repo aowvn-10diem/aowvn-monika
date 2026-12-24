@@ -3,7 +3,7 @@ package vn.aow.monika.ui.ghep
 /* Kiểu thuần Kotlin của màn ghép, Monika PC dùng chung. */
 
 /** Tệp đúng game nhưng không phải bản ROM gói cần. Monika không ghép vào tệp này. */
-data class WrongRom(val name: String, val reason: Reason) {
+data class WrongRom(val name: String, val reason: Reason, /** CRC32 của tệp người chơi, để gửi người làm gói. */ val crc32: String? = null) {
     enum class Reason {
         /** Đúng dung lượng, sai mã hash. */
         HASH,

@@ -28,7 +28,12 @@ object GhepText {
     const val WRONG_SIZE = "Khác dung lượng: khác bản, bị cắt gọn hoặc đã bị sửa."
     const val WRONG_ARCHIVE = "Bên trong không có tệp ROM đúng bản."
     const val WRONG_BODY = "Không đúng phiên bản, Monika không thể ghép Việt hóa cho bạn được."
-    private const val MAX_WRONG_SHOWN = 3
+    const val MAX_WRONG_SHOWN = 3
+    const val COPY_CRC = "Chép mã"
+    const val COPIED = "Đã chép"
+    const val SEND_CRC = "Gửi mã CRC32 này cho người làm gói để họ xem có thêm được bản của bạn không."
+
+    fun crcLine(crc32: String): String = "CRC32 của tệp này: ${crc32.uppercase()}"
 
     fun wrongReason(r: WrongRom.Reason): String = when (r) {
         WrongRom.Reason.HASH -> WRONG_HASH

@@ -23,7 +23,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -237,11 +239,23 @@ private fun Need(pack: PcPack, step: PackStep.Need, onSearch: () -> Unit, onPick
     val c = Monika.colors
     if (step.scan.wrong.isNotEmpty()) MonikaCard {
         Text(GhepText.WRONG_TITLE, style = Monika.type.sectionTitle, color = c.danger)
-        GhepText.wrongShown(step.scan.wrong).forEach {
-            Text("${it.name}: ${GhepText.wrongReason(it.reason)}", style = Monika.type.caption, color = c.textSecondary)
+        val clipboard = LocalClipboardManager.current
+        var copied by remember(step.scan.wrong) { mutableStateOf<String?>(null) }
+        GhepText.wrongShown(step.scan.wrong).forEach { w ->
+            Text("${w.name}: ${GhepText.wrongReason(w.reason)}", style = Monika.type.caption, color = c.textSecondary)
+            w.crc32?.let { crc ->
+                Text(GhepText.crcLine(crc), style = Monika.type.caption, color = c.text)
+                SoftButton(if (copied == w.name) GhepText.COPIED else GhepText.COPY_CRC) {
+                    clipboard.setText(AnnotatedString(crc.uppercase()))
+                    copied = w.name
+                }
+            }
         }
         GhepText.wrongMore(step.scan.wrong)?.let { Text(it, style = Monika.type.caption, color = c.textSecondary) }
         Text(GhepText.WRONG_BODY, style = Monika.type.body, color = c.text)
+        if (GhepText.wrongShown(step.scan.wrong).any { it.crc32 != null }) {
+            Text(GhepText.SEND_CRC, style = Monika.type.body, color = c.text)
+        }
     }
     MonikaCard {
         if (pack.wanted.size > 1) Text(GhepText.ANY_OF, style = Monika.type.body, color = c.text)

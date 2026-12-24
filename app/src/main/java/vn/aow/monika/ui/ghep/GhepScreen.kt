@@ -33,7 +33,9 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -271,14 +273,26 @@ private fun Wrong(wrong: List<WrongRom>) {
     MonikaCard(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(GhepText.WRONG_TITLE, style = Monika.type.sectionTitle, color = c.danger)
+            val clipboard = LocalClipboardManager.current
+            var copied by remember(wrong) { mutableStateOf<String?>(null) }
             GhepText.wrongShown(wrong).forEach { w ->
                 Column {
                     Text(w.name, style = Monika.type.bodyStrong, color = c.text)
                     Text(GhepText.wrongReason(w.reason), style = Monika.type.caption, color = c.textSecondary)
+                    w.crc32?.let { crc ->
+                        Text(GhepText.crcLine(crc), style = Monika.type.caption, color = c.text)
+                        DarkButton(
+                            if (copied == w.name) GhepText.COPIED else GhepText.COPY_CRC,
+                            { clipboard.setText(AnnotatedString(crc.uppercase())); copied = w.name },
+                        )
+                    }
                 }
             }
             GhepText.wrongMore(wrong)?.let { Text(it, style = Monika.type.caption, color = c.textSecondary) }
             Text(GhepText.WRONG_BODY, style = Monika.type.body, color = c.text)
+            if (GhepText.wrongShown(wrong).any { it.crc32 != null }) {
+                Text(GhepText.SEND_CRC, style = Monika.type.body, color = c.text)
+            }
         }
     }
 }

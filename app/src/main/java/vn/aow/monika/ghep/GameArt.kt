@@ -1,7 +1,7 @@
 package vn.aow.monika.ghep
 
 import vn.aow.monika.library.BoxArts
-import vn.aow.monika.library.GameInfoResolver
+import vn.aow.monika.library.GameNames
 
 /**
  * Hai việc phụ của màn Ghép: nhận ra "đúng game nhưng sai bản" theo tên, và tìm ảnh bìa để hiện.
@@ -16,10 +16,10 @@ internal object GameArt {
      * Chặt tay: đủ mọi từ của tên game và cùng các con số, để "Game 2" không bị coi là "Game".
      */
     fun sameGame(candidate: String, names: List<String>): Boolean {
-        val c = GameInfoResolver.tokens(GameInfoResolver.cleanName(candidate))
+        val c = GameNames.tokens(GameNames.cleanName(candidate))
         if (c.isEmpty()) return false
         return names.any { name ->
-            val q = GameInfoResolver.tokens(GameInfoResolver.cleanName(name))
+            val q = GameNames.tokens(GameNames.cleanName(name))
             val joined = q.joinToString("")
             when {
                 joined.length < 4 || numbers(q) != numbers(c) -> false
