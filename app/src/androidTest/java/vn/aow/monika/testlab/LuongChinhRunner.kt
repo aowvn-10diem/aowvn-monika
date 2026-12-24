@@ -216,24 +216,28 @@ class LuongChinhRunner : Instrumentation() {
     private val ballast get() = File(c.filesDir, "d2-chiem-cho.bin")
 
     /** Phần chiếm qua bộ nhớ chung: hệ thống ghi hộ app ở đây nên dùng được cả chỗ dự trữ mà [File.getUsableSpace] không tính. */
-    private val sharedBallast get() = File(GameStorage.root(c), "d2-chiem-cho-chung.bin")
+    private var sharedBallast: File? = null
 
     /** Chiếm tới khi ghi thêm là lỗi, kể cả chỗ dự trữ, rồi nhả lại [megabytes]. */
     private fun leaveReally(megabytes: Long) {
-        leaveFree(8)
+        // Mở tệp trước khi làm đầy, mỗi lần một tên: ổ đã đầy thì hệ thống không ghi được sổ tệp nên từ chối tạo tệp mới (EACCES).
+        val shared = File(GameStorage.root(c), "d2-chiem-cho-${System.nanoTime()}.bin").also { sharedBallast = it }
         val chunk = ByteArray(MB.toInt()) { it.toByte() }
         var written = 0L
-        try {
-            FileOutputStream(sharedBallast).use { out -> while (written < 4_096) { out.write(chunk); out.fd.sync(); written++ } }
-        } catch (_: java.io.IOException) { // diag: bỏ qua — ổ đầy chính là điều đang tạo ra
+        java.io.RandomAccessFile(shared, "rw").use { out ->
+            leaveFree(8)
+            try {
+                while (written < 4_096) { out.write(chunk); out.fd.sync(); written++ }
+            } catch (_: java.io.IOException) { // diag: bỏ qua — ổ đầy chính là điều đang tạo ra
+            }
+            out.setLength(maxOf(0L, out.length() - megabytes * MB))
         }
-        java.io.RandomAccessFile(sharedBallast, "rw").use { it.setLength(maxOf(0L, sharedBallast.length() - megabytes * MB)) }
         room = "chiếm thêm $written MB qua bộ nhớ chung, app thấy còn ${c.filesDir.usableSpace / MB} MB"
     }
 
     private var room = ""
 
-    private fun freeAll() { ballast.delete(); sharedBallast.delete() }
+    private fun freeAll() { ballast.delete(); sharedBallast?.delete(); sharedBallast = null }
 
     private fun leaveFree(megabytes: Long) {
         val keep = megabytes * MB
