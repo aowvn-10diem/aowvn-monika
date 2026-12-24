@@ -72,7 +72,9 @@ private fun checkSaves(transfer: SaveTransfer, retroArch: RetroArch, found: List
         return pack.inputStream().use { SavePack.read(pack.name, it) }.getValue(SavePack.RAM)
     }
     fun next(b: Byte) = (b + 1).toByte()
-    val gba = found.first { it.system.id == "gba" }
+    // Trong bộ thử còn có game hỏng cùng hệ, chưa từng ghi save.
+    fun played(system: String) = found.first { it.system.id == system && retroArch.slots.ramOf(it) != null }
+    val gba = played("gba")
     val first = exported(gba)
     check(first[1] == next(first[0])) { "game GBA ghi ${first[0]}, ${first[1]}" }
     val mine = first.copyOf().also { it[0] = 65; it[1] = 0 }
@@ -84,7 +86,7 @@ private fun checkSaves(transfer: SaveTransfer, retroArch: RetroArch, found: List
     check(after[0] == 65.toByte() && after[1] == 66.toByte()) { "game không đọc save đã nhập: ${after[0]}, ${after[1]}" }
     check(after.size == mine.size) { "cỡ save đổi từ ${mine.size} thành ${after.size}" }
 
-    val ps1 = found.first { it.system.id == "ps1" }
+    val ps1 = played("ps1")
     val card = exported(ps1)
     transfer.import(ps1, found, pack)
     check(retroArch.play(ps1, found, FRAMES) == RetroArch.Result.Played && exported(ps1).contentEquals(card)) { "thẻ nhớ PS1 đổi sau khi nhập" }

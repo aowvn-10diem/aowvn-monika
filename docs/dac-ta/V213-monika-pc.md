@@ -70,7 +70,7 @@ Trang game có "Xuất save" và "Nhập save", dùng đúng gói `.zip` của a
 |---|---|---|
 | GBA, NDS | có | Cùng lõi (`mgba`, `melondsds`), save là cùng một vùng nhớ |
 | PS1 | có | Cùng lõi `pcsx_rearmed`, save là nguyên thẻ nhớ 128 KiB; CI xuất, nhập, chơi tiếp rồi so từng byte |
-| Dreamcast | không | App Android chưa có phần chuyển save Dreamcast (`saveTransfer` không có `dc`), nên chưa có định dạng nào để khớp |
+| Dreamcast | không | App Android chưa có phần chuyển save Dreamcast (`saveTransfer` không có `dc`), nên chưa có định dạng nào để khớp. Trên máy tính, lõi ghi vào thẻ VMU dùng chung cho mọi game (`he-thong/dc/vmu_save_A1.bin`), nhập cho một game sẽ đè save của game khác |
 | Hệ khác | không | Cũng chưa có trong `saveTransfer` |
 
 - Save nhanh không chuyển: nó gắn với đúng bản dựng của lõi. Gói từ điện thoại có save nhanh thì máy tính bỏ qua phần đó và nói rõ.
