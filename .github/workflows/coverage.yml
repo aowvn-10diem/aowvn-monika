@@ -10,6 +10,12 @@ on:
     branches: [main]
     paths-ignore: ["docs/**", "**/*.md"]
 
+# Head mới của PR hủy lượt cũ. Lượt ngoài PR (main, chạy tay, lịch) có nhóm riêng nên không bao giờ bị hủy:
+# phát hành cần xanh đúng SHA.
+concurrency:
+  group: coverage-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 

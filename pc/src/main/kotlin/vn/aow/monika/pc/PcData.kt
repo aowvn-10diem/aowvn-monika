@@ -1,6 +1,9 @@
 package vn.aow.monika.pc
 
 import java.io.File
+import java.io.Writer
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.Properties
 
 /** Nơi lưu cài đặt, save và cấu hình RetroArch. Nằm ngoài thư mục app nên thay bản mới không mất save. */
@@ -13,12 +16,25 @@ class PcData(val dir: File = defaultDir()) {
     init { listOf(saves, states, logs).forEach { it.mkdirs() } }
 
     var gameDir: File?
-        get() = load().getProperty("thuMucGame")?.let(::File)?.takeIf { it.isDirectory }
-        set(value) {
-            val p = load()
-            if (value == null) p.remove("thuMucGame") else p.setProperty("thuMucGame", value.absolutePath)
-            settings.writer(Charsets.UTF_8).use { p.store(it, null) }
-        }
+        get() = get("thuMucGame")?.let(::File)?.takeIf { it.isDirectory }
+        set(value) = set("thuMucGame", value?.absolutePath)
+
+    var appearance: Appearance
+        get() = Appearance.entries.firstOrNull { it.name == get("giaoDien") } ?: Appearance.SYSTEM
+        set(value) = set("giaoDien", value.name)
+
+    var window: WindowPlace?
+        get() = get("cuaSo")?.let(WindowPlace::parse)
+        set(value) = set("cuaSo", value?.toString())
+
+    private fun get(key: String): String? = load().getProperty(key)
+
+    @Synchronized
+    private fun set(key: String, value: String?) {
+        val p = load()
+        if (value == null) p.remove(key) else p.setProperty(key, value)
+        p.storeSafely(settings)
+    }
 
     private fun load() = Properties().apply {
         if (settings.isFile) runCatching { settings.reader(Charsets.UTF_8).use { load(it) } }
@@ -28,4 +44,13 @@ class PcData(val dir: File = defaultDir()) {
         fun defaultDir(): File =
             File(System.getenv("LOCALAPPDATA") ?: File(System.getProperty("user.home"), ".local/share").path, "AowVN Monika PC")
     }
+}
+
+internal fun Properties.storeSafely(file: File) = file.replaceSafely { store(it, null) }
+
+/** Ghi ra tệp tạm rồi đổi tên: tắt máy giữa chừng thì tệp cũ vẫn còn nguyên. */
+internal fun File.replaceSafely(write: (Writer) -> Unit) {
+    val temp = File(parentFile, "$name.tam")
+    temp.writer(Charsets.UTF_8).use(write)
+    Files.move(temp.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
 }

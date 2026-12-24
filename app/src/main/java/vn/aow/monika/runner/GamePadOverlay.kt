@@ -181,6 +181,12 @@ class InGameState {
     /** A31: thanh tên game + chip gợi ý tự ẩn khi đang chơi; chạm mép hoặc mở menu thì hiện lại. */
     val chrome = AutoHide()
 
+    /** Nút hiện lại phím ở màn ngang khi phím đang ẩn: tự mờ để hình phủ kín không bị che; chạm màn ([touched]) là hiện lại. */
+    val padButton = AutoHide()
+
+    /** Activity báo người chơi vừa chạm màn (lớp phủ không tự bắt, kẻo nuốt cú chạm màn cảm ứng của game). */
+    fun touched() { if (!padVisible) padButton.reveal() }
+
     /**
      * V162: ẩn/hiện phím ảo. Người chơi tự ẩn thì nhớ trong Prefs; cắm tay cầm tự ẩn, rút tự hiện
      * nhưng không tự hiện lại nếu người chơi đã tự ẩn.
@@ -251,6 +257,8 @@ fun InGameOverlay(
     onPadHiddenChange: (Boolean) -> Unit = {},
     /** V188: mục "Màn hình" của lõi NDS trong config — bố cục/tỉ lệ chọn bằng chip, danh sách lấy từ đây. */
     screen: vn.aow.monika.config.CoreScreen? = null,
+    /** Ngang và đang ẩn phím: nút hiện phím tự mờ sau [AutoHide.HIDE_MS]. Chỉ bật khi activity gọi [InGameState.touched]. */
+    padButtonFades: Boolean = false,
 ) {
     // Nút Back của máy: mở menu (thay vì thoát ngay, dễ bấm nhầm khi đang chơi); đang chỉnh phím → xong.
     androidx.activity.compose.BackHandler(enabled = !state.menuOpen && state.options == null) {
@@ -297,9 +305,14 @@ fun InGameOverlay(
         else if (padShown) VirtualPad(layout, state, send, onMotion, Modifier.align(Alignment.BottomCenter),
             chipVisible = headerVisible, bottomReserve = if (headerAtBottom) NDS_BOTTOM_BAR_DP.dp else 0.dp, onFast = onTurbo)
 
-        // V162/V184: nút nhỏ ẩn/hiện phím ảo, luôn hiện và luôn nằm ngoài hình game (khung game: [GameFrame]).
+        // V162/V184: nút nhỏ ẩn/hiện phím ảo, nằm ngoài hình game (khung game: [GameFrame]). Riêng màn ngang đang
+        // ẩn phím: hình phủ kín màn nên nút tự mờ hẳn, chạm màn là hiện lại.
         // Dọc: góc phải của dải thanh tên (NDS: thanh sát đáy). Ngang: góc trái dưới, cạnh SELECT; hai góc trên là nút vai.
-        if (showPad) {
+        val fades = padButtonFades && landscape && !state.padVisible
+        AutoHideEffect(state.padButton, fades, pinned)
+        // Thanh tên đang hiện (vd. mở bằng TalkBack) thì nút cũng hiện.
+        val buttonAlpha = autoHideAlpha(state.padButton.visible(fades, pinned) || headerVisible)
+        if (showPad && buttonAlpha > 0f) {
             val corner = when {
                 headerAtBottom -> Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 8.dp, bottom = 2.dp)
                 !landscape -> Modifier.align(Alignment.TopEnd).windowInsetsPadding(SafeTop).padding(top = 10.dp, end = 8.dp)
@@ -309,7 +322,7 @@ fun InGameOverlay(
             }
             PadToggle(
                 hidden = !state.padVisible, atBottom = landscape && grip == 0.dp,
-                onClick = { onPadHiddenChange(state.togglePad()) }, modifier = corner,
+                onClick = { onPadHiddenChange(state.togglePad()) }, modifier = corner.graphicsLayer { alpha = buttonAlpha },
             )
         }
 
@@ -539,6 +552,8 @@ internal fun VirtualPad(layout: PadLayout, state: InGameState, send: (Int, Int) 
     androidx.compose.runtime.CompositionLocalProvider(LocalControllerOptions provides options, LocalControllerTurbo provides state.turbo,
         LocalHandheldPad provides handheld) {
     val useStick = layout.hasStick && (state.stickMode ?: layout.stickDefault)
+    // 3DS dọc: hình hai màn rất cao nên các khoảng trống xếp sát hơn (tổng chiều cao: [GameFrame.N3DS_PAD_DP]).
+    val tight = layout == PadLayout.N3DS && !compact
     // Mặt máy chỉ vẽ khi toàn bộ cụm phím nằm dưới khung game; game còn nằm dưới phím (NDS, ngang, RPG) thì để trong suốt.
     var padTop by remember { mutableStateOf(0f) }
     val deck = handheld && !compact && state.gameBottom > 0 && padTop >= state.gameBottom
@@ -557,17 +572,17 @@ internal fun VirtualPad(layout: PadLayout, state: InGameState, send: (Int, Int) 
                 drawRoundRect(deckColor, Offset(0f, top), Size(size.width, size.height - top + corner.y), corner)
             }
             .testTag(if (deck) PAD_DECK_TAG else PAD_PANEL_TAG)
-            .navigationBarsPadding().padding(bottom = bottomReserve).padding(horizontal = 8.dp, vertical = if (compact) 8.dp else 12.dp)
+            .navigationBarsPadding().padding(bottom = bottomReserve).padding(horizontal = 8.dp, vertical = if (compact || tight) 8.dp else 12.dp)
             // Trên mặt máy không che game nên nút luôn đậm; độ mờ áp dụng khi phím đè lên game.
             .alpha(if (state.editing || deck) 1f else state.opacity * options.opacity),
     ) {
-        ShoulderRow(layout, send, compact)
+        ShoulderRow(layout, send, compact || tight)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Movable(state, state.dpadOffset, { state.dpadOffset += it }) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     if (useStick) AnalogStick { x, y -> motion(STICK_LEFT, x, y) } else DPad(send)
                     if (layout.hasStick) {
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(if (tight) 4.dp else 12.dp))
                         val chipAlpha = autoHideAlpha(chipVisible)
                         SwapPill(if (useStick) "Cần → D-pad" else "D-pad → Cần", chipAlpha) {
                             state.stickMode = !useStick
@@ -580,7 +595,7 @@ internal fun VirtualPad(layout: PadLayout, state: InGameState, send: (Int, Int) 
             Spacer(Modifier.weight(1f))
             Movable(state, state.faceOffset, { state.faceOffset += it }) { FaceButtons(layout, send, motion) }
         }
-        Spacer(Modifier.height(if (compact) 4.dp else 12.dp))
+        Spacer(Modifier.height(if (compact || tight) 4.dp else 12.dp))
         SystemRow(send, state.turbo, handheld, onFast, leftReserve = if (compact && onFast != null) PAD_TOGGLE_TOUCH + 12.dp else 0.dp)
     }
     }
@@ -687,7 +702,8 @@ internal fun FaceButtons(layout: PadLayout, send: (Int, Int) -> Unit, motion: (I
     fun key(label: String) = PadFaceKeys.key(layout, label)
     val face = if (compact) 52.dp else 64.dp
     when (layout) {
-        PadLayout.GB, PadLayout.GBA, PadLayout.RPG -> Box(Modifier.size(width = if (compact) 144.dp else 160.dp, height = if (compact) 112.dp else 130.dp)) {
+        // Tay cầm ngang: cụm hẹp hơn để nút A không sát mép máy.
+        PadLayout.GB, PadLayout.GBA, PadLayout.RPG -> Box(Modifier.size(width = if (compact) 120.dp else 160.dp, height = if (compact) 112.dp else 130.dp)) {
             RoundKey("B", key("B"), send, Modifier.align(Alignment.BottomStart), face)
             RoundKey("A", key("A"), send, Modifier.align(Alignment.TopEnd), face)
         }
@@ -761,7 +777,7 @@ internal fun PillKey(label: String, key: Int, send: (Int, Int) -> Unit, shape: P
 }
 
 /**
- * V162/V184: nút tròn nhỏ ẩn/hiện phím ảo. Luôn đục và không tự ẩn (sếp 0.8.9: nút cũ quá to, lại mờ dần);
+ * V162/V184: nút tròn nhỏ ẩn/hiện phím ảo. Luôn đục (sếp 0.8.9: nút cũ quá to, lại mờ dần); chỉ tự mờ khi màn ngang phủ kín;
  * đang ẩn phím thì nền gradient cam để người chơi tìm lại được.
  */
 @Composable

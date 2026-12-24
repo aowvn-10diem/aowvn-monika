@@ -4,6 +4,10 @@ AowVN Monika PC dùng các phần mềm mã nguồn mở sau. Mỗi phần chạ
 - RetroArch 1.22.2: GPLv3. Mã nguồn: https://github.com/libretro/RetroArch/tree/v1.22.2
 - melonDS DS (lõi Nintendo DS): GPLv3. Mã nguồn: https://github.com/JesseTG/melonds-ds
 - mGBA (lõi Game Boy Advance): MPL 2.0. Mã nguồn: https://github.com/libretro/mgba
+- Compose Multiplatform và Skia: Apache-2.0 và BSD-3-Clause. Mã nguồn: https://github.com/JetBrains/compose-multiplatform
+- JNA 5.15.0: Apache-2.0, toàn văn trong Apache-2.0.txt. Mã nguồn: https://github.com/java-native-access/jna
+- Fluent UI System Icons của Microsoft: MIT. Toàn văn trong Fluent-Icons-MIT.txt.
+- Font Manrope: SIL Open Font License 1.1, toàn văn trong Manrope-OFL.txt. Mã nguồn: https://github.com/googlefonts/manrope
 
 RetroArch và hai lõi là bản dựng gốc của dự án libretro, không chỉnh sửa:
 https://buildbot.libretro.com/stable/1.22.2/windows/x86_64/

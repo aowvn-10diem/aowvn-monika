@@ -2,9 +2,9 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
-## [v0.8.28](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.28) (Bản thử)
+## [v0.8.28](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.28) (Bản ổn định)
 <!-- bien-tap: v0.8.28 -->
-> Phát hành ngày 23/12/2026 (UTC) dạng bản thử.
+> Phát hành ngày 23/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 23/12/2026 (UTC).
 
 - **Sửa lỗi:** Nút ẩn/hiện phím ảo nằm ở góc màn hình, không còn đè lên hình game. ([#885](https://github.com/aowvn-10diem/aowvn-monika/pull/885))
 - **Mới:** Gói Việt hóa mang sẵn bản vá, cài xong là ghép được, không cần mạng để tải bản vá. ([#886](https://github.com/aowvn-10diem/aowvn-monika/pull/886))

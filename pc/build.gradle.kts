@@ -4,8 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
-    // Bản cuối cùng chạy với Kotlin 2.0.21 của dự án; nâng cùng lúc với Kotlin.
-    id("org.jetbrains.compose") version "1.7.3"
+    alias(libs.plugins.compose.desktop)
 }
 
 val android = "../app/src/main"
@@ -17,15 +16,35 @@ val maChung = tasks.register<Sync>("maChung") {
             "vn/aow/monika/library/GameMeta.kt",
             "vn/aow/monika/library/NdsContent.kt",
             "vn/aow/monika/feed/Thumbs.kt",
+            // Monika Pack: cùng lõi ghép, cùng lời báo với Android.
+            "vn/aow/monika/config/PatchEntry.kt",
+            "vn/aow/monika/ghep/PackFile.kt",
+            "vn/aow/monika/patch/DiscPatchers.kt",
+            "vn/aow/monika/patch/PackManifest.kt",
+            "vn/aow/monika/patch/PatchApplier.kt",
+            "vn/aow/monika/patch/PatchIo.kt",
+            "vn/aow/monika/patch/PatchMatcher.kt",
+            "vn/aow/monika/patch/PatchModels.kt",
+            "vn/aow/monika/patch/RomHash.kt",
+            "vn/aow/monika/patch/RomPatcher.kt",
+            "vn/aow/monika/patch/XdeltaPatcher.kt",
+            "vn/aow/monika/ui/ghep/GhepRom.kt",
+            "vn/aow/monika/ui/ghep/GhepText.kt",
+            "vn/aow/monika/ui/ghep/RomRegion.kt",
         )
     }
+    from("../app/src/github/java") { include("vn/aow/monika/ui/FlavorText.kt") }
     into(layout.buildDirectory.dir("ma-chung"))
 }
-/** Cấu hình, font và logo cũng dùng chung với Android. */
+/** Cấu hình, font, logo và icon cũng dùng chung với Android. */
 val taiNguyenChung = tasks.register<Sync>("taiNguyenChung") {
     from("../config") { include("monika-config.json") }
     from("$android/res/font") { include("manrope.ttf") }
     from("$android/res/drawable-nodpi") { include("monika_wordmark_on_light.webp", "monika_wordmark_on_dark.webp", "monika_logo.webp") }
+    from("$android/res/drawable") {
+        include(listOf("library", "keyboard", "settings").map { "ic_fluent_${it}_24_*.xml" })
+        into("icon")
+    }
     into(layout.buildDirectory.dir("tai-nguyen-chung"))
 }
 
@@ -39,10 +58,18 @@ dependencies {
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.xz) // bản vá xdelta nén LZMA
+    implementation(libs.jna)
     testImplementation(libs.junit)
 }
 
-tasks.test { systemProperty("anhChup", layout.buildDirectory.file("anh-chup").get().asFile.path) }
+tasks.test {
+    // Test so token giao diện với Theme.kt của Android nên phải chạy lại khi tệp đó đổi.
+    val theme = file("$android/java/vn/aow/monika/ui/theme/Theme.kt")
+    inputs.file(theme)
+    systemProperty("themeAndroid", theme.path)
+    systemProperty("anhChup", layout.buildDirectory.file("anh-chup").get().asFile.path)
+}
 
 compose.desktop.application {
     mainClass = "vn.aow.monika.pc.MainKt"

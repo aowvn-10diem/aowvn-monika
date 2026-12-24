@@ -30,7 +30,8 @@ import vn.aow.monika.ui.controls.HapticLevel
 import vn.aow.monika.ui.theme.MonikaTheme
 
 /**
- * Nút ẩn/hiện phím ảo không được đè lên hình game, ở mọi hệ máy, dọc và ngang, lúc phím đang hiện lẫn đang ẩn.
+ * Nút ẩn/hiện phím ảo không được đè lên hình game ở mọi hệ máy, dọc và ngang. Riêng màn ngang đang ẩn phím thì hình phủ
+ * kín màn và nút tự mờ hẳn sau 3 giây, chạm màn là hiện lại.
  * Khung game lấy từ [GameFrame], đúng phép tính màn chơi thật dùng; hình bên trong khung giữ tỉ lệ như lõi vẽ.
  * Ảnh từng hệ nằm ở `build/screenshots/bo-nut-*.png` để xem bằng mắt.
  */
@@ -76,7 +77,7 @@ class PadToggleFrameTest {
         val state = mutableStateOf(InGameState())
         fun frame(m: Machine, visible: Boolean) =
             if (landscape) GameFrame.landscape(w, h, dm.density, cutout, m.layout, m.wide, visible)
-            else GameFrame.portrait(w, h, dm.density, cutout, m.layout, m.tall, overlayPad = m.layout == PadLayout.NDS)
+            else GameFrame.portrait(w, h, dm.density, cutout, m.layout, m.tall, overlayPad = m.layout == PadLayout.NDS, padVisible = visible)
         rule.setContent {
             val m = machine.value
             val s = state.value
@@ -93,7 +94,7 @@ class PadToggleFrameTest {
                     androidx.compose.runtime.key(m.id) {
                         InGameOverlay(
                             state = s, system = m.id.uppercase(), title = "Game thử", layout = m.layout, showPad = true,
-                            send = { _, _ -> }, onBack = {}, onSave = {}, onLoad = {}, onTurbo = {}, onOpacity = {}, onEditDone = {},
+                            send = { _, _ -> }, onBack = {}, onSave = {}, onLoad = {}, onTurbo = {}, onOpacity = {}, onEditDone = {}, padButtonFades = true,
                         )
                     }
                 }
@@ -125,7 +126,8 @@ class PadToggleFrameTest {
             if (cutout > 0 && !landscape && m.layout != PadLayout.NDS && touch.top < cutout) errors += "$name: nút $touch nằm dưới tai thỏ"
             if (minOf(touch.width, touch.height) < 48 * dm.density - 1) errors += "$name: vùng chạm $touch nhỏ hơn 48dp"
             if (touch.left < 0 || touch.top < 0 || touch.right > w || touch.bottom > h) errors += "$name: nút $touch ra ngoài màn"
-            if (toggle.overlaps(pic)) errors += "$name: nút $toggle đè hình $pic"
+            // Màn ngang đang ẩn phím: hình phủ kín, nút tự mờ (kiểm ở [toggleFadesWhenTheGameFillsTheScreen]).
+            if ((visible || !landscape) && toggle.overlaps(pic)) errors += "$name: nút $toggle đè hình $pic"
             rule.onAllNodes(hasContentDescription("Nút ", substring = true).or(hasContentDescription("Thoát")).or(hasContentDescription("Menu"))
                 .or(hasContentDescription("Phím hướng", substring = true)).or(hasContentDescription("Cần analog")))
                 .fetchSemanticsNodes().filter { it.boundsInRoot.overlaps(touch) }
@@ -138,6 +140,63 @@ class PadToggleFrameTest {
         }
         assertTrue(errors.joinToString("\n"), errors.isEmpty())
     }
+
+    private fun fading(layout: PadLayout): InGameState {
+        val state = InGameState().apply { setPadManualHidden(true) }
+        rule.setContent {
+            MonikaTheme {
+                InGameOverlay(state = state, system = "MÁY", title = "Game thử", layout = layout, showPad = true,
+                    send = { _, _ -> }, onBack = {}, onSave = {}, onLoad = {}, onTurbo = {}, onOpacity = {}, onEditDone = {}, padButtonFades = true)
+            }
+        }
+        rule.mainClock.advanceTimeBy(1_000)
+        return state
+    }
+
+    @Test @Config(qualifiers = "w851dp-h393dp-land-xxhdpi") fun toggleFadesWhenTheGameFillsTheScreen() {
+        val state = fading(PadLayout.NDS)
+        fun shown() = rule.onAllNodesWithTag(PAD_TOGGLE_TAG).fetchSemanticsNodes().isNotEmpty()
+        assertTrue(shown())
+        rule.mainClock.advanceTimeBy(AutoHide.HIDE_MS + 1_000)
+        rule.awaitComposeLayout { !shown() }
+        rule.runOnIdle { state.touched() }
+        rule.awaitComposeLayout { shown() }
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithTag(PAD_TOGGLE_TAG).performTouchInput { click() }
+        rule.mainClock.advanceTimeBy(AutoHide.HIDE_MS + 1_000)
+        // Phím đã hiện lại: nút ở lại, không mờ nữa.
+        rule.runOnIdle { assertTrue(state.padVisible) }
+        rule.onNodeWithTag(PAD_TOGGLE_TAG).assertExists()
+    }
+
+    @Test fun toggleStaysInPortrait() {
+        fading(PadLayout.GBA)
+        rule.mainClock.advanceTimeBy(AutoHide.HIDE_MS + 1_000)
+        rule.onNodeWithTag(PAD_TOGGLE_TAG).assertExists()
+    }
+
+    /** 3DS dọc: hàng nút vai nằm dưới màn cảm ứng. */
+    private fun n3dsPortrait(insetDp: Int) {
+        val dm = rule.activity.resources.displayMetrics
+        val box = GameFrame.portrait(dm.widthPixels, dm.heightPixels, dm.density, (insetDp * dm.density).toInt(), PadLayout.N3DS, 400f / 480f, false)
+        val state = InGameState().apply { gameBottom = box.top + box.height }
+        rule.setContent {
+            MonikaTheme {
+                InGameOverlay(state = state, system = "3DS", title = "Game thử", layout = PadLayout.N3DS, showPad = true,
+                    send = { _, _ -> }, onBack = {}, onSave = {}, onLoad = {}, onTurbo = {}, onOpacity = {}, onEditDone = {})
+            }
+        }
+        rule.mainClock.advanceTimeBy(1_000)
+        listOf("ZL", "L", "R", "ZR").forEach {
+            val key = rule.onNodeWithContentDescription("Nút $it").fetchSemanticsNode().boundsInRoot
+            assertTrue("Nút $it $key che hình (đáy ${state.gameBottom})", key.top >= state.gameBottom - 1)
+        }
+    }
+
+    @Test fun n3dsShouldersClearTheTouchScreen() = n3dsPortrait(0)
+    @Test fun n3dsShouldersClearTheTouchScreenWithCamera() = n3dsPortrait(30)
+    @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun n3dsShouldersClearOn360x800() = n3dsPortrait(0)
+    @Test @Config(qualifiers = "w412dp-h915dp-xhdpi") fun n3dsShouldersClearOn412x915() = n3dsPortrait(40)
 
     @Test fun portrait() = check("doc")
     @Test @Config(qualifiers = "w851dp-h393dp-land-xxhdpi") fun landscape() = check("ngang")

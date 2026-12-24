@@ -22,8 +22,9 @@ Xoay ngang thì nút nằm ở hai tay cầm hai bên, không đè lên hình ga
       giữ kiểu đè như hiện nay, dùng nút mới nhưng không vẽ mặt máy.
 - [ ] Ngang: hai tay cầm hai bên, khung game thu vào giữa đúng tỉ lệ. Máy hẹp không đủ chỗ (hoặc NDS hai màn
       cạnh nhau) thì nút đè lên game như hiện nay, không vẽ mặt máy.
-      Đủ chỗ = game còn ít nhất 80% chiều cao so với khi phủ màn: PSP (16:9), 3DS và RPG Maker XP/VX/Ace
-      giữ kiểu đè.
+      Đủ chỗ = game còn ít nhất 80% chiều cao so với khi phủ màn: PSP (16:9) và RPG Maker XP/VX/Ace giữ kiểu đè.
+      3DS có tay cầm (kèm ZL/ZR) khi hai màn xếp chồng, bố cục khác thì giữ kiểu đè. Ẩn phím thì hình phủ kín màn,
+      nút hiện phím tự mờ sau 3 giây và hiện lại khi chạm màn.
 - [ ] Đủ hệ: GB, GBA, NDS, SNES, Mega Drive, N64, Dreamcast, PS1, PSP, 3DS, RPG, game Java.
 - [ ] Vùng chạm mỗi nút từ 48 dp trở lên, không chồng nhau. Chỉnh vị trí/cỡ, ẩn phím, tay cầm thật vẫn chạy.
       Độ mờ áp dụng khi phím đè lên game; trên mặt máy (không che gì) nút luôn đậm.
