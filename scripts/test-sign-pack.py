@@ -57,6 +57,13 @@ class SignPackTest(unittest.TestCase):
                 sign_pack.sign(source, self.dir / "c.monikapatch", self.seed)
         self.assertFalse((self.dir / "c.monikapatch").exists())
 
+    def test_refuses_suspiciously_large_patch(self):
+        with self.assertRaises(SystemExit):
+            sign_pack.check_sizes({"sources": [{"size": 1024}]}, sign_pack.MAX_PLAIN_PATCH + 1)
+        with self.assertRaises(SystemExit):
+            sign_pack.check_sizes({"formatVersion": 2, "sources": [{"size": 64, "offset": 5, "length": 10}]}, 12)
+        sign_pack.check_sizes({"formatVersion": 2, "sources": [{"size": 64, "offset": 0, "length": 12}]}, 12)
+
     def test_missing_key_fails(self):
         source, _ = self.pack()
         old = os.environ.pop(sign_pack.sign_config.ENV_KEY, None)
