@@ -20,6 +20,9 @@ import vn.aow.monika.library.BoxArtWeb
 import vn.aow.monika.library.BoxArts
 import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
+import java.nio.file.Files
+import java.nio.file.Path
 
 class CoversTest {
     @get:Rule val tmp = TemporaryFolder()
@@ -90,6 +93,24 @@ class CoversTest {
         asked.clear()
         covers.resolve(listOf(fusion), feedOn = true)
         assertEquals("không có danh sách bài thì không tìm lại", emptyList<String>(), asked)
+    }
+
+    /** Tệp danh sách tên có đó mà đọc thì lỗi (bị chương trình khác khóa, ổ hỏng): chỉ game của hệ đó thiếu ảnh. */
+    @Test fun unreadableNameListDoesNotStopTheOtherGames() = runBlocking {
+        val list = File(tmp.newFolder("ten"), "Nintendo_Nintendo_DS.txt")
+        val lock = if (System.getProperty("os.name").startsWith("Windows")) {
+            list.writeText("Mario Kart DS (USA)")
+            RandomAccessFile(list, "rw").also { it.channel.lock() }
+        } else null
+        if (lock == null) Files.createSymbolicLink(list.toPath(), Path.of("/proc/self/mem"))
+        assertTrue("tệp phải đọc lỗi thật", list.isFile && runCatching { list.readLines() }.isFailure)
+
+        val kart = game("Mario Kart DS", nds)
+        val covers = covers()
+        covers.resolve(listOf(kart, fusion), feedOn = false)
+        lock?.close()
+        assertNull(covers[kart])
+        assertTrue(covers[fusion] != null)
     }
 
     @Test fun postIndexReadsEveryPageAndIsKeptForADay() {

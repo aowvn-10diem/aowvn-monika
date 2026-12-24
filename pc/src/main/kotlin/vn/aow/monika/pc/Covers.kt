@@ -47,7 +47,8 @@ class Covers(
         try {
             for (game in missing) {
                 ensureActive()
-                find(game, list, titles)?.let { found[key(game)] = it }
+                // Tệp danh sách tên bị khóa hay ổ đĩa lỗi: game này giữ ô màu, lần mở sau tìm lại.
+                runCatching { find(game, list, titles) }.getOrNull()?.let { found[key(game)] = it }
             }
         } finally {
             runCatching { file.replaceSafely { it.write(Json.encodeToString(found.toMap())) } }
