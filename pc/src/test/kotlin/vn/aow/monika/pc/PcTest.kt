@@ -64,6 +64,25 @@ class PcTest {
         assertEquals("cài đặt của bản trước", listOf(File("D:/Game")), PcData(data.dir).gameDirs)
     }
 
+    /** Ổ rời đã rút vẫn nằm trong danh sách nhưng không được chọn để ghi bản ghép. */
+    @Test fun patchedGameNeverGoesToAnUnpluggedDrive() {
+        val data = PcData(File(tmp.root, "d"))
+        val gone = File(tmp.root, "đã rút").absoluteFile
+        val here = tmp.newFolder("còn đây").absoluteFile
+        data.gameDirs = listOf(gone, here)
+        assertEquals(here, data.gameDir)
+        assertEquals(here, data.patchedDir)
+        data.addGameDir(here)
+        assertEquals(listOf(gone, here), data.gameDirs)
+
+        data.gameDirs = listOf(gone)
+        assertEquals(null, data.gameDir)
+        val own = File(data.dir, "Game").absoluteFile
+        assertEquals(own, data.patchedDir.absoluteFile)
+        data.addGameDir(data.patchedDir)
+        assertEquals("giữ mục cũ, thêm mục mới", listOf(gone, own), data.gameDirs)
+    }
+
     @Test fun nestedAndMissingFoldersAreScannedOnce() {
         game("A/B/x.nds")
         val found = GameScanner.scan(listOf(File(tmp.root, "A"), File(tmp.root, "A/B"), File(tmp.root, "đã rút")))

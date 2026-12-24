@@ -48,7 +48,7 @@ class Feed(private val url: String, private val cacheDir: File, private val read
 
         fun parse(text: String): List<Post> {
             val feed = runCatching { Json.parseToJsonElement(text).jsonObject["feed"] as? JsonObject }.getOrNull() ?: throw IOException("Feed sai định dạng")
-            return (feed["entry"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::post) }
+            return (feed["entry"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::post) }.distinctBy { it.id } // mã bài là khóa của các kệ, trùng là app văng
         }
 
         private fun post(e: JsonObject): Post? {

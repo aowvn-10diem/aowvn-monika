@@ -89,7 +89,7 @@ fun PackScreen(
     }
 
     fun pickFile() {
-        val chooser = JFileChooser(data.gameDirs.firstOrNull()).apply { dialogTitle = GhepText.PICK_FILE }
+        val chooser = JFileChooser(data.gameDir).apply { dialogTitle = GhepText.PICK_FILE }
         chooser.fileFilter = FileNameExtensionFilter("Tệp game", *(pack.extensions + "zip").toTypedArray())
         if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return
         val file = chooser.selectedFile
@@ -98,7 +98,7 @@ fun PackScreen(
     }
 
     fun pickFolder() {
-        val chooser = JFileChooser(data.gameDirs.firstOrNull()).apply {
+        val chooser = JFileChooser(data.gameDir).apply {
             fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
             dialogTitle = GhepText.PICK_FOLDER
         }
@@ -109,9 +109,9 @@ fun PackScreen(
         step = PackStep.Patching(0)
         run {
             // Ngoài thư mục app, cùng chỗ với save: thay bản mới hay giải nén lại không mất game đã ghép.
-            val games = data.gameDirs.firstOrNull() ?: File(data.dir, "Game")
+            val games = data.patchedDir
             val out = pack.apply(rom, games) { p -> scope.launch { if (step is PackStep.Patching) step = PackStep.Patching(p) } }
-            if (data.gameDirs.isEmpty()) data.gameDirs = listOf(games)
+            data.addGameDir(games)
             pack.markDone(data, out)
             onPatched(out)
             PackStep.Done(out)
