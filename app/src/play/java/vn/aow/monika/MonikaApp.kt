@@ -61,5 +61,6 @@ open class MonikaApp : Application(), coil.ImageLoaderFactory {
     protected open fun initJ2me() {
         ru.playsoftware.j2meloader.J2meRuntime.init(this)
         ru.playsoftware.j2meloader.J2meRuntime.menuPresenter = vn.aow.monika.runner.J2meMenu
+        vn.aow.monika.runner.J2mePadSkin.install(this)
     }
 }

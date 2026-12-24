@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "name": "Đêm neon",
+  "author": "Aow Monika",
+  "colors": {
+    "*": "#2B2560",
+    "face-right": "#FF3D7F",
+    "face-bottom": "#22D3EE",
+    "face-left": "#A3E635",
+    "face-top": "#FACC15",
+    "stick-knob": "#22D3EE"
+  },
+  "views": {
+    "*/doc": {
+      "backgroundColor": "#1B1240",
+      "backgroundColor2": "#0A0A1E"
+    },
+    "*/ngang": {
+      "backgroundColor": "#1B1240",
+      "backgroundColor2": "#0A0A1E"
+    }
+  }
+}

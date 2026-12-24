@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "name": "Tím mộng mơ",
+  "author": "Aow Monika",
+  "colors": {
+    "*": "#3B2F6B",
+    "face-right": "#E5484D",
+    "face-bottom": "#F2C230",
+    "face-left": "#3FA66B",
+    "face-top": "#3D7BD9",
+    "pill": "#B8AEDD",
+    "shoulder": "#B8AEDD"
+  },
+  "views": {
+    "*/doc": {
+      "backgroundColor": "#8E7CC3",
+      "backgroundColor2": "#5B4A99"
+    },
+    "*/ngang": {
+      "backgroundColor": "#8E7CC3",
+      "backgroundColor2": "#5B4A99"
+    }
+  }
+}

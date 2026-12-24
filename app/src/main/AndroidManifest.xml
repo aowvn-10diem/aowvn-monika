@@ -6,5 +6,12 @@
             android:name=".reader.PdfReaderActivity"
             android:exported="false"
             android:label="Đọc PDF" />
+        <activity
+            android:name=".runner.PadStudioActivity"
+            android:exported="false"
+            android:label="Xưởng tay cầm"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|layoutDirection|keyboard|keyboardHidden|navigation"
+            android:screenOrientation="fullUser"
+            android:theme="@style/Theme.Monika.Fullscreen" />
     </application>
 </manifest>
