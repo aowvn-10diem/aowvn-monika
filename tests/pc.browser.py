@@ -24,9 +24,10 @@ def release(tag, *files, **more):
 
 
 ANDROID = [release('v0.8.32', 'AowVN-Monika-v0.8.32.apk', 'SHA256SUMS-v0.8.32.txt'), release('v0.8.31', 'AowVN-Monika-v0.8.31.apk')]
-PC = release('pc-v0.1.0', 'MonikaPC-0.1.0-cai-dat.exe', 'MonikaPC-0.1.0.zip', prerelease=True)
+ZIP_ONLY = release('pc-v0.1.0', 'MonikaPC-0.1.0.zip', 'SHA256SUMS-pc-v0.1.0.txt', prerelease=True)
+PC = release('pc-v0.1.1', 'MonikaPC-0.1.1.zip', 'MonikaPC-0.1.1-cai-dat.exe', prerelease=True)
 ENGINE = release('engine-azahar-1', 'azahar.zip')
-PUBLISHED = [PC, *ANDROID, ENGINE]
+PUBLISHED = [PC, *ANDROID, ZIP_ONLY, ENGINE]
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -82,18 +83,27 @@ def shown(page, where):
 
 
 def windows(page, _):
+    download(page, 'pc-v0.1.1/MonikaPC-0.1.1-cai-dat.exe', 'v0.1.1', 'mở file vừa tải để cài', 'Tải bộ cài')
+
+
+def windows_zip(page, _):
+    download(page, 'pc-v0.1.0/MonikaPC-0.1.0.zip', 'v0.1.0', 'giải nén rồi mở MonikaPC.exe', 'Tải file zip')
+
+
+def download(page, file, version, after, first_step):
     assert shown(page, '#hero-cta') == ['Tải Monika cho Windows', 'Tải Monika cho Android']
     link = page.locator('#hero-cta [data-pc]')
-    assert link.get_attribute('href').endswith('/pc-v0.1.0/MonikaPC-0.1.0.zip')
+    assert link.get_attribute('href').endswith('/' + file)
     assert page.locator('#hero-cta [data-apk]').get_attribute('href').endswith('v0.8.32.apk')
-    assert 'v0.1.0' in page.locator('.dl-meta:visible').inner_text() and '133,5 MB' in page.locator('.dl-meta:visible').inner_text()
+    assert page.locator('#may-tinh .steps:visible').count() == 1 and page.locator('#may-tinh .steps:visible h3').first.inner_text() == first_step
+    assert version in page.locator('.dl-meta:visible').inner_text() and '133,5 MB' in page.locator('.dl-meta:visible').inner_text()
     page.evaluate('addEventListener("click", e => e.preventDefault(), true)')
     link.click()
     page.wait_for_selector('#don.show')
     page.wait_for_function('document.getElementById("don-bar").style.transform !== "scaleX(0)"')
     text = page.locator('#don-dl').inner_text()
-    assert 'cho Windows v0.1.0' in text and 'APK' not in text, text
-    page.wait_for_function('document.getElementById("don-dl-n").textContent.includes("MonikaPC.exe")', timeout=60000)
+    assert f'cho Windows {version}' in text and 'APK' not in text, text
+    page.wait_for_function('document.getElementById("don-dl-n").textContent.includes(' + json.dumps(after) + ')', timeout=60000)
     page.locator('.don-x').click()
     page.wait_for_selector('#don', state='hidden')
     page.locator('#hero-cta [data-apk]').click()
@@ -109,6 +119,7 @@ def windows_unpublished(page, _):
 def windows_error(page, _):
     assert shown(page, '#hero-cta')[0] == 'Tải Monika cho Windows'
     assert page.locator('#hero-cta [data-pc]').get_attribute('href') == BASE
+    assert page.locator('#may-tinh .steps:visible h3').first.inner_text() == 'Tải file zip', 'bản nào cũng có .zip'
 
 
 def phone(page, _):
@@ -126,6 +137,7 @@ try:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=browser_path, args=['--no-sandbox'])
         visit(browser, 'may-tinh', WINDOWS, 1440, PUBLISHED, windows)
+        visit(browser, 'may-tinh-chi-co-zip', WINDOWS, 1440, [*ANDROID, ZIP_ONLY], windows_zip)
         visit(browser, 'may-tinh-chua-dang', WINDOWS, 1440, [*ANDROID, ENGINE], windows_unpublished)
         visit(browser, 'may-tinh-api-loi', WINDOWS, 1100, None, windows_error)
         visit(browser, 'dien-thoai', PHONE, 393, PUBLISHED, phone)
