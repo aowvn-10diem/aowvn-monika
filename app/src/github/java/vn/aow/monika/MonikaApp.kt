@@ -96,7 +96,7 @@ open class MonikaApp : Application(), coil.ImageLoaderFactory {
     private fun warmUpForUi() {
         // Quét sẵn thư viện ở nền → mở tab Thư viện / "Đang chơi dở" hiện ngay.
         scope.launch(Dispatchers.IO) {
-            runOptionalStep(StartupSteps.LIBRARY_SCAN) { AppGraph.library.list() }
+            runOptionalStep(StartupSteps.LIBRARY_SCAN) { AppGraph.library.listShared() }
             // Ghép bản Việt hóa: báo "có bản Việt hóa" (không gọi mạng); lỗi nào cũng không làm hỏng khởi động.
             runOptionalStep(StartupSteps.GHEP_OFFER) {
                 vn.aow.monika.ghep.GhepOfferCheck.run(this@MonikaApp, AppGraph.library.cached.orEmpty(), AppGraph.config.current)

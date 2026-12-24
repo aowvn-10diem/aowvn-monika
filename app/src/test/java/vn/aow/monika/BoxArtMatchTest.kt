@@ -1,8 +1,12 @@
 package vn.aow.monika
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import vn.aow.monika.library.BoxArts
+import vn.aow.monika.library.GameInfoResolver
+import vn.aow.monika.library.NameIndex
 
 /** Khớp tên game ↔ tên ảnh bìa libretro-thumbnails (danh sách thật NDS + GBA). */
 class BoxArtMatchTest {
@@ -29,5 +33,22 @@ class BoxArtMatchTest {
     @Test fun noGuessing() {
         assertNull(BoxArts.best(listOf("Game của tôi"), nds))
         assertNull(BoxArts.best(listOf("0001"), nds))
+    }
+
+    /** Danh sách tách sẵn (dùng lại cho cả thư viện) phải cho đúng kết quả như danh sách thường. */
+    @Test fun preparedListGivesTheSameAnswer() {
+        val ready = NameIndex(nds)
+        assertEquals(nds, ready)
+        for (i in nds.indices step 97) {
+            val name = nds[i].substringBefore(" (")
+            for (q in listOf(name, name.replace(" ", ""), name.drop(1), name.uppercase().replace(' ', '_')))
+                assertEquals(q, BoxArts.best(listOf(q), nds), BoxArts.best(listOf(q), ready))
+        }
+    }
+
+    @Test fun oneOrTwoTyposStillMatchButDigitsMustNot() {
+        assertTrue(GameInfoResolver.score("Pokemon Plantium", "Pokemon Platinum") > 0.9)
+        assertTrue(GameInfoResolver.score("Megaman Zero", "Mega Man Zero") > 0.9)
+        assertEquals(0.0, GameInfoResolver.score("Fantasy12345", "Fantasy12346"), 0.0)
     }
 }

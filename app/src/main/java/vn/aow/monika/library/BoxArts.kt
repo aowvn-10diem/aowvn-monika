@@ -5,6 +5,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import vn.aow.monika.config.BoxArtConfig
 import java.io.File
+import java.lang.ref.SoftReference
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -22,18 +23,34 @@ class BoxArts(
     /** Kho vừa tải danh sách hỏng ở mọi nguồn → chờ [RETRY_MS] mới thử lại. */
     private val failedAt = ConcurrentHashMap<String, Long>()
 
+    /** Danh sách tên đang giữ trong RAM, theo kho; máy thiếu RAM thì tự nhả, lần sau đọc lại từ tệp. */
+    private class Loaded(val names: NameIndex, val stamp: Long)
+    private val loaded = ConcurrentHashMap<String, SoftReference<Loaded>>()
+
+    private fun stamp(f: File) = f.lastModified() xor (f.length() shl 20)
+
+    private fun saved(repo: String, f: File): List<String>? {
+        if (!f.isFile) return null
+        val stamp = stamp(f)
+        loaded[repo]?.get()?.takeIf { it.stamp == stamp }?.let { return it.names }
+        return NameIndex(f.readLines().filter { it.isNotBlank() }).also { loaded[repo] = SoftReference(Loaded(it, stamp)) }
+    }
+
     /** Tên kho libretro theo hệ máy của Monika (config `systems[].thumbnails` ghi đè được). */
     fun reposFor(systemId: String, override: List<String>): List<String> = override.ifEmpty { DEFAULT[systemId].orEmpty() }
 
     /** Danh sách tên ảnh bìa của 1 kho (đã bỏ đuôi .png). Null = lỗi mạng và chưa có bản lưu. */
     fun names(repo: String): List<String>? {
         val f = File(dir, repo.replace(Regex("[^A-Za-z0-9]+"), "_") + ".txt")
-        val cached = f.takeIf { it.isFile }?.readLines()?.filter { it.isNotBlank() }
+        val cached = saved(repo, f)
         if (cached != null && now() - f.lastModified() < TTL_MS) return cached
         if (failedAt[repo]?.let { now() - it < RETRY_MS } == true) return cached
         val fresh = config().nameSources.ifEmpty { BoxArtConfig().nameSources }.firstNotNullOfOrNull { fetchNames(fill(it, repo, "")) }
-        if (fresh == null) failedAt[repo] = now() else runCatching { dir.mkdirs(); f.writeText(fresh.joinToString("\n")) }
-        return fresh ?: cached
+        if (fresh == null) { failedAt[repo] = now(); return cached }
+        val index = NameIndex(fresh)
+        // diag: bỏ qua — không lưu được thì vẫn dùng danh sách vừa tải, lần sau tải lại
+        runCatching { dir.mkdirs(); f.writeText(fresh.joinToString("\n")); loaded[repo] = SoftReference(Loaded(index, stamp(f))) }
+        return index
     }
 
     // diag: bỏ qua một nguồn hỏng thì thử nguồn kế, hỏng hết thì chờ rồi thử lại
@@ -52,8 +69,9 @@ class BoxArts(
      */
     fun find(repo: String, queries: List<String>, names: List<String>): String? {
         val best = best(queries, names) ?: return null
-        val key = GameInfoResolver.tokens(GameInfoResolver.cleanName(best))
-        val same = names.filter { it != best && GameInfoResolver.tokens(GameInfoResolver.cleanName(it)) == key }
+        val index = NameIndex.of(names)
+        val key = GameName(GameInfoResolver.cleanName(best))
+        val same = index.filterIndexed { i, name -> name != best && index.entries[i].sameKeys(key) }
         return (listOf(best) + same.sortedByDescending(::regionBonus)).take(MAX_PROBES).firstOrNull { exists(repo, it) != false }
     }
 
@@ -147,18 +165,18 @@ class BoxArts(
         /** Tên ảnh khớp nhất với các tên của game (ngưỡng cao hơn aow.vn vì kho có hàng nghìn tên gần giống nhau). */
         fun best(names: List<String>, boxarts: List<String>): String? {
             if (names.isEmpty()) return null
-            val queries = names.map(GameInfoResolver::cleanName).filter { GameInfoResolver.tokens(it).isNotEmpty() }
+            val queries = names.map { GameName(GameInfoResolver.cleanName(it)) }.filter { it.keys.isNotEmpty() }
             if (queries.isEmpty()) return null
             var bestName: String? = null
             var bestScore = 0.0
-            for (b in boxarts) {
-                val clean = GameInfoResolver.cleanName(b)
+            NameIndex.of(boxarts).entries.forEachIndexed { i, name ->
+                val b = boxarts[i]
                 val sc = queries.maxOf { q ->
-                    val s = GameInfoResolver.score(q, clean)
+                    val s = GameInfoResolver.score(q, name)
                     // Trùng khít cả bộ từ khóa → chắc chắn đúng game.
-                    if (s > 0 && GameInfoResolver.tokens(q) == GameInfoResolver.tokens(clean)) s + 0.2 else s
+                    if (s > 0 && q.sameKeys(name)) s + 0.2 else s
                 }
-                if (sc <= 0) continue
+                if (sc <= 0) return@forEachIndexed
                 val total = sc + regionBonus(b)
                 if (total > bestScore) { bestScore = total; bestName = b }
             }

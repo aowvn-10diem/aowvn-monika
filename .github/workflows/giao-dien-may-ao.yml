@@ -1,0 +1,92 @@
+name: Người mới và mở app trên máy ảo
+
+# (1) Đi luồng người mới: mở app lần đầu → tìm game → chơi, ở màn dọc, ngang, chữ 200% và chỉ dùng tay cầm; đếm số chạm, chụp từng màn.
+# (2) Đo thời gian mở app, CPU và RAM với thư viện 500 game mẫu, mỗi màn ít nhất năm lần, nêu trung vị.
+# PR có đổi mã app thì dựng thêm bản "truoc" (điểm tách nhánh) để có số trước/sau trên cùng một máy ảo.
+# Kết quả và ảnh thu nhỏ in thẳng ra log (scripts/ci-giao-dien.py). Không có game thật.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'app/src/*/java/vn/aow/monika/ui/screens/onboarding/**'
+      - 'app/src/main/java/vn/aow/monika/library/GameLibrary.kt'
+      - 'app/src/main/java/vn/aow/monika/library/GameInfoResolver.kt'
+      - 'scripts/ci-giao-dien.py'
+      - '.github/workflows/giao-dien-may-ao.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: giao-dien-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 17}
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        with: {cache-provider: basic}
+      - name: Tải Gradle (thử lại tối đa 3 lần)
+        run: bash scripts/ci-tai-gradle.sh
+      - name: Cài NDK cho J2ME Loader
+        run: bash scripts/ci-install-j2me-ndk.sh
+      - name: Dựng bản release (R8), bản debug để soi, và bản trước khi sửa
+        run: |
+          set -euo pipefail
+          mkdir -p ra
+          APK=app/build/outputs/apk/github
+          ./gradlew :app:assembleGithubRelease :app:assembleGithubDebug --console=plain
+          cp "$APK/release/app-github-universal-release.apk" ra/sau.apk
+          cp "$APK/debug/app-github-universal-debug.apk" ra/soi.apk
+          BASE=$(git merge-base origin/main HEAD)
+          if git diff --quiet "$BASE" HEAD -- . ':!scripts' ':!.github' ':!docs'; then
+            echo "Không đổi mã app so với $BASE: chỉ đo một bản."
+          else
+            git checkout -q --force "$BASE"
+            ./gradlew :app:assembleGithubRelease --console=plain
+            cp "$APK/release/app-github-universal-release.apk" ra/truoc.apk
+          fi
+      - uses: actions/upload-artifact@v7
+        with: {name: giao-dien-apk, path: ra/, retention-days: 1}
+
+  may-ao:
+    name: ${{ matrix.viec == 'do' && 'Đo mở app và RAM' || 'Luồng người mới' }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        viec: [nguoi-moi, do]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v8
+        with: {name: giao-dien-apk, path: ra}
+      - name: Thư viện nén ảnh chụp màn hình
+        run: python3 -m pip install --quiet --break-system-packages pillow==11.3.0
+      - name: Bật KVM (máy ảo chạy nhanh)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Chạy trên Android 14
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disk-size: 6G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          script: python3 scripts/ci-giao-dien.py ${{ matrix.viec }} truoc=ra/truoc.apk sau=ra/sau.apk --profile ra/soi.apk
