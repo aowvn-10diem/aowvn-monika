@@ -1,0 +1,83 @@
+name: Phát hành Monika PC (A131)
+
+# PM bấm chạy từ main: dựng và tự mở game thử như monika-pc.yml, đóng .zip, rồi tạo bản phát hành Ở DẠNG NHÁP.
+# Bản nháp đánh dấu prerelease và không phải bản mới nhất: build-pack.yml và release.yml đọc releases/latest của app Android.
+# Trên PR chỉ dựng và đóng gói, không tạo gì.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release-pc.yml
+      - pc/dong-goi/phat-hanh.py
+      - pc/dong-goi/test-phat-hanh.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-pc-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  dung:
+    uses: ./.github/workflows/monika-pc.yml
+
+  dong-goi:
+    needs: dung
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      tag: ${{ steps.goi.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v8
+        with: {name: MonikaPC-chay-thu, path: app-pc}
+      - name: Kiểm nội dung, đóng .zip, ghi SHA-256
+        id: goi
+        run: |
+          python3 pc/dong-goi/test-phat-hanh.py
+          python3 pc/dong-goi/phat-hanh.py --app app-pc/MonikaPC --out ra --commit "$GITHUB_SHA"
+          cat ra/ghi-chu.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MonikaPC-phat-hanh
+          path: ra/
+          if-no-files-found: error
+          retention-days: 14
+
+  nhap:
+    needs: dong-goi
+    if: github.repository == 'aowvn-10diem/aowvn-monika' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with: {name: MonikaPC-phat-hanh, path: ra}
+      - name: Tạo bản phát hành nháp, không ghi đè
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.dong-goi.outputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^pc-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          (cd ra && sha256sum --check --strict SHA256SUMS-*.txt)
+          # Danh sách có cả bản nháp; tìm theo tag thì không thấy bản nháp.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > da-co.txt
+          if grep -Fxq "$TAG" da-co.txt; then
+            echo "::error::$TAG đã có bản phát hành hoặc bản nháp. Tăng phiên bản, hoặc xóa bản nháp cũ rồi chạy lại"; exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2> loi.txt; then
+            echo "::error::Tag $TAG đã có"; exit 1
+          fi
+          grep -q 'HTTP 404' loi.txt || { echo '::error::Không kiểm được tag đã có hay chưa'; exit 1; }
+          gh release create "$TAG" ra/*.zip ra/SHA256SUMS-*.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --draft --prerelease --latest=false --title "Monika PC ${TAG#pc-v}" --notes-file ra/ghi-chu.md
+          {
+            echo "Đã tạo bản nháp \`$TAG\`. Xem lại rồi đăng bằng lệnh này để app Android vẫn là bản mới nhất:"
+            echo '```'
+            echo "gh release edit $TAG --draft=false --latest=false"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

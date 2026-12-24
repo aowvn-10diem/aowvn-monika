@@ -27,13 +27,14 @@ on:
       - 'app/src/main/java/vn/aow/monika/ui/theme/Theme.kt'
       - 'gradle/libs.versions.toml'
   workflow_dispatch:
+  workflow_call: # release-pc.yml dùng lại để chỉ phát hành bản đã tự chạy thử
 
 permissions:
   contents: read
 
 concurrency:
-  group: monika-pc-${{ github.ref }}
-  cancel-in-progress: true
+  group: monika-pc-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   windows:
