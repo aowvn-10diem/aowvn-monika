@@ -92,8 +92,13 @@ internal fun PadArtRound(id: String, text: String, symbol: Int?, down: Boolean, 
         if (showLabel && art.label) {
             val unit = diameter / 64
             Box(Modifier.offset(y = unit * (if (down) 1 else -2)), contentAlignment = Alignment.Center) {
-                if (symbol != null && art.image == null && art.color?.let { it.luminance() < .1f } == true)
-                    Image(painterResource(symbol), null, Modifier.size(unit * 30))
+                if (symbol != null) {
+                    // Mặt tối giữ ký hiệu màu; mặt sáng dùng một màu tương phản; trên ảnh thì trắng, có bóng đậm để nền nào cũng rõ.
+                    if (art.image != null) Icon(painterResource(symbol), null, Modifier.size(unit * 35), tint = Color(0xB3000000))
+                    val dark = art.image == null && (art.color ?: Color.Black).luminance() < .1f
+                    Icon(painterResource(symbol), null, Modifier.size(unit * 30),
+                        tint = if (dark) Color.Unspecified else if (art.image != null) Color.White else inkOn(art.color ?: Color.Black))
+                }
                 else ArtLabel(text, art, Monika.type.sectionTitle)
             }
         }

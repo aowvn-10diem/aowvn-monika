@@ -38,7 +38,7 @@ Nếu bản bạn cài **không có** mục "Tay cầm ảo" trong Cài đặt, 
 | B3 | Tắt "rung khi chạm" trong cài đặt Android, quay lại game | App cũng không rung | |
 | B4 | Giữ một phím vài giây | Không rung liên tục khi giữ | |
 | B5 | Cài đặt → Tay cầm ảo → tắt hiệu ứng bấm | Nút không còn lún, game vẫn nhận đúng phím | |
-| B6 | Mở menu trong game | Thứ tự: Chơi tiếp · Lưu/Tải nhanh · Tốc độ · Chỉnh phím · Tùy chọn giả lập · Rung và độ mờ phím · Báo lỗi game này · Thoát game. Mục nào game không hỗ trợ thì ẩn | |
+| B6 | Mở menu trong game | Thứ tự: Chơi tiếp · Lưu/Tải nhanh · Tốc độ · Giao diện phím · Tùy chọn giả lập · Rung và độ mờ phím · Báo lỗi game này · Thoát game. Mục nào game không hỗ trợ thì ẩn | |
 | B7 | Menu → Tốc độ (tua nhanh) | Game chạy nhanh hơn, tắt thì trở lại bình thường | |
 | B8 | Menu → độ mờ phím | Phím mờ hoặc đậm theo lựa chọn | |
 | B9 | Cảm nhận chung: cỡ nút, vị trí ngón cái, chữ trên nút | Ghi nhận xét tự do: nút nào khó bấm, che màn hình, chữ bị cắt | |

@@ -7,6 +7,8 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
@@ -20,12 +22,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -64,6 +68,10 @@ internal class PadEditorModel(private val context: Context, val state: InGameSta
         private set
     var landscape = false
     var selected by mutableStateOf<String?>(null)
+    /** Bảng chỉnh đang mở (false = chỉ còn thanh nút nhỏ). */
+    var panelOpen by mutableStateOf(true)
+    /** Đang kéo một thứ trên màn: bảng chỉnh mờ đi để thấy phía sau. */
+    var dragging by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
     var busy by mutableStateOf(false)
         private set
@@ -424,12 +432,12 @@ private fun EditCanvas(model: PadEditorModel, w: Int, h: Int, screenEditable: Bo
                 var pan = Offset.Zero
                 var zoom = 1f
                 var moving = false
-                do {
+                try { do {
                     val event = awaitPointerEvent()
                     if (event.changes.any { it.isConsumed }) break
                     zoom *= event.calculateZoom()
                     pan += event.calculatePan()
-                    if (!moving && (pan.getDistance() > slop || abs(zoom - 1f) > .03f)) { moving = true; model.mark() }
+                    if (!moving && (pan.getDistance() > slop || abs(zoom - 1f) > .03f)) { moving = true; model.dragging = true; model.mark() }
                     if (moving) {
                         if (corner) {
                             val reach = ((at + pan - center).getDistance() / (at - center).getDistance().coerceAtLeast(1f))
@@ -443,8 +451,7 @@ private fun EditCanvas(model: PadEditorModel, w: Int, h: Int, screenEditable: Bo
                         }
                         event.changes.forEach { if (it.positionChanged()) it.consume() }
                     }
-                } while (event.changes.any { it.pressed })
-                guides = null to null
+                } while (event.changes.any { it.pressed }) } finally { guides = null to null; model.dragging = false }
             }
         }.drawBehind {
             if (!model.ready) return@drawBehind
@@ -474,7 +481,8 @@ private enum class Tab(val title: String) { BUTTON("Nút"), BACKDROP("Nền"), A
 @Composable
 private fun BoxWithConstraintsScope.EditPanel(model: PadEditorModel, screenEditable: Boolean, onClose: (save: Boolean) -> Unit) {
     var tab by remember { mutableStateOf(Tab.BUTTON) }
-    var open by remember { mutableStateOf(true) }
+    val open = model.panelOpen
+    val fade by animateFloatAsState(if (model.dragging) .2f else 1f, tween(Monika.motion.fast.coerceAtLeast(1)), label = "bang-mo")
     var shift by remember { mutableStateOf(Offset.Zero) }
     val landscape = maxWidth > maxHeight
     LaunchedEffect(landscape) { shift = Offset.Zero }
@@ -484,7 +492,7 @@ private fun BoxWithConstraintsScope.EditPanel(model: PadEditorModel, screenEdita
         Modifier.align(if (landscape) Alignment.Center else Alignment.TopCenter).offset { IntOffset(shift.x.roundToInt(), shift.y.roundToInt()) }
             .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.statusBars)).padding(8.dp)
             .widthIn(max = if (landscape) 340.dp else 420.dp).then(if (open) Modifier.fillMaxWidth() else Modifier)
-            .clip(Radius.large).background(SheetColors.background).border(1.dp, SheetColors.border, Radius.large)
+            .graphicsLayer { alpha = fade }.clip(Radius.large).background(SheetColors.background).border(1.dp, SheetColors.border, Radius.large)
             .pointerInput(Unit) { detectTapGestures { } }.padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -501,7 +509,7 @@ private fun BoxWithConstraintsScope.EditPanel(model: PadEditorModel, screenEdita
             Icon(painterResource(R.drawable.ic_fluent_navigation_24_regular), "Kéo để dời bảng", Modifier.size(20.dp), tint = SheetColors.textSecondary)
             if (open) Spacer(Modifier.weight(1f))
             MiniButton(R.drawable.ic_fluent_arrow_counterclockwise_24_regular, "Hoàn tác", model.undoCount > 0) { model.undo() }
-            MiniButton(R.drawable.ic_fluent_layer_24_regular, if (open) "Thu gọn bảng" else "Mở bảng") { open = !open }
+            MiniButton(R.drawable.ic_fluent_chevron_right_24_regular, if (open) "Thu gọn bảng" else "Mở bảng", turn = if (open) -90f else 90f) { model.panelOpen = !open }
             MiniButton(R.drawable.ic_fluent_dismiss_24_regular, "Hủy, không lưu", !model.busy) { onClose(false) }
             SheetChip("Xong", true) { onClose(true) }
         }
@@ -532,10 +540,10 @@ private fun BoxWithConstraintsScope.EditPanel(model: PadEditorModel, screenEdita
 private fun Hint(text: String) = Text(text, style = Monika.type.caption, color = SheetColors.textSecondary)
 
 @Composable
-private fun MiniButton(icon: Int, label: String, enabled: Boolean = true, onClick: () -> Unit) = Box(
+private fun MiniButton(icon: Int, label: String, enabled: Boolean = true, turn: Float = 0f, onClick: () -> Unit) = Box(
     Modifier.size(40.dp).clip(Radius.pill).background(SheetColors.tile).clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick),
     contentAlignment = Alignment.Center,
-) { Icon(painterResource(icon), label, Modifier.size(20.dp), tint = if (enabled) SheetColors.text else SheetColors.textSecondary.copy(alpha = .4f)) }
+) { Icon(painterResource(icon), label, Modifier.size(20.dp).rotate(turn), tint = if (enabled) SheetColors.text else SheetColors.textSecondary.copy(alpha = .4f)) }
 
 
 @Composable
@@ -585,6 +593,8 @@ private fun ButtonTab(model: PadEditorModel, screenEditable: Boolean) {
     if (id == null || place == null) {
         Hint(if (screenEditable) "Chạm vào một nút hoặc màn hình game để chọn. Kéo để dời, chụm hai ngón hoặc kéo chấm cam ở góc để đổi cỡ."
             else "Chạm vào một nút để chọn. Kéo để dời, chụm hai ngón hoặc kéo chấm cam ở góc để đổi cỡ.")
+        // Màn hình game hay nằm dưới bảng: chọn từ đây thì bảng thu gọn để kéo được ngay.
+        if (screenEditable) Chips { SheetChip("Dời, đổi cỡ màn hình game", false) { model.selected = PadIds.SCREEN; model.panelOpen = false } }
         val missing = model.missing()
         if (missing.isNotEmpty()) {
             Text("Thêm lại nút đã ẩn", style = Monika.type.bodyStrong, color = SheetColors.text)

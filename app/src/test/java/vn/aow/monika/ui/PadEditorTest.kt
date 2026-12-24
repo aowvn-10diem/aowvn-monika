@@ -1,7 +1,6 @@
 package vn.aow.monika.ui
 
 import android.graphics.Bitmap
-import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
@@ -63,6 +62,9 @@ class PadEditorTest {
         fail("Chờ mãi không thấy: $what")
     }
 
+    /** Chụp sau khi khung hình mới đã bày và vẽ xong (không thì ảnh là của trạng thái trước). */
+    private fun picture(name: String) { rule.awaitComposeLayout { true }; rule.mainClock.advanceTimeBy(100); rule.awaitComposeLayout { true }; rule.shot(name) }
+
     private fun view(landscape: Boolean = false) = state.padView(layout, landscape)
 
     private fun edit(l: PadLayout, landscape: Boolean = false) {
@@ -74,31 +76,31 @@ class PadEditorTest {
 
     private fun center(id: String) = rule.runOnIdle {
         val dm = rule.activity.window.decorView
+        val f = state.gameFrame
+        if (id == PadIds.SCREEN && f != null) return@runOnIdle Offset(f.left + f.width / 2, f.top + f.height / 2)
         view(dm.width > dm.height)!!.places.getValue(id).let { Offset(it.x * dm.width, it.y * dm.height) }
     }
 
     @Test fun dragSaveAndPlay() {
         edit(PadLayout.GBA)
-        rule.shot("giao-dien-chinh-doc")
+        picture("giao-dien-chinh-doc")
         val from = center("a")
         rule.onNodeWithTag(PAD_EDITOR_CANVAS_TAG).performTouchInput { down(from); moveBy(Offset(-40f, 0f)); moveBy(Offset(-90f, 131f)); up() }
         val to = center("a")
         assertEquals(from.x - 130, to.x, 14f)
         assertEquals(from.y + 131, to.y, 14f)
         rule.mainClock.advanceTimeBy(300)
-        rule.shot("giao-dien-chinh-chon-nut")
+        picture("giao-dien-chinh-chon-nut")
         rule.onNodeWithText("Xong").performClick()
         until("lưu xong") { closed }
         val id = store.activeId()!!
         assertEquals(PadSkin.DEFAULT_NAME, store.read(id)!!.name)
         // Vào chơi: nút A ở chỗ mới và vẫn gửi đúng mã phím.
-        val sent = mutableListOf<Pair<Int, Int>>()
         rule.runOnIdle { state = InGameState().apply { skin = store.loadActive() } }
         rule.mainClock.advanceTimeBy(500)
         rule.runOnIdle { assertTrue(state.padView(PadLayout.GBA, false)!!.places.isNotEmpty()) }
         val box = rule.onNodeWithContentDescription("Nút A").fetchSemanticsNode().boundsInRoot
         assertEquals(to.x, box.center.x, 3f); assertEquals(to.y, box.center.y, 3f)
-        assertTrue(sent.isEmpty())
     }
 
     @Test fun openAndCloseWithoutChangesMakesNoPack() {
@@ -126,6 +128,52 @@ class PadEditorTest {
         assertEquals(before, rule.runOnIdle { view()!!.places.getValue("dpad") })
     }
 
+    @Test fun screenMovesFromChipAndTabsRender() {
+        edit(PadLayout.GBA)
+        listOf("Nền", "AI vẽ", "Gói").forEachIndexed { i, t ->
+            rule.onNodeWithText(t).performClick(); rule.mainClock.advanceTimeBy(500)
+            picture("giao-dien-muc-${listOf("nen", "ai", "goi")[i]}")
+        }
+        rule.onNodeWithText("Nút").performClick(); rule.mainClock.advanceTimeBy(300); rule.awaitComposeLayout { true }
+        rule.onNodeWithText("Dời, đổi cỡ màn hình game").performClick(); rule.mainClock.advanceTimeBy(300); rule.awaitComposeLayout { true }
+        val from = center(PadIds.SCREEN)
+        rule.onNodeWithTag(PAD_EDITOR_CANVAS_TAG).performTouchInput { down(from); moveBy(Offset(0f, 40f)); moveBy(Offset(0f, 160f)); up() }
+        rule.mainClock.advanceTimeBy(100); rule.awaitComposeLayout { true }
+        assertEquals(from.y + 200, center(PadIds.SCREEN).y, 14f)
+        rule.runOnIdle { assertEquals(center(PadIds.SCREEN).y, state.gameFrame!!.let { it.top + it.height / 2 }, 2f) }
+        picture("giao-dien-doi-man-game")
+    }
+
+    /** Nút theo gói (vẽ tự do) gửi đúng mã phím như nút mặc định, trên mọi hệ máy. */
+    @Test fun skinnedButtonsSendSameKeysAsDefault() {
+        val sent = mutableListOf<Pair<Int, Int>>()
+        rule.setContent { MonikaTheme { key(state, layout) { InGameOverlay(state = state, system = "Thử", title = "Thử", layout = layout, showPad = true,
+            send = { a, k -> sent += a to k }, onBack = {}, onSave = {}, onLoad = {}, onTurbo = {}, onOpacity = {}, onEditDone = {}) } } }
+        fun keys(): Map<String, List<Pair<Int, Int>>> {
+            rule.mainClock.advanceTimeBy(300); rule.awaitComposeLayout { true }
+            val names = rule.onAllNodes(hasContentDescription("Nút ", substring = true)).fetchSemanticsNodes()
+                .map { it.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].first() }.filter { it.startsWith("Nút ") }
+            return names.associateWith { n ->
+                sent.clear()
+                rule.onNodeWithContentDescription(n).performTouchInput { down(center); advanceEventTime(60); up() }
+                rule.mainClock.advanceTimeBy(150)
+                sent.toList()
+            }
+        }
+        PadLayout.entries.forEach { l ->
+            rule.runOnIdle { layout = l; state = InGameState() }
+            val plain = keys()
+            assertTrue("$l: $plain", plain.size >= 4 && plain.getValue("Nút START").size == 2)
+            val ids = padControls(l).map { it.id }
+            // Bày thành lưới, cỡ khác mặc định: vị trí không được ảnh hưởng mã phím.
+            val places = ids.withIndex().associate { (i, id) -> id to Place((i % 4 + .5f) / 4, .25f + i / 4 * .15f, .2f, .15f) }
+            val pack = LoadedSkin(PadSkin(views = mapOf("${l.skinKey}/doc" to PadView(places))), emptyMap())
+            rule.runOnIdle { state = InGameState().apply { skin = pack } }
+            val free = keys()
+            plain.forEach { (n, k) -> assertEquals("$l $n", k, free[n]) }
+        }
+    }
+
     /** Bố cục chụp lại phải trùng bố cục mặc định trên mọi hệ máy: mở trình chỉnh thì không nút nào nhảy chỗ hay mất. */
     private fun captureMatches(landscape: Boolean) {
         stage()
@@ -142,7 +190,7 @@ class PadEditorTest {
             val free = bounds()
             if (plain.keys != free.keys) errors += "$l: ${plain.keys} ≠ ${free.keys}"
             plain.forEach { (k, p) -> free[k]?.let { if ((it - p).getDistance() > 6f) errors += "$l $k: $p → $it" } }
-            rule.shot("giao-dien-chup-${l.name.lowercase()}-${if (landscape) "ngang" else "doc"}")
+            picture("giao-dien-chup-${l.name.lowercase()}-${if (landscape) "ngang" else "doc"}")
             rule.runOnIdle { state.editing = false }
         }
         assertTrue(errors.joinToString("\n"), errors.isEmpty())
@@ -151,7 +199,7 @@ class PadEditorTest {
     @Test fun captureMatchesPortrait() = captureMatches(false)
     @Test @Config(qualifiers = "w851dp-h393dp-land-xhdpi") fun captureMatchesLandscape() = captureMatches(true)
 
-    @Test @Config(qualifiers = "w851dp-h393dp-land-xhdpi") fun landscapePanel() { edit(PadLayout.PS, true); rule.shot("giao-dien-chinh-ngang") }
+    @Test @Config(qualifiers = "w851dp-h393dp-land-xhdpi") fun landscapePanel() { edit(PadLayout.PS, true); picture("giao-dien-chinh-ngang") }
 
     /** Gói có sẵn trong app: đọc được và phủ nền, màu cho mọi hệ. */
     @Test fun builtinPacks() {
@@ -163,7 +211,7 @@ class PadEditorTest {
             assertTrue(p.skin.view("snes", false)!!.hasBackdrop)
             rule.runOnIdle { state = InGameState().apply { skin = store.load(p.id) } }
             rule.mainClock.advanceTimeBy(4_500)
-            rule.shot("giao-dien-goi-${p.id}")
+            picture("giao-dien-goi-${p.id}")
         }
     }
 
@@ -184,7 +232,7 @@ class PadEditorTest {
         listOf(PadLayout.GBA, PadLayout.PS, PadLayout.N64).forEach { l ->
             rule.runOnIdle { layout = l; state = InGameState().apply { this.skin = s.load(id) } }
             rule.mainClock.advanceTimeBy(4_500)
-            rule.shot("giao-dien-ai-${l.name.lowercase()}")
+            picture("giao-dien-ai-${l.name.lowercase()}")
         }
         val dir = File("build/screenshots").apply { mkdirs() }
         File(dir, "giao-dien-mau-bo-nut.png").outputStream().use { SkinTemplate.buttonSheet().compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -218,6 +266,28 @@ class PadEditorTest {
         store.import(ByteArrayInputStream(zip("../../thoat.png" to ByteArray(9), "skin.json" to "{}".toByteArray())))
         assertFalse(File(root.parentFile!!.parentFile, "thoat.png").exists())
         assertFalse(File(root.parentFile, "thoat.png").exists())
+    }
+
+    /** Màn chơi thật: khung game và nền theo gói; ngang mà ẩn phím thì trả khung gốc, không nền. */
+    @Test fun gameFrameFollowsPack() {
+        val pack = LoadedSkin(PadSkin(views = listOf("doc", "ngang").associate {
+            "gba/$it" to PadView(mapOf(PadIds.SCREEN to Place(.5f, .5f, .5f, .25f)), backgroundColor = "#112233")
+        }), emptyMap())
+        val root = android.widget.FrameLayout(rule.activity)
+        val s = InGameState()
+        val frame = SkinFrame(root, s, PadLayout.GBA)
+        val default = android.widget.FrameLayout.LayoutParams(-1, 500)
+        root.layout(0, 0, 1000, 2000)
+        assertSame(default, frame.apply(default))
+        assertNull(root.background)
+        s.skin = pack
+        frame.apply(default).let { assertEquals(listOf(500, 250, 250, 875), listOf(it.width, it.height, it.leftMargin, it.topMargin)) }
+        assertTrue(root.background is PadBackdrop)
+        root.layout(0, 0, 2000, 1000)
+        assertEquals(750, frame.apply(default).leftMargin)
+        s.padVisible = false
+        assertSame(default, frame.apply(default))
+        assertNull(root.background)
     }
 
     @Test fun backdropCoverKeepsMiddle() {

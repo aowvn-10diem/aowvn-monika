@@ -30,6 +30,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.citra.citra_emu.NativeLibrary
@@ -202,7 +203,11 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
         }
         root.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         lifecycleScope.launch {
-            androidx.compose.runtime.snapshotFlow { ui.padVisible to ui.skin }.collect { surface.layoutParams = skinnedParams().also(::reportGameBottom) }
+            androidx.compose.runtime.snapshotFlow { ui.padVisible to ui.skin }.collectLatest {
+                // Đang chụm đổi cỡ: chờ tay dừng rồi mới đổi khung, vì mỗi lần đổi cỡ là 3DS phải dựng lại mặt vẽ.
+                if (ui.editing) delay(80)
+                surface.layoutParams = skinnedParams().also(::reportGameBottom)
+            }
         }
         lifecycleScope.launch { ui.skin = withContext(Dispatchers.IO) { vn.aow.monika.skin.PadSkinStore.of(this@AzaharActivity).loadActive() } }
         root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
