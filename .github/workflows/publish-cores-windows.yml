@@ -35,7 +35,6 @@ jobs:
           NUMBER: ${{ inputs.number || '1' }}
         run: |
           python3 pc/dong-goi/test-goi-loi.py
-          gh api repos/miniupnp/miniupnp/contents/miniupnpc/LICENSE -H "Accept: application/vnd.github.raw" | sed "s/^/TAM /" # TẠM
           python3 pc/dong-goi/goi-loi.py --out out --tag "cores-windows-$NUMBER"
       - uses: actions/upload-artifact@v7
         with:

@@ -56,8 +56,6 @@ data class LibraryState(
     val games: List<PcGame> = emptyList(),
     val scanning: Boolean = false,
     val playing: PcGame? = null,
-    /** Số byte đã tải của lõi còn thiếu cho [playing]; null khi không phải tải. */
-    val downloaded: Long? = null,
     val error: String? = null,
 )
 
@@ -114,10 +112,6 @@ fun LibraryScreen(
         }
     }
     when {
-        state.playing != null && state.downloaded != null -> Message(
-            "Đang tải phần chạy ${state.playing.system.name}",
-            "Đã tải ${sizeText(state.downloaded)}. Chỉ phải tải một lần, xong là game tự mở.",
-        )
         state.playing != null -> Message("Đang chơi ${state.playing.title}", "Thoát game để quay lại danh sách.")
         open != null -> GamePage(open, plays[open], savesOf, state.error, { view.open = null }, { onPlay(open) }, onOpenFolder)
         else -> Column(Modifier.fillMaxSize().padding(start = 28.dp, end = 12.dp, top = 24.dp)) {

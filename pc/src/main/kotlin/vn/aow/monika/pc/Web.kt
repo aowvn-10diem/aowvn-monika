@@ -2,9 +2,7 @@ package vn.aow.monika.pc
 
 import java.awt.Desktop
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.io.IOException
-import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URI
 
@@ -12,31 +10,23 @@ import java.net.URI
 object Web {
     private const val TIMEOUT_MS = 10_000
 
-    /** @param max dừng khi tệp lớn hơn chừng này byte. */
-    fun read(url: String, max: Int): ByteArray = ByteArrayOutputStream().also { copy(url, max.toLong(), it) }.toByteArray()
-
-    /** Tải ra tệp; [onBytes] báo số byte đã có. */
-    fun download(url: String, to: File, max: Long, onBytes: (Long) -> Unit) = to.outputStream().use { copy(url, max, it, onBytes) }
-
-    /** Tự theo chuyển hướng vì Java dừng lại khi link kế tiếp là http. */
-    private fun copy(url: String, max: Long, out: OutputStream, onBytes: (Long) -> Unit = {}, hops: Int = 5) {
+    /** @param max dừng khi tệp lớn hơn chừng này byte. Tự theo chuyển hướng vì Java dừng lại khi link kế tiếp là http. */
+    fun read(url: String, max: Int, hops: Int = 5): ByteArray {
         val uri = URI(secure(url) ?: throw IOException("Chỉ tải qua HTTPS"))
         val connection = open(uri).apply { instanceFollowRedirects = false }
         try {
             val code = connection.responseCode
             val next = if (code in 301..308) connection.getHeaderField("Location") else null
-            if (next != null) return if (hops > 0) copy(uri.resolve(next).toString(), max, out, onBytes, hops - 1) else throw IOException("Chuyển hướng quá nhiều lần")
+            if (next != null) return if (hops > 0) read(uri.resolve(next).toString(), max, hops - 1) else throw IOException("Chuyển hướng quá nhiều lần")
             if (code != 200) throw IOException("HTTP $code")
+            val out = ByteArrayOutputStream()
             connection.inputStream.use { input ->
                 val buffer = ByteArray(16 * 1024)
-                var total = 0L
                 while (true) {
                     val n = input.read(buffer)
-                    if (n < 0) return
-                    total += n
-                    if (total > max) throw IOException("Tệp quá lớn")
+                    if (n < 0) return out.toByteArray()
                     out.write(buffer, 0, n)
-                    onBytes(total)
+                    if (out.size() > max) throw IOException("Tệp quá lớn")
                 }
             }
         } finally {

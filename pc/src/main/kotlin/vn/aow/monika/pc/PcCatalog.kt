@@ -38,8 +38,6 @@ data class PcConfig(
     val feed: PcFeedConfig = PcFeedConfig(),
     val community: PcCommunity = PcCommunity(),
     val boxArt: BoxArtConfig = BoxArtConfig(),
-    /** Lõi Windows tải khi cần; lõi đóng kèm không nằm ở đây. */
-    val pcCores: Map<String, PcCore> = emptyMap(),
 )
 
 object PcCatalog {
@@ -56,10 +54,13 @@ object PcCatalog {
         parse(text)
     }
 
-    /** Hệ chơi được trên PC lúc này: lõi đóng kèm, hoặc tải được theo `pcCores`. */
-    val systems: List<PcSystem> by lazy { playable(config) }
+    /** Đĩa Famicom cần tệp BIOS mà bản PC chưa có chỗ đặt: không nhận, để người chơi khỏi mở rồi gặp lỗi. */
+    private val NEEDS_BIOS = setOf("fds")
 
-    internal fun playable(config: PcConfig) = config.systems.filter { it.core != null && (it.id in BUNDLED || config.pcCores[it.pcCore]?.valid == true) }
+    /** Hệ chơi được trên PC lúc này. */
+    val systems: List<PcSystem> by lazy {
+        config.systems.filter { it.id in BUNDLED && it.core != null }.map { it.copy(extensions = it.extensions - NEEDS_BIOS) }
+    }
 
     fun forExtension(ext: String, from: List<PcSystem> = systems): PcSystem? = from.firstOrNull { ext.lowercase() in it.extensions }
 }

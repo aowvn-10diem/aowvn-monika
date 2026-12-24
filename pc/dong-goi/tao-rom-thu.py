@@ -284,3 +284,10 @@ if __name__ == "__main__":
     (disc / "ranh2.raw").write_bytes(bytes(300 * 2352))
     (disc / "ranh3.bin").write_bytes(dreamcast())
     (disc / "Đỏ Dreamcast.gdi").write_text("3\n1 0 4 2048 ranh1.bin 0\n2 450 0 2352 ranh2.raw 0\n3 45000 4 2048 ranh3.bin 0\n", encoding="utf-8")
+    # Game hỏng hoặc thiếu tệp: app phải báo lỗi, không được đứng im hay tự đóng.
+    broken = out / "Game hỏng"
+    broken.mkdir(exist_ok=True)
+    (broken / "Hỏng thiếu bin.cue").write_text('FILE "khong-co.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n', encoding="utf-8")
+    (broken / "Hỏng thiếu rãnh.gdi").write_text("1\n1 0 4 2048 khong-co.bin 0\n", encoding="utf-8")
+    for ext in ("chd", "nes", "z64", "cdi"):
+        (broken / f"Hỏng ruột {ext}.{ext}").write_bytes(b"khong phai game " * 64)

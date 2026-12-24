@@ -1,6 +1,7 @@
 package vn.aow.monika.pc
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -26,6 +27,51 @@ class PcTest {
         val cores = Regex("\"(\\w+)\"").findAll(packaged).map { it.groupValues[1] }.toSet()
         assertEquals(cores, PcCatalog.systems.map { it.pcCore }.toSet())
         assertEquals(13, PcCatalog.systems.size)
+    }
+
+    @Test fun famicomDisksAreLeftOutBecauseTheyNeedABios() {
+        assertTrue("fds" !in PcCatalog.systems.flatMap { it.extensions })
+        assertTrue("fds" in PcCatalog.config.systems.first { it.id == "nes" }.extensions)
+    }
+
+    @Test fun missingDiscFilesAreNamedBeforeTheGameStarts() {
+        val retro = RetroArch(tmp.newFolder("ra"), PcData(tmp.newFolder("d")))
+        val dir = tmp.newFolder("đĩa")
+        val cue = File(dir, "Game.cue").apply { writeText("FILE \"Trò chơi.bin\" BINARY\n  TRACK 01 MODE2/2352\n") }
+        val gdi = File(dir, "Game.gdi").apply { writeText("3\n1 0 4 2352 track01.bin 0\n2 756 0 2352 \"track 02.raw\" 0\n3 45000 4 2352 track 03.bin 0\n") }
+        assertTrue(retro.missingDiscFiles(cue)!!.contains("Trò chơi.bin"))
+        val message = retro.missingDiscFiles(gdi)!!
+        for (name in listOf("track01.bin", "track 02.raw", "track 03.bin")) assertTrue(message, message.contains(name))
+        for (name in listOf("Trò chơi.bin", "track01.bin", "track 02.raw", "track 03.bin")) File(dir, name).writeText("x")
+        assertNull(retro.missingDiscFiles(cue))
+        assertNull(retro.missingDiscFiles(gdi))
+        assertNull(retro.missingDiscFiles(File(dir, "a.nes").apply { writeText("x") }))
+    }
+
+    @Test fun zippedDiscGameIsUnpackedWithAllItsFiles() {
+        val zip = File(tmp.root, "Game đĩa.zip")
+        ZipOutputStream(zip.outputStream()).use { z ->
+            for ((n, t) in listOf("cd/game.cue" to "FILE \"game.bin\" BINARY", "cd/game.bin" to "du lieu")) { z.putNextEntry(ZipEntry(n)); z.write(t.toByteArray()); z.closeEntry() }
+        }
+        val game = GameScanner.scan(tmp.root).single()
+        assertEquals("ps1", game.system.id)
+        val rom = RetroArch(tmp.newFolder("ra"), PcData(tmp.newFolder("d"))).romFile(game)
+        assertEquals("Game đĩa.cue", rom.name) // save đặt theo tên này
+        assertEquals("du lieu", File(rom.parentFile, "game.bin").readText())
+    }
+
+    @Test fun discsInsideAPlaylistAreNotListedTwice() {
+        for (n in listOf("FF7 (Disc 1).cue", "FF7 (Disc 2).cue", "Khac.cue")) File(tmp.root, n).writeText("x")
+        File(tmp.root, "FF7.m3u").writeText("# bộ đĩa\nFF7 (Disc 1).cue\nFF7 (Disc 2).cue\n")
+        assertEquals(listOf("FF7.m3u", "Khac.cue"), GameScanner.scan(tmp.root).map { it.file.name }.sorted())
+    }
+
+    @Test fun loadFailureTalksAboutTheGameFile() {
+        val retro = RetroArch(tmp.newFolder("ra"), PcData(tmp.newFolder("d")))
+        val game = PcGame("Tekken", PcCatalog.systems.first { it.id == "ps1" }, File("t.chd"))
+        val log = tmp.newFile().apply { writeText("[INFO] x\n[ERROR] [Content] Failed to load content\n") }
+        assertTrue(retro.failure(game, 1, log).startsWith("Không mở được Tekken"))
+        assertTrue(retro.failure(game, -1073741819, tmp.newFile()).startsWith("Game dừng đột ngột"))
     }
 
     @Test fun scanFindsFilesFoldersAndZips() {
@@ -226,7 +272,7 @@ class PcTest {
 
     @Test fun retroArchWritesIntoTheSlot() {
         val data = PcData(File(tmp.root, "d"))
-        RetroArch(tmp.newFolder("ra"), data).writeConfigs("zelda-1a", File(tmp.root, "ra/cores/mgba_libretro.dll"))
+        RetroArch(tmp.newFolder("ra"), data).writeConfigs("zelda-1a")
         val cfg = File(data.dir, "retroarch-monika.cfg").readText()
         assertTrue(cfg, "savefile_directory = \"${File(data.saves, "zelda-1a").path}\"" in cfg)
         assertTrue(cfg, "savestate_directory = \"${File(data.states, "zelda-1a").path}\"" in cfg)

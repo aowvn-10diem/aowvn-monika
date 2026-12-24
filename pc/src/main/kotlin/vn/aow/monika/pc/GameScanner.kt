@@ -29,8 +29,14 @@ object GameScanner {
             .filter { it.isFile }
             .distinctBy { it.absolutePath }
             .mapNotNull { gameOf(it, systems) }
+            .toList().let { games -> discsOf(games).let { discs -> games.filterNot { it.file.absoluteFile in discs } } }
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
-            .toList()
+
+    /** Đĩa đã nằm trong một `.m3u` thì không hiện riêng: người chơi mở `.m3u` để đổi đĩa giữa chừng. */
+    private fun discsOf(games: List<PcGame>): Set<File> = games.filter { it.file.extension.equals("m3u", ignoreCase = true) }.flatMap { set ->
+        runCatching { set.file.readLines() }.getOrDefault(emptyList()).map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+            .map { File(set.file.parentFile, it.replace('\\', '/')).absoluteFile }
+    }.toSet()
 
     private fun gameOf(file: File, systems: List<PcSystem>): PcGame? {
         val ext = file.extension.lowercase()

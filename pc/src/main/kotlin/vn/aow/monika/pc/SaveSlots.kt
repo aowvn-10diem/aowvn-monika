@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.security.MessageDigest
 
 /**
  * RetroArch đặt tên save theo tên tệp game, nên hai tệp trùng tên ở hai thư mục (hoặc `Zelda.gba` và `Zelda.zip`) từng ghi đè
@@ -96,4 +97,17 @@ class SaveSlots(private val data: PcData) {
 
     /** Windows không phân biệt chữ hoa, chữ thường trong tên tệp. */
     private val PcGame.saveName get() = file.nameWithoutExtension.lowercase()
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1 shl 20)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
 }

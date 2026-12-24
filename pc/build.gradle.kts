@@ -15,6 +15,7 @@ val maChung = tasks.register<Sync>("maChung") {
         include(
             "vn/aow/monika/library/GameMeta.kt",
             "vn/aow/monika/library/NdsContent.kt",
+            "vn/aow/monika/library/DiscSet.kt",
             "vn/aow/monika/feed/Thumbs.kt",
             // Monika Pack: cùng lõi ghép, cùng lời báo với Android.
             "vn/aow/monika/config/PatchEntry.kt",
