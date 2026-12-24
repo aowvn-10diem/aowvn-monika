@@ -16,10 +16,7 @@ data class PcSystem(
     val labels: List<String> = emptyList(),
     /** Kho ảnh bìa libretro-thumbnails của hệ này. */
     val thumbnails: List<String> = emptyList(),
-) {
-    /** Tên lõi trên Windows. `_gles3` là bản cho đồ họa Android, Windows chỉ có một bản. */
-    val pcCore: String? get() = core?.removeSuffix("_gles3")
-}
+)
 
 @Serializable
 data class PcFeedConfig(val enabled: Boolean = false, val url: String = "https://www.aow.vn/feeds/posts/default")
@@ -42,7 +39,7 @@ data class PcConfig(
 
 object PcCatalog {
     /** Hệ đã đóng kèm lõi. Thêm hệ: thêm id ở đây và thêm lõi trong dong-goi/chuan-bi-retroarch.py. */
-    private val BUNDLED = setOf("nds", "gba", "gbc", "nes", "pce", "lynx", "a2600", "a7800", "ws", "ngp", "ps1", "n64", "dc")
+    private val BUNDLED = setOf("nds", "gba", "gbc", "nes", "pce", "lynx", "a2600", "a7800", "ws", "ngp", "ps1", "dc")
 
     private val json = Json { ignoreUnknownKeys = true }
 

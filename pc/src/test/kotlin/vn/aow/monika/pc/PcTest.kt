@@ -25,8 +25,8 @@ class PcTest {
     @Test fun everySystemHasItsCorePackaged() {
         val packaged = Regex("""CORES = \(([^)]*)\)""").find(File("dong-goi/chuan-bi-retroarch.py").readText())!!.groupValues[1]
         val cores = Regex("\"(\\w+)\"").findAll(packaged).map { it.groupValues[1] }.toSet()
-        assertEquals(cores, PcCatalog.systems.map { it.pcCore }.toSet())
-        assertEquals(13, PcCatalog.systems.size)
+        assertEquals(cores, PcCatalog.systems.map { it.core }.toSet())
+        assertEquals(12, PcCatalog.systems.size)
     }
 
     @Test fun famicomDisksAreLeftOutBecauseTheyNeedABios() {
@@ -64,6 +64,20 @@ class PcTest {
         for (n in listOf("FF7 (Disc 1).cue", "FF7 (Disc 2).cue", "Khac.cue")) File(tmp.root, n).writeText("x")
         File(tmp.root, "FF7.m3u").writeText("# bộ đĩa\nFF7 (Disc 1).cue\nFF7 (Disc 2).cue\n")
         assertEquals(listOf("FF7.m3u", "Khac.cue"), GameScanner.scan(tmp.root).map { it.file.name }.sorted())
+    }
+
+    @Test fun playlistBelongsToTheMachineOfItsDiscs() {
+        for (n in listOf("Shenmue (Disc 1).gdi", "Shenmue (Disc 2).gdi", "Khac.gdi")) File(tmp.root, n).writeText("x")
+        File(tmp.root, "Shenmue.m3u").writeText("Shenmue (Disc 1).gdi\nShenmue (Disc 2).gdi\n")
+        File(tmp.root, "Lạ.m3u").writeText("nhac.mp3\nKhac.gdi\n")
+        val games = GameScanner.scan(tmp.root)
+        // "Lạ.m3u" không nói rõ máy nào nên không được giấu đĩa của máy khác.
+        assertEquals(mapOf("Shenmue.m3u" to "dc", "Khac.gdi" to "dc", "Lạ.m3u" to "ps1"), games.associate { it.file.name to it.system.id })
+    }
+
+    @Test fun unreadableTrackNameIsNotReportedAsMissing() {
+        val gdi = tmp.newFile("Game.gdi").apply { writeBytes("1\n1 0 4 2352 ".toByteArray() + byteArrayOf(0x83.toByte(), 0x51, 0x81.toByte()) + ".bin 0\n".toByteArray()) }
+        assertNull(RetroArch(tmp.newFolder("ra"), PcData(tmp.newFolder("d"))).missingDiscFiles(gdi))
     }
 
     @Test fun loadFailureTalksAboutTheGameFile() {
