@@ -15,10 +15,17 @@ internal object GripFrame {
     private const val MIN_KEEP = .8f
 
     /**
-     * Hệ hai màn (NDS, 3DS) giữ kiểu đè: hình đổi dáng theo bố cục hai màn người chơi chọn trong lõi nên không thể thu khung
-     * theo một tỉ lệ cố định.
+     * NDS giữ kiểu đè: xoay ngang là hai màn cạnh nhau, không còn chỗ hai bên. 3DS chỉ có tay cầm khi hai màn xếp chồng
+     * ([stacked], bố cục mặc định của lõi); bố cục khác đổi dáng hình nên cũng giữ kiểu đè.
      */
-    fun allows(layout: PadLayout) = layout != PadLayout.NDS && layout != PadLayout.N3DS
+    fun allows(layout: PadLayout, stacked: Boolean = true) = layout != PadLayout.NDS && (layout != PadLayout.N3DS || stacked)
+
+    /** Tùy chọn bố cục hai màn của lõi citra và giá trị mặc định (hai màn xếp chồng). */
+    const val N3DS_LAYOUT_OPTION = "citra_layout_option"
+    private const val N3DS_STACKED = "Default Top-Bottom Screen"
+
+    /** Chưa chọn gì ([value] null) = mặc định của lõi. */
+    fun isStacked(value: String?) = value == null || value == N3DS_STACKED
 
     /**
      * Giới hạn độ dời để cụm phím cỡ [content] (đã phóng [scale]), vốn đặt giữa khoảng [area], không vượt ra ngoài khoảng đó.

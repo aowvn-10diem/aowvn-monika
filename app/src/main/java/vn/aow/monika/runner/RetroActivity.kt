@@ -89,6 +89,8 @@ class RetroActivity : ComponentActivity() {
     private var padLayout = PadLayout.GBA
     // V160: bố cục + độ mờ tay cầm ảo lấy từ config `cores.<id>.screen` (không hard-code).
     private var overlayPad = false
+    /** 3DS: lõi đang để hai màn xếp chồng (bố cục mặc định) → xoay ngang có chỗ cho tay cầm hai bên. */
+    private var stackedScreens = true
     private val screenLayoutSwitch = ScreenLayoutSwitch()
 
     /** Kiểu hiển thị (lõi có khai báo `display` trong config): bộ lọc + co giãn số nguyên + lưới LCD + tùy chọn lõi. */
@@ -266,6 +268,7 @@ class RetroActivity : ComponentActivity() {
                         onOptionChange = { o, v ->
                             retroView?.updateVariables(Variable(o.key, v))
                             CoreOptions.save(this@RetroActivity, coreId, o.key, v)
+                            if (o.key == GripFrame.N3DS_LAYOUT_OPTION) { stackedScreens = GripFrame.isStacked(v); applyLayout() }
                             ui.options = ui.options?.map { if (it.key == o.key) it.copy(value = v) else it }
                         },
                         onOptionsReset = {
@@ -274,6 +277,7 @@ class RetroActivity : ComponentActivity() {
                             showToast("Đã về mặc định. Mở lại game để áp dụng hết.", 2600)
                         },
                         onPadHiddenChange = { AppGraph.prefs.padHidden = it },
+                        padButtonFades = true,
                         extraActions = listOfNotNull(
                             if (raLoaded) vn.aow.monika.ui.theme.SheetAction("Thành tựu", vn.aow.monika.R.drawable.ic_fluent_star_24_regular) {
                                 raSheet = vn.aow.monika.achievements.parseInGameAchievements(com.swordfish.libretrodroid.RetroAchievements.describeJson()); raSheetOpen = true
@@ -437,7 +441,9 @@ class RetroActivity : ComponentActivity() {
                 // Mặc định config → đè bằng bộ theo sức máy (lite/full) → đè bằng lựa chọn của người chơi (CoreOptions.initial).
                 val tierOptions = def?.perf?.get(tier.key).orEmpty()
                 // Thứ tự đè: config → bộ theo sức máy → kiểu hiển thị → lựa chọn tay của người chơi (CoreOptions.initial).
-                variables = CoreOptions.initial(this@RetroActivity, coreId, def?.options.orEmpty() + tierOptions + style?.options.orEmpty())
+                val options = CoreOptions.initial(this@RetroActivity, coreId, def?.options.orEmpty() + tierOptions + style?.options.orEmpty())
+                stackedScreens = GripFrame.isStacked(options[GripFrame.N3DS_LAYOUT_OPTION])
+                variables = options
                     .map { (k, v) -> Variable(k, v) }.toTypedArray()
             }
             updateStartup("surface-wait", "Đang chuẩn bị khung game…")
@@ -566,7 +572,7 @@ class RetroActivity : ComponentActivity() {
         val native = nat?.takeIf { style?.integer == true }
         if (!portrait) {
             // Tay cầm hai bên (bộ nút máy cầm tay): thu khung game vào giữa khi đủ chỗ và phím đang hiện.
-            val box = GameFrame.landscape(dm.widthPixels, dm.heightPixels, dm.density, sideCutout(), padLayout, aspect, ui.padVisible, native)
+            val box = GameFrame.landscape(dm.widthPixels, dm.heightPixels, dm.density, sideCutout(), padLayout, aspect, ui.padVisible, native, stackedScreens)
             ui.gripWidth = box.grip
             intScale = box.scale
             if (intScale > 0) return FrameLayout.LayoutParams(box.width, box.height, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = box.top }
@@ -578,7 +584,7 @@ class RetroActivity : ComponentActivity() {
         val cutoutTop = androidx.core.view.ViewCompat.getRootWindowInsets(root)
             ?.getInsets(WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.statusBars())?.top ?: 0
         // V78a/A30: NDS dọc kiểu DraStic — 2 màn chồng dọc trên cùng, to hết chiều rộng; trên màn không còn gì (thanh tên/menu nằm sát đáy).
-        val box = GameFrame.portrait(dm.widthPixels, dm.heightPixels, dm.density, cutoutTop, padLayout, aspect, overlayPad, native)
+        val box = GameFrame.portrait(dm.widthPixels, dm.heightPixels, dm.density, cutoutTop, padLayout, aspect, overlayPad, native, ui.padVisible)
         intScale = box.scale
         if (intScale > 0) return FrameLayout.LayoutParams(box.width, box.height, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = box.top }
         return FrameLayout.LayoutParams(MATCH_PARENT, box.height, Gravity.TOP).apply { topMargin = box.top }
@@ -816,6 +822,12 @@ class RetroActivity : ComponentActivity() {
     }
 
     /** Chặn ở mức Activity để cần/hat tới game dù tiêu điểm đang ở lớp giao diện phủ. */
+    /** Chạm bất kỳ đâu: nút hiện phím đã tự mờ (màn ngang, đang ẩn phím) hiện lại. Không giữ cú chạm, game vẫn nhận. */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) ui.touched()
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
         if (retroView != null && ev.action == MotionEvent.ACTION_MOVE && GamepadInput.isPadMotion(ev.source)) {
             val axes = GamepadInput.axesOf(ev)

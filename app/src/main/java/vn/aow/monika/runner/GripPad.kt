@@ -42,7 +42,7 @@ internal fun GripPad(layout: PadLayout, state: InGameState, send: (Int, Int) -> 
                 // Trái
                 Grip(width, left = true, Modifier.align(Alignment.CenterStart).testTag(GRIP_LEFT_TAG)) {
                     val (outer, inner) = when (layout) {
-                        PadLayout.PS -> "L2" to "L"; PadLayout.N64 -> "Z" to "L"; PadLayout.DC -> "LT" to null
+                        PadLayout.PS -> "L2" to "L"; PadLayout.N64 -> "Z" to "L"; PadLayout.DC -> "LT" to null; PadLayout.N3DS -> "ZL" to "L"
                         PadLayout.GB, PadLayout.RPG, PadLayout.GEN -> null to null; else -> null to "L"
                     }
                     Shoulders(outer, KeyEvent.KEYCODE_BUTTON_L2, inner, KeyEvent.KEYCODE_BUTTON_L1, left = true, send)
@@ -66,7 +66,7 @@ internal fun GripPad(layout: PadLayout, state: InGameState, send: (Int, Int) -> 
                 // Phải
                 Grip(width, left = false, Modifier.align(Alignment.CenterEnd).testTag(GRIP_RIGHT_TAG)) {
                     val (outer, inner) = when (layout) {
-                        PadLayout.PS -> "R2" to "R"; PadLayout.DC -> "RT" to null
+                        PadLayout.PS -> "R2" to "R"; PadLayout.DC -> "RT" to null; PadLayout.N3DS -> "ZR" to "R"
                         PadLayout.GB, PadLayout.RPG, PadLayout.GEN -> null to null; else -> null to "R"
                     }
                     Shoulders(outer, KeyEvent.KEYCODE_BUTTON_R2, inner, KeyEvent.KEYCODE_BUTTON_R1, left = false, send)
