@@ -11,7 +11,10 @@ import vn.aow.monika.patch.PatchMatcher
 import vn.aow.monika.patch.RomHash
 import vn.aow.monika.patch.RomInfo
 import vn.aow.monika.patch.SeekableSource
+import vn.aow.monika.patch.PatchFormat
+import vn.aow.monika.patch.outputMatches
 import vn.aow.monika.patch.packManifest
+import vn.aow.monika.patch.suspiciousPatch
 import vn.aow.monika.patch.safeFileName
 import vn.aow.monika.ui.ghep.GhepException
 import vn.aow.monika.ui.ghep.GhepText
@@ -24,7 +27,7 @@ import java.security.MessageDigest
 import java.util.zip.ZipFile
 
 /** Tệp ROM khớp gói. @param inZip tên tệp game nằm trong [file] khi [file] là .zip. */
-data class PcRom(val file: File, val inZip: String? = null) {
+data class PcRom(val file: File, val inZip: String? = null, val patchSha256: String? = null) {
     val name: String get() = if (inZip == null) file.name else "${inZip.substringAfterLast('/')} (trong ${file.name})"
 }
 
@@ -39,6 +42,8 @@ class PcPack internal constructor(
     private val manifest: PatchManifest,
     private val patch: File,
     internal val extensions: Set<String>,
+    /** Gói dạng 2: tệp vá và định dạng theo SHA-256. */
+    private val parts: Map<String, Pair<File, PatchFormat>> = emptyMap(),
 ) {
     val wanted: List<WantedRom> = manifest.sources.map {
         WantedRom(it.nameHint, it.crc32, it.sha1, it.size, it.disc, RomRegion.label(it.region, it.nameHint))
@@ -56,7 +61,8 @@ class PcPack internal constructor(
         if (!accepts(file.name, file.length())) return PackScan(wrong = listOf(WrongRom(file.name, WrongRom.Reason.SIZE)))
         val info = runCatching { file.inputStream().use { RomHash.hash(it, file.length(), file.name, file.path) } }
             .getOrElse { throw GhepException("Không mở được ROM.") }
-        return if (matches(info)) PackScan(found = listOf(PcRom(file)))
+        val source = sourceFor(info)
+        return if (source != null) PackScan(found = listOf(PcRom(file, patchSha256 = source.patchSha256)))
         else PackScan(wrong = listOf(WrongRom(file.name, WrongRom.Reason.HASH)))
     }
 
@@ -81,14 +87,16 @@ class PcPack internal constructor(
         return PackScan(found, if (found.isEmpty()) wrong.distinct() else emptyList())
     }
 
-    private fun matches(info: RomInfo) = manifest.sources.any { PatchMatcher.matches(it, info) }
+    private fun sourceFor(info: RomInfo) = manifest.sources.firstOrNull { PatchMatcher.matches(it, info) }
 
     private fun inZip(file: File): PcRom? = runCatching {
         openZip(file).use { zip ->
             zip.entries().asSequence()
                 .filter { !it.isDirectory && it.name.substringAfterLast('.', "").lowercase() in extensions && accepts(it.name, it.size) }
-                .firstOrNull { e -> matches(zip.getInputStream(e).use { RomHash.hash(it, e.size, e.name, file.path) }) }
-                ?.let { PcRom(file, it.name) }
+                .firstNotNullOfOrNull { e ->
+                    sourceFor(zip.getInputStream(e).use { RomHash.hash(it, e.size, e.name, file.path) })
+                        ?.let { PcRom(file, e.name, it.patchSha256) }
+                }
         }
     }.getOrNull()
 
@@ -104,7 +112,9 @@ class PcPack internal constructor(
         var ok = false
         try {
             if (unpacked != null) unzip(rom, unpacked)
-            SeekableSource.of(unpacked ?: rom.file).use { PatchApplier.apply(it, patch, out, manifest.patchFormat, onProgress) }
+            val (file, format) = rom.patchSha256?.let { parts[it] } ?: (patch to manifest.patchFormat)
+            SeekableSource.of(unpacked ?: rom.file).use { PatchApplier.apply(it, file, out, format, onProgress) }
+            if (!manifest.outputMatches(out)) throw GhepException(GhepText.WRONG_OUTPUT)
             ok = true
             return out
         } catch (e: vn.aow.monika.patch.PatchException) {
@@ -163,13 +173,24 @@ class PcPack internal constructor(
         }
 
         private fun load(dir: File, entry: PatchEntry): PcPack {
-            val sha = entry.patchSha256.lowercase()
+            val (patch, format) = loadPatch(dir, entry.patchSha256)
+            if (entry.outputSha1.isEmpty()) return PcPack(entry, entry.packManifest(format, patch.name), patch, extensionsOf(entry.system))
+            val manifest = entry.packManifest(format, patch.name)
+            val parts = manifest.sources.associate { it.patchSha256!! to loadPatch(dir, it.patchSha256!!) }
+            if (manifest.sources.any { suspiciousPatch(parts.getValue(it.patchSha256!!).first.length(), it.size ?: entry.outputSize) }) {
+                throw GhepException("Gói này có bản vá lớn bất thường nên Monika không dùng.")
+            }
+            return PcPack(entry, manifest, patch, extensionsOf(entry.system), parts)
+        }
+
+        private fun loadPatch(dir: File, sha256Hex: String): Pair<File, PatchFormat> {
+            val sha = sha256Hex.lowercase()
             if (!Regex("[0-9a-f]{64}").matches(sha)) throw GhepException("Bản vá này thiếu mã kiểm tra toàn vẹn nên Monika không dùng.")
             val patch = File(dir, "monika-patch/$sha")
             if (!patch.isFile || patch.length() > MAX_PATCH_BYTES || sha256(patch) != sha) throw GhepException(GhepText.PACKED_MISMATCH)
             val head = patch.inputStream().use { it.readNBytes(16) }
             val format = PatchFormats.detect(head) ?: throw GhepException(PatchFormats.unsupportedMessage(head))
-            return PcPack(entry, entry.packManifest(format, patch.name), patch, extensionsOf(entry.system))
+            return patch to format
         }
 
         private const val MAX_PATCH_BYTES = 256L * 1024 * 1024

@@ -3,6 +3,8 @@ package vn.aow.monika.ghep
 import vn.aow.monika.ui.ghep.GhepText
 import vn.aow.monika.patch.safeFileName
 import vn.aow.monika.patch.packManifest
+import vn.aow.monika.patch.outputMatches
+import vn.aow.monika.patch.suspiciousPatch
 import vn.aow.monika.config.safePatchUrl
 import android.content.Context
 import android.graphics.Bitmap
@@ -99,7 +101,11 @@ class GhepEngineImpl(
     private val packedPatch: (String) -> InputStream? = { sha -> runCatching { context.assets.open("monika-patch/$sha") }.getOrNull() },
 ) : GhepEngine {
 
-    private class Loaded(val manifest: PatchManifest, val patch: File, val isZip: Boolean) {
+    /** @param parts Monika Pack dạng 2: tệp vá và định dạng theo SHA-256. */
+    private class Loaded(
+        val manifest: PatchManifest, val patch: File, val isZip: Boolean,
+        val parts: Map<String, Pair<File, PatchFormat>> = emptyMap(),
+    ) {
         var matches: Map<String, RomSource> = emptyMap()
     }
 
@@ -140,8 +146,36 @@ class GhepEngineImpl(
         }
     }
 
+    /** Monika Pack dạng 2: mọi tệp vá phải nằm sẵn trong APK. */
+    private fun openPinned(entry: PatchEntry): PatchInfo {
+        val dir = workDir()
+        try {
+            val shas = (listOf(entry.patchSha256) + entry.otherRoms.map { it.patchSha256 }).map { it.lowercase() }.distinct()
+            val parts = shas.associateWith { sha ->
+                val file = File(dir, "$sha.patch")
+                val input = packedPatch(sha) ?: throw GhepException(GhepText.PACKED_MISMATCH)
+                input.use { copyLimited(it, file, PatchPack.MAX_PATCH_BYTES) }
+                if (sha256(file) != sha) throw GhepException(GhepText.PACKED_MISMATCH)
+                val head = PatchFormats.readHead(file)
+                file to (PatchFormats.detect(head) ?: throw GhepException(PatchFormats.unsupportedMessage(head)))
+            }
+            val first = parts.getValue(shas.first())
+            val manifest = entry.packManifest(first.second, first.first.name)
+            val tooBig = manifest.sources.any {
+                suspiciousPatch(parts.getValue(it.patchSha256!!).first.length(), it.size ?: entry.outputSize)
+            }
+            if (tooBig) throw GhepException("Gói này có bản vá lớn bất thường nên Monika không dùng.")
+            loaded = Loaded(manifest, first.first, isZip = false, parts = parts)
+            return info(manifest)
+        } catch (e: IOException) {
+            Diagnostics.opFail(context, Diagnostics.Op.PATCH_ROM, "mo-goi", e, entry.id)
+            throw GhepException("Không đọc được gói patch.")
+        }
+    }
+
     override suspend fun openEntry(entry: PatchEntry): PatchInfo = withContext(Dispatchers.IO) {
         clear()
+        if (entry.outputSha1.isNotEmpty()) return@withContext openPinned(entry)
         val sha = entry.patchSha256.lowercase()
         val hasSha = Regex("[0-9a-f]{64}").matches(sha)
         val packed = if (hasSha) packedPatch(sha) else null
@@ -385,12 +419,18 @@ class GhepEngineImpl(
         val outputName = if (l.isZip) m.outputName else outputNameFor(m.game, rom.name)
         var ok = false
         try {
-            val patchFile = if (l.isZip) PatchPack.extractPatch(l.patch, m, workDir()) else l.patch
+            val part = source.patchSha256?.let { l.parts[it] }
+            val patchFile = when {
+                !l.isZip -> part?.first ?: l.patch
+                m.outputSha1 == null -> PatchPack.extractPatch(l.patch, m, workDir())
+                else -> PatchPack.slice(PatchPack.extractPatch(l.patch, m, workDir()), source, File(workDir(), "ban-nay.patch"))
+            }
             openSource(Uri.parse(rom.uri)).use { raw ->
                 // Cỡ header theo quy tắc đặc tả mục 4 (SNES: size % 1024 == 512 → 512 byte; iNES → 16 byte), không dựa vào `source.size` vì có thể không khai.
                 val src = if (source.headerless) raw.slice(headerBytes(raw.size)) else raw
-                PatchApplier.apply(src, patchFile, File(dir, outputName), m.patchFormat)
+                PatchApplier.apply(src, patchFile, File(dir, outputName), part?.second ?: m.patchFormat)
             }
+            if (!m.outputMatches(File(dir, outputName))) throw GhepException(GhepText.WRONG_OUTPUT)
             GameMeta.write(dir, GameMeta(title = "${m.game} (Việt hóa)", labels = listOfNotNull(m.system.takeIf { it.isNotBlank() })))
             ok = true
             unpackDir().deleteRecursively()

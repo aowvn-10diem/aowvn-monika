@@ -309,10 +309,12 @@ private fun Message(title: String, body: String, error: Boolean = false) {
 private fun Wanted(list: List<WantedRom>) {
     val c = Monika.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val manyDiscs = list.map { it.disc }.distinct().size > 1
+        if (list.size > 1 && !manyDiscs) Text(GhepText.ANY_OF, style = Monika.type.body, color = c.text)
         list.forEach { w ->
             MonikaCard(Modifier.fillMaxWidth()) {
                 Text(GhepText.needTitle(w), style = Monika.type.sectionTitle, color = c.text)
-                if (list.size > 1) Text("Đĩa ${w.disc}", style = Monika.type.caption, color = c.textSecondary)
+                if (manyDiscs) Text("Đĩa ${w.disc}", style = Monika.type.caption, color = c.textSecondary)
                 Text(GhepText.HASH_LABEL, style = Monika.type.bodyStrong, color = c.text)
                 Text(GhepText.hashLine(w), style = Monika.type.caption, color = c.textSecondary)
             }

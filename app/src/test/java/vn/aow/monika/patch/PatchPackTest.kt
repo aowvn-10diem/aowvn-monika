@@ -192,7 +192,7 @@ class PatchPackTest {
 
     @Test fun newerFormatAsksForUpdate() {
         try {
-            PatchPack.parseManifest(manifest(formatVersion = 2, extra = "\"truongMoi\": 1,").toByteArray(), null, emptyList())
+            PatchPack.parseManifest(manifest(formatVersion = 3, extra = "\"truongMoi\": 1,").toByteArray(), null, emptyList())
             fail()
         } catch (e: PatchPackException) {
             assertTrue(e.message!!.contains("cập nhật Monika"))

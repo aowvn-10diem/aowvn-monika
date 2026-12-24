@@ -11,6 +11,7 @@ import kotlinx.serialization.json.longOrNull
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
@@ -31,7 +32,9 @@ class PatchPackException(message: String) : IOException(message)
  * Gói có thể do người lạ làm nên mọi giới hạn đều kiểm theo số byte đọc thật, không tin số khai trong zip.
  */
 object PatchPack {
-    const val FORMAT_VERSION = 1
+    /** 2 = nhiều ROM gốc, mỗi bản một đoạn vá trong [PATCHES] (V214). */
+    const val FORMAT_VERSION = 2
+    const val PATCHES = "patches.bin"
     const val MANIFEST = "manifest.json"
     const val MAX_MANIFEST_BYTES = 64 * 1024
     const val MAX_PATCH_BYTES = 256L * 1024 * 1024
@@ -48,6 +51,8 @@ object PatchPack {
         "version", "outputName", "sources", "patchUrl",
     )
     private val SOURCE_KEYS = setOf("crc32", "sha1", "size", "headerless", "disc", "nameHint")
+    private val TOP_KEYS_V2 = TOP_KEYS + setOf("outputSha1", "outputSize")
+    private val SOURCE_KEYS_V2 = SOURCE_KEYS + setOf("offset", "length")
     private val HEX = Regex("[0-9a-f]+")
     private val ID = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
     private const val FORBIDDEN_NAME_CHARS = "/\\:*?\"<>|"
@@ -112,6 +117,27 @@ object PatchPack {
         }
     }
 
+    /** Cắt đoạn vá của [source] khỏi [blob] (`patches.bin` đã kiểm SHA-256) ra tệp [dest]. */
+    fun slice(blob: File, source: RomSource, dest: File): File {
+        RandomAccessFile(blob, "r").use { raf ->
+            if (source.length <= 0 || source.offset < 0 || source.offset > raf.length() - source.length) {
+                throw PatchPackException("Gói patch hỏng: đoạn vá nằm ngoài $PATCHES.")
+            }
+            raf.seek(source.offset)
+            dest.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024)
+                var left = source.length
+                while (left > 0) {
+                    val n = raf.read(buf, 0, minOf(left, buf.size.toLong()).toInt())
+                    if (n < 0) throw PatchPackException("Gói patch hỏng: $PATCHES bị cụt.")
+                    out.write(buf, 0, n)
+                    left -= n
+                }
+            }
+        }
+        return dest
+    }
+
     // ---------- manifest ----------
 
     internal fun parseManifest(bytes: ByteArray, knownSystems: Set<String>?, allowedHosts: Collection<String>): PatchManifest {
@@ -128,7 +154,8 @@ object PatchPack {
         val formatVersion = root.int("formatVersion") ?: throw missing("formatVersion")
         if (formatVersion > FORMAT_VERSION) throw PatchPackException("Gói patch cần Monika mới hơn. Hãy cập nhật Monika.")
         if (formatVersion < 1) throw PatchPackException("formatVersion không hợp lệ.")
-        root.keys.firstOrNull { it !in TOP_KEYS }?.let { throw PatchPackException("manifest.json có trường lạ: ${it.take(32)}") }
+        val multi = formatVersion >= 2
+        root.keys.firstOrNull { it !in if (multi) TOP_KEYS_V2 else TOP_KEYS }?.let { throw PatchPackException("manifest.json có trường lạ: ${it.take(32)}") }
 
         val id = root.str("id") ?: throw missing("id")
         if (!ID.matches(id)) throw PatchPackException("id không hợp lệ.")
@@ -146,9 +173,20 @@ object PatchPack {
         val sourcesEl = root["sources"] as? JsonArray ?: throw missing("sources")
         if (sourcesEl.isEmpty()) throw PatchPackException("sources phải có ít nhất 1 ROM gốc.")
         if (sourcesEl.size > MAX_SOURCES) throw PatchPackException("sources quá nhiều mục (tối đa $MAX_SOURCES).")
-        val sources = sourcesEl.map { parseSource(it) }
+        val sources = sourcesEl.map { parseSource(it, multi) }
         val discs = sources.map { it.disc }.toSortedSet()
         if (discs != (1..discs.last()).toSortedSet()) throw PatchPackException("Số đĩa trong sources phải liên tục từ 1.")
+
+        val outputSha1 = if (multi) root.hash("outputSha1", 40) ?: throw missing("outputSha1") else null
+        val outputSize = if (multi) root.long("outputSize") ?: throw missing("outputSize") else null
+        if (outputSize != null) {
+            if (outputSize <= 0) throw PatchPackException("outputSize không hợp lệ.")
+            if (patchFile != PATCHES) throw PatchPackException("patchFile của gói dạng 2 phải là $PATCHES.")
+            if (discs.last() != 1) throw PatchPackException("Gói dạng 2 chưa hỗ trợ game nhiều đĩa.")
+            if (sources.any { suspiciousPatch(it.length, it.size ?: outputSize) }) {
+                throw PatchPackException("Gói này có bản vá lớn bất thường nên Monika không dùng.")
+            }
+        }
 
         return PatchManifest(
             formatVersion = formatVersion,
@@ -162,12 +200,14 @@ object PatchPack {
             outputName = outputName,
             sources = sources,
             patchUrl = root.str("patchUrl")?.let { safeUrl(it, allowedHosts) },
+            outputSha1 = outputSha1,
+            outputSize = outputSize,
         )
     }
 
-    private fun parseSource(el: JsonElement): RomSource {
+    private fun parseSource(el: JsonElement, multi: Boolean): RomSource {
         val o = el as? JsonObject ?: throw PatchPackException("Mỗi mục sources phải là đối tượng JSON.")
-        o.keys.firstOrNull { it !in SOURCE_KEYS }?.let { throw PatchPackException("sources có trường lạ: ${it.take(32)}") }
+        o.keys.firstOrNull { it !in if (multi) SOURCE_KEYS_V2 else SOURCE_KEYS }?.let { throw PatchPackException("sources có trường lạ: ${it.take(32)}") }
         val crc32 = o.hash("crc32", 8)
         val sha1 = o.hash("sha1", 40)
         if (crc32 == null && sha1 == null) throw PatchPackException("Mỗi ROM gốc cần crc32 hoặc sha1.")
@@ -175,7 +215,14 @@ object PatchPack {
         if (size != null && size < 0) throw PatchPackException("size không hợp lệ.")
         val disc = o.int("disc") ?: 1
         if (disc !in 1..MAX_DISC) throw PatchPackException("disc phải từ 1 đến $MAX_DISC.")
+        val offset = if (multi) o.long("offset") ?: throw missing("offset") else 0L
+        val length = if (multi) o.long("length") ?: throw missing("length") else 0L
+        if (multi && (offset < 0 || length <= 0 || length > MAX_PATCH_BYTES || offset > MAX_PATCH_BYTES - length)) {
+            throw PatchPackException("offset/length của bản vá không hợp lệ.")
+        }
         return RomSource(
+            offset = offset,
+            length = length,
             crc32 = crc32,
             sha1 = sha1,
             size = size,
