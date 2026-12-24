@@ -62,17 +62,20 @@ window.__monikaList = (function () {
       .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
   } catch (e) { return Promise.resolve(null); }
 })();
-window.__monikaPick = function (list, tag, file) {
+// Bản đầu tiên có tag khớp và có tệp cần; files xếp theo thứ tự ưu tiên.
+window.__monikaPick = function (list, tag, files) {
   for (var i = 0; i < list.length; i++) {
     var r = list[i]; if (r.draft || !tag.test(r.tag_name)) continue;
-    var a = (r.assets || []).filter(function (x) { return file.test(x.name); })[0];
-    if (a) return { url: a.browser_download_url, tag: r.tag_name, size: a.size, pre: !!r.prerelease };
+    for (var k = 0; k < files.length; k++) {
+      var a = (r.assets || []).filter(function (x) { return files[k].test(x.name); })[0];
+      if (a) return { url: a.browser_download_url, tag: r.tag_name, size: a.size, pre: !!r.prerelease };
+    }
   }
   return null;
 };
-window.__monikaRel = window.__monikaList.then(function (list) { return list && window.__monikaPick(list, /./, /\.apk$/i); });
+window.__monikaRel = window.__monikaList.then(function (list) { return list && window.__monikaPick(list, /./, [/\.apk$/i]); });
 // null: API lỗi, không biết có hay chưa. { none: true }: chưa có bản Windows công khai.
-window.__monikaPc = window.__monikaList.then(function (list) { return list && (window.__monikaPick(list, /^pc-v/, /\.zip$/i) || { none: true }); });
+window.__monikaPc = window.__monikaList.then(function (list) { return list && (window.__monikaPick(list, /^pc-v/, [/-cai-dat\.exe$/i, /\.zip$/i]) || { none: true }); });
 </script>
 <style>
 /* Bố cục: "hộp game mở nắp" — hero chia đôi (chữ + nút tải | hai điện thoại nghiêng có biểu tượng 3D bay quanh),
@@ -451,8 +454,10 @@ footer a { color: var(--muted); }
   .don-skip { padding: 2px 12px; }
 }
 
-/* Bản Windows. .win: người xem dùng Windows; .pc-on: có bản để tải (hoặc API lỗi, dẫn tới trang phát hành) */
-html:not(.pc-on) .pc-only, html:not(.pc-off) .pc-soon, html:not(.win.pc-on) .win-only, html.win.pc-on .and-only { display: none !important; }
+/* Bản Windows. .win: người xem dùng Windows; .pc-on: có bản để tải (hoặc API lỗi, dẫn tới trang phát hành);
+   .pc-cai: tệp tải về là bộ cài, không thì là .zip. Không viết :not(.a.b) vì trình duyệt cũ bỏ cả dòng. */
+html:not(.pc-on) .pc-only, html:not(.pc-off) .pc-soon, html:not(.win) .win-only, html:not(.pc-on) .win-only, html.win.pc-on .and-only { display: none !important; }
+html:not(.pc-cai) .cai-only, html.pc-cai .zip-only { display: none !important; }
 .win.pc-on .hero .btn-main[data-apk] { background: none; color: var(--ink); box-shadow: inset 0 0 0 2px var(--line); padding-inline: 20px; }
 .win.pc-on .hero .cta { gap: 10px 12px; }
 .win.pc-on .hero .btn-main { font-size: 16.5px; }
@@ -803,12 +808,17 @@ html:not(.pc-on) .pc-only, html:not(.pc-off) .pc-soon, html:not(.win.pc-on) .win
           <li><b>Mã chít, thành tựu</b> và thông báo bài viết mới.</li>
         </ul></div>
       </div>
-      <ol class="steps pc-only">
+      <ol class="steps pc-only cai-only">
+        <li><h3>Tải bộ cài</h3><p>Bấm <b>Tải Monika cho Windows</b>. File <span data-pc-size>khoảng 100 MB</span>.</p></li>
+        <li><h3>Mở file vừa tải</h3><p>Bản thử chưa có chữ ký số nên Windows có thể cảnh báo: bấm <b>Thông tin thêm</b> rồi <b>Vẫn chạy</b>.</p></li>
+        <li><h3>Bấm Tiếp tục tới khi xong</h3><p>Không cần quyền quản trị. Cài xong có lối tắt ở menu Start và màn hình nền. Cần khoảng 350 MB trống.</p></li>
+      </ol>
+      <ol class="steps pc-only zip-only">
         <li><h3>Tải file zip</h3><p>Bấm <b>Tải Monika cho Windows</b>. File <span data-pc-size>khoảng 140 MB</span>.</p></li>
         <li><h3>Giải nén</h3><p>Bấm chuột phải vào file vừa tải, chọn <b>Giải nén tất cả</b> (Extract All). Cần khoảng 350 MB trống.</p></li>
         <li><h3>Mở MonikaPC.exe</h3><p>Vào thư mục vừa giải nén, mở <b>MonikaPC.exe</b>. Bản thử chưa có chữ ký số nên Windows có thể cảnh báo: bấm <b>Thông tin thêm</b> rồi <b>Vẫn chạy</b>.</p></li>
       </ol>
-      <p class="note pc-only"><img src="assets/fluent3d_bell.webp" alt="" width="28" height="28" loading="lazy"><span><b>Cập nhật bản mới:</b> tải bản mới, giải nén rồi mở. Save và cài đặt vẫn còn nguyên.</span></p>
+      <p class="note pc-only"><img src="assets/fluent3d_bell.webp" alt="" width="28" height="28" loading="lazy"><span><b>Cập nhật bản mới:</b> <span class="cai-only">tải bộ cài mới rồi cài đè lên.</span><span class="zip-only">tải bản mới, giải nén rồi mở.</span> Save và cài đặt vẫn còn nguyên.</span></p>
       <div class="cta pc-only">
         <a class="btn btn-main" data-pc href="https://github.com/aowvn-10diem/aowvn-monika/releases">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
@@ -958,6 +968,7 @@ html:not(.pc-on) .pc-only, html:not(.pc-off) .pc-soon, html:not(.win.pc-on) .win
   function applyPc(pc) {
     root.classList.toggle("pc-on", !pc.none);
     root.classList.toggle("pc-off", !!pc.none);
+    root.classList.toggle("pc-cai", /\.exe$/i.test(pc.url || ""));
     if (pc.none || !pc.url) return;
     document.querySelectorAll("[data-pc]").forEach(function (a) { a.href = pc.url; });
     document.querySelectorAll("[data-pc-ver]").forEach(function (n) { n.textContent = pc.tag.replace(/^pc-/, ""); n.parentNode.hidden = false; });
@@ -1111,7 +1122,7 @@ html:not(.pc-on) .pc-only, html:not(.pc-off) .pc-soon, html:not(.win.pc-on) .win
     (function tick(now) {
       var t = Math.max(0, now - t0), p;
       if (t <= est) { var k = t / est; p = 0.9 * (1 - Math.pow(1 - k, 2)); }
-      else { p = 0.9 + 0.09 * (1 - Math.exp(-(t - est) / 9000)); if (!noted) { noted = true; dlNote.textContent = pc ? "Tải xong: giải nén rồi mở MonikaPC.exe." : "Tải xong: mở file APK ở thông báo để cài."; } }
+      else { p = 0.9 + 0.09 * (1 - Math.exp(-(t - est) / 9000)); if (!noted) { noted = true; dlNote.textContent = pc ? (root.classList.contains("pc-cai") ? "Tải xong: mở file vừa tải để cài." : "Tải xong: giải nén rồi mở MonikaPC.exe.") : "Tải xong: mở file APK ở thông báo để cài."; } }
       dlBar.style.transform = "scaleX(" + p.toFixed(4) + ")";
       dlRaf = requestAnimationFrame(tick);
     })(performance.now());
@@ -1156,7 +1167,7 @@ html:not(.pc-on) .pc-only, html:not(.pc-off) .pc-soon, html:not(.win.pc-on) .win
     if (a && !a.closest("#don")) {
       var pc = a.hasAttribute("data-pc");
       playJingle();
-      if (/\.(apk|zip)(\?|$)/i.test(a.href)) { setTimeout(function () { openDon(true, pc); }, 120); return; }
+      if (/\.(apk|zip|exe)(\?|$)/i.test(a.href)) { setTimeout(function () { openDon(true, pc); }, 120); return; }
       // Link dự phòng (chưa lấy được bản mới): mở trang bản phát hành ở tab mới để popup vẫn hiện ở trang này
       e.preventDefault();
       window.open(a.href, "_blank", "noopener");
