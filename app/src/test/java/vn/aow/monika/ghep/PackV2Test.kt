@@ -56,14 +56,14 @@ class PackV2Test {
 
     /** manifest dạng 2: `patches.bin` là các tệp vá nối liền. */
     private fun manifest(
-        parts: List<ByteArray> = patches, output: String? = sha1(target), format: Int = 2, extraOffset: Long = 0,
+        parts: List<ByteArray> = patches, output: String? = sha1(target), format: Int = 2, extraOffset: Long = 0, romSize: Int = 64,
     ): Pair<String, ByteArray> {
         val blob = parts.fold(ByteArray(0)) { a, b -> a + b }
         var at = 0L
         val sources = parts.indices.joinToString(",") { i ->
             val offset = at + if (i == parts.lastIndex) extraOffset else 0
             at += parts[i].size
-            """{"crc32":"${crc(roms[i])}","size":64,"nameHint":"Game ($i).gba","offset":$offset,"length":${parts[i].size}}"""
+            """{"crc32":"${crc(roms[i])}","size":$romSize,"nameHint":"Game ($i).gba","offset":$offset,"length":${parts[i].size}}"""
         }
         val out = output?.let { """"outputSha1":"$it","outputSize":64,""" }.orEmpty()
         return """{"formatVersion":$format,"id":"thu-vi","game":"Game thu","system":"gba","patchFormat":"IPS",
@@ -149,6 +149,8 @@ class PackV2Test {
         rejected(manifest(output = null))
         rejected(manifest(format = 1)) // dạng 1 không nhận trường của dạng 2
         rejected(manifest(listOf(patches[0], patches[1], ByteArray(9 * 1024 * 1024))))
+        // Khai cỡ ROM bằng 0 cũng không lách được: khi đó tính theo outputSize.
+        rejected(manifest(listOf(patches[0], patches[1], ByteArray(9 * 1024 * 1024)), romSize = 0))
         put(roms[2])
         val e = engine()
         try {
