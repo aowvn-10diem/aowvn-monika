@@ -2,9 +2,9 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
-## [v0.8.30](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.30) (Bản thử)
+## [v0.8.30](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.30) (Bản ổn định)
 <!-- bien-tap: v0.8.30 -->
-> Phát hành ngày 24/12/2026 (UTC) dạng bản thử.
+> Phát hành ngày 24/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 24/12/2026 (UTC).
 
 - **Mới:** Xưởng tay cầm: tự dời, đổi cỡ, đổi màu, đổi ảnh từng nút, đổi nền và màn hình game, rồi gói thành tệp `.monikaskin` để chia sẻ. ([#908](https://github.com/aowvn-10diem/aowvn-monika/pull/908), [#916](https://github.com/aowvn-10diem/aowvn-monika/pull/916))
 - **Mới:** Nhờ Gemini hoặc ChatGPT vẽ bộ nút, đưa ảnh vào là Monika tự tách nền và cắt thành nút. ([#908](https://github.com/aowvn-10diem/aowvn-monika/pull/908))
