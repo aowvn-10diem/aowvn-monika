@@ -11,7 +11,7 @@ AowVN Monika PC dùng các phần mềm mã nguồn mở sau. Mỗi phần chạ
 
 - Lõi các hệ máy khác: giấy phép và đúng commit mã nguồn của từng lõi nằm trong thư mục loi/<tên lõi>.
   Gambatte (Game Boy), FCEUmm (NES), Beetle PCE Fast (PC Engine), Stella 2014 (Atari 2600), ProSystem (Atari 7800),
-  Beetle Cygne (WonderSwan), Beetle NeoPop (Neo Geo Pocket): GPLv2. Handy (Atari Lynx): zlib.
+  Beetle Cygne (WonderSwan), Beetle NeoPop (Neo Geo Pocket), PCSX ReARMed (PS1), Mupen64Plus-Next (N64), Flycast (Dreamcast): GPLv2. Handy (Atari Lynx): zlib.
 
 RetroArch và các lõi là bản dựng gốc của dự án libretro, không chỉnh sửa:
 https://buildbot.libretro.com/stable/1.22.2/windows/x86_64/

@@ -1,0 +1,4 @@
+Mupen64Plus-Next (Nintendo 64)
+Giấy phép: GPL-2.0
+Mã nguồn, kèm submodule: https://github.com/libretro/mupen64plus-libretro-nx/tree/680e033fc8ed1a49df7b156d97164e0050ee13bc
+Bản dựng gốc của libretro, không chỉnh sửa: https://buildbot.libretro.com/stable/1.22.2/windows/x86_64/RetroArch_cores.7z

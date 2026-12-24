@@ -42,7 +42,8 @@ GPL2_FULL = HERE.parent.parent / "app/src/play/assets/licenses/spdx/GPL-2.0.txt"
 LICENSE_NAME = re.compile(r"(copying|licen[cs]e)(\.(txt|md))?", re.IGNORECASE)
 # Thư viện có sẵn trong mọi máy Windows 10 trở lên; lõi cần thêm tệp khác thì phải xem lại chứ không gói thiếu.
 SYSTEM_DLLS = {
-    "advapi32.dll", "gdi32.dll", "kernel32.dll", "msvcrt.dll", "ole32.dll", "shell32.dll", "user32.dll", "winmm.dll", "ws2_32.dll",
+    "advapi32.dll", "d3dcompiler_47.dll", "gdi32.dll", "iphlpapi.dll", "kernel32.dll", "msvcrt.dll", "mswsock.dll", "ole32.dll", "opengl32.dll",
+    "shell32.dll", "user32.dll", "winmm.dll", "ws2_32.dll",
 }
 
 
