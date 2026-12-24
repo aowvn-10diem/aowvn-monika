@@ -65,8 +65,8 @@ class ReleaseTest(unittest.TestCase):
             m.check_app(self.app, 2, ("mgba",))
 
     def test_notes_carry_hash_source_and_config_sample(self):
-        text = m.notes("0.2.0", 2, "MonikaPC-0.2.0.zip", "ab" * 32, "c" * 40)
-        for part in ("ab" * 32, "c" * 40, '"latestVersionCode": 2', "releases/tag/pc-v0.2.0"):
+        text = m.notes("0.2.0", 2, {"MonikaPC-0.2.0.zip": "ab" * 32, m.setup_name("0.2.0"): "de" * 32}, "c" * 40)
+        for part in ("ab" * 32, "de" * 32, "MonikaPC-0.2.0-cai-dat.exe", "c" * 40, '"latestVersionCode": 2', "releases/tag/pc-v0.2.0"):
             self.assertIn(part, text)
 
 

@@ -1,6 +1,6 @@
 name: Phát hành Monika PC (A131)
 
-# PM bấm chạy từ main: dựng và tự mở game thử như monika-pc.yml, đóng .zip, rồi tạo bản phát hành Ở DẠNG NHÁP.
+# PM bấm chạy từ main: dựng và tự mở game thử như monika-pc.yml, đóng .zip, kèm bộ cài, rồi tạo bản phát hành Ở DẠNG NHÁP.
 # Bản nháp đánh dấu prerelease và không phải bản mới nhất: build-pack.yml và release.yml đọc releases/latest của app Android.
 # Trên PR chỉ dựng và đóng gói, không tạo gì.
 on:
@@ -33,11 +33,13 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/download-artifact@v8
         with: {name: MonikaPC-chay-thu, path: app-pc}
+      - uses: actions/download-artifact@v8
+        with: {name: MonikaPC-bo-cai, path: bo-cai}
       - name: Kiểm nội dung, đóng .zip, ghi SHA-256
         id: goi
         run: |
           python3 pc/dong-goi/test-phat-hanh.py
-          python3 pc/dong-goi/phat-hanh.py --app app-pc/MonikaPC --out ra --commit "$GITHUB_SHA"
+          python3 pc/dong-goi/phat-hanh.py --app app-pc/MonikaPC --installer bo-cai --out ra --commit "$GITHUB_SHA"
           cat ra/ghi-chu.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
@@ -67,13 +69,13 @@ jobs:
           # Danh sách có cả bản nháp; tìm theo tag thì không thấy bản nháp.
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > da-co.txt
           if grep -Fxq "$TAG" da-co.txt; then
-            echo "::error::$TAG đã có bản phát hành hoặc bản nháp. Tăng phiên bản, hoặc xóa bản nháp cũ rồi chạy lại"; exit 1
+            echo "::error::$TAG đã có bản phát hành hoặc bản nháp. Tăng tenPhienBan và maPhienBan rồi chạy lại"; exit 1
           fi
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2> loi.txt; then
             echo "::error::Tag $TAG đã có"; exit 1
           fi
           grep -q 'HTTP 404' loi.txt || { echo '::error::Không kiểm được tag đã có hay chưa'; exit 1; }
-          gh release create "$TAG" ra/*.zip ra/SHA256SUMS-*.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+          gh release create "$TAG" ra/*.exe ra/*.zip ra/SHA256SUMS-*.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --draft --prerelease --latest=false --title "Monika PC ${TAG#pc-v}" --notes-file ra/ghi-chu.md
           {
             echo "Đã tạo bản nháp \`$TAG\`. Xem lại rồi đăng bằng lệnh này để app Android vẫn là bản mới nhất:"
