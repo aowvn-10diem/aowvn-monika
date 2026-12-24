@@ -68,7 +68,7 @@ class Feed(private val url: String, private val cacheDir: File, private val read
 data class HomeList(val posts: List<Post>? = null, val failed: Boolean = false)
 
 /** Các danh sách của Trang chủ. Mỗi danh sách một lượt gọi, chỉ khi mục đó sắp hiện; bản đã lưu hiện trước. */
-class HomeFeed(private val feed: Feed, private val scope: CoroutineScope, private val now: () -> Long = System::currentTimeMillis) {
+class HomeFeed(private val feed: Feed, private val scope: CoroutineScope, private val now: () -> Long = System::currentTimeMillis, private val onError: (Exception) -> Unit = {}) {
     private val lists = mutableStateMapOf<String, HomeList>()
     private val asked = HashMap<String, Long>()
 
@@ -90,7 +90,8 @@ class HomeFeed(private val feed: Feed, private val scope: CoroutineScope, privat
                 if (label == null) retryFailed(except = key) // mạng đã có lại
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                runCatching { onError(e) }
                 // Có bản lưu thì giữ; chưa có thì mục này báo hỏng.
                 if (lists[key]?.posts == null) lists[key] = HomeList(failed = true)
             }

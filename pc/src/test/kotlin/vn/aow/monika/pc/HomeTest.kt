@@ -91,8 +91,17 @@ class HomeTest {
         waitFor("tải lại") { feed.list("x").posts?.size == 3 }
     }
 
+    @Test fun postsAreOnByDefaultOnlyInTheOfficialBuild() {
+        val data = PcData(tmp.newFolder())
+        assertFalse("bản tự dựng theo config", data.feedOn(config.feed.enabled, official = false))
+        assertTrue("bản chính chủ bật sẵn", data.feedOn(config.feed.enabled, official = true))
+        data.feedChoice = false
+        assertFalse("người dùng đã tắt thì giữ tắt", data.feedOn(config.feed.enabled, official = true))
+        data.feedChoice = true
+        assertTrue(data.feedOn(config.feed.enabled, official = false))
+    }
+
     @Test fun nothingIsFetchedWhileFeedIsOff() {
-        assertFalse("config mặc định tắt, người dùng tự bật", config.feed.enabled)
         var calls = 0
         shot(null, 1000, 700, feedOn = false, feed = homeFeed { calls++; json(3) })
         assertEquals(0, calls)

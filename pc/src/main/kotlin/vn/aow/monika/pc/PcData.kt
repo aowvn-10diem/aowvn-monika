@@ -25,10 +25,14 @@ class PcData(val dir: File = defaultDir()) {
         get() = Appearance.entries.firstOrNull { it.name == get("giaoDien") } ?: Appearance.SYSTEM
         set(value) = set("giaoDien", value.name)
 
-    /** Người dùng tự bật hay tắt bài viết; null là chưa chọn, khi đó theo `feed.enabled` trong config. */
+    /** Người dùng tự bật hay tắt bài viết; null là chưa chọn, xem [feedOn]. */
     var feedChoice: Boolean?
         get() = get("baiViet")?.toBooleanStrictOrNull()
         set(value) = set("baiViet", value?.toString())
+
+    /** Cùng luật Android: người dùng chọn thì theo người dùng; chưa chọn thì bản chính chủ bật ([A109]), bản tự dựng theo config (V193). */
+    fun feedOn(configDefault: Boolean, official: Boolean = System.getProperty("monika.chinhChu") == "true"): Boolean =
+        feedChoice ?: (official || configDefault)
 
     var window: WindowPlace?
         get() = get("cuaSo")?.let(WindowPlace::parse)
