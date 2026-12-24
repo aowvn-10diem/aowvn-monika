@@ -109,6 +109,7 @@ jobs:
     timeout-minutes: 30
     env:
       PYTHONUTF8: '1'
+      MONIKA_CHINH_CHU: ${{ github.repository == 'aowvn-10diem/aowvn-monika' }} # bật sẵn bài viết, bản tự dựng thì tắt
     steps:
       - uses: actions/checkout@v4
         with:
