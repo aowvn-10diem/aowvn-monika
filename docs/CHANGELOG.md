@@ -2,9 +2,9 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
-## [v0.8.29](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.29) (Bản thử)
+## [v0.8.29](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.29) (Bản ổn định)
 <!-- bien-tap: v0.8.29 -->
-> Phát hành ngày 24/12/2026 (UTC) dạng bản thử.
+> Phát hành ngày 24/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 24/12/2026 (UTC).
 
 - **Mới:** Phím ảo NDS, 3DS, PSP có viền sáng, thấy rõ trên nền đen. ([#892](https://github.com/aowvn-10diem/aowvn-monika/pull/892))
 - **Mới:** Phím 3DS và GBA dễ bấm hơn; ẩn phím ở màn ngang thì hình phủ kín. ([#900](https://github.com/aowvn-10diem/aowvn-monika/pull/900))
