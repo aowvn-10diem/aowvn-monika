@@ -80,9 +80,9 @@ jobs:
             $out = "$PWD\pc\build\tu-kiem\$ten"
             New-Item -ItemType Directory -Force $out | Out-Null
             $p = Start-Process "$app\MonikaPC.exe" -PassThru -ArgumentList '--tu-kiem', "`"$PWD\pc\build\rom-thu`"", "`"$out`""
-            if ($p.WaitForExit(120000)) { Write-Host "Mã thoát $($p.ExitCode)" }
+            if ($p.WaitForExit(240000)) { Write-Host "Mã thoát $($p.ExitCode)" }
             else {
-              Write-Host "Quá 2 phút chưa xong, cửa sổ: $(Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle })"
+              Write-Host "Quá 4 phút chưa xong, cửa sổ: $(Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle })"
               $p.Kill($true)
             }
             Get-ChildItem $duLieu -Recurse -File | ForEach-Object { Write-Host $_.FullName }

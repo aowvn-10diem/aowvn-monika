@@ -9,7 +9,11 @@ AowVN Monika PC dùng các phần mềm mã nguồn mở sau. Mỗi phần chạ
 - Fluent UI System Icons và Fluent Emoji của Microsoft: MIT. Toàn văn trong Fluent-Icons-MIT.txt.
 - Font Manrope: SIL Open Font License 1.1, toàn văn trong Manrope-OFL.txt. Mã nguồn: https://github.com/googlefonts/manrope
 
-RetroArch và hai lõi là bản dựng gốc của dự án libretro, không chỉnh sửa:
+- Lõi các hệ máy khác: giấy phép và đúng commit mã nguồn của từng lõi nằm trong thư mục loi/<tên lõi>.
+  Gambatte (Game Boy), FCEUmm (NES), Beetle PCE Fast (PC Engine), Stella 2014 (Atari 2600), ProSystem (Atari 7800),
+  Beetle Cygne (WonderSwan), Beetle NeoPop (Neo Geo Pocket): GPLv2. Handy (Atari Lynx): zlib.
+
+RetroArch và các lõi là bản dựng gốc của dự án libretro, không chỉnh sửa:
 https://buildbot.libretro.com/stable/1.22.2/windows/x86_64/
 
 Thư viện đi kèm RetroArch (tệp .dll trong thư mục retroarch). Bản dựng gốc của libretro bằng MXE
@@ -63,7 +67,8 @@ Giấy phép rộng:
 - opencore-amr, vo-amrwbenc (libopencore-amrnb-0.dll, libopencore-amrwb-0.dll, libvo-amrwbenc-0.dll): Apache-2.0. https://sourceforge.net/projects/opencore-amr/
 - winpthreads (libwinpthread-1.dll): MIT và BSD. https://www.mingw-w64.org/
 
-Lõi: melondsds_libretro.dll, mgba_libretro.dll (xem ở trên).
+Lõi: melondsds_libretro.dll, mgba_libretro.dll, gambatte_libretro.dll, fceumm_libretro.dll, mednafen_pce_fast_libretro.dll,
+handy_libretro.dll, stella2014_libretro.dll, prosystem_libretro.dll, mednafen_wswan_libretro.dll, mednafen_ngp_libretro.dll (xem ở trên).
 Java (thư mục runtime): OpenJDK, GPLv2 kèm ngoại lệ Classpath; giấy phép từng phần ở runtime/legal.
 skiko-windows-x64.dll và Skia: xem Compose Multiplatform ở trên.
 

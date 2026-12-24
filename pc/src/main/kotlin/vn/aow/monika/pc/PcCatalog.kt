@@ -38,8 +38,8 @@ data class PcConfig(
 )
 
 object PcCatalog {
-    /** Hệ đã đóng kèm lõi ở bản chạy thử. Thêm hệ: thêm id ở đây và thêm lõi trong dong-goi/chuan-bi-retroarch.py. */
-    private val BUNDLED = setOf("nds", "gba")
+    /** Hệ đã đóng kèm lõi. Thêm hệ: thêm id ở đây và thêm lõi trong dong-goi/chuan-bi-retroarch.py. */
+    private val BUNDLED = setOf("nds", "gba", "gbc", "nes", "pce", "lynx", "a2600", "a7800", "ws", "ngp")
 
     private val json = Json { ignoreUnknownKeys = true }
 

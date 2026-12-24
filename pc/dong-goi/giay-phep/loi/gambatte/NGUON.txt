@@ -1,0 +1,4 @@
+Gambatte (Game Boy / Color)
+Giấy phép: GPL-2.0
+Mã nguồn: https://github.com/libretro/gambatte-libretro/tree/6924c76ba03dadddc6e97fa3660f3d3bc08faa94
+Bản dựng gốc của libretro, không chỉnh sửa: https://buildbot.libretro.com/stable/1.22.2/windows/x86_64/RetroArch_cores.7z

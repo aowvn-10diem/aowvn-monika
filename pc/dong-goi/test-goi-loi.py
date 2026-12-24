@@ -6,6 +6,7 @@ import json
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("goi", Path(__file__).with_name("goi-loi.py"))
@@ -70,6 +71,21 @@ class PackTest(unittest.TestCase):
         self.assertEqual(m.missing_dlls("DLL Name: KERNEL32.dll\nDLL Name: libstdc++-6.dll"), ["libstdc++-6.dll"])
         with self.assertRaises(ValueError):
             m.missing_dlls("")
+
+    def test_bundled_core_must_match_its_source_note(self):
+        dll = bytearray(256)
+        dll[:2], dll[0x3C], dll[128:132], dll[132:134] = b"MZ", 128, b"PE\0\0", b"\x64\x86"
+        run = mock.patch.object(m.subprocess, "run", return_value=mock.Mock(stdout="DLL Name: KERNEL32.dll"))
+        with tempfile.TemporaryDirectory() as d, run:
+            core, note = Path(d, "x.dll"), Path(d, "NGUON.txt")
+            core.write_bytes(dll + b"v1 d9d6cd0\0")
+            note.write_text(f"X\nGiấy phép: GPL-2.0\nMã nguồn: https://github.com/a/b/tree/{SHA}\n", encoding="utf-8")
+            m.check_bundled(core, Path(d))
+            self.assertTrue(Path(d, "GPL-2.0.txt").is_file())
+            for bad in (note.read_text("utf-8").replace(SHA, "b" * 40), note.read_text("utf-8").replace("GPL-2.0", "Zlib"), "X"):
+                note.write_text(bad, encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    m.check_bundled(core, Path(d))
 
     def test_same_content_gives_the_same_hash(self):
         with tempfile.TemporaryDirectory() as d:
