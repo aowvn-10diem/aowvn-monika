@@ -46,9 +46,9 @@ class ShellTest {
     private fun App(shell: Shell, state: LibraryState, dark: Boolean = false, onPlay: (PcGame) -> Unit = {}) = MonikaTheme(dark) {
         ShellFrame(shell) { page ->
             when (page) {
-                Page.LIBRARY -> LibraryScreen(state, {}, {}, onPlay)
+                Page.HOME, Page.LIBRARY -> LibraryScreen(state, {}, {}, onPlay)
                 Page.KEYS -> KeysScreen()
-                Page.SETTINGS -> SettingsScreen(state.folder, Appearance.SYSTEM, "0.1.0", {}, {}, {})
+                Page.SETTINGS -> SettingsScreen(state.folder, Appearance.SYSTEM, false, "0.1.0", {}, {}, {}, {})
             }
         }
     }
@@ -73,29 +73,29 @@ class ShellTest {
     @Test fun arrowsReachAGameAndEnterPlaysIt() {
         val shell = Shell(Actions())
         val played = mutableListOf<String>()
+        shell.page = Page.LIBRARY
         scene(content = { App(shell, LibraryState("D:\\Game", games)) { played += it.title } }) {
-            press(shell, Key.DirectionDown)
+            press(shell, Key.DirectionDown) // vào thẳng trang: nút Quét lại
             assertTrue(shell.showFocus)
-            repeat(3) { press(shell, Key.DirectionRight) }
-            repeat(3) { press(shell, Key.DirectionDown) }
+            press(shell, Key.DirectionDown)
             press(shell, Key.Enter)
             assertEquals(1, played.size)
         }
     }
 
     @Test fun gamepadWalksAndPlaysWithoutKeyboard() {
-        val shell = Shell(Actions())
+        val shell = Shell(Actions()).apply { page = Page.LIBRARY }
         val played = mutableListOf<String>()
         scene(content = { App(shell, LibraryState("D:\\Game", games)) { played += it.title } }) {
-            listOf(Pad.DOWN, Pad.RIGHT, Pad.RIGHT, Pad.DOWN, Pad.DOWN).forEach { shell.onPad(it); settle() }
+            listOf(Pad.DOWN, Pad.DOWN).forEach { shell.onPad(it); settle() }
             shell.onPad(Pad.A)
             assertEquals(1, played.size)
             shell.onPad(Pad.RB); settle()
             assertEquals(Page.KEYS, shell.page)
-            shell.onPad(Pad.LB); shell.onPad(Pad.LB); settle()
+            repeat(3) { shell.onPad(Pad.LB) }; settle()
             assertEquals(Page.SETTINGS, shell.page)
             shell.onPad(Pad.B)
-            assertEquals(Page.LIBRARY, shell.page)
+            assertEquals(Page.HOME, shell.page)
             settle()
             shell.onPad(Pad.A) // ô vừa chọn đã rời màn hình: không được chạy việc cũ
             assertEquals(1, played.size)
@@ -107,7 +107,7 @@ class ShellTest {
         val shell = Shell(Actions()).apply { page = Page.KEYS }
         scene(900, 420, content = { App(shell, LibraryState()) }) {
             fun pixels() = render(time).encodeToData(EncodedImageFormat.PNG)!!.bytes
-            repeat(4) { shell.onPad(Pad.DOWN); settle() } // qua hết ba mục ở thanh trái
+            repeat(5) { shell.onPad(Pad.DOWN); settle() } // qua hết các mục ở thanh trái
             val before = pixels()
             repeat(3) { shell.onPad(Pad.DOWN); settle() }
             assertFalse("trang phải cuộn", before.contentEquals(pixels()))
@@ -118,10 +118,10 @@ class ShellTest {
         val actions = Actions()
         val shell = Shell(actions)
         scene(content = { App(shell, LibraryState()) }) {
-            press(shell, Key.Three, ctrl = true)
+            press(shell, Key.Four, ctrl = true)
             assertEquals(Page.SETTINGS, shell.page)
             press(shell, Key.Tab, ctrl = true)
-            assertEquals(Page.LIBRARY, shell.page)
+            assertEquals(Page.HOME, shell.page)
             press(shell, Key.Tab, ctrl = true, shift = true)
             assertEquals(Page.SETTINGS, shell.page)
             press(shell, Key.F11)
@@ -130,7 +130,7 @@ class ShellTest {
             assertFalse(actions.fullscreen)
             assertEquals("Esc lần đầu chỉ thoát toàn màn hình", Page.SETTINGS, shell.page)
             press(shell, Key.Escape)
-            assertEquals(Page.LIBRARY, shell.page)
+            assertEquals(Page.HOME, shell.page)
             press(shell, Key.Enter, alt = true)
             assertTrue(actions.fullscreen)
             press(shell, Key.O, ctrl = true)

@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -43,6 +44,8 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -67,6 +70,7 @@ import androidx.compose.ui.unit.sp
 
 /** Các màn của bản PC, theo thứ tự trên thanh trái. Icon lấy từ bộ icon của app Android. */
 enum class Page(val label: String, private val icon: String, private val hasFilled: Boolean = true) {
+    HOME("Trang chủ", "home"),
     LIBRARY("Thư viện", "library"),
     KEYS("Phím bấm", "keyboard", hasFilled = false),
     SETTINGS("Cài đặt", "settings");
@@ -85,7 +89,7 @@ interface ShellActions {
 
 /** Trạng thái khung app: màn đang mở, ô đang chọn bằng phím hoặc tay cầm, và mọi phím tắt. */
 class Shell(private val actions: ShellActions) {
-    var page by mutableStateOf(Page.LIBRARY)
+    var page by mutableStateOf(Page.HOME)
 
     /** Khung chọn chỉ hiện khi đang dùng phím hoặc tay cầm, như các app khác của Windows. */
     var showFocus by mutableStateOf(false)
@@ -94,6 +98,7 @@ class Shell(private val actions: ShellActions) {
 
     internal var focusManager: FocusManager? = null
     internal var hasFocus = false
+    internal val content = FocusRequester()
 
     /** Việc sẽ làm khi bấm nút A của tay cầm. */
     internal var focused: Focused? = null
@@ -151,13 +156,18 @@ class Shell(private val actions: ShellActions) {
     private fun move(direction: FocusDirection) {
         val manager = focusManager ?: return
         showFocus = true
-        // Chưa có ô nào được chọn thì chọn ô đầu tiên.
-        val moved = manager.moveFocus(if (hasFocus) direction else FocusDirection.Next)
+        // Chưa có ô nào được chọn thì vào ô đầu tiên của trang, trang không có ô nào thì vào thanh trái.
+        if (!hasFocus) {
+            runCatching { content.requestFocus() }
+            if (!hasFocus) manager.moveFocus(FocusDirection.Next)
+            return
+        }
+        val moved = manager.moveFocus(direction)
         if (!moved && (direction == FocusDirection.Up || direction == FocusDirection.Down)) scroll?.invoke(direction == FocusDirection.Down)
     }
 
     private fun back() {
-        if (!actions.leaveFullscreen()) page = Page.LIBRARY
+        if (!actions.leaveFullscreen()) page = Page.HOME
     }
 
     private fun turnPage(step: Int) {
@@ -165,14 +175,17 @@ class Shell(private val actions: ShellActions) {
     }
 
     private companion object {
-        val PAGE_KEYS = listOf(Key.One, Key.Two, Key.Three)
+        val PAGE_KEYS = listOf(Key.One, Key.Two, Key.Three, Key.Four)
     }
 }
 
 val LocalShell = staticCompositionLocalOf<Shell> { error("Thiếu ShellFrame") }
 
-/** Ô bấm được bằng chuột, phím Enter và nút A; có nền khi rê chuột và khung chọn khi đi bằng phím. */
-fun Modifier.tap(shape: Shape, label: String? = null, role: Role = Role.Button, enabled: Boolean = true, onClick: () -> Unit) = composed {
+/**
+ * Ô bấm được bằng chuột, phím Enter và nút A; có nền khi rê chuột và khung chọn khi đi bằng phím.
+ * @param onImage ô nằm trên ảnh: rê chuột thì sáng lên thay vì tối đi.
+ */
+fun Modifier.tap(shape: Shape, label: String? = null, role: Role = Role.Button, enabled: Boolean = true, onImage: Boolean = false, onClick: () -> Unit) = composed {
     val shell = LocalShell.current
     val c = Monika.colors
     val interaction = remember { MutableInteractionSource() }
@@ -183,7 +196,7 @@ fun Modifier.tap(shape: Shape, label: String? = null, role: Role = Role.Button, 
     DisposableEffect(Unit) { onDispose { if (shell.focused === own) shell.focused = null } }
     clip(shape)
         .hoverable(interaction, enabled)
-        .then(if (hovered && enabled) Modifier.background(c.text.copy(alpha = 0.06f)) else Modifier)
+        .then(if (hovered && enabled) Modifier.background(if (onImage) Color.White.copy(alpha = 0.12f) else c.text.copy(alpha = 0.06f)) else Modifier)
         .onFocusChanged {
             focused = it.isFocused
             if (it.isFocused) shell.focused = own else if (shell.focused === own) shell.focused = null
@@ -211,7 +224,7 @@ fun ShellFrame(shell: Shell, content: @Composable (Page) -> Unit) {
             val wide = maxWidth >= WIDE
             Row(Modifier.fillMaxSize()) {
                 NavPane(shell, wide)
-                Box(Modifier.weight(1f).fillMaxHeight()) {
+                Box(Modifier.weight(1f).fillMaxHeight().focusRequester(shell.content).focusGroup()) {
                     Crossfade(shell.page, animationSpec = tween(Monika.motion.fast)) { content(it) }
                     if (shell.padConnected) PadHints(Modifier.align(Alignment.BottomCenter))
                 }

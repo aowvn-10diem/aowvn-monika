@@ -11,9 +11,11 @@ class PcData(val dir: File = defaultDir()) {
     val saves = File(dir, "save")
     val states = File(dir, "save-nhanh")
     val logs = File(dir, "nhat-ky")
+    /** Bài và ảnh đã tải; xóa lúc nào cũng được. */
+    val cache = File(dir, "bo-dem")
     private val settings = File(dir, "cai-dat.properties")
 
-    init { listOf(saves, states, logs).forEach { it.mkdirs() } }
+    init { listOf(saves, states, logs, cache).forEach { it.mkdirs() } }
 
     var gameDir: File?
         get() = get("thuMucGame")?.let(::File)?.takeIf { it.isDirectory }
@@ -22,6 +24,15 @@ class PcData(val dir: File = defaultDir()) {
     var appearance: Appearance
         get() = Appearance.entries.firstOrNull { it.name == get("giaoDien") } ?: Appearance.SYSTEM
         set(value) = set("giaoDien", value.name)
+
+    /** Người dùng tự bật hay tắt bài viết; null là chưa chọn, xem [feedOn]. */
+    var feedChoice: Boolean?
+        get() = get("baiViet")?.toBooleanStrictOrNull()
+        set(value) = set("baiViet", value?.toString())
+
+    /** Cùng luật Android: người dùng chọn thì theo người dùng; chưa chọn thì bản chính chủ bật ([A109]), bản tự dựng theo config (V193). */
+    fun feedOn(configDefault: Boolean, official: Boolean = System.getProperty("monika.chinhChu") == "true"): Boolean =
+        feedChoice ?: (official || configDefault)
 
     var window: WindowPlace?
         get() = get("cuaSo")?.let(WindowPlace::parse)

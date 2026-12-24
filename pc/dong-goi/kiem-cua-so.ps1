@@ -87,7 +87,7 @@ Kiem ($a.Trai -eq $b.Trai -and $a.Tren -eq $b.Tren -and $a.Phai -eq $b.Phai -and
 
 [void][CuaSo]::SetForegroundWindow($p.MainWindowHandle)
 Start-Sleep 1
-[System.Windows.Forms.SendKeys]::SendWait('^3')
+[System.Windows.Forms.SendKeys]::SendWait('^4')
 Start-Sleep 1
 [void](Chup 'cai-dat')
 [System.Windows.Forms.SendKeys]::SendWait('^1{F11}')
@@ -99,6 +99,21 @@ Kiem ($b.Trai -le 0 -and $b.Tren -le 0 -and $b.Phai -ge $man.Bounds.Width -and $
 Start-Sleep 2
 [void][CuaSo]::GetWindowRect($p.MainWindowHandle, [ref]$b)
 Kiem ($a.Trai -eq $b.Trai -and $a.Phai -eq $b.Phai -and $a.Duoi -eq $b.Duoi) "Esc trả lại cửa sổ cũ: $($b.Trai),$($b.Tren),$($b.Phai),$($b.Duoi)"
+Dong $p
+
+# Trang chủ với bài thật từ aow.vn. Mạng hay trang web hỏng không phải lỗi của app nên chỉ ghi chú, không làm đỏ.
+# Chưa chọn gì trong Cài đặt: bản chính chủ phải tự hiện bài.
+CaiDat @()
+$p = Mo '1'
+Start-Sleep 8
+$anh = Chup 'trang-chu'
+$mau = @{}
+for ($x = 240; $x -lt 1000; $x += 5) { for ($y = 60; $y -lt 380; $y += 5) { $mau[$anh.GetPixel($x, $y).ToArgb()] = 1 } }
+$bai = Get-ChildItem "$DuLieu\AowVN Monika PC\bo-dem" -Filter 'feed-*.json' -ErrorAction Ignore
+$hinh = Get-ChildItem "$DuLieu\AowVN Monika PC\bo-dem\anh" -ErrorAction Ignore
+Write-Host "GHI CHÚ: Trang chủ tải $(@($bai).Count) danh sách, $(@($hinh).Count) ảnh, vùng thẻ lớn có $($mau.Count) màu"
+Get-Content "$DuLieu\AowVN Monika PC\nhat-ky\bai-viet.txt", "$Ra\loi-java.txt" -ErrorAction Ignore | Select-Object -First 20 | Write-Host
+if (-not $bai) { curl.exe -sSL -m 20 -A MonikaPC -o NUL -w 'curl: HTTP %{http_code}, %{num_redirects} lần chuyển, tới %{url_effective}, %{size_download} byte\n' 'https://www.aow.vn/feeds/posts/summary?alt=json&max-results=3' 2>&1 | Write-Host }
 Dong $p
 
 if ($script:loi) { Write-Host "LỖI: $($script:loi -join '; ')"; exit 1 }

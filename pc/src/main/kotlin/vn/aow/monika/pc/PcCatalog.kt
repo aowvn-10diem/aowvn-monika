@@ -2,6 +2,7 @@ package vn.aow.monika.pc
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import vn.aow.monika.config.HomeConfig
 
 /** Một hệ máy trong `config/monika-config.json` (cùng tệp với Android). */
 @Serializable
@@ -10,10 +11,27 @@ data class PcSystem(
     val name: String,
     val core: String? = null,
     val extensions: List<String> = emptyList(),
+    /** Nhãn bài trên aow.vn của hệ này. */
+    val labels: List<String> = emptyList(),
 )
 
 @Serializable
-private data class PcConfig(val systems: List<PcSystem> = emptyList())
+data class PcFeedConfig(val enabled: Boolean = false, val url: String = "https://www.aow.vn/feeds/posts/default")
+
+@Serializable
+data class PcChannel(val id: String, val name: String, val url: String, val emoji: String = "")
+
+@Serializable
+data class PcCommunity(val channels: List<PcChannel> = emptyList())
+
+/** Phần của `config/monika-config.json` mà bản PC dùng. */
+@Serializable
+data class PcConfig(
+    val systems: List<PcSystem> = emptyList(),
+    val home: HomeConfig = HomeConfig(),
+    val feed: PcFeedConfig = PcFeedConfig(),
+    val community: PcCommunity = PcCommunity(),
+)
 
 object PcCatalog {
     /** Hệ đã đóng kèm lõi ở bản chạy thử. Thêm hệ: thêm id ở đây và thêm lõi trong dong-goi/chuan-bi-retroarch.py. */
@@ -21,14 +39,16 @@ object PcCatalog {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun parse(text: String): List<PcSystem> =
-        json.decodeFromString(PcConfig.serializer(), text).systems.filter { it.id in BUNDLED && it.core != null }
+    fun parse(text: String): PcConfig = json.decodeFromString(PcConfig.serializer(), text)
 
-    val systems: List<PcSystem> by lazy {
+    val config: PcConfig by lazy {
         val text = checkNotNull(PcCatalog::class.java.getResourceAsStream("/monika-config.json")) { "Thiếu monika-config.json" }
             .use { it.readBytes().toString(Charsets.UTF_8) }
         parse(text)
     }
+
+    /** Hệ chơi được trên PC lúc này. */
+    val systems: List<PcSystem> by lazy { config.systems.filter { it.id in BUNDLED && it.core != null } }
 
     fun forExtension(ext: String, from: List<PcSystem> = systems): PcSystem? = from.firstOrNull { ext.lowercase() in it.extensions }
 }
