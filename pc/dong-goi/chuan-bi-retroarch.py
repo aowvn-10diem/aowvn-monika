@@ -2,6 +2,7 @@
 """Tải RetroArch và lõi bản Windows đã ghim, chỉ giữ phần cần dùng, đặt vào pc/build/kem-theo/windows/retroarch.
 
 Bản ổn định trên kho libretro không đổi nội dung; mã SHA-256 sai thì dừng. Cần lệnh 7z và Pillow.
+goi-loi.py dùng lại phiên bản, mã SHA-256 và hàm fetch ở đây.
 """
 import hashlib
 import re
@@ -10,8 +11,6 @@ import subprocess
 import sys
 import urllib.request
 from pathlib import Path
-
-from PIL import Image
 
 VERSION = "1.22.2"
 BASE = f"https://buildbot.libretro.com/stable/{VERSION}/windows/x86_64/"
@@ -44,42 +43,49 @@ def fetch(name: str) -> Path:
     return path
 
 
-KEEP = {
-    "RetroArch.7z": ["retroarch.exe", *FOLDERS, *(f"info/{c}_libretro.info" for c in CORES)],
-    "RetroArch_cores.7z": [f"cores/{c}_libretro.dll" for c in CORES],
-}
+def main() -> None:
+    from PIL import Image
 
-work = pc / "build" / "giai-nen"
-shutil.rmtree(work, ignore_errors=True)
-for archive, names in KEEP.items():
-    path = fetch(archive)
-    subprocess.run(["7z", "x", "-y", "-bso0", "-bsp0", f"-o{work}", str(path), *(ROOT + n for n in names)], check=True)
-subprocess.run(["7z", "e", "-y", "-bso0", "-bsp0", f"-o{work / ROOT}", str(fetch("RetroArch.7z")), ROOT + "*.dll"], check=True)
+    KEEP = {
+        "RetroArch.7z": ["retroarch.exe", *FOLDERS, *(f"info/{c}_libretro.info" for c in CORES)],
+        "RetroArch_cores.7z": [f"cores/{c}_libretro.dll" for c in CORES],
+    }
 
-# Trình đọc màn hình NVDA: retroarch.exe không liên kết tới, thiếu thì vẫn chạy.
-(work / ROOT / "nvdaControllerClient64.dll").unlink(missing_ok=True)
+    work = pc / "build" / "giai-nen"
+    shutil.rmtree(work, ignore_errors=True)
+    for archive, names in KEEP.items():
+        path = fetch(archive)
+        subprocess.run(["7z", "x", "-y", "-bso0", "-bsp0", f"-o{work}", str(path), *(ROOT + n for n in names)], check=True)
+    subprocess.run(["7z", "e", "-y", "-bso0", "-bsp0", f"-o{work / ROOT}", str(fetch("RetroArch.7z")), ROOT + "*.dll"], check=True)
 
-shutil.rmtree(target, ignore_errors=True)
-target.parent.mkdir(parents=True, exist_ok=True)
-shutil.move(str(work / ROOT.rstrip("/")), target)
-for core in CORES:
-    if not (target / "cores" / f"{core}_libretro.dll").is_file():
-        sys.exit(f"LỖI: thiếu lõi {core}")
+    # Trình đọc màn hình NVDA: retroarch.exe không liên kết tới, thiếu thì vẫn chạy.
+    (work / ROOT / "nvdaControllerClient64.dll").unlink(missing_ok=True)
 
-licenses = target.parent / "giay-phep"
-shutil.copytree(pc / "dong-goi" / "giay-phep", licenses, dirs_exist_ok=True)
-shutil.copy(pc.parent / "LICENSE", licenses / "AowVN-Monika-GPLv3.txt")
-android = pc.parent / "app/src/play/assets/licenses"
-shutil.copy(android / "fluentui-system-icons-LICENSE.txt", licenses / "Fluent-Icons-MIT.txt")
-shutil.copy(android / "spdx/Apache-2.0.txt", licenses / "Apache-2.0.txt")
+    shutil.rmtree(target, ignore_errors=True)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(work / ROOT.rstrip("/")), target)
+    for core in CORES:
+        if not (target / "cores" / f"{core}_libretro.dll").is_file():
+            sys.exit(f"LỖI: thiếu lõi {core}")
 
-# Tệp .dll nào phát kèm cũng phải có tên (và giấy phép) trong DOC-TRUOC.txt.
-listed = set(re.findall(r"[\w+.-]+\.dll", (licenses / "DOC-TRUOC.txt").read_text(encoding="utf-8")))
-missing = sorted(f.name for f in target.rglob("*.dll") if f.name not in listed)
-if missing:
-    sys.exit(f"LỖI: chưa ghi giấy phép trong giay-phep/DOC-TRUOC.txt: {', '.join(missing)}")
+    licenses = target.parent / "giay-phep"
+    shutil.copytree(pc / "dong-goi" / "giay-phep", licenses, dirs_exist_ok=True)
+    shutil.copy(pc.parent / "LICENSE", licenses / "AowVN-Monika-GPLv3.txt")
+    android = pc.parent / "app/src/play/assets/licenses"
+    shutil.copy(android / "fluentui-system-icons-LICENSE.txt", licenses / "Fluent-Icons-MIT.txt")
+    shutil.copy(android / "spdx/Apache-2.0.txt", licenses / "Apache-2.0.txt")
 
-logo = Image.open(pc.parent / "app/src/main/res/drawable-nodpi/monika_logo.webp").convert("RGBA")
-logo.save(pc / "build" / "monika.ico", sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])
-size = sum(f.stat().st_size for f in target.rglob("*") if f.is_file())
-print(f"ĐẠT: {target} ({size / 1e6:.0f} MB)")
+    # Tệp .dll nào phát kèm cũng phải có tên (và giấy phép) trong DOC-TRUOC.txt.
+    listed = set(re.findall(r"[\w+.-]+\.dll", (licenses / "DOC-TRUOC.txt").read_text(encoding="utf-8")))
+    missing = sorted(f.name for f in target.rglob("*.dll") if f.name not in listed)
+    if missing:
+        sys.exit(f"LỖI: chưa ghi giấy phép trong giay-phep/DOC-TRUOC.txt: {', '.join(missing)}")
+
+    logo = Image.open(pc.parent / "app/src/main/res/drawable-nodpi/monika_logo.webp").convert("RGBA")
+    logo.save(pc / "build" / "monika.ico", sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])
+    size = sum(f.stat().st_size for f in target.rglob("*") if f.is_file())
+    print(f"ĐẠT: {target} ({size / 1e6:.0f} MB)")
+
+
+if __name__ == "__main__":
+    main()
