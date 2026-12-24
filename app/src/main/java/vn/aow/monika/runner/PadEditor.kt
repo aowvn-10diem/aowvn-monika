@@ -94,6 +94,7 @@ internal class PadEditorModel(private val context: Context, val state: InGameSta
         scope.launch {
             // diag: bỏ qua lỗi ghi/đọc gói — báo ngay trên bảng chỉnh, người chơi thử lại được; không làm hỏng ván chơi.
             try { block() } catch (e: SkinException) { message = e.message }
+            // diag: bỏ qua lỗi đọc/ghi tệp (thường do hết chỗ hoặc nguồn ảnh bị rút) — đã báo người chơi trên bảng chỉnh.
             catch (e: java.io.IOException) { message = "Không đọc hoặc ghi được tệp. Bạn kiểm tra bộ nhớ máy còn trống rồi thử lại nhé." }
             finally { busy = false }
         }
