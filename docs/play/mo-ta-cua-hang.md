@@ -1,6 +1,6 @@
 # Mô tả cửa hàng — nháp V156
 
-> **Nháp, chờ sếp duyệt.** Bản Play không chứa game và không tải game. Danh sách hệ máy chốt theo bản Play khi V150 xong. [chờ sếp]
+> **Nháp, chờ sếp duyệt.** Bản Play không chứa game và không tải game. Không nêu tên hãng, tên máy hay con số hệ máy chưa đếm trên bản Play ([A136]).
 
 ## Tiếng Việt
 
@@ -13,7 +13,7 @@
 > Aow Monika là ứng dụng của cộng đồng aow.vn, gom nhiều hệ máy và tiện ích vào một chỗ:
 >
 > • Thư viện: chọn file game bạn có, Monika nhận diện hệ máy và mở bằng trình chạy phù hợp.
-> • Chơi game trên các hệ máy được hỗ trợ [chờ sếp: danh sách hệ máy của bản Play].
+> • Chơi game trên nhiều hệ máy chơi game cổ điển, danh sách đầy đủ nằm trong ứng dụng.
 > • Chuyển save giữa máy và file ZIP. Monika sao lưu save cũ trước khi ghi đè.
 > • Bàn phím ảo và điều khiển cho game Java.
 >
@@ -35,7 +35,7 @@
 > Aow Monika is an app from the aow.vn community, bringing many systems and tools into one place:
 >
 > • Library: pick game files you own, and Monika recognises the system and opens them with a suitable player.
-> • Play games on supported systems [owner to decide: the Play build's system list].
+> • Play games on many classic gaming systems; the full list is inside the app.
 > • Transfer saves between your device and ZIP files. Monika backs up the old save before overwriting.
 > • On-screen keyboard and controls for Java games.
 >

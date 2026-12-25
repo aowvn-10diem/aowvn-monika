@@ -30,7 +30,7 @@ Tài liệu cho sếp, bấm theo từng bước. **Google giữ khóa ký app.*
 
 ## Bước 1. Lấy tệp AAB đã ký
 
-AAB dựng bằng workflow `bundle-play.yml` (chạy tay trên `main`). Bật ô **ky** thì một job riêng, trên máy sạch, ký AAB bằng khóa GitHub sẵn có và dùng khóa đó làm **khóa tải lên** (upload key). Sếp không phải cài gì trên máy mình. PM chặn gửi Google Play tới khi bản Play kèm đủ toàn văn giấy phép; luôn dùng lượt mới nhất có dấu xanh sau khi PM báo hết chặn.
+AAB dựng bằng workflow `bundle-play.yml` (chạy tay trên `main`). Bật ô **ky** thì một job riêng, trên máy sạch, ký AAB bằng khóa GitHub sẵn có và dùng khóa đó làm **khóa tải lên** (upload key). Sếp không phải cài gì trên máy mình. Bản Play đã kèm đủ toàn văn giấy phép; luôn dùng lượt mới nhất có dấu xanh (hiện là `51692192636`, bản 0.8.32, ngày 25/12/2026).
 
 1. Mở [workflow dựng AAB](https://github.com/aowvn-10diem/aowvn-monika/actions/workflows/bundle-play.yml).
 2. Bấm **Run workflow** → nhánh `main`. Ô **ref** để trống; ô **module_loi** để bật; **bật ô ky**. → **Run workflow**.
@@ -122,9 +122,11 @@ Lấy câu trả lời từ `docs/play/data-safety.md`. Khi điền, lưu ý b�
 **Grow users** (hoặc **Store presence**) → **Main store listing**.
 
 1. **App name**: `Aow Monika`.
-2. **Short description** và **Full description**: chép từ `docs/play/mo-ta-cua-hang.md` (có bản Việt và Anh). Thay ô "[chờ sếp: danh sách hệ máy]" bằng các hệ **thực sự chơi được ở AAB đang nộp** (đo bằng `python3 scripts/do-chi-so.py --play-systems ...`). Không ghi hệ chưa có.
+2. **Short description** và **Full description**: chép nguyên từ `docs/play/mo-ta-cua-hang.md` (có bản Việt và Anh). Mô tả chỉ ghi "nhiều hệ máy chơi game cổ điển", không nêu tên hãng, tên máy hay con số hệ máy ([A136]); không thêm danh sách hệ máy vào.
 3. Thêm bản tiếng Anh: **Manage translations** → **Add your own translation** → English (en-US).
 4. Ảnh (yêu cầu theo trang trợ giúp của Google):
+
+Ảnh đã làm sẵn theo logo mới nằm ở [`docs/play/anh/`](anh/) (bảng tệp nào dùng ở ô nào trong `docs/play/anh/README.md`): `icon-512.png` cho biểu tượng, `anh-bia-1024x500.png` cho ảnh bìa, `cua-hang-1` … `cua-hang-4` cho ảnh chụp điện thoại theo đúng thứ tự số.
 
 | Ảnh | Yêu cầu |
 |---|---|
@@ -183,7 +185,7 @@ Chính sách liên quan nhất: **Device and Network Abuse** (lạm dụng thi�
 | Data safety không khớp hành vi app | Vừa | Khai theo 4.7; báo lỗi chỉ gửi khi người dùng bấm | "Crash reports are optional and sent only when the user taps Send." |
 | Bản Việt hóa (tệp vá) | Thấp–vừa | App chỉ áp tệp vá người dùng tự có vào ROM người dùng tự có, không kèm tệp vá hay ROM | "Patching is a local utility: the user supplies both the original file and the patch. The app distributes neither." |
 
-Các câu trả lời trên chỉ đúng với AAB đã qua quét chính sách **ĐẠT** ở Bước 1 (lõi đóng sẵn, không còn lớp tải mã). Lượt dựng 23/12/2026 (`51219633291`, commit `7e0a232`) đã qua quét **ĐẠT**, có mục Giấy phép trong Cài đặt (#845); chưa nộp lần nào. Câu "licenses listed in the app" chỉ đúng khi AAB nộp đã có cả toàn văn giấy phép (PR đang làm); trước đó dùng câu "Source code and licenses are published at https://github.com/aowvn-10diem/aowvn-monika".
+Các câu trả lời trên chỉ đúng với AAB đã qua quét chính sách **ĐẠT** ở Bước 1 (lõi đóng sẵn, không còn lớp tải mã). Lượt dựng có ký ngày 25/12/2026 (`51692192636`, commit `566b8c2`, bản 0.8.32) đã qua quét **ĐẠT**, có mục Giấy phép trong Cài đặt kèm toàn văn giấy phép (#845, #849, #856); chưa nộp lần nào. Nộp AAB từ lượt này hoặc lượt mới hơn thì dùng được câu "licenses listed in the app".
 
 Nếu bị từ chối:
 1. Đọc kỹ email: chính sách nào, ảnh chụp/màn nào bị nêu.
@@ -196,7 +198,7 @@ Nếu bị từ chối:
 - [ ] Tên gói `com.aow.monika.play`, targetSdk 36.
 - [ ] Link chính sách quyền riêng tư mở được không cần đăng nhập, kể cả từ nước ngoài.
 - [ ] Data safety khớp bản Play (không đăng nhập, báo lỗi tùy chọn).
-- [ ] Mô tả chỉ ghi hệ máy có thật trong AAB; không có tên/ảnh game thương mại, không có chữ tải game hay ủng hộ.
+- [ ] Mô tả không nêu tên hãng, tên máy hay con số hệ máy; không có tên/ảnh game thương mại, không có chữ tải game hay ủng hộ.
 - [ ] Ảnh chụp đúng cỡ, không game thương mại.
 - [ ] Đủ 12 người thử × 14 ngày liền (tài khoản cá nhân).
 
