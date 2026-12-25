@@ -97,6 +97,7 @@ val maPhienBan = 3
 compose.desktop.application {
     mainClass = "vn.aow.monika.pc.MainKt"
     jvmArgs("-Dmonika.maPhienBan=$maPhienBan")
+    jvmArgs("-Djava.security.manager=allow") // chỉ là cho phép dựng rào khi chạy game Java (JavaGame.kt), app thường không bật
     // CI của kho chính đặt biến này; bản tự dựng thì không (V193: bài viết tắt mặc định).
     if (System.getenv("MONIKA_CHINH_CHU") == "true") jvmArgs("-Dmonika.chinhChu=true")
     nativeDistributions {
