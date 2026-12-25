@@ -126,6 +126,8 @@ Lấy câu trả lời từ `docs/play/data-safety.md`. Khi điền, lưu ý b�
 3. Thêm bản tiếng Anh: **Manage translations** → **Add your own translation** → English (en-US).
 4. Ảnh (yêu cầu theo trang trợ giúp của Google):
 
+Ảnh đã làm sẵn theo logo mới nằm ở [`docs/play/anh/`](anh/) (bảng tệp nào dùng ở ô nào trong `docs/play/anh/README.md`): `icon-512.png` cho biểu tượng, `anh-bia-1024x500.png` cho ảnh bìa, `cua-hang-1` … `cua-hang-4` cho ảnh chụp điện thoại theo đúng thứ tự số.
+
 | Ảnh | Yêu cầu |
 |---|---|
 | Biểu tượng | PNG 32-bit có nền trong, 512 × 512 px, tối đa 1024 KB |
