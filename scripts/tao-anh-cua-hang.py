@@ -4,7 +4,8 @@
 Không dùng tên, ảnh hay nhân vật của game nào. Chạy lại được: `python3 scripts/tao-anh-cua-hang.py`.
 Đầu vào: docs/play/anh/nguon-*.webp (cáo kính lỏng, chữ Monika, hai ảnh nền),
 phông app/src/main/res/font/manrope.ttf.
-Đầu ra: docs/play/anh/icon-512.png, docs/play/anh/anh-bia-1024x500.png (PNG không trong suốt, Play yêu cầu).
+Đầu ra: docs/play/anh/icon-512.png, docs/play/anh/anh-bia-1024x500.png
+(nền đặc cả hai; icon là PNG 32-bit, ảnh bìa là PNG 24-bit theo yêu cầu của Play).
 """
 import sys
 from pathlib import Path
@@ -56,7 +57,8 @@ def feature():
 
 
 def main():
-    icon().save(OUT / "icon-512.png", optimize=True)
+    # Play đòi icon PNG 32-bit: có kênh alpha nhưng nền vẫn đặc.
+    icon().convert("RGBA").save(OUT / "icon-512.png", optimize=True)
     feature().save(OUT / "anh-bia-1024x500.png", optimize=True)
     for name in ("icon-512.png", "anh-bia-1024x500.png"):
         im = Image.open(OUT / name)
