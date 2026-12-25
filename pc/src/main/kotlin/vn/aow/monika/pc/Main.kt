@@ -74,23 +74,27 @@ private fun checkSaves(transfer: SaveTransfer, retroArch: RetroArch, found: List
     fun next(b: Byte) = (b + 1).toByte()
     // Trong bộ thử còn có game hỏng cùng hệ, chưa từng ghi save.
     fun played(system: String) = found.first { it.system.id == system && retroArch.slots.ramOf(it) != null }
-    val gba = played("gba")
-    val first = exported(gba)
-    check(first[1] == next(first[0])) { "game GBA ghi ${first[0]}, ${first[1]}" }
-    val mine = first.copyOf().also { it[0] = 65; it[1] = 0 }
-    pack.outputStream().use { SavePack.write(it, mapOf(SavePack.RAM to mine), transfer.manifest(gba)) }
-    val backup = checkNotNull(transfer.import(gba, found, pack).backup) { "không sao lưu save cũ" }
-    check(backup.listFiles()!!.single().readBytes().contentEquals(first)) { "bản sao lưu khác save cũ" }
-    check(retroArch.play(gba, found, FRAMES) == RetroArch.Result.Played) { "không chơi tiếp được" }
-    val after = exported(gba)
-    check(after[0] == 65.toByte() && after[1] == 66.toByte()) { "game không đọc save đã nhập: ${after[0]}, ${after[1]}" }
-    check(after.size == mine.size) { "cỡ save đổi từ ${mine.size} thành ${after.size}" }
+    val sizes = listOf("gba", "nds").map { system ->
+        val game = played(system)
+        val name = game.system.name
+        val first = exported(game)
+        check(first[1] == next(first[0])) { "game $name ghi ${first[0]}, ${first[1]}" }
+        val mine = first.copyOf().also { it[0] = 65; it[1] = 0 }
+        pack.outputStream().use { SavePack.write(it, mapOf(SavePack.RAM to mine), transfer.manifest(game)) }
+        val backup = checkNotNull(transfer.import(game, found, pack).backup) { "$name: không sao lưu save cũ" }
+        check(backup.listFiles()!!.single().readBytes().contentEquals(first)) { "$name: bản sao lưu khác save cũ" }
+        check(retroArch.play(game, found, FRAMES) == RetroArch.Result.Played) { "$name: không chơi tiếp được" }
+        val after = exported(game)
+        check(after[0] == 65.toByte() && after[1] == 66.toByte()) { "game $name không đọc save đã nhập: ${after[0]}, ${after[1]}" }
+        check(after.size == mine.size) { "$name: cỡ save đổi từ ${mine.size} thành ${after.size}" }
+        "$name ${after.size} byte"
+    }
 
     val ps1 = played("ps1")
     val card = exported(ps1)
     transfer.import(ps1, found, pack)
     check(retroArch.play(ps1, found, FRAMES) == RetroArch.Result.Played && exported(ps1).contentEquals(card)) { "thẻ nhớ PS1 đổi sau khi nhập" }
-    return "GBA ${after.size} byte, thẻ PS1 ${card.size} byte"
+    return "${sizes.joinToString()}, thẻ PS1 ${card.size} byte"
 }
 
 private fun app() {

@@ -48,18 +48,52 @@ def gba() -> bytes:
     return (bytes(header) + body + b"SRAM_V113\0\0\0").ljust(0x8000, b"\0")
 
 
-def nds() -> bytes:
+def nds_save() -> bytes:
+    """Mã ARM9 làm như ROM GBA với chip save của thẻ DS: đọc byte 0, ghi byte 1 = byte 0 + 1."""
+    send = [
+        0xE1C010B0, 0xE1C020B2,  # strh r1,[r0] (điều khiển) ; strh r2,[r0,#2] (byte gửi đi)
+        0xE1D030B0, 0xE3130080, 0x1AFFFFFC,  # chờ hết bận
+        0xE1D020B2, 0xE12FFF1E,  # ldrh r2,[r0,#2] (byte nhận về) ; bx lr
+    ]
+    code = [0xEA000000 | len(send) - 1, *send]
+    code += [
+        0xE3A00301, 0xE2800E1A,  # r0 = 0x040001A0
+        0xE1D016B4, 0xE3C11B02, 0xE1C016B4,  # ARM9 giữ khe thẻ DS
+        0xE3A07A0A, 0xE3876040,  # r7 = byte cuối của lệnh, r6 = còn byte nữa
+    ]
+
+    def command(*data):
+        for i, value in enumerate(data):
+            code.append(0xE1A02005 if value == "r5" else 0xE3A02000 | value)  # mov r2,…
+            code.append(0xE1A01007 if i == len(data) - 1 else 0xE1A01006)  # mov r1,r7 / r6
+            code.append(0xEB000000 | (1 - len(code) - 2) & 0xFFFFFF)  # bl send
+
+    command(0x03, 0, 0, 0)  # đọc địa chỉ 0
+    code.extend([0xE2825001, 0xE20550FF])  # r5 = (r2 + 1) & 255
+    command(0x06)  # cho phép ghi
+    command(0x02, 0, 1, "r5")  # ghi địa chỉ 1
+    return struct.pack(f"<{len(code)}I", *code)
+
+
+def nds(save: bool = False) -> bytes:
+    """[save]: giả làm thẻ game bán ngoài tiệm, vì lõi không cấp chip save cho phần mềm tự viết (mã "####", mã máy nằm trước 0x4000)."""
     arm9 = fill(0x04000000, 0x00020000, 0x06800000, 256 * 192 // 2, 0x03E0 | 0x8000,
                 setup=[(0x04000304, 0x8203, 2), (0x04000240, 0x80, 1)])
+    if save:
+        # Mã máy phải mở đầu bằng dấu "vùng bảo vệ đã giải mã", thiếu thì lõi tưởng thẻ còn khóa và đòi BIOS của máy thật.
+        arm9 = (b"\xFF\xDE\xFF\xE7" * 2).ljust(0x20, b"\0") + nds_save() + arm9
     arm7 = struct.pack("<I", 0xEAFFFFFE)
+    at9 = 0x8000 if save else 0x200
+    at7 = at9 + 0x400
     header = bytearray(0x200)
     header[0:10] = b"MONIKATHU\0"
-    header[0x0C:0x10] = b"####"  # mã dành cho phần mềm tự viết
-    header[0x20:0x30] = struct.pack("<4I", 0x200, 0x02000000, 0x02000000, len(arm9))
-    header[0x30:0x40] = struct.pack("<4I", 0x400, 0x037F8000, 0x037F8000, len(arm7))
-    rom = (bytes(header) + arm9).ljust(0x400, b"\0") + arm7
-    header[0x80:0x88] = struct.pack("<2I", len(rom), 0x200)
-    return (bytes(header) + rom[0x200:]).ljust(0x8000, b"\0")
+    header[0x0C:0x10] = b"0000" if save else b"####"  # mã không thuộc game nào / mã dành cho phần mềm tự viết
+    header[0x20:0x30] = struct.pack("<4I", at9, 0x02000020 if save else 0x02000000, 0x02000000, len(arm9))
+    header[0x30:0x40] = struct.pack("<4I", at7, 0x037F8000, 0x037F8000, len(arm7))
+    header[0x80:0x88] = struct.pack("<2I", at7 + len(arm7), 0x200)
+    if save:
+        header[0x15C:0x15E] = b"\x56\xCF"  # chỉ có mã kiểm của logo, không có hình logo
+    return place(0x10000 if save else 0x8000, (0, bytes(header)), (at9, arm9), (at7, arm7))
 
 
 def place(size: int, *parts: tuple[int, bytes]) -> bytes:
@@ -261,7 +295,7 @@ if __name__ == "__main__":
     # Tên có dấu, có khoảng trắng và nằm trong .zip: đúng những thứ hay làm hỏng đường dẫn trên Windows.
     (out / "Trò chơi thử").mkdir(parents=True, exist_ok=True)
     (out / "Trò chơi thử" / "Đỏ thắm Việt Hóa.gba").write_bytes(gba())
-    (out / "Xanh lá.nds").write_bytes(nds())
+    (out / "Xanh lá.nds").write_bytes(nds(save=True))
     with zipfile.ZipFile(out / "Xanh nén.zip", "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("trong/Xanh nén.nds", nds())
     for name, rom in (
