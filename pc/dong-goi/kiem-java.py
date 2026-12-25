@@ -184,7 +184,9 @@ def co_rao(runner: Path, game: Path, data: Path) -> list[str]:
 
 
 def khong_rao(runner: Path, game: Path, data: Path) -> list[str]:
-    return ["java", "-jar", str(runner), str(game), "0"]
+    khong_dau = ra / "doi-chung.jar"  # java.exe đọc tham số bằng bảng mã cũ của Windows nên không mở được đường dẫn có dấu
+    shutil.copy(game, khong_dau)
+    return ["java", "-jar", str(runner), str(khong_dau), "0"]
 
 
 choi(co_rao, tam / "choi", ra)
