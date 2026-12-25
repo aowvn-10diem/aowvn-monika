@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Dựng FreeJ2ME-Plus (GPLv3) từ đúng commit đã ghim thành pc/build/java/freej2me.jar. Cần git và JDK 21.
+"""Dựng FreeJ2ME-Plus (GPLv3) từ đúng commit đã ghim, đặt vào gói Monika PC cùng giấy phép. Cần git và JDK 21.
 
-Mới là phép thử V216: tệp này KHÔNG nằm trong kem-theo/, tức là không vào gói phát hành.
+Ra pc/build/java/freej2me.jar, rồi chép vào pc/build/kem-theo/windows/java. Chạy sau chuan-bi-retroarch.py. Sửa thêm dòng nào của
+bản gốc thì thêm vào SUA: danh sách đó được ghi thành SUA-DOI.txt phát kèm.
 """
 import hashlib
 import shutil
@@ -10,6 +11,7 @@ import sys
 import zipfile
 from pathlib import Path
 
+NGAY_SUA = "25/12/2026"
 NGUON = "https://github.com/TASEmulators/freej2me-plus"
 COMMIT = "52b25f75824d247c23e352625be45157bfe87620"  # bản 1.53
 # Sửa bốn dòng so với bản gốc (tệp, dòng cũ, dòng mới):
@@ -49,6 +51,12 @@ def bien_dich(nguon: list[Path], ra: Path, *them: str) -> dict[str, Path]:
     return {p.relative_to(ra).as_posix(): p for p in ra.rglob("*.class")}
 
 
+def sua_doi() -> str:
+    """GPLv3 mục 5a: bản đã sửa phải ghi rõ là đã sửa, và ngày sửa."""
+    dau = f"AowVN đã sửa {len(SUA)} dòng của FreeJ2ME-Plus ngày {NGAY_SUA}, giữ giấy phép GPLv3 trở lên.\nBản gốc: {NGUON}/tree/{COMMIT}\n"
+    return dau + "".join(f"\nsrc/{tep}\n- {cu}\n+ {moi}\n" for tep, cu, moi in SUA)
+
+
 def main() -> None:
     ra = Path(__file__).resolve().parent.parent / "build" / "java"
     ma = ra / "ma-nguon"
@@ -71,6 +79,16 @@ def main() -> None:
     tep["LICENSE"] = ma / "LICENSE"
     jar = ra / "freej2me.jar"
     dong_jar(jar, tep, "Main-Class: org.recompile.freej2me.FreeJ2ME")
+
+    goi = ra.parent / "kem-theo" / "windows"
+    (goi / "java").mkdir(parents=True, exist_ok=True)
+    shutil.copy(jar, goi / "java" / jar.name)
+    giay_phep = goi / "giay-phep" / "freej2me"
+    shutil.copytree(Path(__file__).resolve().parent / "giay-phep" / "freej2me", giay_phep, dirs_exist_ok=True)
+    shutil.copy(ma / "LICENSE", giay_phep)
+    if COMMIT not in (giay_phep / "NGUON.txt").read_text(encoding="utf-8"):
+        sys.exit("LỖI: NGUON.txt không ghi đúng commit đang dựng")
+    (giay_phep / "SUA-DOI.txt").write_text(sua_doi(), encoding="utf-8", newline="\n")
     print(f"freej2me.jar: {jar.stat().st_size} byte, sha256 {hashlib.sha256(jar.read_bytes()).hexdigest()}, {NGUON}/tree/{COMMIT}")
 
 

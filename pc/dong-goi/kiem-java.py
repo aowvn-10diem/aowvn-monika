@@ -4,7 +4,7 @@ rào an toàn. Cần Pillow, JDK 21.
 
     kiem-java.py <thư mục ra> <thư mục tài nguyên của Monika> <lệnh mở Monika...>
 
-Chạy sau dung-freej2me.py; tự đặt trình chạy vào <thư mục tài nguyên>/java. Game xấu được chạy ba lần: KHÔNG rào (đối chứng, để
+Chạy sau dung-freej2me.py và sau khi đóng gói: gói phải có sẵn đúng trình chạy vừa dựng. Game xấu được chạy ba lần: KHÔNG rào (đối chứng, để
 biết các cách tấn công là thật), có rào từ vị trí của game, và có rào từ vị trí của trình chạy đã bị chiếm.
 """
 import importlib.util
@@ -277,8 +277,8 @@ TRINH_CHAY = Path(sys.argv[2]).resolve() / "java" / "freej2me.jar"
 monika = sys.argv[3:]
 shutil.rmtree(ra, ignore_errors=True)
 ra.mkdir(parents=True)
-TRINH_CHAY.parent.mkdir(parents=True, exist_ok=True)
-shutil.copy(RUNNER, TRINH_CHAY)
+if not TRINH_CHAY.is_file() or TRINH_CHAY.read_bytes() != RUNNER.read_bytes():
+    sys.exit(f"LỖI: {TRINH_CHAY} không phải trình chạy vừa dựng")
 tam = ra / "Thư mục thử"
 nguon = O_DAY / "thu-java"
 cp = ("-cp", str(RUNNER))

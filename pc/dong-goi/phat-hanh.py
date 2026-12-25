@@ -56,11 +56,11 @@ def check_app(app: Path, code: int, needed: tuple) -> list[Path]:
     """Đúng bản dựng từ kho chính, đủ lõi và giấy phép, không lẫn game. Trả danh sách tệp."""
     files = sorted(f for f in app.rglob("*") if f.is_file())
     names = {f.name for f in files}
-    errors = [f"thiếu {n}" for n in ("MonikaPC.exe", "retroarch.exe", "DOC-TRUOC.txt", "AowVN-Monika-GPLv3.txt") if n not in names]
+    errors = [f"thiếu {n}" for n in ("MonikaPC.exe", "retroarch.exe", "DOC-TRUOC.txt", "AowVN-Monika-GPLv3.txt", "freej2me.jar", "SUA-DOI.txt") if n not in names]
     errors += [f"thiếu lõi {c}" for c in needed if f"{c}_libretro.dll" not in names]
     errors += [f"có tệp game {f.relative_to(app)}" for f in files if f.suffix.lower() in GAME_FILES]
     options = "\n".join(f.read_text(encoding="utf-8") for f in files if f.name == "MonikaPC.cfg")
-    for option in (f"-Dmonika.maPhienBan={code}", "-Dmonika.chinhChu=true"):
+    for option in (f"-Dmonika.maPhienBan={code}", "-Dmonika.chinhChu=true", "-Djava.security.manager=allow"):  # thiếu mục cuối thì game Java không dựng được rào
         if not re.search(rf"^java-options={re.escape(option)}\s*$", options, re.MULTILINE):
             errors.append(f"MonikaPC.cfg không có {option}")
     if errors:
