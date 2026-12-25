@@ -41,6 +41,15 @@ class ReleaseTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.check_newer(2, {"pcApp": {"latestVersionCode": 2}})
 
+    def test_every_release_says_what_is_new(self):
+        text = (HERE / "co-gi-moi.md").read_text(encoding="utf-8")
+        name, _ = m.version((HERE.parent / "build.gradle.kts").read_text(encoding="utf-8"))
+        self.assertTrue(m.changes(text, name).startswith("- "))
+        self.assertEqual(m.changes("## 0.2.0\n- a\n\n## 0.1.0\n- b\n", "0.2.0"), "- a")
+        for bad in ("9.9.9", "0.1"):
+            with self.assertRaises(ValueError):
+                m.changes(text, bad)
+
     def test_good_app_is_zipped_under_one_folder(self):
         files = m.check_app(self.app, 2, ("mgba",))
         out = self.app.parent / "x.zip"
@@ -65,8 +74,8 @@ class ReleaseTest(unittest.TestCase):
             m.check_app(self.app, 2, ("mgba",))
 
     def test_notes_carry_hash_source_and_config_sample(self):
-        text = m.notes("0.2.0", 2, {"MonikaPC-0.2.0.zip": "ab" * 32, m.setup_name("0.2.0"): "de" * 32}, "c" * 40)
-        for part in ("ab" * 32, "de" * 32, "MonikaPC-0.2.0-cai-dat.exe", "c" * 40, '"latestVersionCode": 2', "releases/tag/pc-v0.2.0"):
+        text = m.notes("0.2.0", 2, {"MonikaPC-0.2.0.zip": "ab" * 32, m.setup_name("0.2.0"): "de" * 32}, "c" * 40, "- Dòng một.\n- Dòng hai.")
+        for part in ("ab" * 32, "de" * 32, "MonikaPC-0.2.0-cai-dat.exe", "c" * 40, '"latestVersionCode": 2', "releases/tag/pc-v0.2.0", "- Dòng hai.", '"changelog": "Dòng một.\\nDòng hai."'):
             self.assertIn(part, text)
 
 

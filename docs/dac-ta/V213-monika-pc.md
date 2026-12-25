@@ -39,7 +39,7 @@ Mỗi PR một việc, có ảnh trước và sau.
 | 9 | Ghép Việt hóa bằng gói Monika Pack | 2 | #902, đã gộp |
 | 10 | Báo bản mới, workflow phát hành bản nháp ([A131]) | 8 | #937, #938, đã gộp |
 | 11 | Bộ cài, mục Windows trên trang tải | 10 | #942, #943, #944, đã gộp |
-| 12 | Chuyển save với điện thoại ([A135], mục 9): GBA, NDS, PS1 | 5 | PR này |
+| 12 | Chuyển save với điện thoại ([A135], mục 9): GBA, NDS, PS1; bản 0.1.2 | 5 | #945, đã gộp |
 | Sau | Lõi tải khi cần; game Java, game `.exe` | 8 | |
 
 Hệ chưa đưa vào ([A129], [A130]): N64 và 3DS vì lõi bản Windows chưa kèm đủ giấy phép để phát hành lại; PSP và RPG Maker 2000 vì chưa biết lõi dựng từ commit nào; SNES và Mega Drive vì giấy phép không cho dùng thương mại, chờ sếp quyết.

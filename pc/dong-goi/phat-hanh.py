@@ -37,6 +37,14 @@ def setup_name(name: str) -> str:
     return f"MonikaPC-{name}-cai-dat.exe"
 
 
+def changes(text: str, name: str) -> str:
+    """Mục của bản [name] trong co-gi-moi.md."""
+    found = re.search(rf"^## {re.escape(name)}\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+    if not found or not found[1].strip():
+        raise ValueError(f"co-gi-moi.md chưa có mục {name}: viết vài dòng cho người chơi trước khi phát hành")
+    return found[1].strip()
+
+
 def check_newer(code: int, config: dict) -> None:
     """Quên tăng mã thì người đang dùng bản cũ không bao giờ thấy báo bản mới."""
     announced = config.get("pcApp", {}).get("latestVersionCode", 0)
@@ -60,15 +68,19 @@ def check_app(app: Path, code: int, needed: tuple) -> list[Path]:
     return files
 
 
-def notes(name: str, code: int, digests: dict[str, str], commit: str) -> str:
+def notes(name: str, code: int, digests: dict[str, str], commit: str, news: str) -> str:
     tag = f"pc-v{name}"
-    sample = json.dumps({"pcApp": {"latestVersionCode": code, "latestVersionName": name, "url": f"{REPO}/releases/tag/{tag}", "changelog": ""}}, indent=2, ensure_ascii=False)
+    sample = json.dumps({"pcApp": {"latestVersionCode": code, "latestVersionName": name, "url": f"{REPO}/releases/tag/{tag}", "changelog": "\n".join(line.removeprefix("- ") for line in news.splitlines())}}, indent=2, ensure_ascii=False)
     setup, archive = setup_name(name), f"MonikaPC-{name}.zip"
     sums = "\n".join(f"- `{file}`: `{digest}`" for file, digest in digests.items())
     return f"""# Monika PC {name}
 
 Bản Windows 64-bit của AowVN Monika.
 
+## Có gì mới
+{news}
+
+## Cài đặt
 1. Tải `{setup}` rồi mở. Không cần quyền quản trị.
 2. Bản này chưa ký số nên Windows có thể hiện cảnh báo: bấm **Thông tin thêm** rồi **Vẫn chạy**.
 3. Đang dùng bản cũ thì cứ cài đè lên. Save và cài đặt vẫn giữ nguyên, kể cả khi gỡ app.
@@ -111,6 +123,7 @@ def main() -> None:
         setup = args.installer / setup_name(name)
         if not setup.is_file():
             raise ValueError(f"thiếu bộ cài {setup.name}")
+        news = changes((HERE / "co-gi-moi.md").read_text(encoding="utf-8"), name)
         check_newer(code, json.loads((root / "config/monika-config.json").read_text(encoding="utf-8")))
         files = check_app(args.app, code, cores())
     except ValueError as e:
@@ -121,7 +134,7 @@ def main() -> None:
     shutil.copy2(setup, args.out)
     digests = {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in (args.out / setup.name, archive)}
     (args.out / f"SHA256SUMS-pc-v{name}.txt").write_text("".join(f"{digest}  {file}\n" for file, digest in digests.items()), encoding="utf-8")
-    (args.out / "ghi-chu.md").write_text(notes(name, code, digests, args.commit), encoding="utf-8")
+    (args.out / "ghi-chu.md").write_text(notes(name, code, digests, args.commit, news), encoding="utf-8")
     if "GITHUB_OUTPUT" in os.environ:
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
             f.write(f"tag=pc-v{name}\n")
