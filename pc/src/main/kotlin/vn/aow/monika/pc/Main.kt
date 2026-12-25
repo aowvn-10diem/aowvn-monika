@@ -38,6 +38,8 @@ import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
     if (args.firstOrNull() == "--tu-kiem") exitProcess(selfCheck(File(args[1]), File(args[2]), File(args[3])))
+    // Phép thử V216, chưa có nút nào trong app gọi: --choi-java <trình chạy.jar> <game.jar> <thư mục dữ liệu> [rộng cao phóng]
+    if (args.firstOrNull() == "--choi-java") return runJavaGame(File(args[1]), File(args[2]), File(args[3]), args.drop(4))
     app()
 }
 

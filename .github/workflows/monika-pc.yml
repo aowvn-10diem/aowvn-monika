@@ -117,6 +117,11 @@ jobs:
           # Thư mục tạm có dấu như máy của người dùng tên có dấu: thư viện gọi hàm Windows giải nén tệp vào đây.
           $env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force 'D:\Người dùng\Bình Minh\Tạm').FullName
           pc\dong-goi\kiem-cua-so.ps1 -App 'D:\Máy tính\Monika thử' -DuLieu 'D:\Người dùng\Bình Minh' -Rom 'D:\thu\rom' -Ra "$PWD\pc\build\tu-kiem\cua-so"
+      - name: Phép thử game Java (V216), không vào gói phát hành
+        if: github.workflow == 'Monika PC' # release-pc.yml gọi lại quy trình này thì bỏ qua
+        run: |
+          python pc/dong-goi/dung-freej2me.py
+          python pc/dong-goi/kiem-java.py pc/build/tu-kiem/java "D:\Máy tính\Monika thử\MonikaPC.exe"
       - name: Dựng bộ cài, cài, nâng cấp rồi gỡ như người dùng
         shell: pwsh
         run: |
