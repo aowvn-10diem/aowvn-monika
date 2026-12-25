@@ -12,12 +12,16 @@ from pathlib import Path
 
 NGUON = "https://github.com/TASEmulators/freej2me-plus"
 COMMIT = "52b25f75824d247c23e352625be45157bfe87620"  # bản 1.53
-# Sửa hai dòng so với bản gốc (tệp, dòng cũ, dòng mới):
+# Sửa bốn dòng so với bản gốc (tệp, dòng cũ, dòng mới):
 SUA = [
     # Mặc định lớp của game được tìm từ bộ nạp của cả chương trình, tức là từ mã của Monika.
     ("org/recompile/mobile/MIDletLoader.java", "super(new URL[] {url} );", "super(new URL[] {url}, MIDletLoader.class.getClassLoader());"),
     # Tệp phím ngoài /str/... chỉ có ở bản chạy trên web; rào cấm dò nó nên trình chạy dừng.
     ("org/recompile/freej2me/FreeJ2ME.java", "try { checkExtInputFile(); }", "try { if (false) checkExtInputFile(); }"),
+    # Trình chạy chỉ nhận phím sau khi hàm mở game chạy xong: game chạy cả ván trong hàm đó, hoặc gói nhiều game, thì phím không ăn.
+    ("org/recompile/freej2me/FreeJ2ME.java", "Mobile.getPlatform().runJar();", 'new Thread(() -> Mobile.getPlatform().runJar(), "MIDlet").start();'),
+    # Bản gốc tự thêm TOP khi game chỉ ghi HCENTER, rồi lại từ chối chính số vừa thêm: bảng chọn của gói nhiều game chết vì dòng này.
+    ("org/recompile/mobile/PlatformGraphics.java", 'throw new IllegalArgumentException("Invalid anchor combination: " + anchor + " " + vAlign);', ";"),
 ]
 
 

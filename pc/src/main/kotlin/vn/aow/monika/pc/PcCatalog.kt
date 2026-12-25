@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import vn.aow.monika.config.BoxArtConfig
 import vn.aow.monika.config.HomeConfig
+import vn.aow.monika.config.J2meScreenConfig
 import vn.aow.monika.config.SaveTransferConfig
 
 /** Một hệ máy trong `config/monika-config.json` (cùng tệp với Android). */
@@ -12,14 +13,18 @@ data class PcSystem(
     val id: String,
     val name: String,
     val core: String? = null,
+    val runner: String? = null,
     val extensions: List<String> = emptyList(),
     /** Nhãn bài trên aow.vn của hệ này. */
     val labels: List<String> = emptyList(),
     /** Kho ảnh bìa libretro-thumbnails của hệ này. */
     val thumbnails: List<String> = emptyList(),
 ) {
-    /** Thư mục con RetroArch tự tạo trong chỗ lưu save. */
-    val coreFolder: String get() = PcCatalog.CORE_FOLDERS.getValue(core!!)
+    /** Game Java chạy bằng trình riêng ([JavaPlayer]), không qua RetroArch. */
+    val isJava: Boolean get() = runner == "j2me"
+
+    /** Thư mục con trong chỗ lưu save: RetroArch tự tạo theo tên lõi, game Java thì Monika tạo. */
+    val coreFolder: String get() = if (isJava) JavaPlayer.FOLDER else PcCatalog.CORE_FOLDERS.getValue(core!!)
 }
 
 @Serializable
@@ -42,6 +47,7 @@ data class PcConfig(
     val pcApp: PcAppInfo = PcAppInfo(),
     val official: OfficialConfig = OfficialConfig(),
     val saveTransfer: SaveTransferConfig = SaveTransferConfig(),
+    val j2meScreen: J2meScreenConfig = J2meScreenConfig(),
 )
 
 object PcCatalog {
@@ -65,13 +71,18 @@ object PcCatalog {
         parse(text)
     }
 
-    /** Đĩa Famicom cần tệp BIOS mà bản PC chưa có chỗ đặt: không nhận, để người chơi khỏi mở rồi gặp lỗi. */
-    private val NEEDS_BIOS = setOf("fds")
+    /**
+     * Không nhận, để người chơi khỏi mở rồi gặp lỗi: đĩa Famicom cần tệp BIOS mà bản PC chưa có chỗ đặt; `.jad` chỉ là tờ khai,
+     * game nằm ở `.jar` bên cạnh.
+     */
+    private val UNSUPPORTED = setOf("fds", "jad")
 
     /** Hệ chơi được trên PC lúc này. */
-    val systems: List<PcSystem> by lazy {
-        config.systems.filter { it.id in BUNDLED && it.core != null }.map { it.copy(extensions = it.extensions - NEEDS_BIOS) }
-    }
+    val systems: List<PcSystem> by lazy { systems(JavaPlayer.RUNNER.isFile) }
+
+    /** @param java gói này có kèm trình chạy game Java. */
+    internal fun systems(java: Boolean): List<PcSystem> =
+        config.systems.filter { if (it.isJava) java else it.id in BUNDLED && it.core != null }.map { it.copy(extensions = it.extensions - UNSUPPORTED) }
 
     fun forExtension(ext: String, from: List<PcSystem> = systems): PcSystem? = from.firstOrNull { ext.lowercase() in it.extensions }
 }

@@ -41,6 +41,9 @@ val maChung = tasks.register<Sync>("maChung") {
             "vn/aow/monika/library/GameName.kt",
             "vn/aow/monika/library/NdsBanner.kt",
             "vn/aow/monika/util/PercentText.kt",
+            // Cỡ màn hình của từng game Java.
+            "vn/aow/monika/config/J2meScreenConfig.kt",
+            "vn/aow/monika/runner/J2meScreen.kt",
             // Chuyển save: cùng gói .zip với Android.
             "vn/aow/monika/config/SaveTransferConfig.kt",
             "vn/aow/monika/library/ConsoleSaveFormats.kt",

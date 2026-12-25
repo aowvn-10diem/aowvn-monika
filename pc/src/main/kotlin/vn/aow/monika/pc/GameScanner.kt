@@ -45,13 +45,19 @@ object GameScanner {
 
     private fun gameOf(file: File, systems: List<PcSystem>): PcGame? {
         val ext = file.extension.lowercase()
-        systemOf(file, ext, systems)?.let { return PcGame(title(file.nameWithoutExtension), it, file) }
+        systemOf(file, ext, systems)?.let {
+            if (it.isJava && JavaPlayer.isOtherProgram(file)) return null
+            return PcGame(title(file.nameWithoutExtension), it, file)
+        }
         if (ext != "zip") return null
         // Tệp nén hỏng hoặc đang tải dở: bỏ qua, không làm hỏng cả lượt quét.
         val entry = runCatching {
             openZip(file).use { zip ->
-                zip.entries().asSequence().filter { !it.isDirectory }
-                    .firstOrNull { PcCatalog.forExtension(it.name.substringAfterLast('.', ""), systems) != null }?.name
+                zip.entries().asSequence().filter { !it.isDirectory }.map { it.name to PcCatalog.forExtension(it.name.substringAfterLast('.', ""), systems) }
+                    .filter { it.second != null }.toList().let { all ->
+                        // Gói game máy khác có thể kèm công cụ viết bằng Java.
+                        all.firstOrNull { !it.second!!.isJava } ?: all.firstOrNull()
+                    }?.first
             }
         }.getOrNull() ?: return null
         val system = PcCatalog.forExtension(entry.substringAfterLast('.'), systems) ?: return null

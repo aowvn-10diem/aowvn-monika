@@ -161,6 +161,7 @@ class Shell(private val actions: ShellActions) {
             Pad.RB -> turnPage(1)
             Pad.A -> if (showFocus) focused?.click?.invoke() else showFocus = true
             Pad.B -> back()
+            else -> Unit
         }
     }
 

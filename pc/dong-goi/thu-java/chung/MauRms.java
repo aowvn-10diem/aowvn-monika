@@ -1,6 +1,9 @@
 import javax.microedition.lcdui.Canvas;
 import javax.microedition.lcdui.Display;
 import javax.microedition.lcdui.Graphics;
+import javax.microedition.media.Manager;
+import javax.microedition.media.Player;
+import javax.microedition.media.control.ToneControl;
 import javax.microedition.midlet.MIDlet;
 import javax.microedition.rms.RecordStore;
 
@@ -25,11 +28,35 @@ public class MauRms extends MIDlet {
             // FreeJ2ME-Plus không tự vẽ khi vừa đổi màn, trừ khi bật tùy chọn tương thích.
             public void showNotify() { repaint(); }
 
+            // CI đọc các dòng này trong nhật ký để biết phím và tay cầm có tới game không.
+            public void keyPressed(int ma) { System.out.println("PHIM " + ma); }
+
+            public void pointerPressed(int x, int y) { System.out.println("CHAM " + x + " " + y); }
+
             protected void paint(Graphics g) {
                 g.setColor(mau);
                 g.fillRect(0, 0, getWidth(), getHeight());
             }
         });
+        am();
+        // Có game chạy cả ván ngay trong hàm mở: phím vẫn phải tới được game.
+        while (getAppProperty("Chan") != null) {
+            try { Thread.sleep(100); } catch (InterruptedException e) { return; }
+        }
+    }
+
+    /** Máy chủ của CI không có loa: chỉ biết được phần âm thanh có bị rào chặn hay không. */
+    private static void am() {
+        try {
+            Manager.playTone(69, 200, 50);
+            Player may = Manager.createPlayer(Manager.TONE_DEVICE_LOCATOR);
+            may.realize();
+            ((ToneControl) may.getControl("ToneControl")).setSequence(new byte[] {ToneControl.VERSION, 1, 69, 8});
+            may.start();
+            System.out.println("AM trang thai " + may.getState());
+        } catch (Throwable e) {
+            System.out.println("AM loi " + e);
+        }
     }
 
     protected void pauseApp() { }

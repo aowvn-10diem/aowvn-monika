@@ -24,6 +24,8 @@ on:
       - 'app/src/main/java/vn/aow/monika/library/GameName.kt'
       - 'app/src/main/java/vn/aow/monika/library/NdsBanner.kt'
       - 'app/src/main/java/vn/aow/monika/util/PercentText.kt'
+      - 'app/src/main/java/vn/aow/monika/config/J2meScreenConfig.kt'
+      - 'app/src/main/java/vn/aow/monika/runner/J2meScreen.kt'
       - 'app/src/main/java/vn/aow/monika/config/SaveTransferConfig.kt'
       - 'app/src/main/java/vn/aow/monika/library/ConsoleSaveFormats.kt'
       - 'app/src/main/java/vn/aow/monika/library/SaveFormats.kt'
@@ -117,11 +119,11 @@ jobs:
           # Thư mục tạm có dấu như máy của người dùng tên có dấu: thư viện gọi hàm Windows giải nén tệp vào đây.
           $env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force 'D:\Người dùng\Bình Minh\Tạm').FullName
           pc\dong-goi\kiem-cua-so.ps1 -App 'D:\Máy tính\Monika thử' -DuLieu 'D:\Người dùng\Bình Minh' -Rom 'D:\thu\rom' -Ra "$PWD\pc\build\tu-kiem\cua-so"
-      - name: Phép thử game Java (V216), không vào gói phát hành
-        if: github.workflow == 'Monika PC' # release-pc.yml gọi lại quy trình này thì bỏ qua
+      - name: Chơi thử game Java (V216), kiểm phím, save, báo lỗi và rào an toàn
+        if: github.workflow == 'Monika PC' # trình chạy chưa vào gói phát hành nên release-pc.yml bỏ qua bước này
         run: |
           python pc/dong-goi/dung-freej2me.py
-          python pc/dong-goi/kiem-java.py pc/build/tu-kiem/java "D:\Máy tính\Monika thử\MonikaPC.exe"
+          python pc/dong-goi/kiem-java.py pc/build/tu-kiem/java "D:\Máy tính\Monika thử\app\resources" "D:\Máy tính\Monika thử\MonikaPC.exe"
       - name: Dựng bộ cài, cài, nâng cấp rồi gỡ như người dùng
         shell: pwsh
         run: |

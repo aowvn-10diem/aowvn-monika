@@ -38,8 +38,9 @@ import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
     if (args.firstOrNull() == "--tu-kiem") exitProcess(selfCheck(File(args[1]), File(args[2]), File(args[3])))
-    // Phép thử V216, chưa có nút nào trong app gọi: --choi-java <trình chạy.jar> <game.jar> <thư mục dữ liệu> [rộng cao phóng]
-    if (args.firstOrNull() == "--choi-java") return runJavaGame(File(args[1]), File(args[2]), File(args[3]), args.drop(4))
+    if (args.firstOrNull() == "--tu-kiem-java") exitProcess(selfCheckJava(File(args[1]), File(args[2]), "tay-cam" in args))
+    // JavaPlayer gọi, ở tiến trình riêng: <trình chạy.jar> <game.jar> <thư mục dữ liệu> <rộng> <cao>
+    if (args.firstOrNull() == "--choi-java") return runJavaGame(File(args[1]), File(args[2]), File(args[3]), args[4].toInt(), args[5].toInt())
     app()
 }
 
@@ -62,6 +63,17 @@ private fun selfCheck(games: File, out: File, config: File): Int {
     File(out, "ban-moi.txt").writeText(UpdateCheck.selfCheck(config))
     File(out, "ket-qua.tsv").writeText(report.joinToString("\n", postfix = "\n"))
     return if (found.isNotEmpty() && report.all { "\tPlayed\t" in it && it.endsWith("true") }) 0 else 1
+}
+
+/** CI gọi (kiem-java.py): mở lần lượt từng game Java bằng đúng đường của Thư viện; [pad] thì đóng giả tay cầm bấm lần lượt mọi nút. */
+private fun selfCheckJava(games: File, out: File, pad: Boolean): Int {
+    val data = PcData()
+    val buttons = Pad.entries.map { PadState(it.mask, 0, 0, if (it == Pad.LT) 255 else 0, if (it == Pad.RT) 255 else 0) }
+    val steps = generateSequence(0) { it + 1 }.map { if (it % 20 < 10) buttons[it / 20 % buttons.size] else PadState(0, 0, 0) }.iterator()
+    val retroArch = RetroArch(data = data, java = if (pad) JavaPlayer(data, pad = { port -> if (port == 0) steps.next() else null }) else JavaPlayer(data))
+    val found = GameScanner.scan(games).sortedBy { it.file.path }
+    out.writeText(found.joinToString("") { "${it.system.id}\t${it.file.name}\t${retroArch.play(it, found)}\t${retroArch.slots.filesOf(it)}\n" })
+    return 0
 }
 
 private val FRAMES = listOf("--max-frames=300")

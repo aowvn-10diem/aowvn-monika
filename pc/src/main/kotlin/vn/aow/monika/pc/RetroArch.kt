@@ -5,14 +5,16 @@ import vn.aow.monika.library.NdsContent
 import vn.aow.monika.library.SaveTransferException
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
 import kotlin.concurrent.withLock
 
-/** Chạy game bằng RetroArch đóng kèm, như một chương trình riêng. */
+/** Chạy game như một chương trình riêng: bằng RetroArch đóng kèm, còn game Java thì qua [JavaPlayer]. */
 class RetroArch(
     private val home: File = File(System.getProperty("compose.application.resources.dir") ?: "build/kem-theo/windows", "retroarch"),
     private val data: PcData,
+    private val java: JavaPlayer = JavaPlayer(data),
 ) {
     private val exe = File(home, "retroarch.exe")
 
@@ -50,18 +52,21 @@ class RetroArch(
 
     private fun start(game: PcGame, library: List<PcGame>, extraArgs: List<String>): Result {
         val core = File(home, "cores/${game.system.core}_libretro.dll")
-        if (!exe.isFile || !core.isFile) return Result.Failed("Thiếu tệp của Monika PC. Hãy giải nén lại toàn bộ tệp .zip rồi mở lại.")
+        if (if (game.system.isJava) !JavaPlayer.RUNNER.isFile else !exe.isFile || !core.isFile) return Result.Failed("Thiếu tệp của Monika PC. Hãy giải nén lại toàn bộ tệp .zip rồi mở lại.")
         if (!game.file.isFile) return Result.Failed("Không còn thấy tệp game: ${game.file.name}. Bấm Quét lại.")
         val rom = runCatching { romFile(game) }.getOrElse { return Result.Failed("Không giải nén được game: ${it.message}") }
+        if (game.system.isJava) java.problem(rom)?.let { return Result.Failed(it) }
         missingDiscFiles(rom)?.let { return Result.Failed(it) }
         if (game.system.core == NdsContent.CORE) NdsContent.inspect(rom)?.let { return Result.Failed(it.message) }
 
         // Không ghi được sổ save thì dừng, không mở game rồi ghi đè save của game khác.
-        val slot = runCatching { slots.slotOf(game, library) }.getOrElse { return Result.Failed("Không chuẩn bị được chỗ lưu save: ${it.message}") }
-        writeConfigs(slot)
+        val noSaves = { e: Throwable -> Result.Failed("Không chuẩn bị được chỗ lưu save: ${e.message}") }
+        val slot = runCatching { slots.slotOf(game, library) }.getOrElse { return noSaves(it) }
         // Hỏng ở đây không ảnh hưởng ván đang chơi; lần mở sau tính lại.
         thread(isDaemon = true, name = "bam-game") { runCatching { slots.remember(game) } }
         val out = File(data.logs, "lan-choi-cuoi.txt")
+        if (game.system.isJava) return java.play(game, rom, runCatching { slots.javaDir(game, library).also { Files.createDirectories(it.toPath()) } }.getOrElse { return noSaves(it) }, out)
+        writeConfigs(slot)
         val code = runCatching {
             ProcessBuilder(command(core, rom, extraArgs)).directory(home).redirectErrorStream(true).redirectOutput(out).start().waitFor()
         }.getOrElse { return Result.Failed("Không mở được RetroArch: ${it.message}") }
