@@ -42,7 +42,7 @@ Game Java nhiều người chơi, Bluetooth, tin nhắn, camera, cảm biến. C
 - [x] Đường dẫn có dấu (app, tệp game, thư mục save) vẫn chạy.
 - [x] Save nằm trong `%LOCALAPPDATA%\AowVN Monika PC\save`, thay bản app không mất; hai game trùng tên không chung save.
 - [x] Game hỏng, hoặc rào không dựng được, thì báo lỗi rõ bằng tiếng Việt, không chạy game, không đứng im.
-- [ ] Mã nguồn đúng commit đã đóng kèm được ghi link, kèm tệp giấy phép.
+- [x] Mã nguồn đúng commit đã đóng kèm được ghi link, kèm tệp giấy phép.
 - [x] Game `.jar` không đọc, ghi được tệp ngoài thư mục của nó, không mở chương trình, không vào mạng (mục 8).
 - [ ] Sếp chơi thử ít nhất 3 game Java thật, trong đó 1 game 3D.
 
@@ -53,7 +53,7 @@ Bản Play: `không`. Config: dùng hệ `java` có sẵn, đọc `extensions`, 
 | # | Phạm vi | Phụ thuộc | PR |
 |---|---|---|---|
 | 1 | Dựng FreeJ2ME-Plus từ commit đã ghim, MIDlet thử tự viết, chạy thật trên CI; đo dung lượng, kiểm cách ly | — | #952 |
-| 2 | Hệ `java` trong Thư viện: quét `.jar`, mở game, cỡ màn, phím và tay cầm, chỗ lưu save | 1 đạt | |
+| 2 | Hệ `java` trong Thư viện: quét `.jar`, mở game, cỡ màn, phím và tay cầm, chỗ lưu save | 1 đạt | #953 |
 | 3 | Giấy phép, hướng dẫn, báo lỗi, đưa vào bộ cài; sửa theo game sếp thử | 2 | |
 
 ### 7. Rủi ro
@@ -100,3 +100,9 @@ Bản Play: `không`. Config: dùng hệ `java` có sẵn, đọc `extensions`, 
 - Tay cầm thật: chỉ thử từ chỗ Monika nhận trạng thái nút trở đi [CHƯA KIỂM].
 
 **Còn thiếu:** game chỉ khai báo trong `.jad`, game DoJa của Nhật và game cần bảng mã Nhật, Hàn thì chưa mở được, Monika báo rõ. Save Java chưa chuyển được giữa điện thoại và máy tính.
+
+### 10. PR 3: vào bộ cài, Monika PC 0.1.3
+- `dung-freej2me.py` đặt trình chạy vào `resources/java` và giấy phép vào `resources/giay-phep/freej2me`: link mã nguồn đúng commit, toàn văn GPLv3 kèm ASM, MIT của phần 3D, JLayer (LGPL 2.0), Apache-2.0, và `SUA-DOI.txt` sinh thẳng từ danh sách dòng đã sửa.
+- `phat-hanh.py` từ chối gói thiếu trình chạy, thiếu `SUA-DOI.txt` hoặc thiếu tham số cho phép dựng rào.
+- Bước chơi thử game Java nay chạy cả khi `release-pc.yml` dựng bản phát hành: rào thủng thì không có bản nháp.
+- Còn chờ sếp chơi thử game thật (mục 4, dòng cuối); lỗi tìm ra sẽ sửa ở PR riêng.

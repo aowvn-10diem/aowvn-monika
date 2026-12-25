@@ -25,8 +25,9 @@ class PcTest {
     @Test fun everySystemHasItsCorePackaged() {
         val packaged = Regex("""CORES = \(([^)]*)\)""").find(File("dong-goi/chuan-bi-retroarch.py").readText())!!.groupValues[1]
         val cores = Regex("\"(\\w+)\"").findAll(packaged).map { it.groupValues[1] }.toSet()
-        assertEquals(cores, PcCatalog.systems.map { it.core }.toSet())
-        assertEquals(12, PcCatalog.systems.size)
+        val systems = PcCatalog.systems(java = false)
+        assertEquals(cores, systems.map { it.core }.toSet())
+        assertEquals(12, systems.size)
     }
 
     @Test fun famicomDisksAreLeftOutBecauseTheyNeedABios() {

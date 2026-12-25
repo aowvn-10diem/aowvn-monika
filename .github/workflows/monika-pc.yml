@@ -61,10 +61,11 @@ jobs:
         with:
           path: pc/build/tai-ve
           key: retroarch-${{ hashFiles('pc/dong-goi/chuan-bi-retroarch.py') }}
-      - name: Tải RetroArch và lõi đã ghim, tạo game thử
+      - name: Tải RetroArch và lõi đã ghim, dựng trình chạy game Java, tạo game thử
         run: |
           python -m pip install --quiet pillow==11.3.0
           python pc/dong-goi/chuan-bi-retroarch.py
+          python pc/dong-goi/dung-freej2me.py
           python pc/dong-goi/tao-rom-thu.py pc/build/rom-thu
       - name: Lấy config đã ký đang dùng thật
         shell: bash
@@ -120,9 +121,7 @@ jobs:
           $env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force 'D:\Người dùng\Bình Minh\Tạm').FullName
           pc\dong-goi\kiem-cua-so.ps1 -App 'D:\Máy tính\Monika thử' -DuLieu 'D:\Người dùng\Bình Minh' -Rom 'D:\thu\rom' -Ra "$PWD\pc\build\tu-kiem\cua-so"
       - name: Chơi thử game Java (V216), kiểm phím, save, báo lỗi và rào an toàn
-        if: github.workflow == 'Monika PC' # trình chạy chưa vào gói phát hành nên release-pc.yml bỏ qua bước này
         run: |
-          python pc/dong-goi/dung-freej2me.py
           python pc/dong-goi/kiem-java.py pc/build/tu-kiem/java "D:\Máy tính\Monika thử\app\resources" "D:\Máy tính\Monika thử\MonikaPC.exe"
       - name: Dựng bộ cài, cài, nâng cấp rồi gỡ như người dùng
         shell: pwsh
