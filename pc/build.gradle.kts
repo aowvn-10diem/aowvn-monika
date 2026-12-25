@@ -90,9 +90,9 @@ tasks.test {
     systemProperty("anhChup", layout.buildDirectory.file("anh-chup").get().asFile.path)
 }
 
-/** Phiên bản của gói PC, riêng với app Android. Phát hành bản mới thì tăng cả hai; mã là số mà `pcApp` trong config so với. */
-val tenPhienBan = "0.1.1"
-val maPhienBan = 2
+/** Phiên bản của gói PC, riêng với app Android. Phát hành bản mới thì tăng cả hai và thêm mục trong dong-goi/co-gi-moi.md; mã là số mà `pcApp` trong config so với. */
+val tenPhienBan = "0.1.2"
+val maPhienBan = 3
 
 compose.desktop.application {
     mainClass = "vn.aow.monika.pc.MainKt"
