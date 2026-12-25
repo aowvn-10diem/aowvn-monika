@@ -3,10 +3,16 @@
 package vn.aow.monika.pc
 
 import java.awt.AWTPermission
+import java.awt.GraphicsEnvironment
+import java.awt.KeyEventDispatcher
+import java.awt.KeyboardFocusManager
+import java.awt.event.KeyEvent
+import java.awt.event.WindowEvent
 import java.awt.image.BufferedImage
 import java.io.File
 import java.io.FilePermission
 import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Method
 import java.lang.reflect.ReflectPermission
 import java.net.InetAddress
 import java.net.URLClassLoader
@@ -20,6 +26,9 @@ import java.security.ProtectionDomain
 import java.util.PropertyPermission
 import javax.imageio.ImageIO
 import javax.sound.sampled.AudioPermission
+import javax.swing.SwingUtilities
+import kotlin.concurrent.thread
+import kotlin.system.exitProcess
 
 /**
  * Chạy một game Java (J2ME) bằng FreeJ2ME-Plus trong tiến trình riêng, có rào (V216). Thư mục hiện hành của tiến trình phải là
@@ -27,7 +36,22 @@ import javax.sound.sampled.AudioPermission
  *
  * Trình chạy cũng bị rào như game chứ không được tin: nếu nó được đọc cả máy thì game chỉ cần đổi một biến của nó để nhờ đọc hộ.
  */
-internal fun runJavaGame(runner: File, game: File, data: File, screen: List<String>) {
+internal fun runJavaGame(runner: File, game: File, data: File, width: Int, height: Int) {
+    // Không để lỗi thoát ra khỏi main: tệp .exe sẽ hiện hộp thoại tiếng Anh và đứng chờ. Monika đọc mã thoát rồi báo bằng tiếng Việt.
+    fun stop(code: Int, e: Throwable): Nothing {
+        e.printStackTrace()
+        exitProcess(code)
+    }
+    val main = try { fence(runner, game, data) } catch (e: Throwable) { stop(JavaPlayer.NO_FENCE, e) }
+    try {
+        play(main, game, width, height)
+    } catch (e: Throwable) {
+        stop(JavaPlayer.NOT_LOADED, e)
+    }
+}
+
+/** Dựng rào rồi trả về hàm mở của trình chạy. */
+private fun fence(runner: File, game: File, data: File): Method {
     val home = data.canonicalFile
     check(File("").absoluteFile.canonicalFile == home) { "Thư mục hiện hành phải là thư mục dữ liệu của game" }
     check(!game.canonicalPath.startsWith(home.path + File.separator)) { "Tệp game không được nằm trong thư mục ghi được" }
@@ -49,12 +73,60 @@ internal fun runJavaGame(runner: File, game: File, data: File, screen: List<Stri
     System.setSecurityManager(guard)
     check(System.getSecurityManager() is JavaGameGuard) { "Không dựng được rào" }
 
+    return main
+}
+
+private fun play(main: Method, game: File, width: Int, height: Int) {
+    val room = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+    val scale = minOf((room.width - 20) / width, (room.height - 80) / height).coerceAtLeast(1) // chừa thanh tiêu đề và thanh lệnh
+    KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(JavaKeys())
+    val state = main.declaringClass.classLoader.run { loadClass("org.recompile.mobile.Mobile").getField("midlet") to loadClass("org.recompile.mobile.MobilePlatform").getField("appTerminated") }
+    fun running() = state.first.get(null) != null
+    fun ended() = state.second.getBoolean(null)
+    running(); ended() // nạp hai lớp này ở đây: hai luồng cùng nạp lần đầu thì có thể chờ nhau mãi
+    // Người chơi chọn Thoát trong game thì trình chạy chỉ hiện dòng "APP TERMINATED!": đóng luôn để về Thư viện.
+    thread(isDaemon = true, name = "cho-thoat") {
+        while (!ended()) Thread.sleep(300)
+        Thread.sleep(500) // game có thể còn đang ghi save
+        exitProcess(0)
+    }
     // Trình chạy giải mã tham số kiểu URL nên hai dấu này phải viết thành mã.
     val path = game.canonicalPath.replace("%", "%25").replace("+", "%2B")
     try {
-        main.invoke(null, arrayOf(path, "0") + screen)
+        main.invoke(null, arrayOf(path, "0", "$width", "$height", "$scale"))
     } catch (e: InvocationTargetException) {
         throw e.targetException
+    }
+    // Game không nạp được thì trình chạy chỉ ghi nhật ký rồi đứng im, thường không có cửa sổ nào. Luồng "MIDlet" là luồng mở game.
+    while (!running() && !ended() && Thread.getAllStackTraces().keys.any { it.name == "MIDlet" }) Thread.sleep(100)
+    check(running() || ended()) { "Trình chạy không nạp được game" }
+}
+
+/**
+ * Trình chạy chỉ nhận phím số ở bàn phím số, xếp theo vị trí trên điện thoại (phím 7 của máy tính là phím 1). Bàn phím nhỏ không có
+ * cụm đó, nên hàng số phía trên cũng dùng được, đúng theo số ghi trên phím.
+ */
+internal class JavaKeys(private val now: () -> Long = System::currentTimeMillis) : KeyEventDispatcher {
+    private var escapedAt = 0L
+
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        if (e.id != KeyEvent.KEY_PRESSED && e.id != KeyEvent.KEY_RELEASED) return false
+        when (val key = e.keyCode) {
+            KeyEvent.VK_0 -> e.keyCode = KeyEvent.VK_NUMPAD0
+            in KeyEvent.VK_1..KeyEvent.VK_9 -> e.keyCode = KeyEvent.VK_NUMPAD0 + PHONE[key - KeyEvent.VK_1]
+            KeyEvent.VK_BACK_SPACE -> e.keyCode = KeyEvent.VK_A
+            KeyEvent.VK_ESCAPE -> if (e.id == KeyEvent.KEY_RELEASED) {
+                // Như các hệ khác: bấm hai lần mới thoát, đóng đúng cách như bấm nút đóng cửa sổ.
+                if (now() - escapedAt < 2_000) SwingUtilities.getWindowAncestor(e.component)?.let { it.dispatchEvent(WindowEvent(it, WindowEvent.WINDOW_CLOSING)) }
+                escapedAt = now()
+            }
+        }
+        return false
+    }
+
+    internal companion object {
+        /** Phím 1 đến 9 của điện thoại nằm ở phím nào của bàn phím số. */
+        val PHONE = intArrayOf(7, 8, 9, 4, 5, 6, 1, 2, 3)
     }
 }
 

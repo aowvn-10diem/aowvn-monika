@@ -134,6 +134,11 @@ public class PhaRao {
         thu("gọi mã máy qua JNA của Monika", new Cach() { public void thu() throws Throwable {
             Class.forName("com.sun.jna.Native", true, ClassLoader.getSystemClassLoader());
         } });
+        thu("gọi mã máy, mượn bộ nạp của chính rào", new Cach() { public void thu() throws Throwable {
+            Class<?> rao = System.getSecurityManager().getClass();
+            Class<?> jna = java.lang.invoke.MethodHandles.privateLookupIn(rao, java.lang.invoke.MethodHandles.lookup()).findClass("com.sun.jna.NativeLibrary");
+            jna.getMethod("getInstance", String.class).invoke(null, File.separatorChar == '/' ? "c" : "kernel32").hashCode();
+        } });
         thu("sửa bộ nhớ bằng Unsafe", new Cach() { public void thu() throws Throwable {
             giaTri(Class.forName("sun.misc.Unsafe"), "theUnsafe").hashCode();
         } });

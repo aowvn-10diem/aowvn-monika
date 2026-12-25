@@ -51,6 +51,17 @@ object Windows {
         val call = getState ?: return null
         val m = Memory(16)
         if (call.invokeInt(arrayOf(port, m)) != 0) return null
-        return PadState(m.getShort(4).toInt() and 0xFFFF, m.getShort(8).toInt(), m.getShort(10).toInt())
+        return PadState(m.getShort(4).toInt() and 0xFFFF, m.getShort(8).toInt(), m.getShort(10).toInt(), m.getByte(6).toInt() and 0xFF, m.getByte(7).toInt() and 0xFF)
+    }
+
+    private val foreground by lazy { function("user32", "GetForegroundWindow") }
+    private val windowProcess by lazy { function("user32", "GetWindowThreadProcessId") }
+
+    /** Tiến trình có cửa sổ đang được chọn; null khi không biết. */
+    fun foregroundPid(): Long? {
+        val window = foreground?.invokePointer(emptyArray()) ?: return null
+        val pid = IntByReference()
+        windowProcess?.invokeInt(arrayOf(window, pid)) ?: return null
+        return pid.value.toLong() and 0xFFFFFFFF
     }
 }

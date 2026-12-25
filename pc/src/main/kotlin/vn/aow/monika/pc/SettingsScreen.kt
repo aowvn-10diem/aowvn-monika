@@ -84,6 +84,26 @@ private val IN_APP = listOf(
     "F11" to "Toàn màn hình, bấm Esc để thoát",
 )
 
+private val IN_JAVA_GAME = listOf(
+    "Mũi tên" to "Di chuyển",
+    "Enter" to "Nút giữa (chọn, bắn)",
+    "Q, W" to "Phím mềm trái, phải ở hai góc màn hình",
+    "0 đến 9" to "Phím số của điện thoại",
+    "E, R" to "Phím *, phím #",
+    "Backspace" to "Phím C (xóa)",
+    "Chuột" to "Chạm màn hình",
+    "+, -" to "Phóng to, thu nhỏ cửa sổ",
+    "Esc hai lần" to "Thoát game",
+)
+
+private val JAVA_PAD = listOf(
+    "Cần trái, nút hướng" to "Di chuyển",
+    "A" to "Nút giữa (chọn, bắn)",
+    "Back, Start" to "Phím mềm trái, phải",
+    "LB, RB, X, Y, B" to "Phím 1, 3, 7, 9, 0",
+    "LT, RT" to "Phím *, phím #",
+)
+
 private val PAD = listOf(
     "Cần trái, nút hướng" to "Di chuyển khung chọn",
     "A, B" to "Mở, quay lại",
@@ -96,6 +116,10 @@ fun KeysScreen() = ScrollPage("Phím bấm") {
     KeyTable("Trong game", IN_GAME)
     KeyTable("Trong Monika", IN_APP)
     KeyTable("Tay cầm kiểu Xbox", PAD)
+    if (PcCatalog.systems.any { it.isJava }) {
+        KeyTable("Trong game Java", IN_JAVA_GAME)
+        KeyTable("Tay cầm trong game Java", JAVA_PAD)
+    }
 }
 
 @Composable

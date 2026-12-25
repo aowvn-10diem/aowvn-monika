@@ -58,6 +58,7 @@ class SaveSlots(private val data: PcData) {
         val book = synchronized(this) { load() }
         val own = book.find { it.path == game.file.absolutePath }
         if (own == null && book.any { it.name == game.saveName && it.slot.isEmpty() && File(it.path).isFile }) return emptyList()
+        if (game.system.isJava) return listOfNotNull(javaSaves(File(data.saves, own?.slot.orEmpty()), game.saveName))
         return listOf(data.saves, data.states).flatMap { root -> filesOf(game.saveName, File(File(root, own?.slot.orEmpty()), game.system.coreFolder)) }.sortedByDescending { it.lastModified() }
     }
 
@@ -67,6 +68,15 @@ class SaveSlots(private val data: PcData) {
     /** Đúng tệp mà RetroArch sẽ đọc ở lần chơi tới, dù đã có hay chưa. */
     fun ramFile(game: PcGame, library: List<PcGame>) =
         File(File(File(data.saves, slotOf(game, library)), game.system.coreFolder), "${game.file.nameWithoutExtension}.srm")
+
+    /** Thư mục riêng của một game Java; mọi thứ game ghi đều nằm trong đó. */
+    fun javaDir(game: PcGame, library: List<PcGame>) = File(File(File(data.saves, slotOf(game, library)), game.system.coreFolder), game.saveFolder)
+
+    /** Một game Java có thể chia save ra nhiều kho: lấy kho ghi sau cùng. */
+    private fun javaSaves(root: File, name: String): File? =
+        javaDirs(root, name).flatMap { File(it, "rms").walk() }.filter { it.isFile && it.extension == "rms" }.maxByOrNull { it.lastModified() }
+
+    private fun javaDirs(root: File, name: String) = File(root, JavaPlayer.FOLDER).listFiles { f -> f.isDirectory && f.name.equals(name, ignoreCase = true) }.orEmpty().toList()
 
     /** Tên save là tên game, rồi tới dấu chấm: Zelda.srm, Zelda.state1, Zelda.state.png. */
     private fun filesOf(name: String, dir: File) = dir.listFiles { f -> f.isFile && f.name.lowercase().startsWith("$name.") }.orEmpty().toList()
@@ -99,8 +109,17 @@ class SaveSlots(private val data: PcData) {
                 if (!target.exists()) it.copyTo(target)
             }
         }
+        for (dir in javaDirs(File(data.saves, from), name)) {
+            dir.copyRecursively(File(File(data.saves, to), "${JavaPlayer.FOLDER}/${dir.name}")) { _, e -> if (e is FileAlreadyExistsException) OnErrorAction.SKIP else throw e }
+        }
     }
 
     /** Windows không phân biệt chữ hoa, chữ thường trong tên tệp. */
-    private val PcGame.saveName get() = file.nameWithoutExtension.lowercase()
+    private val PcGame.saveName get() = (if (system.isJava) saveFolder else file.nameWithoutExtension).lowercase()
+
+    /**
+     * Tên thư mục save của game Java. Windows bỏ dấu chấm, dấu cách ở cuối tên, không mở chương trình trong thư mục quá sâu, và rào
+     * không cho ghi vào đường dẫn có ".dll". Hai game ra cùng một tên thì được xếp chỗ riêng như hai game trùng tên.
+     */
+    private val PcGame.saveFolder get() = file.nameWithoutExtension.replace('.', '_').take(60).trimEnd { it == ' ' || it.isHighSurrogate() }.ifEmpty { "game" }
 }

@@ -4,24 +4,32 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** Nút tay cầm dùng trong giao diện. Trong game thì RetroArch tự đọc tay cầm. */
+/** Nút tay cầm dùng trong giao diện. Trong game thì RetroArch tự đọc tay cầm, trừ game Java ([JavaPad]). */
 enum class Pad(internal val mask: Int) {
-    UP(0x0001), DOWN(0x0002), LEFT(0x0004), RIGHT(0x0008), LB(0x0100), RB(0x0200), A(0x1000), B(0x2000);
+    UP(0x0001), DOWN(0x0002), LEFT(0x0004), RIGHT(0x0008), LB(0x0100), RB(0x0200), A(0x1000), B(0x2000),
+
+    /** Chỉ dùng trong game Java. */
+    X(0x4000), Y(0x8000), START(0x0010), BACK(0x0020), LT(0), RT(0);
 
     val isDirection get() = this <= RIGHT
 }
 
-/** @param buttons bit theo XInput. @param x, y cần trái, từ -32768 tới 32767, y dương là lên. */
-data class PadState(val buttons: Int, val x: Int, val y: Int) {
+/** @param buttons bit theo XInput. @param x, y cần trái, từ -32768 tới 32767, y dương là lên. @param lt, rt cò, từ 0 tới 255. */
+data class PadState(val buttons: Int, val x: Int, val y: Int, val lt: Int = 0, val rt: Int = 0) {
     val held: Set<Pad> get() = buildSet {
         Pad.entries.filterTo(this) { buttons and it.mask != 0 }
         if (y > STICK) add(Pad.UP)
         if (y < -STICK) add(Pad.DOWN)
         if (x < -STICK) add(Pad.LEFT)
         if (x > STICK) add(Pad.RIGHT)
+        if (lt > TRIGGER) add(Pad.LT)
+        if (rt > TRIGGER) add(Pad.RT)
     }
 
-    private companion object { const val STICK = 18_000 }
+    private companion object {
+        const val STICK = 18_000
+        const val TRIGGER = 60
+    }
 }
 
 /** Đổi trạng thái giữ nút thành từng lần bấm; giữ hướng thì lặp lại như bàn phím. */
