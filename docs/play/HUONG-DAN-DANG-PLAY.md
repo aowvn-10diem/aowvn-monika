@@ -30,7 +30,7 @@ Tài liệu cho sếp, bấm theo từng bước. **Google giữ khóa ký app.*
 
 ## Bước 1. Lấy tệp AAB đã ký
 
-AAB dựng bằng workflow `bundle-play.yml` (chạy tay trên `main`). Bật ô **ky** thì một job riêng, trên máy sạch, ký AAB bằng khóa GitHub sẵn có và dùng khóa đó làm **khóa tải lên** (upload key). Sếp không phải cài gì trên máy mình. PM chặn gửi Google Play tới khi bản Play kèm đủ toàn văn giấy phép; luôn dùng lượt mới nhất có dấu xanh sau khi PM báo hết chặn.
+AAB dựng bằng workflow `bundle-play.yml` (chạy tay trên `main`). Bật ô **ky** thì một job riêng, trên máy sạch, ký AAB bằng khóa GitHub sẵn có và dùng khóa đó làm **khóa tải lên** (upload key). Sếp không phải cài gì trên máy mình. Bản Play đã kèm đủ toàn văn giấy phép; luôn dùng lượt mới nhất có dấu xanh (hiện là `51692192636`, bản 0.8.32, ngày 25/12/2026).
 
 1. Mở [workflow dựng AAB](https://github.com/aowvn-10diem/aowvn-monika/actions/workflows/bundle-play.yml).
 2. Bấm **Run workflow** → nhánh `main`. Ô **ref** để trống; ô **module_loi** để bật; **bật ô ky**. → **Run workflow**.
