@@ -1,9 +1,9 @@
 # V216 — Game Java (J2ME) trên Monika PC
 
 - Người làm: luồng "Lên kế hoạch Monika bản PC"
-- Trạng thái: Nháp, mới khảo sát (25/12/2026), chờ PM chốt. Chưa viết mã.
+- Trạng thái: PR 1 (phép thử) đạt trên Windows, 25/12/2026. PM chốt [A138]: chỉ làm PR 1, PR 2 và 3 chờ giao.
 
-**Đề xuất: đóng kèm FreeJ2ME-Plus, chạy như chương trình riêng giống RetroArch, 3 PR, thêm khoảng 3–5 MB [ƯỚC LƯỢNG].** Không chuyển `j2me/` sang PC. PR 1 là phép thử: không đạt thì dừng ở đó.
+**Đề xuất: đóng kèm FreeJ2ME-Plus, chạy như chương trình riêng giống RetroArch, 3 PR, thêm 1,6 MB (đo ở PR 1).** Không chuyển `j2me/` sang PC. PR 1 là phép thử: không đạt thì dừng ở đó.
 
 ### 1. Mục tiêu
 Người chơi bỏ tệp `.jar` vào thư mục game, thấy game trong Thư viện, bấm là chơi bằng bàn phím hoặc tay cầm, thoát rồi mở lại vẫn còn save.
@@ -33,17 +33,17 @@ Game Java nhiều người chơi, Bluetooth, tin nhắn, camera, cảm biến. C
 | KEmulator nnmod | chưa tìm thấy giấy phép | không dùng | Không rõ giấy phép thì không được đóng kèm |
 | Chuyển `j2me/` sang PC | Apache-2.0 | có | Phải viết lại phần hình, phím, âm thanh và dựng lại 3D; ước lượng từ 8 PR |
 
-**Cách ghép.** Lõi libretro của FreeJ2ME-Plus chỉ là vỏ: nó gọi `javaw` có sẵn trên máy, mà người chơi thường không có Java. RetroArch 1.22.2 đang đóng kèm cũng không có lõi này. Vì vậy Monika mở thẳng bản cửa sổ (AWT) của FreeJ2ME-Plus bằng bộ Java đã nằm trong gói, ở một tiến trình riêng. Bộ Java đó có sẵn `java.desktop` nên không cần thêm module [CHƯA KIỂM bằng cách chạy thật].
+**Cách ghép.** Lõi libretro của FreeJ2ME-Plus chỉ là vỏ: nó gọi `javaw` có sẵn trên máy, mà người chơi thường không có Java. RetroArch 1.22.2 đang đóng kèm cũng không có lõi này. Vì vậy Monika mở thẳng bản cửa sổ (AWT) của FreeJ2ME-Plus bằng bộ Java đã nằm trong gói, ở một tiến trình riêng. Bộ Java đó có sẵn `java.desktop` nên không cần thêm module (PR 1 đã chạy thật bằng `MonikaPC.exe`).
 
-**Dung lượng.** Bản FreeJ2ME gốc nén 2,8 MB (SourceForge). Bản Plus chưa đo; PR 1 ghi số thật. Bộ cài hiện là 105 MB.
+**Dung lượng.** `freej2me.jar` dựng từ mã đã ghim nặng 1.583.667 byte. Bộ cài hiện là 105 MB.
 
 ### 4. Tiêu chí đạt
-- [ ] PR 1: CI Windows mở một MIDlet tự viết bằng đúng tệp `.exe`, ảnh chụp đúng màu; MIDlet ghi RMS, chạy lần hai đọc lại được.
-- [ ] Đường dẫn và tên người dùng Windows có dấu vẫn chạy.
+- [x] PR 1: CI Windows mở một MIDlet tự viết bằng đúng tệp `.exe`, ảnh chụp đúng màu; MIDlet ghi RMS, chạy lần hai đọc lại được.
+- [x] Đường dẫn có dấu (app, tệp game, thư mục save) vẫn chạy.
 - [ ] Save nằm trong `%LOCALAPPDATA%\AowVN Monika PC\save`, thay bản app không mất; hai game trùng tên không chung save.
 - [ ] Game hỏng thì báo lỗi rõ, không đứng im.
 - [ ] Mã nguồn đúng commit đã đóng kèm được ghi link, kèm tệp giấy phép.
-- [ ] Game `.jar` không đọc, ghi được tệp ngoài thư mục của nó (mục 7).
+- [x] Game `.jar` không đọc, ghi được tệp ngoài thư mục của nó, không mở chương trình, không vào mạng (mục 8).
 - [ ] Sếp chơi thử ít nhất 3 game Java thật, trong đó 1 game 3D.
 
 ### 5. Bản Play và config
@@ -57,8 +57,27 @@ Bản Play: `không`. Config: dùng hệ `java` có sẵn, đọc `extensions`, 
 | 3 | Giấy phép, hướng dẫn, báo lỗi, đưa vào bộ cài; sửa theo game sếp thử | 2 | |
 
 ### 7. Rủi ro
-- **An toàn, quan trọng nhất.** Trên Android game Java bị hệ điều hành nhốt lại. Trên PC, `.jar` là mã chạy với đủ quyền của người dùng nếu trình chạy không chặn. PR 1 phải thử bằng một `.jar` cố đọc tệp ngoài và mở chương trình khác; chặn không được thì không phát hành.
+- **An toàn.** `.jar` là mã chạy với quyền của người dùng nếu không có rào. Rào và phần còn hở: mục 8.
 - **Tương thích.** Android dùng JL-Mod, PC dùng FreeJ2ME-Plus nên có game chạy bên này mà lỗi bên kia. Chưa thử game thật nào [CHƯA KIỂM].
 - **Save không dùng chung.** Hai trình chạy lưu RMS theo cách riêng, nên chưa có nút chuyển save cho Java. Làm bộ đổi định dạng là việc riêng, sau PR 3.
-- **Chưa xác nhận:** tệp LICENSE tại đúng commit sẽ ghim, tùy chọn dòng lệnh của bản AWT, độ trễ âm thanh. Kiểm ở PR 1.
+- **Chưa kiểm:** âm thanh, độ trễ, phím, tay cầm, game thật [CHƯA KIỂM].
 - Không gọi Worker, không đụng save của các hệ đang có.
+
+### 8. Kết quả PR 1
+**Trình chạy đã ghim:** FreeJ2ME-Plus 1.53, commit [`52b25f75`](https://github.com/TASEmulators/freej2me-plus/tree/52b25f75824d247c23e352625be45157bfe87620). Tệp LICENSE tại đúng commit đó: GPLv3 trở lên, kèm ObjectWeb ASM (kiểu BSD). Trong mã còn có JLayer (GNU Library GPL 2 trở lên), vài tệp MIT và Apache-2.0; PR 3 phải kèm đủ. Dựng trong CI bằng `pc/dong-goi/dung-freej2me.py`, sửa hai dòng ghi ở đầu tệp đó.
+
+**Rào** (`JavaGame.kt`), dựng trước khi nạp game; không dựng được thì không chạy:
+1. Quyền theo nguồn mã (SecurityManager của Java 21). Trình chạy cũng bị nhốt gần như game, vì game sửa được biến của nó để nhờ làm hộ.
+2. Chặn theo việc, không xét ai gọi: đọc ngoài các thư mục cần thiết, ghi ngoài thư mục dữ liệu, mở chương trình, mạng, nạp mã máy, để lại `.dll`, gỡ rào.
+
+**CI kiểm** bằng `kiem-java.py`: 34 cách phá trên Windows, chạy từ vị trí của game rồi từ vị trí của trình chạy đã bị chiếm, có cả lớp tự phong toàn quyền. Có rào: lọt 0, không dấu vết bên ngoài, máy chủ thử không nhận kết nối nào ([lượt chạy](https://github.com/aowvn-10diem/aowvn-monika/actions/runs/51758921402)). CI cũng chạy đúng game đó khi không rào và đòi các cách chính phải lọt, để biết bài thử là thật.
+
+**Còn hở, ghi để cân nhắc trước PR 2:**
+- SecurityManager bị bỏ từ JDK 24, nên phần này buộc gói PC ở lại JDK 21.
+- Đây là rào trong máy Java, không phải của Windows: lỗi của chính máy Java có thể vượt qua. Muốn thêm một lớp thì dùng AppContainer.
+- Game vẫn chiếm được CPU, RAM và ổ đĩa (ghi đầy thư mục của nó), và đọc được tên người dùng Windows, nhưng không có đường gửi đi.
+
+**PR 2 phải nhớ:**
+- Mở tiến trình với thư mục hiện hành là thư mục save của game và `JAVA_TOOL_OPTIONS=-Dfile.encoding=ISO_8859_1`; tệp game để ngoài thư mục đó.
+- Game Nhật, Hàn cần bảng mã khác: trình chạy muốn tự mở lại chính nó nhưng bị rào cấm, nên Monika phải chọn bảng mã trước.
+- Rào cấm đọc thư mục chứa game nên tệp `.jad` đi kèm bị bỏ qua. Tay cầm của trình chạy cần chương trình phụ, cũng bị cấm: Monika tự chuyển nút.
