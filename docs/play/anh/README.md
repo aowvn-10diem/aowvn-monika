@@ -2,7 +2,7 @@
 
 | Tệp | Dùng ở Play Console | Cỡ |
 |---|---|---|
-| `icon-512.png` | **Main store listing** → App icon | 512×512, PNG không trong suốt |
+| `icon-512.png` | **Main store listing** → App icon | 512×512, PNG 32-bit, nền đặc |
 | `anh-bia-1024x500.png` | **Main store listing** → Feature graphic | 1024×500, PNG không trong suốt |
 | `cua-hang-1` … `cua-hang-4` `.png` | **Main store listing** → Phone screenshots, đúng thứ tự số | 1080×1920, PNG không trong suốt |
 
