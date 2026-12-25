@@ -148,7 +148,7 @@ class CoversTest {
         val scene = ImageComposeScene(1120, 720, Density(1f)) {
             MonikaTheme(true) {
                 CompositionLocalProvider(LocalImages provides images, LocalCovers provides covers) {
-                    ShellFrame(shell) { LibraryScreen(LibraryState(listOf("D:\\Game"), listOf(emerald, fusion, unknown)), view, PlayLog(PcData(tmp.newFolder())), { emptyList() }, {}, {}, {}, {}) }
+                    ShellFrame(shell) { LibraryScreen(LibraryState(listOf("D:\\Game"), listOf(emerald, fusion, unknown)), view, PlayLog(PcData(tmp.newFolder())), { emptyList() }, { null }, {}, {}, {}, {}) }
                 }
             }
         }

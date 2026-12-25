@@ -4,11 +4,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.security.MessageDigest
 
 /**
  * RetroArch đặt tên save theo tên tệp game, nên hai tệp trùng tên ở hai thư mục (hoặc `Zelda.gba` và `Zelda.zip`) từng ghi đè
- * save của nhau. Ở đây game mở trước giữ chỗ save cũ, không đổi tên hay dời tệp nào; game trùng tên mở sau có thư mục riêng.
+ * save của nhau. RetroArch còn tự xếp save vào thư mục con mang tên lõi ([PcSystem.coreFolder]). Ở đây game mở trước giữ chỗ save cũ, không đổi tên hay dời tệp nào; game trùng tên mở sau có thư mục riêng.
  * Sổ nhớ cả mã SHA-256 của từng tệp, để đổi tên thư mục hay ổ rời đổi chữ (E: thành F:) thì game vẫn về đúng chỗ save của nó.
  */
 class SaveSlots(private val data: PcData) {
@@ -36,8 +35,8 @@ class SaveSlots(private val data: PcData) {
         }
 
         // Từ đây mới cần mã băm: game này trùng tên với game khác, hoặc chính là game cũ vừa bị dời chỗ.
-        val sha = sha256(game.file)
-        val known = book.map { if (it in same && it.sha256 == null && it.isUnchanged()) it.copy(sha256 = sha256(File(it.path))) else it }
+        val sha = sha256(game.file.inputStream())
+        val known = book.map { if (it in same && it.sha256 == null && it.isUnchanged()) it.copy(sha256 = sha256(File(it.path).inputStream())) else it }
         val gone = known.filter { it.name == name && it.size == game.file.length() && !File(it.path).isFile }
         val moved = gone.find { it.sha256 == sha } ?: gone.singleOrNull()?.takeIf { it.sha256 == null && same.size == 1 && !twins }
         if (moved != null) {
@@ -59,8 +58,15 @@ class SaveSlots(private val data: PcData) {
         val book = synchronized(this) { load() }
         val own = book.find { it.path == game.file.absolutePath }
         if (own == null && book.any { it.name == game.saveName && it.slot.isEmpty() && File(it.path).isFile }) return emptyList()
-        return listOf(data.saves, data.states).flatMap { root -> filesOf(game.saveName, File(root, own?.slot.orEmpty())) }.sortedByDescending { it.lastModified() }
+        return listOf(data.saves, data.states).flatMap { root -> filesOf(game.saveName, File(File(root, own?.slot.orEmpty()), game.system.coreFolder)) }.sortedByDescending { it.lastModified() }
     }
+
+    /** Save trong game đang có; null khi chưa có. */
+    fun ramOf(game: PcGame): File? = filesOf(game).find { it.name.equals("${game.file.nameWithoutExtension}.srm", ignoreCase = true) }
+
+    /** Đúng tệp mà RetroArch sẽ đọc ở lần chơi tới, dù đã có hay chưa. */
+    fun ramFile(game: PcGame, library: List<PcGame>) =
+        File(File(File(data.saves, slotOf(game, library)), game.system.coreFolder), "${game.file.nameWithoutExtension}.srm")
 
     /** Tên save là tên game, rồi tới dấu chấm: Zelda.srm, Zelda.state1, Zelda.state.png. */
     private fun filesOf(name: String, dir: File) = dir.listFiles { f -> f.isFile && f.name.lowercase().startsWith("$name.") }.orEmpty().toList()
@@ -70,7 +76,7 @@ class SaveSlots(private val data: PcData) {
         val path = game.file.absolutePath
         val old = synchronized(this) { load().find { it.path == path } } ?: return
         if (old.sha256 != null && old.isUnchanged()) return
-        val fresh = entry(game, old.slot, sha256(game.file))
+        val fresh = entry(game, old.slot, sha256(game.file.inputStream()))
         synchronized(this) { save(load().map { if (it.path == path) fresh.copy(slot = it.slot) else it }) }
     }
 
@@ -87,9 +93,9 @@ class SaveSlots(private val data: PcData) {
 
     /** Chép save và save nhanh của [name]; không bao giờ đè lên tệp đã có. */
     private fun copy(name: String, from: String, to: String) {
-        for (root in listOf(data.saves, data.states)) {
-            filesOf(name, File(root, from)).forEach {
-                val target = File(File(root, to).apply { mkdirs() }, it.name)
+        for (root in listOf(data.saves, data.states)) for (core in PcCatalog.CORE_FOLDERS.values) {
+            filesOf(name, File(File(root, from), core)).forEach {
+                val target = File(File(File(root, to), core).apply { mkdirs() }, it.name)
                 if (!target.exists()) it.copyTo(target)
             }
         }
@@ -97,17 +103,4 @@ class SaveSlots(private val data: PcData) {
 
     /** Windows không phân biệt chữ hoa, chữ thường trong tên tệp. */
     private val PcGame.saveName get() = file.nameWithoutExtension.lowercase()
-
-    private fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(1 shl 20)
-            while (true) {
-                val n = input.read(buffer)
-                if (n < 0) break
-                digest.update(buffer, 0, n)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
 }

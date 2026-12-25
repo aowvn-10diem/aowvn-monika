@@ -48,11 +48,14 @@ class ShellTest {
     private val view = LibraryView()
     private val plays by lazy { PlayLog(PcData(tmp.newFolder())) }
 
+    private var savesOf: (PcGame) -> List<File> = { emptyList() }
+    private var buttons: SaveButtons? = null
+
     @Composable
     private fun App(shell: Shell, state: LibraryState, dark: Boolean = false, onPlay: (PcGame) -> Unit = {}) = MonikaTheme(dark) {
         ShellFrame(shell) { page ->
             when (page) {
-                Page.HOME, Page.LIBRARY -> LibraryScreen(state, view, plays, { emptyList() }, {}, {}, onPlay, {})
+                Page.HOME, Page.LIBRARY -> LibraryScreen(state, view, plays, savesOf, { buttons }, {}, {}, onPlay, {})
                 Page.KEYS -> KeysScreen()
                 Page.SETTINGS -> SettingsScreen(state.folders, Appearance.SYSTEM, false, "0.1.0", {}, {}, {}, {}, {}, update = shell.newVersion?.let { PcAppInfo(2, it, changelog = "Thêm PS1, Dreamcast và tám máy đời cũ.") })
             }
@@ -279,6 +282,17 @@ class ShellTest {
         view.open = games[2].file.path
         shot("trang-game-toi", shell(), list, true, 1120, 720, 1f)
         shot("trang-game-hep", shell(), list, false, WindowPlace.MIN_WIDTH, WindowPlace.MIN_HEIGHT, 1f)
+        val save = File(System.getProperty("java.io.tmpdir"), "Fixture.srm").apply { writeBytes(ByteArray(131072)); deleteOnExit() }
+        savesOf = { listOf(save) }
+        buttons = SaveButtons({ null }) { SaveNote("Đã nhập save. Save cũ đã được cất lại; muốn quay về thì nhập tệp trong thư mục sao lưu.", folder = save.parentFile, folderLabel = "Mở thư mục sao lưu") }
+        // Chỉ dùng bàn phím: Chơi, Quay lại, Mở thư mục save, Xuất save, Nhập save.
+        for (dark in listOf(true, false)) shell().let { s ->
+            shot("chuyen-save-${if (dark) "toi" else "hep"}", s, list, dark, if (dark) 1120 else WindowPlace.MIN_WIDTH, if (dark) 720 else WindowPlace.MIN_HEIGHT, 1f) {
+                repeat(4) { press(s, Key.Tab) }
+                press(s, Key.Enter)
+            }
+        }
+        savesOf = { emptyList() }; buttons = null
         view.open = null
         shot("tay-cam", pad, list, true, 1120, 720, 1f) { listOf(Pad.DOWN, Pad.RIGHT, Pad.RIGHT, Pad.DOWN).forEach { pad.onPad(it); settle() } }
     }

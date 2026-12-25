@@ -2,10 +2,6 @@ package vn.aow.monika.library
 
 import android.app.ActivityManager
 import android.content.Context
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.json.Json
 import vn.aow.monika.AppGraph
 import vn.aow.monika.config.MonikaConfig
 import vn.aow.monika.config.SaveProfile
@@ -20,9 +16,7 @@ import java.time.LocalDate
 import java.util.Locale
 import java.util.UUID
 import java.util.jar.Manifest
-import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
-import java.util.zip.ZipOutputStream
 
 /** Cùng resolver cho trình chạy và xuất/nhập; melonDS DS giữ khóa riêng như trước V134. */
 object GameSavePaths {
@@ -44,17 +38,6 @@ object GameSavePaths {
         "${profile?.stateDirectory ?: "states"}/${key(path, core)}.state")
 
 }
-
-@Serializable
-internal data class GameSaveManifest(
-    val format: Int = 1,
-    val system: String,
-    val gameSha256: String,
-    val core: String,
-    val coreVersion: String,
-    val files: List<String>,
-    val treeSnapshot: Boolean = false,
-)
 
 internal data class SaveTarget(
     val game: Game,
@@ -88,7 +71,6 @@ internal data class SaveImportResult(val count: Int, val backup: File)
 internal data class SaveImportPlan(val target: SaveTarget, val writes: Map<String, ByteArray>, val warning: String, val gameSha256: String? = null, val replaceTree: Boolean = false)
 
 object GameSaveTransfer {
-    private val json = Json { ignoreUnknownKeys = false }
     private val lock = Any()
     @Volatile var busy: Boolean = false
         private set
@@ -103,7 +85,7 @@ object GameSaveTransfer {
         config.saveTransfer.systems.containsKey(game.system!!.id) && game.entry?.isFile == true && !game.locked && !game.evicted
 
     fun filename(game: Game, date: LocalDate = LocalDate.now()): String =
-        game.name.replace(Regex("[\\p{Cntrl}\\\\/:*?\"<>|]"), "_").take(90).ifBlank { "game" } + "-${game.system?.id}-$date.zip"
+        SavePack.filename(game.name, game.system?.id, date)
 
     private fun requireStopped(context: Context) {
         val processes = (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).runningAppProcesses
@@ -231,36 +213,29 @@ object GameSaveTransfer {
         if (target.directory != null) ConsoleSaveTrees.validate(target, files)
         val manifest = GameSaveManifest(system = target.system, gameSha256 = hash(game), core = target.core,
             coreVersion = target.coreVersion, files = files.keys.toList(), treeSnapshot = target.directory != null)
-        writeZip(output, files + ("monika-save.json" to json.encodeToString(manifest).toByteArray()))
+        SavePack.write(output, files, manifest)
         files.size
     }
 
     internal fun prepare(context: Context, game: Game, filename: String, input: InputStream): SaveImportPlan = transfer(context) {
         val target = target(context, game)
-        val buffered = input.buffered()
-        buffered.mark(4); val signature = ByteArray(4); val count = buffered.read(signature); buffered.reset()
-        val zipped = count == 4 && signature[0] == 0x50.toByte() && signature[1] == 0x4b.toByte()
-        val files = if (zipped) SaveFormats.archive(buffered) else mapOf(filename to SaveFormats.read(buffered))
+        val files = SavePack.read(filename, input)
         val digest = hash(game)
         plan(target, files, filename) { digest }.copy(gameSha256 = digest)
     }
 
     internal fun plan(target: SaveTarget, files: Map<String, ByteArray>, filename: String = "", gameHash: () -> String): SaveImportPlan {
-        val meta = files["monika-save.json"]
+        val pack = SavePack.open(files, target.system) { it == gameHash() }
         val writes: Map<String, ByteArray>
         val warning: String
         var replaceTree = false
-        if (meta != null) {
-            SaveFormats.checked(meta.size <= 65536, "Thông tin gói save quá lớn.")
-            val manifest = json.decodeFromString<GameSaveManifest>(meta.toString(Charsets.UTF_8))
-            SaveFormats.checked(manifest.format == 1 && manifest.system == target.system, "Gói save không khớp hệ của game.")
-            SaveFormats.checked(manifest.gameSha256 == gameHash(), "Gói save không khớp file game này.")
-            writes = files - "monika-save.json"
-            SaveFormats.checked(manifest.files.toSet() == writes.keys && manifest.files.size == writes.size, "Danh sách file trong gói save không khớp.")
+        if (pack != null) {
+            val manifest = pack.first
+            writes = pack.second
             if (writes.keys.any { it.startsWith("state/") }) SaveFormats.checked(manifest.core == target.core && manifest.coreVersion == target.coreVersion,
                 "State không khớp lõi hoặc phiên bản lõi hiện tại; hãy nhập file SRAM riêng.")
             // SRAM của melonDS DS không áp lên lõi NDS khác khi chưa có bằng chứng tương thích.
-            SaveFormats.checked(manifest.core == target.core, "Gói save được tạo bằng lõi khác. Chọn đúng lõi trước khi nhập.")
+            SavePack.sameCore(manifest, target.core)
             SaveFormats.checked(manifest.treeSnapshot == (target.directory != null), "Kiểu bản sao cây save không khớp hệ.")
             replaceTree = manifest.treeSnapshot
             warning = "Đã đối chiếu đúng hệ và mã SHA-256 của file game." +
@@ -284,12 +259,7 @@ object GameSaveTransfer {
             writes = rms.mapKeys { "rms/${it.key}" }
             warning = "RMS ngoài không chứa mã game. Chỉ tiếp tục khi đây là save của ${target.game.name}; cần cùng bản game/nhà phát hành."
         } else {
-            SaveFormats.checked(files.size == 1, "ZIP ngoài phải có đúng một save của game; không nhận state ngoài.")
-            val (name, bytes) = files.entries.single()
-            val leaf = File(name)
-            val expectedNames = listOf(target.game.entry!!.nameWithoutExtension, target.game.name).map { it.lowercase(Locale.ROOT) }
-            SaveFormats.checked(leaf.nameWithoutExtension.lowercase(Locale.ROOT) in expectedNames, "Tên file save không khớp game đã chọn.")
-            writes = mapOf("ram.srm" to SaveFormats.convert(bytes, leaf.extension, target.profile))
+            writes = mapOf("ram.srm" to SavePack.external(files, listOf(target.game.entry!!.nameWithoutExtension, target.game.name), target.profile))
             warning = "Tên file khớp game; save thô không chứa mã game/hệ để xác minh chắc chắn. Chỉ tiếp tục nếu đúng bản game."
         }
         SaveFormats.checked((writes.isNotEmpty() || replaceTree) && writes.size < SaveFormats.MAX_FILES && writes.values.sumOf { it.size.toLong() } <= SaveFormats.MAX_TOTAL - 65536,
@@ -297,10 +267,7 @@ object GameSaveTransfer {
         writes.forEach { (name, bytes) -> target.destination(name); SaveFormats.checked(bytes.size in (if (target.directory != null && name.startsWith("save/")) 0 else 1)..SaveFormats.MAX_FILE, "File save rỗng hoặc quá lớn.") }
         if (target.directory != null) ConsoleSaveTrees.validate(target, writes)
         if (target.suite != null) SaveFormats.validateRms(writes.mapKeys { it.key.removePrefix("rms/") })
-        else writes["ram.srm"]?.let { bytes ->
-            SaveFormats.checked(bytes.size in target.profile.sizes, "SRAM trong gói có kích thước không khớp hệ.")
-            if (target.system == "ps1") ConsoleSaveFormats.ps1(bytes)
-        }
+        else writes["ram.srm"]?.let { SavePack.checkRam(it, target.system, target.profile) }
         return SaveImportPlan(target, writes, warning, replaceTree = replaceTree)
     }
 
@@ -328,7 +295,7 @@ object GameSaveTransfer {
             coreVersion = current.coreVersion, files = backupFiles.keys.toList(), treeSnapshot = current.directory != null)
         val backupTemp = File.createTempFile(".save-backup-", ".tmp", backupDir)
         try {
-            backupTemp.outputStream().use { writeZip(it, backupFiles + ("monika-save.json" to json.encodeToString(oldManifest).toByteArray())) }
+            backupTemp.outputStream().use { SavePack.write(it, backupFiles, oldManifest) }
             Files.move(backupTemp.toPath(), backup.toPath(), StandardCopyOption.ATOMIC_MOVE)
         } finally { backupTemp.delete() }
         val deletes = if (current.directory != null) {
@@ -376,11 +343,5 @@ object GameSaveTransfer {
             }
             throw error
         } finally { staged.values.forEach { it.delete() } }
-    }
-
-    private fun writeZip(output: OutputStream, files: Map<String, ByteArray>) {
-        ZipOutputStream(output.buffered()).use { zip -> files.forEach { (name, bytes) ->
-            zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry()
-        } }
     }
 }

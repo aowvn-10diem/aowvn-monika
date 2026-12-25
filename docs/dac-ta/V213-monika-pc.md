@@ -38,7 +38,9 @@ Mỗi PR một việc, có ảnh trước và sau.
 | 8 | Thêm hệ giả lập, lõi đóng kèm trong gói ([A125], [A126]): 12 hệ | 5 | #926, #929, đã gộp |
 | 9 | Ghép Việt hóa bằng gói Monika Pack | 2 | #902, đã gộp |
 | 10 | Báo bản mới, workflow phát hành bản nháp ([A131]) | 8 | #937, #938, đã gộp |
-| Sau | Bộ cài, trang tải; lõi tải khi cần; game Java, game `.exe`, chuyển save với điện thoại | 8 | |
+| 11 | Bộ cài, mục Windows trên trang tải | 10 | #942, #943, #944, đã gộp |
+| 12 | Chuyển save với điện thoại ([A135], mục 9): GBA, NDS, PS1 | 5 | PR này |
+| Sau | Lõi tải khi cần; game Java, game `.exe` | 8 | |
 
 Hệ chưa đưa vào ([A129], [A130]): N64 và 3DS vì lõi bản Windows chưa kèm đủ giấy phép để phát hành lại; PSP và RPG Maker 2000 vì chưa biết lõi dựng từ commit nào; SNES và Mega Drive vì giấy phép không cho dùng thương mại, chờ sếp quyết.
 
@@ -57,6 +59,22 @@ Save nằm ở `%LOCALAPPDATA%\AowVN Monika PC\save`, ngoài thư mục app, nê
 | `config/PatchEntry.kt`, `ghep/PackFile.kt`, 9 tệp trong `patch/`, 3 tệp trong `ui/ghep/` | Ghép Việt hóa | đã dùng (#902) |
 | `library/GameName.kt`, `library/BoxArts.kt`, `library/NdsBanner.kt`, `library/DiscSet.kt` | Ảnh bìa, icon NDS, game nhiều đĩa | đã dùng |
 | `library/RomSniff.kt` | Đoán hệ máy | sau |
-| `library/SaveFormats.kt`, `library/ConsoleSaveFormats.kt` | Chuyển save với điện thoại | sau |
+| `library/SavePack.kt`, `library/SaveFormats.kt`, `library/ConsoleSaveFormats.kt`, `config/SaveTransferConfig.kt` | Chuyển save với điện thoại | đã dùng |
 
 Đổi tên hay xóa một tệp đã dùng thì phải sửa `maChung` và `paths` của `.github/workflows/monika-pc.yml` cùng lúc.
+
+### 9. Chuyển save với điện thoại
+Trang game có "Xuất save" và "Nhập save", dùng đúng gói `.zip` của app Android (`ram.srm` và `monika-save.json`). Người dùng tự chép tệp giữa hai máy, không qua máy chủ. Phần đọc, kiểm và ghi gói nằm ở `SavePack.kt` trong `:app`, tách từ `GameSaveTransfer.kt`, cả hai bên cùng gọi.
+
+| Hệ | Có nút | Vì sao |
+|---|---|---|
+| GBA, NDS | có | Cùng lõi (`mgba`, `melondsds`), save là cùng một vùng nhớ |
+| PS1 | có | Cùng lõi `pcsx_rearmed`, save là nguyên thẻ nhớ 128 KiB; CI xuất, nhập, chơi tiếp rồi so từng byte |
+| Dreamcast | không | App Android chưa có phần chuyển save Dreamcast (`saveTransfer` không có `dc`), nên chưa có định dạng nào để khớp. Trên máy tính, lõi ghi vào thẻ VMU dùng chung cho mọi game (`he-thong/dc/vmu_save_A1.bin`), nhập cho một game sẽ đè save của game khác |
+| Hệ khác | không | Cũng chưa có trong `saveTransfer` |
+
+- Save nhanh không chuyển: nó gắn với đúng bản dựng của lõi. Gói từ điện thoại có save nhanh thì máy tính bỏ qua phần đó và nói rõ.
+- Mã game là SHA-256 của chính ROM, kể cả khi ROM nằm trong `.zip` trên máy tính.
+- Trước mỗi lần nhập, save cũ được chép vào `save-sao-luu/<tên game> <lúc nhập>/`, giữ nguyên tên nên nhập lại được ngay. Save tự động của RetroArch cũng dời vào đó, vì nó có thể che mất save vừa nhập.
+- Có game đang chạy, kể cả từ cửa sổ Monika khác, thì không cho xuất hay nhập.
+- RetroArch xếp save vào thư mục con mang tên lõi (`save/mGBA/…`). Trang game trước đây tìm ở ngoài nên luôn báo "Chưa có save nào", và phần chia save cho hai game trùng tên không chép được save cũ. Nay cả hai đọc đúng chỗ; cách xếp này được ghim trong cấu hình bắt buộc.

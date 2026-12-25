@@ -42,8 +42,10 @@ def gba() -> bytes:
     header[0xA0:0xAC] = b"MONIKATHU\0\0\0"
     header[0xB2] = 0x96
     header[0xBD] = (-(sum(header[0xA0:0xBD]) + 0x19)) & 0xFF
-    body = fill(0x04000000, 0x0403, 0x06000000, 240 * 160 // 2, 0x001F)
-    return (bytes(header) + body).ljust(0x8000, b"\0")
+    # Ghi vào save: byte 1 = byte 0 + 1. Nhờ vậy phép tự chạy biết game thật sự đọc save vừa nhập và save xuất ra là của game.
+    save = struct.pack("<4I", 0xE3A0040E, 0xE5D01000, 0xE2811001, 0xE5C01001)  # mov r0,#0x0E000000 ; ldrb ; add ; strb
+    body = save + fill(0x04000000, 0x0403, 0x06000000, 240 * 160 // 2, 0x001F)
+    return (bytes(header) + body + b"SRAM_V113\0\0\0").ljust(0x8000, b"\0")
 
 
 def nds() -> bytes:

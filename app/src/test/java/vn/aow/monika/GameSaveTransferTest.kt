@@ -254,4 +254,39 @@ class GameSaveTransferTest {
             finally { outside.deleteRecursively() }
         } finally { dir.deleteRecursively() }
     }
+
+    /** Tệp mẫu `save/pc-*.zip` và `save/android-*.zip` cũng do `SaveTransferTest` của bản PC đọc và tạo lại. */
+    @Test fun savesTravelBothWaysWithMonikaPcByteForByte() {
+        val app=ApplicationProvider.getApplicationContext<android.app.Application>()
+        val dir=Files.createTempDirectory("save-pc").toFile()
+        fun sample(name: String)=javaClass.getResourceAsStream("/save/$name.zip")!!
+        val backupRoot=File(app.filesDir,"save-backups")
+        val known=backupRoot.listFiles().orEmpty().toSet()
+        val written=mutableListOf<File>()
+        try {
+            for ((id,size) in mapOf("gba" to 32768,"nds" to 524288,"ps1" to 131072)) {
+                val expected=ByteArray(size) { (it*31+it/256).toByte() }
+                if (id=="ps1") {
+                    expected[0]='M'.code.toByte();expected[1]='C'.code.toByte()
+                    expected[127]=expected.take(127).fold(0) { sum,b -> sum xor b.toInt() }.toByte()
+                }
+                val rom=File(dir,"Fixture."+if (id=="ps1") "cue" else id).apply { writeText("synthetic ROM identity fixture, not a playable ROM") }
+                val game=Game(dir,"Fixture",AppGraph.config.current.system(id),rom)
+                val t=GameSaveTransfer.target(app,game)
+                written+=t.states.values+t.ram!!
+
+                val plan=GameSaveTransfer.prepare(app,game,"pc-$id.zip",sample("pc-$id"))
+                assertEquals(setOf("ram.srm"),plan.writes.keys)
+                GameSaveTransfer.commit(app,plan)
+                assertArrayEquals(id,expected,t.ram.readBytes())
+
+                t.states.getValue("state/slot1.state").apply { parentFile!!.mkdirs();writeBytes(byteArrayOf(1,2,3)) }
+                val zip=ByteArrayOutputStream();GameSaveTransfer.export(app,game,zip)
+                val mine=SaveFormats.archive(zip.toByteArray().inputStream())
+                val android=SaveFormats.archive(sample("android-$id"))
+                assertEquals(id,android.keys.toList(),mine.keys.toList())
+                android.forEach { (name,bytes) -> assertArrayEquals("$id $name",bytes,mine[name]) }
+            }
+        } finally { written.forEach { it.delete() };dir.deleteRecursively();backupRoot.listFiles().orEmpty().filter { it !in known }.forEach { it.delete() } }
+    }
 }
