@@ -3,6 +3,8 @@ package vn.aow.monika
 import android.app.ActivityManager
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -193,5 +195,27 @@ class SaveVaultTest {
         assertEquals(1, import(FakeWeb(), src).files)
         assertEquals("nhập vào", own("saves/a.srm").readText())
         assertEquals("không để lại tệp tạm", listOf("a.srm"), own("saves").list()!!.toList())
+    }
+
+    /** Rời màn Cài đặt lúc đang ghi save game web: vẫn ghi trọn, không để nửa cũ nửa mới. */
+    @Test fun leavingTheScreenDoesNotStopARestoreHalfway() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        var finished = false
+        val web = object : WebSaveStore {
+            override suspend fun dump(target: File) = target.writeText("cũ")
+            override suspend fun restore(source: File) {
+                started.complete(Unit)
+                resume.await()
+                finished = true
+            }
+        }
+        val src = zipOf(SaveVault.WEB_ENTRY to "mới")
+        val job = launch { SaveVaultFlow.import(c, Uri.fromFile(src), java, web) }
+        started.await()
+        job.cancel()
+        resume.complete(Unit)
+        job.join()
+        assertTrue(finished)
     }
 }
