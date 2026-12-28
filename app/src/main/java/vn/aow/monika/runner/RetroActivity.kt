@@ -968,11 +968,10 @@ class RetroActivity : ComponentActivity() {
 
     override fun onDestroy() {
         pauseProbe.mark("t7", SystemClock.elapsedRealtime())
-        if (isFinishing) {
-            // V202 PR3: chờ job ghi SRAM TRƯỚC khi super.onDestroy() huỷ lifecycleScope, tránh mất lượt ghi cuối.
-            runBlocking { withTimeoutOrNull(SRAM_WRITE_WAIT_MS) { sramJob?.join() } }
-            pauseProbe.mark("t8", SystemClock.elapsedRealtime())
-        }
+        // V202 PR3: chờ job ghi SRAM TRƯỚC khi super.onDestroy() huỷ lifecycleScope, tránh mất lượt ghi cuối.
+        // Chờ cả khi hệ thống dựng lại màn (!isFinishing): màn mới đọc `.srm` ngay, ghi chưa xong là nạp save cũ.
+        runBlocking { withTimeoutOrNull(SRAM_WRITE_WAIT_MS) { sramJob?.join() } }
+        if (isFinishing) pauseProbe.mark("t8", SystemClock.elapsedRealtime())
         try { super.onDestroy() } finally {
             saveTransferLease?.close()
             saveTransferLease = null
