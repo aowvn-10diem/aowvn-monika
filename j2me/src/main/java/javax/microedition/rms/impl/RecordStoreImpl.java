@@ -102,7 +102,11 @@ public class RecordStoreImpl extends RecordStore {
 			lastRecordId = recordId;
 		}
 		dis.readInt(); // TODO Tag
-		byte[] data = new byte[dis.readInt()];
+		int size = dis.readInt();
+		if (size < 0 || size > dis.available()) {
+			throw new IOException("Broken record size: " + size);
+		}
+		byte[] data = new byte[size];
 		dis.readFully(data, 0, data.length);
 		this.records.put(recordId, data);
 	}
