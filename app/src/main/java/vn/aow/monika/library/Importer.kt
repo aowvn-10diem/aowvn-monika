@@ -221,26 +221,24 @@ object Importer {
         }
         // Chuyển ra thư mục game TRƯỚC khi xoá bất cứ thứ gì: `renameTo` hỏng (thiếu quyền, tên đích đã bị chiếm)
         // mà vẫn xoá thư mục tạm thì tệp vừa giải nén của người chơi mất luôn, không có đường lấy lại.
-        val moveError = moveOut(context, work, dir, archive.name)
+        val moveError = moveOut(context, work, dir, archive)
         if (moveError != null) {
             return ImportResult(dir, extractMessage(moveError))
         }
-        archive.delete()
         work.deleteRecursively()
         return ImportResult(dir)
     }
 
-    /** Chuyển tệp đã giải nén từ thư mục tạm ra [dir]; dừng ở tệp lỗi đầu tiên và để nguyên phần còn lại trong tạm. */
-    private fun moveOut(context: Context?, work: File, dir: File, archiveName: String): Throwable? {
-        val move = {
-            work.listFiles().orEmpty().forEach { f ->
-                if (!f.renameTo(File(dir, f.name))) throw IOException("Không chuyển được \"${f.name}\" ra thư mục game")
-            }
-        }
+    /**
+     * Chuyển tệp đã giải nén từ thư mục tạm ra [dir] rồi xoá [archive]; dừng ở tệp lỗi đầu tiên và để nguyên phần
+     * còn lại trong tạm (xem [ExtractMove]).
+     */
+    private fun moveOut(context: Context?, work: File, dir: File, archive: File): Throwable? {
+        val move = { ExtractMove.moveAll(work, dir, archive) }
         // Không có Context thì không lập được báo cáo (Breadcrumbs/op-fail đều cần Context); mọi đường gọi thật
         // (LibraryScreen, importFile → importFromUri) đều truyền Context nên ca chuyển hỏng vẫn thành op-fail.
         if (context == null) return runCatching { move() }.exceptionOrNull() // diag: bỏ qua — thiếu Context, không có đường báo cáo
-        return vn.aow.monika.diag.Diagnostics.op(context, vn.aow.monika.diag.Diagnostics.Op.EXTRACT, archiveName) {
+        return vn.aow.monika.diag.Diagnostics.op(context, vn.aow.monika.diag.Diagnostics.Op.EXTRACT, archive.name) {
             step("chuyen-ra-thu-muc-game")
             move()
         }.exceptionOrNull()
