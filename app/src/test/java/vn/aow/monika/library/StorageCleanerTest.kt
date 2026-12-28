@@ -277,4 +277,33 @@ class StorageCleanerTest {
         assertEquals(0L, second.freed)
         assertTrue(File(dir, ".monika.json").isFile)
     }
+
+    /** Save của RPG Maker/Kirikiri nằm trong thư mục game: bấm Dọn ngay không được xóa. */
+    @Test fun playedGameWithFilesWrittenAfterImportIsKept() {
+        val dir = game("rpg", 500, 20)
+        File(dir, ".monika.json").setLastModified(now - 20 * day)
+        val save = bytes(File(dir, "Save01.rvdata2"), 50, 15)
+        dir.setLastModified(now - 15 * day)
+        prefs.markPlayed(dir.path)
+        prefs.cacheLimitBytes = 1
+
+        val report = StorageCleaner.clean(context, allowGameEviction = true)
+
+        assertTrue(save.exists() && payload(dir).exists())
+        assertTrue(report.removedGames.isEmpty())
+    }
+
+    @Test fun waitingPartsSurviveWhenOnePartIsNewEvenIfParentFolderIsOld() {
+        val root = File(GameStorage.downloads(context), "_phan")
+        val old = bytes(File(root, "game.rar/Game.part1.rar"), 100, 3)
+        val fresh = bytes(File(root, "game.rar/Game.part2.rar"), 100, 0)
+        val stale = bytes(File(root, "bo-cu.rar/Cu.part1.rar"), 70, 3)
+        listOf(old.parentFile!!, stale.parentFile!!, root).forEach { it.setLastModified(now - 3 * day) }
+
+        val report = StorageCleaner.clean(context)
+
+        assertTrue(old.exists() && fresh.exists())
+        assertFalse(stale.exists())
+        assertEquals(70L, report.freed)
+    }
 }

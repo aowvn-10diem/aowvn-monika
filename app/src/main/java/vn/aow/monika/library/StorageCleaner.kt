@@ -70,6 +70,7 @@ object StorageCleaner {
         val items = collect(context)
             .filter { it.kind != Kind.GAME || (allowGameEviction && !mediaOnly) }
             .filterNot { protect != null && it.file.canonicalPath == protect.canonicalPath }
+            .filterNot { it.kind == Kind.GAME && mayHoldSaves(it.file) }
         val keep = mutableListOf<Item>()
         for (item in items) {
             val days = when (item.kind) {
@@ -131,10 +132,24 @@ object StorageCleaner {
         else -> if (item.file.deleteRecursively()) item.size else 0L
     }
 
-    /** File trong _TaiVe quá 1 ngày = tải dở/lỗi còn sót. */
+    /**
+     * RPG Maker XP/VX/Ace và Kirikiri ghi save ngay trong thư mục game, tên và đuôi tùy game nên không lọc được.
+     * Game đã chơi mà có tệp ghi sau lúc nhập ([META] là tệp ghi cuối khi nhập) thì có thể chứa save → giữ cả game.
+     */
+    private fun mayHoldSaves(dir: File): Boolean {
+        if (AppGraph.prefs.lastPlayed(dir.path) <= 0) return false
+        val imported = File(dir, META).lastModified()
+        return dir.walkTopDown().any { it.isFile && it.name != META && it.lastModified() > imported }
+    }
+
+    /**
+     * File trong _TaiVe quá 1 ngày = tải dở/lỗi còn sót. Bộ nhiều phần trong `_phan` xét riêng từng bộ theo tệp mới nhất:
+     * ngày của `_phan` không đổi khi có phần mới vào bộ cũ, xét theo nó thì phần vừa tải xong cũng bị xóa.
+     */
     private fun cleanLeftoverDownloads(context: Context, now: Long): Long =
         GameStorage.downloads(context).listFiles().orEmpty()
-            .filter { now - it.lastModified() > DAY }
+            .flatMap { if (it.isDirectory && it.name == "_phan") it.listFiles().orEmpty().asList() else listOf(it) }
+            .filter { f -> now - f.walkTopDown().maxOf { it.lastModified() } > DAY }
             .sumOf { f -> sizeOf(f).also { f.deleteRecursively() } }
 
     private fun sizeOf(f: File): Long = if (f.isFile) f.length() else f.walkTopDown().filter { it.isFile }.sumOf { it.length() }
