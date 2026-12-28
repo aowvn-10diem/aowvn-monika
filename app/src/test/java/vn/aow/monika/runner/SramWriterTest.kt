@@ -71,6 +71,53 @@ class SramWriterTest {
         assertEquals(listOf<Byte>(0, 0, 0), file.readBytes().toList())
     }
 
+    @Test fun ghiDinhKyChoNoiDungDungYenRoiMoiGhi() {
+        val file = save("dinh-ky")
+        val sink = SramFile(file).apply { loaded(old) }
+
+        sink.autoSave(byteArrayOf(8, 6, 7)) // game đang ghi dở
+        sink.autoSave(byteArrayOf(8, 9, 7))
+        assertEquals(old.toList(), file.readBytes().toList())
+        assertTrue(sink.autoSave(byteArrayOf(8, 9, 7)))
+        assertEquals(listOf<Byte>(8, 9, 7), file.readBytes().toList())
+    }
+
+    @Test fun ghiDinhKyKhongDungDiaKhiKhongDoiHoacSaveTrong() {
+        val file = save("khong-doi")
+        val sink = SramFile(file).apply { loaded(old) }
+        file.setLastModified(1_000_000L)
+
+        repeat(3) { assertTrue(sink.autoSave(old.copyOf())) }
+        repeat(3) { assertTrue(sink.autoSave(ByteArray(3) { -1 })) }
+        assertTrue(sink.autoSave(ByteArray(0)))
+
+        assertEquals(1_000_000L, file.lastModified())
+        assertEquals(old.toList(), file.readBytes().toList())
+    }
+
+    @Test fun banChupCuToiMuonKhongDeBanMoi() {
+        val file = save("thu-tu")
+        val sink = SramFile(file)
+        val first = sink.ticket()
+        val late = sink.ticket()
+        sink.autoSave(byteArrayOf(1, 2), first)
+
+        assertTrue(sink.write(byteArrayOf(3, 4))) // lượt lưu lúc rời game
+        assertTrue(sink.autoSave(byteArrayOf(1, 2), late))
+        assertTrue(sink.write(byteArrayOf(1, 2), late))
+
+        assertEquals(listOf<Byte>(3, 4), file.readBytes().toList())
+    }
+
+    @Test fun ghiDinhKyHongThiBaoVaGiuSaveCu() {
+        val file = save("hong")
+        File(file.path + ".tmp").mkdirs()
+        val sink = SramFile(file)
+        assertTrue(sink.autoSave(byteArrayOf(1, 2)))
+        assertFalse(sink.autoSave(byteArrayOf(1, 2)))
+        assertEquals(old.toList(), file.readBytes().toList())
+    }
+
     @Test fun oStateHongKhiGhiThiGiuOCuVaNoiDungNguyenNhan() {
         val file = File(tmp.newFolder("state"), "game.state").apply { writeBytes(old) }
         assertEquals(StateWrite.UNSUPPORTED, StateWrite.store(file, ByteArray(0)))
