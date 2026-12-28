@@ -434,6 +434,12 @@ class RetroActivity : ComponentActivity() {
                     is SramLoad.Outcome.Loaded -> {
                         saveRAMState = sram.bytes
                         sramSink.loaded(sram.bytes)
+                        // Lõi từ chối tệp (dài hơn SRAM của lõi) = save trống như không đọc được: giữ tệp cũ khi ghi.
+                        onSaveRamRejected = {
+                            Diagnostics.crumb(this@RetroActivity, "sram-read", "bước=nap-sram · lõi từ chối ${sram.bytes.size} byte")
+                            sramWarning = true
+                            sramSink.unread = true
+                        }
                     }
                     SramLoad.Outcome.Absent -> Unit
                     is SramLoad.Outcome.Unreadable -> {
@@ -479,7 +485,13 @@ class RetroActivity : ComponentActivity() {
                 if (added) showToast("Đã tìm thấy mã cheat cho game này (Menu → Mã cheat)", 2800)
             }
             launch { while (true) { delay(15_000); Diagnostics.heartbeat(this@RetroActivity) } }
-            launch { while (true) { delay(SRAM_AUTOSAVE_MS); if (!autoSaveSram(view)) break } }
+            launch {
+                var wait = SramPacing.BASE_MS
+                while (true) {
+                    delay(wait)
+                    wait = autoSaveSram(view, wait) ?: break
+                }
+            }
             launch {
                 view.getGLRetroEvents().collect { e ->
                     if (e is GLRetroView.GLRetroEvents.FrameRendered && !firstFrame) {
@@ -681,7 +693,7 @@ class RetroActivity : ComponentActivity() {
     private fun openOptions(coreId: String) {
         val view = retroView ?: run { showToast("Game chưa chạy xong"); return }
         val list = runCatching { view.getVariables().mapNotNull { CoreOptions.parse(it.key ?: return@mapNotNull null, it.description, it.value, AppGraph.config.current.coreOptionText) } }
-            .getOrDefault(emptyList())
+            .getOrElse { error -> Diagnostics.recordHandled(this, "app:core", "không đọc được tùy chọn lõi", error); emptyList() }
             .filterNot { it.key in CoreOptions.locked(coreId) }
             .sortedBy { it.label.lowercase() }
         ui.coreId = coreId // V188: bảng tùy chọn chia 3 nhóm cho lõi NDS
@@ -1004,12 +1016,17 @@ class RetroActivity : ComponentActivity() {
         if (!firstFrame) return
         val view = retroView ?: return
         val ticket = sramSink.ticket()
-        val bytes = view.serializeSRAMOrNull(SRAM_CAPTURE_TIMEOUT_MS)
+        // Lõi lỗi khi chụp thì bỏ lượt lưu, tệp trên đĩa giữ nguyên.
+        val bytes = runCatching { view.serializeSRAMOrNull(SRAM_CAPTURE_TIMEOUT_MS) }.getOrElse { error ->
+            Diagnostics.recordHandled(this, "app:save", "lõi lỗi khi chụp SRAM", error)
+            return
+        }
         if (bytes == null) {
             // V202 PR3: lõi giữ GLThread quá hạn — bỏ lượt chụp nhưng để lại vệt để đo tần suất.
             Diagnostics.crumb(this, "sram", "chụp quá hạn ${SRAM_CAPTURE_TIMEOUT_MS}ms, bỏ lượt lưu")
             return
         }
+        logSramCapture(bytes.size, view.sramCaptureNanos)
         if (bytes.isEmpty()) return
         sramJob?.cancel()
         sramJob = lifecycleScope.launch(Dispatchers.IO) {
@@ -1023,18 +1040,36 @@ class RetroActivity : ComponentActivity() {
 
     /**
      * Ghi SRAM định kỳ khi đang chơi: tiến trình bị giết/văng mà không qua `onPause` thì chỉ mất vài giây cuối.
-     * Chờ chụp và ghi đĩa đều ở luồng IO; GLThread chỉ sao chép bộ nhớ. Trả `false` = ghi hỏng, thôi ghi định kỳ
-     * (lượt lưu lúc rời game vẫn chạy như cũ).
+     * Chờ chụp và ghi đĩa đều ở luồng IO; GLThread chỉ sao chép bộ nhớ. Trả nhịp chờ cho lượt sau (chụp chậm thì
+     * giãn, xem [SramPacing]); `null` = lõi lỗi hoặc ghi hỏng, thôi ghi định kỳ (lượt lưu lúc rời game vẫn chạy).
      */
-    private suspend fun autoSaveSram(view: GLRetroView): Boolean {
-        if (!firstFrame || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return true
+    private suspend fun autoSaveSram(view: GLRetroView, wait: Long): Long? {
+        if (!firstFrame || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return wait
         val ticket = sramSink.ticket()
-        val saved = withContext(Dispatchers.IO) {
-            val bytes = view.serializeSRAMOrNull(SRAM_CAPTURE_TIMEOUT_MS) ?: return@withContext true
-            sramSink.autoSave(bytes, ticket)
-        }
-        if (!saved) Diagnostics.recordHandled(this, "app:save", "không ghi được SRAM khi đang chơi", java.io.IOException("SramWriter"))
-        return saved
+        val next = withContext(Dispatchers.IO) {
+            runCatching {
+                // Quá hạn chờ cũng là lượt chụp chậm: giãn nhịp.
+                val bytes = view.serializeSRAMOrNull(SRAM_CAPTURE_TIMEOUT_MS)
+                    ?: return@runCatching SramPacing.next(wait, Long.MAX_VALUE)
+                val nanos = view.sramCaptureNanos
+                logSramCapture(bytes.size, nanos)
+                if (!sramSink.autoSave(bytes, ticket)) throw java.io.IOException("SramWriter")
+                SramPacing.next(wait, nanos)
+            }.getOrElse { error ->
+                Diagnostics.recordHandled(this@RetroActivity, "app:save", "không lưu được SRAM khi đang chơi", error)
+                null
+            }
+        } ?: return null
+        if (next > wait) Diagnostics.crumb(this, "sram", "chụp chậm hoặc quá hạn chờ, giãn nhịp ghi định kỳ ${next / 1_000} s")
+        return next
+    }
+
+    private val sramCapturesLogged = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Số đo cho CI và máy thật: vài lượt chụp đầu và mọi lượt chậm (thời gian tính trên GLThread). */
+    private fun logSramCapture(bytes: Int, nanos: Long) {
+        if (sramCapturesLogged.incrementAndGet() > 3 && nanos <= SramPacing.SLOW_NANOS) return
+        android.util.Log.i(LOG_TAG, "sram-capture core=$core bytes=$bytes us=${nanos / 1_000}")
     }
 
     companion object {
@@ -1045,8 +1080,6 @@ class RetroActivity : ComponentActivity() {
         private const val SRAM_CAPTURE_TIMEOUT_MS = 300L
         /** V202 PR3: hạn chờ ghi SRAM xong trước khi killProcess. */
         private const val SRAM_WRITE_WAIT_MS = 1_500L
-        /** Nhịp chụp SRAM khi đang chơi; save mới xuống đĩa sau 1–2 nhịp. */
-        private const val SRAM_AUTOSAVE_MS = 5_000L
         private const val EXTRA_CORE = "core"
         private const val EXTRA_GAME = "game"
         private const val EXTRA_SYSTEM = "system"

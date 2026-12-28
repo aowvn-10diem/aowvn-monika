@@ -78,4 +78,6 @@ assert len(requests)==1 and requests[0]=={'path':'/melondsds.zip','status':200},
 pathlib.Path(sys.argv[2],'summary.txt').write_text('PASS NDS: loading taps, original framebuffer, menu exit, reentry, core fetched once\n3DS: BLOCKED — ARM64-only engine, awaiting PM route\n')
 PY
 if grep -qE 'Fatal signal|FATAL EXCEPTION|ANR in com[.]aow[.]monika' "$OUT/logcat.txt"; then echo 'FAIL: crash/ANR' >&2; exit 1; fi
+# [A141] số đo thời gian chụp SRAM trên GLThread (lõi melondsds).
+grep -h 'sram-capture' "$OUT/logcat.txt" | head -20 || echo 'sram-capture: không có dòng nào'
 cat "$OUT/summary.txt"
