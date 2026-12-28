@@ -1048,7 +1048,9 @@ class RetroActivity : ComponentActivity() {
         val ticket = sramSink.ticket()
         val next = withContext(Dispatchers.IO) {
             runCatching {
-                val bytes = view.serializeSRAMOrNull(SRAM_CAPTURE_TIMEOUT_MS) ?: return@runCatching wait
+                // Quá hạn chờ cũng là lượt chụp chậm: giãn nhịp.
+                val bytes = view.serializeSRAMOrNull(SRAM_CAPTURE_TIMEOUT_MS)
+                    ?: return@runCatching SramPacing.next(wait, Long.MAX_VALUE)
                 val nanos = view.sramCaptureNanos
                 logSramCapture(bytes.size, nanos)
                 if (!sramSink.autoSave(bytes, ticket)) throw java.io.IOException("SramWriter")
@@ -1058,7 +1060,7 @@ class RetroActivity : ComponentActivity() {
                 null
             }
         } ?: return null
-        if (next > wait) Diagnostics.crumb(this, "sram", "chụp chậm ${view.sramCaptureNanos / 1_000_000} ms, giãn nhịp ${next / 1_000} s")
+        if (next > wait) Diagnostics.crumb(this, "sram", "chụp chậm hoặc quá hạn chờ, giãn nhịp ghi định kỳ ${next / 1_000} s")
         return next
     }
 
