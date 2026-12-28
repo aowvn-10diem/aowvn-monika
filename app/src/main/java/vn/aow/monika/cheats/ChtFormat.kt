@@ -22,7 +22,7 @@ object ChtFormat {
         val on = mutableMapOf<Int, Boolean>()
         for (l in text.lineSequence()) {
             val m = LINE.matchEntire(l) ?: continue
-            val i = m.groupValues[1].toInt()
+            val i = m.groupValues[1].toIntOrNull() ?: continue // số thứ tự quá lớn: bỏ dòng, không văng khi nhập tệp hỏng
             when (m.groupValues[2]) {
                 "desc" -> desc[i] = m.groupValues[3]
                 "code" -> code[i] = m.groupValues[3]
