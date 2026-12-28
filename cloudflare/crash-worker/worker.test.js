@@ -726,6 +726,20 @@ test("V186 /reports van tra dung 100 muc moi nhat va tong so khoa khi KV chia tr
   assert.equal(body.reports[0].id, key(1199)); // mới nhất đứng đầu
   assert.equal(body.reports[99].id, key(1100));
 });
+
+test("/reports nhanh KV: qua 5000 khoa van tra bao cao moi nhat, khong ket o 5000 khoa cu nhat", async () => {
+  const c = setup();
+  const key = (i) => `r:${String(1700000000000 + i).padStart(13, "0")}:${String(i).padStart(8, "0")}`;
+  c.env.REPORTS = { ...c.env.REPORTS, list: async ({ cursor, limit }) => {
+    const page = Number(cursor || 0);
+    return { list_complete: page === 6, cursor: page === 6 ? undefined : String(page + 1),
+      keys: Array.from({ length: limit }, (_, i) => ({ name: key(page * limit + i), metadata: { k: "anr" } })) };
+  } };
+  const body = await (await c.read("/reports")).json();
+  assert.equal(body.total, 5000);
+  assert.equal(body.reports[0].id, key(6999));
+  assert.equal(body.reports[99].id, key(6900));
+});
 // ---- A85-G3: 1-hop R2 SigV4 Presigned URL, PACKS_MAP, IPv6 /64, FIFO eviction & lọc chứng thư ----
 
 const R2_ACCOUNT = "0123456789abcdef0123456789abcdef";
