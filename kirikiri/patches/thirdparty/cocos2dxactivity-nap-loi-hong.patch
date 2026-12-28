@@ -1,0 +1,19 @@
+Aow Monika: nạp lõi hỏng thì dừng onCreate, không gọi tiếp hàm native (đi cùng 0004).
+
+Tệp này thuộc thư viện dựng sẵn cocos2d-x (thirdparty), không nằm trong kho Kirikiroid2Yuri, nên
+build-kirikiri.yml KHÔNG tự áp. Monika dùng bản đã sửa sẵn ở kirikiri/src/main/java. Khi chép lại Java từ
+kirikiri-embed-inputs (cocos2dx-java hoặc cocos2dx-lib), chạy trong thư mục chứa org/:
+  git apply --directory=<thư mục đó> kirikiri/patches/thirdparty/cocos2dxactivity-nap-loi-hong.patch
+
+diff --git a/org/cocos2dx/lib/Cocos2dxActivity.java b/org/cocos2dx/lib/Cocos2dxActivity.java
+--- a/org/cocos2dx/lib/Cocos2dxActivity.java
++++ b/org/cocos2dx/lib/Cocos2dxActivity.java
+@@ -140,6 +140,8 @@ public abstract class Cocos2dxActivity extends Activity implements Cocos2dxHelpe
+         this.hideVirtualButton();
+ 
+         onLoadNativeLibraries();
++        // Aow Monika: nạp lõi hỏng thì lớp con đã báo và finish() — dừng ở đây, gọi tiếp hàm native sẽ văng UnsatisfiedLinkError.
++        if (isFinishing()) return;
+ 
+         sContext = this;
+         this.mHandler = new Cocos2dxHandler(this);
