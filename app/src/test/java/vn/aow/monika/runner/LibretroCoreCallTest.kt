@@ -30,6 +30,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import vn.aow.monika.ui.TestApp
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = TestApp::class, sdk = [34])
@@ -132,18 +134,43 @@ class LibretroCoreCallTest {
     /**
      * Hành vi 3: `getVariables` có hạn chờ (2000 ms) và hết hạn thì trả mảng rỗng.
      * Không có hạn thì bảng tuỳ chọn lõi treo UI Thread tới mức ANR; trả rỗng để nơi gọi bỏ qua lượt
-     * này còn hơn treo (xem `RetroActivity` dựng danh sách tuỳ chọn lõi).
+     * này còn hơn treo (xem `RetroActivity` dựng danh sách tuỳ chọn lõi). GLThread bị giữ để mô phỏng lõi đang kẹt.
      */
     @Test
     fun docTuyChonLoiHetHanThiTraRongChuKhongTreo() {
         val view = view()
+        val nhaLoi = CountDownLatch(1)
+        view.queueEvent { nhaLoi.await(10, TimeUnit.SECONDS) }
+        try {
+            val startedAt = System.nanoTime()
+            val variables = view.getVariables()
+            val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
 
-        val startedAt = System.nanoTime()
-        val variables = view.getVariables()
-        val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+            assertEquals("hết hạn phải trả mảng rỗng, không ném", 0, variables.size)
+            assertTrue("phải chờ đúng hạn 2000 ms, không bỏ qua sớm ($elapsedMs ms)", elapsedMs >= 1_800L)
+            assertTrue("không được chờ quá hạn $elapsedMs ms", elapsedMs <= 4_000L)
+        } finally {
+            nhaLoi.countDown()
+        }
+    }
 
-        assertEquals("hết hạn phải trả mảng rỗng, không ném", 0, variables.size)
-        assertTrue("phải chờ đúng hạn 2000 ms, không bỏ qua sớm ($elapsedMs ms)", elapsedMs >= 1_800L)
-        assertTrue("không được chờ quá hạn $elapsedMs ms", elapsedMs <= 4_000L)
+    /**
+     * Hành vi 4: lõi lỗi trong lệnh cần kết quả thì lỗi về thread gọi (để nơi gọi bắt và ghi báo cáo), không văng
+     * ra GLThread. JVM không có thư viện native nên mọi lệnh lõi đều lỗi.
+     */
+    @Test
+    fun loiCuaLoiVeThreadGoiChuKhongVangTrenGlThread() {
+        val view = view()
+
+        val results = listOf(
+            runCatching { view.getVariables() },
+            runCatching { view.serializeSRAMOrNull(2_000L) },
+            runCatching { view.getAvailableDisks() },
+            runCatching { view.getCurrentDisk() },
+            runCatching { view.changeDisk(0) },
+        )
+
+        results.forEach { assertTrue("lỗi lõi phải về nơi gọi: $it", it.exceptionOrNull() is LinkageError) }
+        assertEquals("GLThread không được nhận lỗi", emptyList<Pair<String, Throwable>>(), loiTrenGlThread.toList())
     }
 }

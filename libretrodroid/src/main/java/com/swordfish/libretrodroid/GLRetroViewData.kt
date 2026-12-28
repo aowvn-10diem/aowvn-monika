@@ -32,6 +32,8 @@ class GLRetroViewData(context: Context) {
     var savesDirectory: String = context.filesDir.absolutePath
     var variables: Array<Variable> = arrayOf()
     var saveRAMState: ByteArray? = null
+    /** Aow Monika: lõi không nhận [saveRAMState] (vd tệp dài hơn SRAM của lõi). Gọi trên GLThread, trước khung đầu. */
+    var onSaveRamRejected: (() -> Unit)? = null
     var shader: ShaderConfig = ShaderConfig.Default
     var viewportAlignment = ViewportAlignment.CENTER
     var rumbleEventsEnabled: Boolean = true
