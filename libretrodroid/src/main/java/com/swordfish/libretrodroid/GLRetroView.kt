@@ -426,7 +426,8 @@ class GLRetroView(
             data.gameVirtualFiles.isNotEmpty() -> loadGameFromVirtualFiles(data.gameVirtualFiles)
         }
         data.saveRAMState?.let {
-            LibretroDroid.unserializeSRAM(data.saveRAMState)
+            // Aow Monika: lõi chạy với save trống mà không ai biết thì lượt lưu sau ghi đè mất save cũ.
+            if (!LibretroDroid.unserializeSRAM(it) && it.isNotEmpty()) data.onSaveRamRejected?.invoke()
             data.saveRAMState = null
         }
         data.startupListener?.onStage("core-video")

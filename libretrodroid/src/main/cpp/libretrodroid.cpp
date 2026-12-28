@@ -743,7 +743,12 @@ std::pair<int8_t*, size_t> LibretroDroid::serializeState() {
 
     auto data = new int8_t[size];
 
-    core->retro_serialize(data, size);
+    // Aow Monika: lõi từ chối chụp (trả false) thì bộ đệm là rác chưa khởi tạo — trả rỗng, không để ghi đè ô lưu cũ.
+    if (!core->retro_serialize(data, size)) {
+        LOGE("Cannot serialize state: the core refused to serialize");
+        delete[] data;
+        return {nullptr, 0};
+    }
 
     return std::pair(data, size);
 }

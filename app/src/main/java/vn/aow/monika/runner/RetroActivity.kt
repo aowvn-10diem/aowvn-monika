@@ -431,7 +431,15 @@ class RetroActivity : ComponentActivity() {
                 // ném ra coroutine không có CoroutineExceptionHandler → báo cáo `java`, giết tiến trình lúc mở game.
                 // Giờ lỗi thành vệt chẩn đoán + vào game với bộ nhớ save trống, không chặn người chơi.
                 when (val sram = SramLoad.read(sramFile)) {
-                    is SramLoad.Outcome.Loaded -> saveRAMState = sram.bytes
+                    is SramLoad.Outcome.Loaded -> {
+                        saveRAMState = sram.bytes
+                        // Lõi từ chối tệp (dài hơn SRAM của lõi) = save trống như không đọc được: giữ tệp cũ khi ghi.
+                        onSaveRamRejected = {
+                            Diagnostics.crumb(this@RetroActivity, "sram-read", "bước=nap-sram · lõi từ chối ${sram.bytes.size} byte")
+                            sramWarning = true
+                            sramSink.unread = true
+                        }
+                    }
                     SramLoad.Outcome.Absent -> Unit
                     is SramLoad.Outcome.Unreadable -> {
                         Diagnostics.crumb(this@RetroActivity, "sram-read", "bước=doc-sram · " + sram.reason)
