@@ -14,6 +14,8 @@ run() {
   adb logcat -c
   adb shell am instrument -w -e nhom "$1" -e mau /data/local/tmp/d2 "$RUNNER" | tr -d '\r' > run.txt 2>&1
   grep -E '^(INSTRUMENTATION_STATUS: stream=)?(D2|D2-[A-Z]+) |^\s|INSTRUMENTATION_(RESULT|FAILED|CODE)|Process crashed' run.txt | cut -c1-1200
+  # Dấu vết MediaStore gỡ chủ sở hữu tệp của app (chạy trễ sau `pm clear`).
+  adb logcat -d -v time | grep -E 'Orphaned [0-9]+ items' | cut -c1-200
   local total; total=$(grep -oE "D2-TONG $1 [0-9]+/[0-9]+" run.txt | tail -1 | awk '{print $3}')
   if [ -n "$total" ] && [ "${total%/*}" = "${total#*/}" ]; then return 0; fi
   echo "--- logcat (lọc) ---"
@@ -34,7 +36,9 @@ adb install -r -g "$APK" >/dev/null && adb install -r -g "$TEST_APK" >/dev/null 
 note "Android $(adb shell getprop ro.build.version.release | tr -d '\r') · ABI app: $(adb shell dumpsys package $PKG | grep -m1 primaryCpuAbi | tr -d '\r ')"
 
 for i in $(seq 1 "$ROUNDS"); do
-  adb shell pm clear "$PKG" >/dev/null
+  # Vòng 1 vừa cài mới nên không xoá: `pm clear` làm MediaStore xếp việc gỡ chủ sở hữu tệp của app, chạy trễ trúng
+  # giữa ca thì tệp mẫu mất chủ và app (vòng này chưa có quyền mọi tệp) nhận SecurityException.
+  [ "$i" = 1 ] || adb shell pm clear "$PKG" >/dev/null
   # Vòng 1: người mới chưa cấp quyền tệp. Các vòng sau: đã cấp.
   if [ "$i" = 1 ]; then access deny; else access allow; fi
   if run giai-nen; then note "giải nén vòng $i: $(grep -oE 'D2-TONG giai-nen [0-9/]+' run.txt) ĐẠT"
