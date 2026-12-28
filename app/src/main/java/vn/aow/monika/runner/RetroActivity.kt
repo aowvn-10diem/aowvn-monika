@@ -1046,19 +1046,18 @@ class RetroActivity : ComponentActivity() {
     private suspend fun autoSaveSram(view: GLRetroView, wait: Long): Long? {
         if (!firstFrame || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return wait
         val ticket = sramSink.ticket()
-        val result = withContext(Dispatchers.IO) {
+        val next = withContext(Dispatchers.IO) {
             runCatching {
                 val bytes = view.serializeSRAMOrNull(SRAM_CAPTURE_TIMEOUT_MS) ?: return@runCatching wait
                 val nanos = view.sramCaptureNanos
                 logSramCapture(bytes.size, nanos)
                 if (!sramSink.autoSave(bytes, ticket)) throw java.io.IOException("SramWriter")
                 SramPacing.next(wait, nanos)
+            }.getOrElse { error ->
+                Diagnostics.recordHandled(this@RetroActivity, "app:save", "không lưu được SRAM khi đang chơi", error)
+                null
             }
-        }
-        val next = result.getOrElse { error ->
-            Diagnostics.recordHandled(this, "app:save", "không lưu được SRAM khi đang chơi", error)
-            return null
-        }
+        } ?: return null
         if (next > wait) Diagnostics.crumb(this, "sram", "chụp chậm ${view.sramCaptureNanos / 1_000_000} ms, giãn nhịp ${next / 1_000} s")
         return next
     }
