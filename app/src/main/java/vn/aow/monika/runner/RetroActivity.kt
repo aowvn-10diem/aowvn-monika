@@ -434,6 +434,12 @@ class RetroActivity : ComponentActivity() {
                     is SramLoad.Outcome.Loaded -> {
                         saveRAMState = sram.bytes
                         sramSink.loaded(sram.bytes)
+                        // Lõi từ chối tệp (dài hơn SRAM của lõi) = save trống như không đọc được: giữ tệp cũ khi ghi.
+                        onSaveRamRejected = {
+                            Diagnostics.crumb(this@RetroActivity, "sram-read", "bước=nap-sram · lõi từ chối ${sram.bytes.size} byte")
+                            sramWarning = true
+                            sramSink.unread = true
+                        }
                     }
                     SramLoad.Outcome.Absent -> Unit
                     is SramLoad.Outcome.Unreadable -> {
