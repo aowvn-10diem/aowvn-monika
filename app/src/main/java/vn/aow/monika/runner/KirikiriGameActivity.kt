@@ -59,6 +59,7 @@ class KirikiriGameActivity : KR2Activity() {
         clock = PlayClock(intent.getStringExtra(PlayClock.EXTRA_KEY))
         vn.aow.monika.diag.KirikiriDiag.logEntryAsync(this, intent.getStringExtra("aow_game_path")) // V26: vệt lối vào cho báo cáo lỗi
         super.onCreate(savedInstanceState)
+        if (isFinishing) return // lõi không nạp được: chưa có mFrameLayout/GL để gắn giao diện
         Diagnostics.stage(this, "created")
         engineWatch = vn.aow.monika.diag.EngineWatch(this, "kirikiri") { glSurfaceView }
         // Giao diện Monika đè lên game: nút menu + menu popup tiếng Việt (Back của máy cũng mở menu).

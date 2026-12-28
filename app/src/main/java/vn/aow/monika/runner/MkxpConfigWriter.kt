@@ -16,7 +16,7 @@ import java.io.File
  * (kể cả khóa lạ). Tên khóa theo `mkxp.json` mẫu của mkxp-z: rgssVersion, RTP, fontSub, pathCache.
  */
 object MkxpConfigWriter {
-    private val lenient = Json { isLenient = true; ignoreUnknownKeys = true; allowTrailingComma = true }
+    private val lenient = Json { isLenient = true; ignoreUnknownKeys = true; allowTrailingComma = true; allowComments = true }
     private val pretty = Json { prettyPrint = true }
 
     /** Đoán phiên bản RGSS từ tệp có trong thư mục game (0 = không đoán được). Ưu tiên bản mới (Ace > VX > XP). */
@@ -30,11 +30,13 @@ object MkxpConfigWriter {
         }
     }
 
-    /** Tệp mkxp.json của game có chú thích kiểu `//` nguyên dòng → bỏ chú thích rồi đọc. Hỏng → coi như rỗng. */
-    internal fun parseExisting(text: String?): JsonObject {
-        if (text.isNullOrBlank()) return JsonObject(emptyMap())
-        val stripped = text.lineSequence().filterNot { it.trimStart().startsWith("//") }.joinToString("\n")
-        return runCatching { lenient.parseToJsonElement(stripped) as? JsonObject }.getOrNull() ?: JsonObject(emptyMap())
+    /** Tệp mkxp.json của game có chú thích `//` (nguyên dòng, cuối dòng) và khối kiểu C → bỏ qua chú thích khi đọc. Hỏng → coi như rỗng. */
+    internal fun parseExisting(text: String?): JsonObject = parseOrNull(text) ?: JsonObject(emptyMap())
+
+    private fun parseOrNull(text: String?): JsonObject? {
+        if (text.isNullOrBlank()) return null
+        val stripped = text.removePrefix("\uFEFF").lineSequence().filterNot { it.trimStart().startsWith("//") }.joinToString("\n")
+        return runCatching { lenient.parseToJsonElement(stripped) as? JsonObject }.getOrNull()
     }
 
     /**
@@ -63,7 +65,10 @@ object MkxpConfigWriter {
     /** Ghi vào `<gameDir>/mkxp.json`. Trả đường dẫn tệp. */
     fun write(gameDir: File, rtp: List<String>, fontSub: List<String> = emptyList(), preload: List<String> = emptyList(), removePreload: List<String> = emptyList()): File {
         val f = File(gameDir, "mkxp.json")
-        f.writeText(build(f.takeIf { it.isFile }?.readText(), detectRgss(gameDir), rtp, fontSub, preload, removePreload))
+        val existing = f.takeIf { it.isFile }?.readText()
+        // Không đọc được cấu hình của game → cất bản gốc trước khi ghi đè, không làm mất cấu hình tác giả viết tay.
+        if (!existing.isNullOrBlank() && parseOrNull(existing) == null) f.copyTo(File(gameDir, "mkxp.json.goc"), overwrite = true)
+        f.writeText(build(existing, detectRgss(gameDir), rtp, fontSub, preload, removePreload))
         return f
     }
 }
