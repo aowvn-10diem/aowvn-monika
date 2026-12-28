@@ -76,8 +76,8 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
     private var sessionDir: File? = null
     /** Mức **phần cứng** của máy (RAM/nhân, không xét tiết kiệm pin) — quyết định mặc định `System/is_new_3ds`. */
     private val hardwareTier by lazy { EmuTier.detectHardware(this, AppGraph.prefs.emuPerf) }
-    /** Đã chuyển sang màn cài `.cia` → tiến trình phải sống tiếp cho màn đó. */
-    private var handoffToInstall = false
+    /** Đã chuyển sang màn khác cùng tiến trình `:game` (cài `.cia`, lõi dự phòng) → tiến trình phải sống tiếp cho màn đó. */
+    private var handoff = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -103,6 +103,8 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
             if (error !is vn.aow.monika.library.SaveTransferException) Diagnostics.recordHandled(this,
                 "app:save-lock", "Không mở được kho save", java.io.IOException(error.javaClass.simpleName))
             android.widget.Toast.makeText(this, "Kho save đang bận. Hãy chuyển save xong rồi mở game.", android.widget.Toast.LENGTH_LONG).show()
+            // Khóa có thể do màn 3DS trước trong cùng tiến trình đang đóng dở giữ: không kill ngang lúc nó còn ghi save.
+            handoff = true
             finish(); return
         }
         val module = AppGraph.azahar
@@ -269,8 +271,8 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
             finish()
             return
         }
-        // Tiến trình :game phải sống tiếp cho màn cài → onDestroy không được killProcess (xem handoffToInstall).
-        handoffToInstall = true
+        // Tiến trình :game phải sống tiếp cho màn cài → onDestroy không được killProcess (xem handoff).
+        handoff = true
         AzaharInstallActivity.launch(this, listOf(file.absolutePath))
         finish()
     }
@@ -282,6 +284,10 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
         lifecycleScope.launch {
             delay(1500)
             Diagnostics.end(this@AzaharActivity)
+            // RetroActivity chạy cùng tiến trình và tự giữ khóa save trong onCreate, trước khi màn này onDestroy:
+            // phải nhả khóa trước, và không được kill tiến trình khi đóng màn này.
+            handoff = true
+            saveTransferLease?.close(); saveTransferLease = null
             RetroActivity.start(this@AzaharActivity, core, File(gamePath), systemName, title, "n3ds", intent.getStringExtra(PlayClock.EXTRA_KEY), "3ds")
             finish()
         }
@@ -431,8 +437,11 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
         Choreographer.getInstance().removeFrameCallback(this)
         AzaharBridge.onExit = {}; AzaharBridge.onFirstFrame = {}; AzaharBridge.onError = {}
         if (isFinishing) {
-            Diagnostics.end(this)
-            shutdownSession(started, emuThread, sessionDir, handoffToInstall)
+            // Đã chuyển màn thì phiên chẩn đoán hiện tại là của màn mới, không được xóa.
+            if (!handoff) Diagnostics.end(this)
+            // Khóa save đi theo luồng đóng phiên: engine còn ghi save thì chưa được nhả.
+            val lease = saveTransferLease; saveTransferLease = null
+            shutdownSession(started, emuThread, sessionDir, handoff, lease)
         }
         } finally { saveTransferLease?.close(); saveTransferLease = null }
     }
@@ -445,7 +454,7 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
      *
      * Bị hệ thống kill trong khoảng vài ms này cũng an toàn: dấu phiên còn nguyên → lần mở sau dọn cache.
      */
-    private fun shutdownSession(ran: Boolean, engine: Thread?, dir: File?, handoff: Boolean) {
+    private fun shutdownSession(ran: Boolean, engine: Thread?, dir: File?, handoff: Boolean, lease: java.io.Closeable?) {
         val app = applicationContext
         Thread({
             if (ran) {
@@ -453,6 +462,8 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
                 awaitEmuThread(app, engine)
             }
             if (AzaharExit.canEndSession(engine)) dir?.let { AzaharSession.end(app, it) }
+            // Engine còn sống thì giữ khóa tới lúc tiến trình bị kill (hệ điều hành tự nhả).
+            if (AzaharExit.canEndSession(engine)) runCatching { lease?.close() }
             if (AzaharExit.shouldKillProcess(true, handoff)) android.os.Process.killProcess(android.os.Process.myPid())
         }, "AzaharExit").start()
     }
