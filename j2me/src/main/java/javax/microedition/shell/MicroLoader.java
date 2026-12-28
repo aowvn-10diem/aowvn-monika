@@ -167,7 +167,9 @@ public class MicroLoader {
 				break;
 			}
 			String clazz = v.substring(v.lastIndexOf(',') + 1).trim();
-			String title = v.substring(0, v.indexOf(',')).trim();
+			int comma = v.indexOf(',');
+			// Aow Monika: manifest hỏng (dòng MIDlet-N thiếu dấu phẩy) thì lấy luôn tên lớp, không văng.
+			String title = comma < 0 ? clazz : v.substring(0, comma).trim();
 			midlets.put(clazz, title);
 		}
 		return midlets;
