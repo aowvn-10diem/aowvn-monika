@@ -2,9 +2,9 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
-## [v0.8.33](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.33) (Bản thử)
+## [v0.8.33](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.33) (Bản ổn định)
 <!-- bien-tap: v0.8.33 -->
-> Phát hành ngày 28/12/2026 (UTC) dạng bản thử.
+> Phát hành ngày 28/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 28/12/2026 (UTC).
 
 Bản này tập trung giữ save của bạn an toàn hơn.
 
