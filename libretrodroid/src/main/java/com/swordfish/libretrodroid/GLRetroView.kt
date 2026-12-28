@@ -237,8 +237,14 @@ class GLRetroView(
      */
     fun serializeSRAMOrNull(timeoutMs: Long = 400L, useEmulationThread: Boolean = true): ByteArray? =
         runOnEmulationThreadOrNull(useEmulationThread, timeoutMs) {
-            LibretroDroid.serializeSRAM()
+            val start = System.nanoTime()
+            LibretroDroid.serializeSRAM().also { sramCaptureNanos = System.nanoTime() - start }
         }
+
+    /** Aow Monika: thời gian lượt [serializeSRAMOrNull] gần nhất chiếm GLThread, để nơi gọi giãn nhịp khi chụp chậm. */
+    @Volatile
+    var sramCaptureNanos = 0L
+        private set
 
     fun unserializeSRAM(data: ByteArray, useEmulationThread: Boolean = true): Boolean {
         return runOnEmulationThread(useEmulationThread, { false }) {

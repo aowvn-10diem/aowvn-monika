@@ -57,7 +57,9 @@ for i in $(seq 1 "$ROUNDS"); do
     if adb logcat -d | grep -qE "FATAL EXCEPTION|Fatal signal|MonikaGame: error"; then break; fi
   done
   [ -n "$played" ] || note "save vòng $i: game GBA mẫu không lên hình"
-  sleep 3; adb shell input keyevent KEYCODE_HOME; sleep 4
+  # Chờ đủ hai nhịp ghi SRAM định kỳ, rồi in số đo thời gian chụp trên GLThread ([A141], lõi mGBA).
+  sleep 12; adb shell input keyevent KEYCODE_HOME; sleep 4
+  adb logcat -d | grep 'sram-capture' | head -5 | cut -c1-200
   adb shell am force-stop "$PKG"
   if run save-tao; then
     adb install -r -g "$NEW_APK" >/dev/null || { note "không cài đè được"; fail=1; }
