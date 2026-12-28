@@ -293,6 +293,48 @@ class StorageCleanerTest {
         assertTrue(report.removedGames.isEmpty())
     }
 
+    /** Chơi, lưu, rồi tải lại bài vào đúng thư mục đó (ghi lại `.monika.json`): Dọn ngay vẫn phải giữ save. */
+    private fun playSaveThenDownloadAgain(replayAfter: Boolean): File {
+        val dir = game("tai-lai", 500, 30)
+        File(dir, ".monika.json").setLastModified(now - 30 * day)
+        prefs.nowMillis = { now - 20 * day }
+        prefs.markPlayed(dir.path)
+        val save = bytes(File(dir, "Save01.rvdata2"), 50, 20)
+        GameMeta.write(dir, GameMeta(title = "tai-lai", postUrl = "https://aow.vn/p/tai-lai"))
+        prefs.nowMillis = { now }
+        if (replayAfter) prefs.markPlayed(dir.path)
+        prefs.cacheLimitBytes = 1
+
+        val report = StorageCleaner.clean(context, allowGameEviction = true)
+
+        assertTrue(report.removedGames.isEmpty())
+        return save
+    }
+
+    @Test fun savedGameSurvivesCleanAfterDownloadingAgain() {
+        assertTrue(playSaveThenDownloadAgain(replayAfter = false).exists())
+    }
+
+    @Test fun savedGameSurvivesCleanWhenPlayedAgainAfterDownloadingAgain() {
+        assertTrue(playSaveThenDownloadAgain(replayAfter = true).exists())
+    }
+
+    /** Thư mục đã chơi mà `.monika.json` mới được ghi lần đầu sau đó: mốc nhập mới hơn save → vẫn giữ. */
+    @Test fun playedBeforeImportMarkIsKept() {
+        val dir = game("cu", 500, 30)
+        prefs.nowMillis = { now - 20 * day }
+        prefs.markPlayed(dir.path)
+        prefs.nowMillis = { now }
+        File(dir, "data.bin").setLastModified(now - 30 * day)
+        File(dir, ".monika.json").setLastModified(now - 10 * day)
+        prefs.cacheLimitBytes = 1
+
+        val report = StorageCleaner.clean(context, allowGameEviction = true)
+
+        assertTrue(payload(dir).exists())
+        assertTrue(report.removedGames.isEmpty())
+    }
+
     @Test fun waitingPartsSurviveWhenOnePartIsNewEvenIfParentFolderIsOld() {
         val root = File(GameStorage.downloads(context), "_phan")
         val old = bytes(File(root, "game.rar/Game.part1.rar"), 100, 3)

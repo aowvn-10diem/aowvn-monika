@@ -135,10 +135,13 @@ object StorageCleaner {
     /**
      * RPG Maker XP/VX/Ace và Kirikiri ghi save ngay trong thư mục game, tên và đuôi tùy game nên không lọc được.
      * Game đã chơi mà có tệp ghi sau lúc nhập ([META] là tệp ghi cuối khi nhập) thì có thể chứa save → giữ cả game.
+     * Lần chơi gần nhất còn cũ hơn mốc nhập (tải lại bài vào thư mục đã chơi) thì không phân biệt được save nữa → giữ.
      */
     private fun mayHoldSaves(dir: File): Boolean {
-        if (AppGraph.prefs.lastPlayed(dir.path) <= 0) return false
+        val played = AppGraph.prefs.lastPlayed(dir.path)
+        if (played <= 0) return false
         val imported = File(dir, META).lastModified()
+        if (played < imported) return true
         return dir.walkTopDown().any { it.isFile && it.name != META && it.lastModified() > imported }
     }
 
