@@ -359,6 +359,22 @@ class BotTest(unittest.TestCase):
         self.assertEqual(github.writes[0][0], "PATCH")
         self.assertEqual(set(github.writes[0][1]), {"body"})
 
+    def test_live_uses_cumulative_count_from_listing(self):
+        """D1 gộp theo fingerprint: chi tiết giữ `count` lượt cuối, danh sách mới có số cộng dồn."""
+        first = bot.plan([record(1)], [], OWNERS)[0]
+        class Fake:
+            def __init__(self): self.writes = []
+            def call(self, path, method="GET", data=None):
+                if method != "GET": self.writes.append((method, data)); return {}
+                if path == "/reports": return {"reports": [{"id": record(1)["id"], "count": 40}]}
+                if path.startswith("/reports/"): return record(1)["report"]
+                if "/assignees/" in path: return {}
+                if "/labels/" in path: return {"name": "crash-moi"}
+                return [issue(first)]
+        client = Fake()
+        self.assertEqual(bot.live(client, client, "o/r", OWNERS), (1, 0))
+        self.assertIn("đã thông báo: 40 ", client.writes[0][1]["body"])
+
     def test_missing_label_and_failed_detail_never_write(self):
         class Fake:
             def __init__(self, label=True): self.label, self.writes = label, []
