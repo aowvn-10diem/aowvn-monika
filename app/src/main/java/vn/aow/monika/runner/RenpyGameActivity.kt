@@ -60,6 +60,10 @@ class RenpyGameActivity : PythonSDLActivity() {
         Diagnostics.begin(this, "renpy", "renpy8", manifest, title, "Ren'Py")
         clock = PlayClock(intent.getStringExtra(PlayClock.EXTRA_KEY))
         super.onCreate(savedInstanceState)
+        if (org.libsdl.app.SDLActivity.getContentView() == null) { // thư viện gói không nạp được: SDL đang hiện hộp báo lỗi, chưa có layout để gắn giao diện
+            Diagnostics.recordHandled(this, "engine:renpy", "không nạp được thư viện của gói", null)
+            return
+        }
         Diagnostics.stage(this, "created")
         // SDL không phải ComponentActivity nên ComposeHost tự cấp vòng đời (như Kirikiri/RGSS).
         host = ComposeHost(this).also { h ->
