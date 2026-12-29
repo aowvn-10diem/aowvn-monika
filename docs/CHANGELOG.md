@@ -2,6 +2,14 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
+## [v0.8.34](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.34) (Bản thử)
+<!-- bien-tap: v0.8.34 -->
+> Phát hành ngày 29/12/2026 (UTC) dạng bản thử.
+
+- **Sửa lỗi:** Lần giải nén trước bị dừng giữa chừng thì nay bấm "Giải nén" lại được, không còn hỏng mãi ở cùng một chỗ. ([#976](https://github.com/aowvn-10diem/aowvn-monika/pull/976))
+- **Sửa lỗi:** Bấm "Dọn ngay" không còn xóa game đã có save rồi được tải thêm tệp đè vào thư mục cũ. ([#976](https://github.com/aowvn-10diem/aowvn-monika/pull/976))
+- Nội bộ: cập nhật cấu hình bản 0.8.33 ([#974](https://github.com/aowvn-10diem/aowvn-monika/pull/974)), bổ sung bản vá cho phần chạy game Kirikiri ([#976](https://github.com/aowvn-10diem/aowvn-monika/pull/976)).
+
 ## [v0.8.33](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.33) (Bản ổn định)
 <!-- bien-tap: v0.8.33 -->
 > Phát hành ngày 28/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 28/12/2026 (UTC).
