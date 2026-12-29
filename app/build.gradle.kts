@@ -113,8 +113,8 @@ android {
         // App thuần Việt: chỉ giữ tài nguyên tiếng Việt (J2ME Loader và thư viện kèm theo cũng hiện tiếng Việt
         // kể cả khi máy đặt ngôn ngữ khác). Bỏ ~40 ngôn ngữ thừa → APK nhẹ hơn.
         resourceConfigurations += listOf("vi")
-        versionCode = 78
-        versionName = "0.8.33"
+        versionCode = 79
+        versionName = "0.8.34"
         // V56: runner chỉ nằm trong APK instrumentation, không thêm lối vào app phát hành.
         // Workflow khác chọn runner của mình bằng -Pmonika.testRunner=<lớp> (vd. luong-chinh-may-ao.yml).
         testInstrumentationRunner = providers.gradleProperty("monika.testRunner").orNull ?: "vn.aow.monika.testlab.KirikiriArmRunner"
