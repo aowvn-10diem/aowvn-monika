@@ -2,9 +2,9 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
-## [v0.8.34](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.34) (Bản thử)
+## [v0.8.34](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.34) (Bản ổn định)
 <!-- bien-tap: v0.8.34 -->
-> Phát hành ngày 29/12/2026 (UTC) dạng bản thử.
+> Phát hành ngày 29/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 29/12/2026 (UTC).
 
 - **Sửa lỗi:** Lần giải nén trước bị dừng giữa chừng thì nay bấm "Giải nén" lại được, không còn hỏng mãi ở cùng một chỗ. ([#976](https://github.com/aowvn-10diem/aowvn-monika/pull/976))
 - **Sửa lỗi:** Bấm "Dọn ngay" không còn xóa game đã có save rồi được tải thêm tệp đè vào thư mục cũ. ([#976](https://github.com/aowvn-10diem/aowvn-monika/pull/976))
