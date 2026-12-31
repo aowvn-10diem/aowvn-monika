@@ -19,7 +19,11 @@ internal object CitraSaveDir {
      * "Citra Default" làm lõi ghi vào `$HOME/.local/share/citra-emu` — ngoài thư mục của app, trên Android không
      * ghi được, nên lần mở game sau văng và người chơi không còn vào được menu để đổi lại.
      */
-    val lockedOptions = mapOf(SAVE_PATH_OPTION to "LibRetro Default")
+    val lockedOptions = mapOf(
+        SAVE_PATH_OPTION to "LibRetro Default",
+        // "GDB stub" làm lõi đứng ở `accept4` chờ máy gỡ lỗi kết nối: game treo mãi, mở lại vẫn treo (#776).
+        "citra_use_gdbstub" to "disabled",
+    )
 
     /** Thư mục lõi tạo đầu tiên (StreetPass). Chỉ dò tệp chắn đường, **không** tạo: thấy có sẵn thì lõi bỏ qua bước định dạng. */
     private const val FIRST_DIR = "Citra/nand/data/00000000000000000000000000000000/sysdata/00010026/00000000"

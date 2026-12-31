@@ -457,7 +457,7 @@ class RetroActivity : ComponentActivity() {
                 // Mặc định config → đè bằng bộ theo sức máy (lite/full) → đè bằng lựa chọn của người chơi (CoreOptions.initial).
                 val tierOptions = def?.perf?.get(tier.key).orEmpty()
                 // Thứ tự đè: config → bộ theo sức máy → kiểu hiển thị → lựa chọn tay của người chơi (CoreOptions.initial).
-                val options = CoreOptions.initial(this@RetroActivity, coreId, def?.options.orEmpty() + tierOptions + style?.options.orEmpty())
+                val options = CoreOptions.initial(this@RetroActivity, coreId, def?.options.orEmpty() + tierOptions + CitraShaderGuard.defaults(this@RetroActivity, coreId) + style?.options.orEmpty())
                 stackedScreens = GripFrame.isStacked(options[GripFrame.N3DS_LAYOUT_OPTION])
                 variables = options
                     .map { (k, v) -> Variable(k, v) }.toTypedArray()
