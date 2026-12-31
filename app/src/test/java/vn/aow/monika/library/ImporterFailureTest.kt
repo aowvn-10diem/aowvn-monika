@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -18,6 +19,7 @@ import org.robolectric.annotation.Config
 import vn.aow.monika.AppGraph
 import vn.aow.monika.diag.Diagnostics
 import vn.aow.monika.ui.TestApp
+import vn.aow.monika.ui.UserErrorText
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -46,6 +48,8 @@ class ImporterFailureTest {
         Diagnostics.resetOpThrottle()
     }
 
+    private fun opFails() = Diagnostics.list(app).count { it.kind == "op-fail" }
+
     private fun library() = GameStorage.games(app).listFiles().orEmpty().map { it.name }
 
     /** Đọc được một đoạn rồi lỗi, như lúc đứt giữa chừng. */
@@ -62,7 +66,63 @@ class ImporterFailureTest {
 
         assertTrue("lỗi phải tới giao diện: $e", e is IOException)
         assertEquals("không được có thư mục game rỗng hay nửa tệp", emptyList<String>(), library())
-        assertEquals(1, Diagnostics.list(app).count { it.kind == "op-fail" && it.component == "op:nhap-game" })
+        assertEquals("máy hết chỗ không phải lỗi app", 0, opFails())
+        assertTrue(UserErrorText.of(e, UserErrorText.Action.ADD_GAME).startsWith("Máy hết chỗ trống"))
+    }
+
+    /** Lỗi đọc khác (thẻ nhớ hỏng, tệp trên mây lỗi) vẫn phải có báo cáo như trước. */
+    @Test fun chepHongKhongPhaiViHetChoVanBaoLoi() {
+        val uri = Uri.parse("content://thu/hong")
+        shadowOf(app.contentResolver).registerInputStream(uri, broken("read failed: EIO (I/O error)"))
+
+        assertTrue(runCatching { Importer.importUri(app, uri, emptyList()) }.isFailure)
+        assertEquals(1, opFails())
+    }
+
+    /** #742: máy đầy thì kho tệp của Android ném lỗi cơ sở dữ liệu thay cho ENOSPC. */
+    @Test fun khoTepAndroidBaoDayThiKhongThanhLoiApp() {
+        val full = android.database.sqlite.SQLiteFullException("database or disk is full (code 13 SQLITE_FULL)")
+
+        assertNull(Diagnostics.opFail(app, Diagnostics.Op.IMPORT, "mo-file", full))
+        assertEquals(0, opFails())
+        assertEquals(UserErrorText.Kind.NO_SPACE, UserErrorText.classify(full).first)
+    }
+
+    /** #731: không tạo được thư mục game mà cứ chép tiếp thì báo cáo chỉ còn "ENOENT", mất nguyên nhân thật. */
+    @Test fun khongTaoDuocThuMucGameThiBaoDungBuoc() {
+        val games = GameStorage.games(app)
+        games.deleteRecursively()
+        games.writeText("tệp chắn chỗ thư mục Game")
+        try {
+            val src = File(tmp.root, "Game.gba").apply { writeText("rom") }
+            val e = runCatching { Importer.importFile(app, src, deleteSource = false, passwords = emptyList()) }.exceptionOrNull()
+
+            assertTrue("$e", e is IOException)
+            assertTrue("không được là lỗi mở tệp đích: $e", e !is java.io.FileNotFoundException)
+            assertEquals("nhap-game/tao-thu-muc", Diagnostics.list(app).single { it.kind == "op-fail" }.reason.substringBefore(':'))
+        } finally {
+            games.delete()
+        }
+    }
+
+    /** #980: tệp đuôi .zip nhưng bên trong không phải file nén (trang web lưu nhầm, tệp lỗi). */
+    @Test fun tepDuoiZipKhongPhaiFileNenThiNoiRoVaKhongBaoLoi() {
+        val src = File(tmp.root, "Game.jar.zip").apply { writeText("<html>Không tìm thấy trang</html>") }
+
+        val r = Importer.importFile(app, src, deleteSource = false, passwords = emptyList())
+
+        assertTrue(r.error.orEmpty(), r.error.orEmpty().contains("không phải file nén"))
+        assertEquals(0, opFails())
+    }
+
+    /** Zip thật nhưng bị cụt: có thể do app tải thiếu nên vẫn báo, kèm mã riêng để phân biệt. */
+    @Test fun zipBiCutVanBaoLoiKemMaRieng() {
+        val src = File(tmp.root, "Game.zip").apply { writeBytes(byteArrayOf(0x50, 0x4B, 3, 4) + ByteArray(500) { 1 }) }
+
+        val r = Importer.importFile(app, src, deleteSource = false, passwords = emptyList())
+
+        assertTrue(r.error.orEmpty(), r.error.orEmpty().contains("bị hỏng hoặc tải thiếu"))
+        assertTrue(Diagnostics.list(app).single { it.kind == "op-fail" }.reason.endsWith("[zip-cut]"))
     }
 
     @Test fun chepLaiVaoBoDiaHongThiTepCuConNguyen() {
