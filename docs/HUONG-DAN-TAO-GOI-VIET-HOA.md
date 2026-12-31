@@ -2,6 +2,8 @@
 
 Cần có: tệp bản vá (nên dùng **BPS**, vì tự kiểm được đúng game) và tệp game gốc chưa vá. Gói không chứa game.
 
+**Cách nhanh nhất (dành cho chủ dự án):** mở `https://monika.aow.vn/ghep/tao-trang.html`, chọn game gốc và bản vá (hoặc game đã Việt hóa), bấm **Tạo trang**. Lượt chạy **Tạo trang ghép** tự dựng APK và bản Windows, đẩy lên Pixeldrain rồi đăng trang `ghep/tai.html?goi=<tên>`. Lần đầu trang hỏi khóa GitHub (kho `aowvn-monika`, quyền Contents và Actions: Read and write). Tệp game không rời máy; chỉ có game đã Việt hóa mà thiếu game gốc thì không tách được bản vá. Các mục dưới là cách làm tay.
+
 Có hai loại gói:
 
 | Loại | Người chơi làm gì | Cần gì thêm |

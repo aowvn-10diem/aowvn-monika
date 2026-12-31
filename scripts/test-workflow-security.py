@@ -477,7 +477,9 @@ class WorkflowSecurityTest(unittest.TestCase):
         path = WORKFLOWS_DIR / "build-pack.yml"
         text = path.read_text(encoding="utf-8")
         document = yaml.safe_load(text)
-        self.assertEqual(workflow_triggers(document), {"workflow_dispatch"})
+        self.assertEqual(workflow_triggers(document), {"workflow_dispatch", "workflow_call"})
+        callers = [p.name for p in WORKFLOWS_DIR.glob("*.yml") if "/build-pack.yml" in p.read_text(encoding="utf-8")]
+        self.assertEqual(callers, ["tao-trang-ghep.yml"], "chỉ trang tạo trang ghép được gọi bước ký Pack")
         self.assertEqual(document.get("permissions"), {"contents": "read"})
         for job in document["jobs"].values():
             self.assertNotIn("permissions", job)
@@ -496,6 +498,27 @@ class WorkflowSecurityTest(unittest.TestCase):
             self.assertIn(f"secrets.{name}", release, "chỉ dùng bí mật ký sẵn có của release.yml")
         # Bước ký không chạy mã trong repo khi đang cầm khóa.
         self.assertNotIn("scripts/", signing["run"])
+
+    def test_tao_trang_ghep_keeps_secrets_apart(self):
+        """Trang ghép: chạy tay trên main; khóa ký chỉ chuyển cho build-pack, khóa Pixeldrain chỉ ở bước đẩy tệp, chỉ job đăng được ghi."""
+        text = (WORKFLOWS_DIR / "tao-trang-ghep.yml").read_text(encoding="utf-8")
+        document = yaml.safe_load(text)
+        self.assertEqual(workflow_triggers(document), {"workflow_dispatch"})
+        self.assertEqual(document.get("permissions"), {"contents": "read"})
+        jobs = document["jobs"]
+        self.assertEqual(set(jobs), {"kiem", "dung", "dang"})
+        self.assertEqual({n for n, j in jobs.items() if "permissions" in j}, {"dang"})
+        self.assertEqual(jobs["dang"]["permissions"], {"contents": "write"})
+        for name in ("kiem", "dang"):
+            self.assertIn("github.repository == 'aowvn-10diem/aowvn-monika'", jobs[name]["if"])
+            self.assertIn("github.ref == 'refs/heads/main'", jobs[name]["if"])
+        self.assertEqual(jobs["dung"]["uses"], "./.github/workflows/build-pack.yml")
+        self.assertNotEqual(jobs["dung"]["secrets"], "inherit")
+        self.assertNotIn("PIXELDRAIN", yaml.safe_dump(jobs["dung"]))
+        steps = [s for name in ("kiem", "dang") for s in jobs[name]["steps"] if "secrets." in yaml.safe_dump(s)]
+        self.assertEqual([re.findall(r"secrets\.(\w+)", yaml.safe_dump(s)) for s in steps], [["PIXELDRAIN_API_KEY"]])
+        self.assertNotIn("--force", text)
+        self.assertNotIn("set -x", text)
 
     def test_bundle_play_is_manual_read_only_and_never_publishes(self):
         """V212: dựng AAB bản Play chỉ chạy tay trên main, chỉ đọc, không đăng; bí mật ký chỉ ở job `ky` (mặc định tắt)."""
