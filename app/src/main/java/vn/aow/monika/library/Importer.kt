@@ -217,8 +217,12 @@ object Importer {
     private fun extractInPlaceLocked(dir: File, passwords: List<String>, progress: ExtractProgress?, context: Context?): ImportResult {
         val archive = dir.listFiles().orEmpty().firstOrNull { it.isFile && ArchiveExtractor.isArchive(it) }
             ?: return ImportResult(dir, "Không tìm thấy file nén trong thư mục game.")
-        val work = File(dir, ".dang-giai-nen").apply { deleteRecursively(); mkdirs() }
-        val error = extractOp(context, archive.name) { stage -> ArchiveExtractor.extract(archive, work, passwords, progress, stage) }
+        val work = File(dir, ".dang-giai-nen").apply { deleteRecursively() }
+        val error = extractOp(context, archive.name) { stage ->
+            stage.at("tao-thu-muc-tam")
+            awaitWritable(work)
+            ArchiveExtractor.extract(archive, work, passwords, progress, stage)
+        }
         if (error != null) {
             work.deleteRecursively()
             return failed(dir, error)
@@ -231,6 +235,30 @@ object Importer {
         }
         work.deleteRecursively()
         return ImportResult(dir)
+    }
+
+    /**
+     * Tạo [work] và chắc chắn tạo được tệp trong đó. Bộ nhớ dùng chung của Android vừa hết chỗ xong thì có lúc còn từ chối
+     * tạo tệp thêm một lát dù đã dọn chỗ trống; người chơi bấm "Giải nén" lại đúng lúc đó sẽ thấy "Không tìm thấy tệp".
+     * Chờ tối đa khoảng một giây; vẫn không được thì ném đúng lý do của hệ điều hành.
+     */
+    internal fun awaitWritable(
+        work: File,
+        pause: () -> Unit = { Thread.sleep(250) },
+        probe: (File) -> Unit = {
+            java.nio.file.Files.createDirectories(it.toPath())
+            java.nio.file.Files.delete(java.nio.file.Files.createTempFile(it.toPath(), "thu", null))
+        },
+    ) {
+        repeat(4) {
+            try {
+                return probe(work)
+            } catch (e: IOException) { // diag: bỏ qua — thử lại ngay dưới; lần cuối (sau vòng lặp) ném nguyên lỗi.
+                if (ArchiveExtractor.isNoSpace(e)) throw e
+                pause()
+            }
+        }
+        probe(work)
     }
 
     /**

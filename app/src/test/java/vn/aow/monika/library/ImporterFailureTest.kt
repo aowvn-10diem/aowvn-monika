@@ -145,6 +145,32 @@ class ImporterFailureTest {
         assertEquals(emptyList<String>(), library())
     }
 
+    /** Máy ảo Android 14: vừa dọn chỗ xong, bộ nhớ dùng chung còn từ chối tạo tệp một lát rồi mới nhận lại. */
+    @Test fun boNhoTuChoiThoangQuaThiChoRoiGiaiNenTiep() {
+        var tries = 0; var waits = 0
+        Importer.awaitWritable(tmp.root, pause = { waits++ }) { if (++tries < 3) throw java.nio.file.NoSuchFileException("x") }
+        assertEquals(3, tries)
+        assertEquals(2, waits)
+    }
+
+    @Test fun boNhoTuChoiMaiThiNemDungLyDo() {
+        val e = runCatching { Importer.awaitWritable(tmp.root, pause = {}) { throw java.nio.file.AccessDeniedException("x") } }.exceptionOrNull()
+        assertTrue("$e", e is java.nio.file.AccessDeniedException)
+    }
+
+    @Test fun hetChoThiKhongChoVoIch() {
+        var waits = 0
+        val e = runCatching { Importer.awaitWritable(tmp.root, pause = { waits++ }) { throw IOException("ENOSPC (No space left on device)") } }.exceptionOrNull()
+        assertTrue("$e", e is IOException)
+        assertEquals(0, waits)
+    }
+
+    @Test fun thuMucTamThatTaoDuocVaKhongDeLaiTepThu() {
+        val work = File(tmp.root, "a/b")
+        Importer.awaitWritable(work)
+        assertEquals(0, work.listFiles()!!.size)
+    }
+
     @Test fun boThieuPhanVaThieuGoiKhongThanhBaoCaoLoi() {
         for (error in listOf(ArchiveExtractor.MissingPartException(), ArchiveExtractor.NoSpaceException(5_000_000, 1_000_000))) {
             Importer.extractOp(app, "Bo.rar") { throw error }
