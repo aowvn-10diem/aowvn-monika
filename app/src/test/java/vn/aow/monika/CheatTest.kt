@@ -110,6 +110,26 @@ class CheatTest {
         assertEquals(1, tooLong)
     }
 
+    /** #956: mỗi lần gọi lõi PSP là một lượt đọc ghi cả tệp mã → cả danh sách chỉ được là một lần xóa và một lần gửi. */
+    @Test fun ppssppGetsAllEnabledCodesInOneCall() {
+        val sent = mutableListOf<String>()
+        val cheats = LibretroCheats(
+            post = { it.run() }, set = { i, on, code -> sent += "$i $on $code" }, ppsspp = true, reset = { sent += "reset" },
+        )
+        val off = List(1_000) { CheatEntry("tắt $it", "_L 0x20000000 0x00000001", enabled = false) }
+        cheats.apply(emptyList(), off)
+        assertEquals("không mã nào bật thì chỉ xóa", listOf("reset"), sent)
+
+        sent.clear()
+        cheats.apply(off, off + listOf(
+            CheatEntry("một", "_L 0x20111111 0x0000270F", enabled = true),
+            CheatEntry("thiếu nửa cặp", "_L 0x20222222 0x00000001 _L 0x20333333", enabled = true),
+            CheatEntry("nhiều dòng", "0x20444444+0x00000063+0x20555555+0x00000064", enabled = true),
+        ))
+        assertEquals(listOf("reset", "0 true 0x20111111+0x0000270F+0x20222222+0x00000001+" +
+            "0x20444444+0x00000063+0x20555555+0x00000064"), sent)
+    }
+
     @Test fun khongCoMaThiKhongLamPhienLoi() {
         val posted = mutableListOf<Runnable>()
         LibretroCheats(post = { posted += it }, set = { _, _, _ -> }).apply(emptyList(), emptyList())
