@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -90,7 +91,9 @@ class UserCleanDeathTest {
     @Test fun signalInBackgroundIsStillReported() {
         session("paused")
         exit(ApplicationExitInfo.REASON_SIGNALED, null, cached)
-        assertEquals("killed", Diagnostics.collect(context)?.kind)
+        val r = Diagnostics.collect(context)
+        assertEquals("killed", r?.kind)
+        assertTrue("bị tắt khi đã chuyển sang app khác phải nói rõ: ${r?.title}", r!!.title.contains("ở nền"))
     }
 
     /** #981: máy không ghi lý do, game đang ở nền → gần như chắc là dọn máy, không lập báo cáo. */
