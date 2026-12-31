@@ -1,0 +1,33 @@
+Aow Monika #385: TJS2 gọi hàm thành viên trên chuỗi rỗng (con trỏ null) và dựa vào `if(!this) return 0`.
+Clang coi `this` không bao giờ null nên xóa phép kiểm đó: `tTJSVariantString::GetLength()` còn đúng hai lệnh
+`ldr w0,[x0,#60]; ret` và văng SIGSEGV ở địa chỉ 0x3c khi gặp đường dẫn rỗng (dựng bảng autopath).
+Cờ biên dịch giữ lại mọi phép kiểm kiểu này; sửa thêm tjsString::GetLen vì đó là chỗ đã văng.
+
+diff --git a/project/android/app/build.gradle b/project/android/app/build.gradle
+index 804894d..17b25c4 100644
+--- a/project/android/app/build.gradle
++++ b/project/android/app/build.gradle
+@@ -28,7 +28,7 @@ android {
+                     version '3.22.1'
+                     targets 'krkr2yuri'
+                     arguments "-DCMAKE_FIND_ROOT_PATH=", "-DANDROID_STL=c++_static", "-DANDROID_TOOLCHAIN=clang", "-DANDROID_ARM_NEON=TRUE"
+-                    cppFlags "-frtti -fexceptions -fsigned-char"
++                    cppFlags "-frtti -fexceptions -fsigned-char -fno-delete-null-pointer-checks" // Aow Monika: TJS2 dung if(!this)
+                 }
+             }
+         }
+diff --git a/src/core/tjs2/tjsString.h b/src/core/tjs2/tjsString.h
+index 07d4ad0..20feba8 100644
+--- a/src/core/tjs2/tjsString.h
++++ b/src/core/tjs2/tjsString.h
+@@ -419,9 +419,7 @@ public:
+ 
+ 	TJS_CONST_METHOD_DEF(tjs_int, GetLen, ())
+ 	{
+-#ifdef __CODEGUARD__
+-		if(!Ptr) return 0; // tTJSVariantString::GetLength can return zero if 'this' is NULL
+-#endif
++		if(!Ptr) return 0; // Aow Monika: always check, clang drops the 'this' check in GetLength
+ 		return Ptr->GetLength();
+ 	}
+ 
