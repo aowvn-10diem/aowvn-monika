@@ -49,6 +49,21 @@ object ArchiveExtractor {
         override val diagCode: String? get() = null
     }
 
+    /**
+     * Tệp đuôi .zip mà không bộ giải nào đọc được, đã biết hỏng kiểu gì (#980).
+     * - Không phải file nén (trang web lưu nhầm, tệp đổi đuôi): tệp của người chơi sai → chỉ ghi vệt.
+     * - Zip bị cụt: có thể do chính app tải thiếu → vẫn lập báo cáo, kèm mã `zip-cut` để tách nhóm.
+     */
+    class BrokenArchiveException private constructor(message: String, override val expected: Boolean, override val diagCode: String, cause: Throwable) :
+        IOException(message, cause), vn.aow.monika.ui.UserFacingError, vn.aow.monika.diag.KnownFailure {
+        companion object {
+            fun notArchive(cause: Throwable) = BrokenArchiveException(
+                "Tệp này không phải file nén dù có đuôi .zip. Hãy tải lại tệp gốc rồi thử lại.", true, "khong-phai-file-nen", cause)
+            fun cut(cause: Throwable) = BrokenArchiveException(
+                "File nén bị hỏng hoặc tải thiếu. Hãy tải lại tệp gốc rồi thử lại.", false, "zip-cut", cause)
+        }
+    }
+
     private const val MEGABYTE = 1024L * 1024
 
     /** Câu cho người chơi bản Google Play khi gặp .rar/.7z mà không có thư viện 7-Zip. */
@@ -95,6 +110,8 @@ object ArchiveExtractor {
         val e7 = runCatching { SevenZipNative.extract(parts, target, passwords, progress, stage) }.exceptionOrNull() ?: return
         clearExtractTarget(target, stage)
         if (e7 is PasswordException || e7 is CancellationException || isNoSpace(e7)) throw e7
+        // Không bộ giải nào đọc được tệp .zip: xem chính tệp đó hỏng kiểu gì để nói đúng với người chơi.
+        zipError?.let { brokenZip(parts[0], it) }?.let { throw it }
         // 7-Zip native không nạp/tải được (máy lạ, mất mạng) và là 7z → bộ giải 7z thuần Java.
         if (e7 is UnsatisfiedLinkError || e7 is net.sf.sevenzipjbinding.SevenZipNativeInitializationException) {
             if (is7z(parts.first())) {
@@ -112,6 +129,30 @@ object ArchiveExtractor {
         }
         throw if (e7 is IOException) e7 else IOException("Không giải nén được: ${e7.message}", e7)
     }
+
+    /** Zip hỏng kiểu nào, dựa trên dấu đầu tệp và mục lục cuối tệp; `null` = cấu trúc còn đủ, hỏng vì lý do khác. */
+    internal fun brokenZip(file: File, cause: Throwable): BrokenArchiveException? = try {
+        java.io.RandomAccessFile(file, "r").use { f ->
+            val head = ByteArray(minOf(4L, f.length()).toInt()).also { f.readFully(it) }
+            // Mục lục zip ("PK\5\6") nằm trong 22 byte cuối, cộng tối đa 65535 byte ghi chú.
+            val tail = ByteArray(minOf(22L + 0xFFFF, f.length()).toInt()).also { f.seek(f.length() - it.size); f.readFully(it) }
+            val hasDirectory = (0..tail.size - 4).any { i -> ZIP_END.indices.all { tail[i + it] == ZIP_END[it] } }
+            when {
+                hasDirectory -> null
+                head.startsWith(0x50, 0x4B) -> BrokenArchiveException.cut(cause)
+                // .rar/.7z đổi đuôi thành .zip: bộ giải 7-Zip lo, lỗi của nó mới là lỗi thật.
+                head.startsWith(0x52, 0x61, 0x72, 0x21) || head.startsWith(0x37, 0x7A, 0xBC, 0xAF) -> null
+                else -> BrokenArchiveException.notArchive(cause)
+            }
+        }
+    } catch (e: IOException) { // diag: bỏ qua — không đọc được tệp để xem thì giữ nguyên lỗi gốc của bộ giải.
+        null
+    }
+
+    private val ZIP_END = byteArrayOf(0x50, 0x4B, 5, 6)
+
+    private fun ByteArray.startsWith(vararg magic: Int): Boolean =
+        size >= magic.size && magic.indices.all { this[it] == magic[it].toByte() }
 
     /**
      * File nén đã biến mất (bị xoá/dời giữa chừng): nói rõ cho người chơi và ghi đúng bước, thay vì

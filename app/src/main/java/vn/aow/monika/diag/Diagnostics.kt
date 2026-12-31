@@ -627,12 +627,13 @@ object Diagnostics {
      */
     fun opFail(c: Context, name: String, step: String, e: Throwable, target: String? = null, expected: (Throwable) -> Boolean = { false }): Report? = runCatching {
         val code = errorCode(e)
-        // Hủy (Activity rời màn, Worker bị dừng), lỗi mạng, lỗi tự khai là chuyện thường ([KnownFailure]) và lỗi đã
+        // Hủy (Activity rời màn, Worker bị dừng), lỗi mạng, máy hết chỗ trống (#740 #742), lỗi tự khai là chuyện thường ([KnownFailure]) và lỗi đã
         // khai báo [expected] là chuyện thường: chỉ ghi vệt, không lập báo cáo.
         val skipReason = when {
             isCancellation(e) -> "hủy"
             isOffline(step, e) -> "lỗi mạng"
             isKnownExpected(e) -> "chuyện thường"
+            vn.aow.monika.library.ArchiveExtractor.isNoSpace(e) -> "hết chỗ trống"
             expected(e) -> "mong đợi"
             else -> null
         }
