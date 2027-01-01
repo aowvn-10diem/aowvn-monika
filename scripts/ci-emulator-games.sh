@@ -301,7 +301,7 @@ else
       adb shell "rm -f $RD/*.json" 2>/dev/null || true
       # Giết từ ngoài (kill -11) không chắc ra REASON_CRASH_NATIVE → để chính game tự gây SIGSEGV thật (Ruby: Process.kill(11, pid)).
       adb shell "touch $P/games/rgss-ci/crash-on-key.txt; rm -f $P/games/rgss-ci/monika-ok.txt $P/games/rgss-ci/monika-key.txt; chmod 666 $P/games/rgss-ci/crash-on-key.txt"
-      # Ruby có lúc tự thoát mã 1 thay vì chết vì tín hiệu (EXIT_SELF; lượt 53145819307 gặp cả trên Android 11 và 14, lượt 53147898104 thì không): khi đó chưa có vụ sập nào để báo, nên mở lại và thử tiếp.
+      # Lớp dịch ARM của máy ảo đôi lúc trao sai thông tin tín hiệu (logcat: "Fatal signal 16384", "Bad address"), tiến trình thoát mã 1 (EXIT_SELF) thay vì chết vì SIGSEGV: chưa có vụ sập nào để báo, nên mở lại và thử tiếp.
       for k10 in 1 2 3 4; do
       adb shell "rm -f $P/games/rgss-ci/monika-ok.txt $P/games/rgss-ci/monika-key.txt"
       adb logcat -c 2>/dev/null || true

@@ -400,7 +400,7 @@ def chuan_bi(apk: str) -> None:
     sh("wm size 720x1600; wm density 280; settings put system screen_off_timeout 1800000; settings put secure show_ime_with_hard_keyboard 0; "
        "settings put secure immersive_mode_confirmations confirmed; "
        # Hộp "Pixel Launcher isn't responding" của máy ảo che mất tay cầm ảo. Game sập vẫn bắt được vì bài thử đọc logcat.
-       "settings put global hide_error_dialogs 1")
+       "settings put global hide_error_dialogs 1; am force-stop com.google.android.apps.nexuslauncher")
     adb("install", "-r", "-g", apk, check=True, timeout=300)
     UID = sh(f"stat -c %u {DATA}").strip()
     CO_MAN = (720, 1600)
