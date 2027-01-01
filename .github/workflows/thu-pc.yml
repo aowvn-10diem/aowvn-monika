@@ -13,7 +13,7 @@ jobs:
         with: {distribution: temurin, java-version: 21}
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with: {cache-provider: basic}
-      - run: ./gradlew.bat -p pc -I .thu/cp.gradle inCp --console=plain -q
+      - run: ./gradlew.bat -p pc -I ${{ github.workspace }}/.thu/cp.gradle inCp --console=plain -q
       - run: python -m pip install --quiet pillow==11.3.0
       - run: python .thu/thu.py
         env: {PYTHONUTF8: '1'}
