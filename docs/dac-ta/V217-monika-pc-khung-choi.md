@@ -10,13 +10,13 @@ Mở Monika PC thấy màn chào riêng rồi chuyển mượt vào Trang chủ.
 Thêm hệ máy, đổi lõi, chuyển save nhanh sang điện thoại, phủ bóng kiểu màn hình cũ, đăng bản công khai (chờ sếp thử).
 
 ### 3. Tiêu chí đạt
-- [ ] Màn chào là tranh Monika tự vẽ bằng mã, hiện trước khi cửa sổ sẵn sàng, không làm app mở chậm hơn; Windows tắt hiệu ứng thì đứng yên.
-- [ ] Bốn góc trong suốt ở mức phóng 100, 125, 150, 200%, trên Windows 10 và 11; phóng to hay toàn màn hình thì vuông góc.
-- [ ] Kéo, kéo giãn, xếp sát mép, bóng, nút thu nhỏ, phóng to, đóng vẫn như cửa sổ Windows thường. Cài đặt có nút quay về khung của Windows.
-- [ ] Game của các hệ đang có chạy trong cửa sổ Monika, đúng tỉ lệ hình, đổi cỡ được, F11 để toàn màn hình.
-- [ ] Menu trong game: chơi tiếp, lưu và tải theo ô, tốc độ, mã cheat, tùy chọn giả lập, đổi đĩa, chơi lại, thoát về Thư viện.
-- [ ] Save cũ, save nhanh cũ của RetroArch đọc được; đường dẫn có dấu chạy được.
-- [ ] Game Java cũng nằm trong khung, rào an toàn của V216 giữ nguyên.
+- [x] Màn chào là tranh Monika tự vẽ bằng mã, hiện trước khi cửa sổ sẵn sàng, không làm app mở chậm hơn; Windows tắt hiệu ứng thì đứng yên.
+- [x] Bốn góc trong suốt ở mức phóng 100, 125, 150, 200%, trên Windows 10 và 11; phóng to hay toàn màn hình thì vuông góc.
+- [x] Kéo, kéo giãn, xếp sát mép, bóng, nút thu nhỏ, phóng to, đóng vẫn như cửa sổ Windows thường. Cài đặt có nút quay về khung của Windows.
+- [x] Game của các hệ đang có chạy trong cửa sổ Monika, đúng tỉ lệ hình, đổi cỡ được, F11 để toàn màn hình.
+- [x] Menu trong game: chơi tiếp, lưu và tải theo ô, tốc độ, mã cheat, tùy chọn giả lập, đổi đĩa, chơi lại, thoát về Thư viện.
+- [x] Save cũ, save nhanh cũ của RetroArch đọc được; đường dẫn có dấu chạy được.
+- [x] Game Java cũng nằm trong khung, rào an toàn của V216 giữ nguyên.
 - [ ] `choi-thu.yml` lượt Windows đạt; ảnh chụp từ tệp `.exe` thật.
 
 ### 4. Bản Play
@@ -45,7 +45,7 @@ Trình chạy lõi là `pc/khung/khung.c`, dùng lại đúng lõi và `SDL2.dll
 |---|---|---|---|
 | 1 | Đặc tả này | — | #997 |
 | 2 | Màn chào, cửa sổ bo góc | 1 | #998 |
-| 3 | Trình chạy lõi, khung chơi cho các hệ giả lập và game Java, Monika PC 0.2.0 | 2 | |
+| 3 | Trình chạy lõi, khung chơi cho các hệ giả lập và game Java, Monika PC 0.2.0 | 2 | #999 |
 
 ### 8. Rủi ro
 - Save: trình chạy mới ghi đúng tệp `.srm` mà RetroArch đang dùng, ghi qua tệp tạm rồi mới thay. Save nhanh mới ghi cùng định dạng để RetroArch mở lại được.

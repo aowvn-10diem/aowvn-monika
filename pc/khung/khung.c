@@ -892,7 +892,10 @@ static void do_command(Command *c, bool *paused) {
     case 'c': {
       core.cheat_reset();
       unsigned n = 0;
-      for (char *line = strtok(text, "\n"); line; line = strtok(NULL, "\n")) core.cheat_set(n++, true, line);
+      for (char *line = text, *next; line; line = next) { /* không dùng strtok: lõi cũng có thể đang dùng nó */
+        if ((next = strchr(line, '\n'))) *next++ = 0;
+        if (*line) core.cheat_set(n++, true, line);
+      }
       break;
     }
     case 'n': {
