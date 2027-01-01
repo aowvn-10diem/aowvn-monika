@@ -1,13 +1,13 @@
 {
   "documentExtensions": ["pdf", "doc", "docx", "txt", "epub"],
-  "configVersion": 88,
+  "configVersion": 89,
   "_huong_dan": "Sửa file này rồi push lên nhánh main là app tự cập nhật (không cần phát hành APK mới). Chi tiết: docs/CAP-NHAT.md",
   "app": {
-    "latestVersionCode": 79,
-    "latestVersionName": "0.8.34",
+    "latestVersionCode": 80,
+    "latestVersionName": "0.8.35",
     "minVersionCode": 1,
-    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.34/AowVN-Monika-v0.8.34.apk",
-    "changelog": "Bản 0.8.34: Giải nén lại được khi lần trước dừng giữa chừng; Dọn ngay không xóa save của game được tải thêm tệp."
+    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.35/AowVN-Monika-v0.8.35.apk",
+    "changelog": "Bản 0.8.35: Hết chỗ trống thì dừng và nói rõ; sửa lỗi mã cheat PSP, game 3DS bị treo hoặc văng."
   },
   "security": {
     "officialCertSha256": "c46902e97029a96593f43c38abd9871170a7519d90992a0b5466c752d45ab20c"
