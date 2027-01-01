@@ -5,6 +5,7 @@ name: Luồng chính trên máy ảo
 # Kết quả in thẳng ra log (dòng "D2 …") và phần Summary; artifact chỉ là APK để hai máy ảo dùng chung một bản dựng.
 on:
   workflow_dispatch:
+  workflow_call: # choi-thu.yml dùng lại trước khi ra bản
   pull_request:
     paths:
       - 'app/src/*/java/vn/aow/monika/library/**'
@@ -18,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: luong-chinh-${{ github.ref }}
+  group: luong-chinh-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

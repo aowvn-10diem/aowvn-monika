@@ -21,6 +21,7 @@ adb wait-for-device
 sleep 3
 APP_UID=$(adb shell stat -c %u "/data/data/$PKG" | tr -d '\r')
 fail=0
+[ -z "${CHI_RGSS:-}" ] || CASES=()   # choi-thu.yml: các hệ khác đã có choi-thu-android.py lo, chỉ cần khối RGSS ở cuối
 for c in "${CASES[@]}"; do
   IFS='|' read -r name core system sid ext url extras <<<"$c"
   echo "=== $name ($core)"
