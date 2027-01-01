@@ -38,10 +38,26 @@ object Windows {
         return set(CAPTION_COLOR, colorRef(colors.surface))
     }
 
+    /** Cửa sổ đã tự vẽ góc bo thì Windows 11 đừng bo và kẻ viền thêm lần nữa. */
+    internal fun noSystemFrame(hwnd: Pointer) {
+        val call = setAttribute ?: return
+        for ((id, value) in listOf(33 to 1 /* không bo */, BORDER_COLOR to -2 /* không viền */))
+            runCatching { call.invokeInt(arrayOf(hwnd, id, IntByReference(value), 4)) }
+    }
+
     /** Windows xếp màu theo thứ tự xanh dương, xanh lá, đỏ. */
     internal fun colorRef(color: Color): Int {
         val argb = color.toArgb()
         return (argb and 0xFF shl 16) or (argb and 0xFF00) or (argb shr 16 and 0xFF)
+    }
+
+    private val parameters by lazy { function("user32", "SystemParametersInfoW") }
+
+    /** Người dùng tắt hiệu ứng trong Cài đặt của Windows (Trợ năng, Hiệu ứng hình ảnh) thì app cũng không chuyển động. */
+    fun animations(): Boolean {
+        val on = IntByReference(1)
+        runCatching { parameters?.invokeInt(arrayOf(0x1042, 0, on, 0)) } // SPI_GETCLIENTAREAANIMATION
+        return on.value != 0
     }
 
     private val getState by lazy { function("xinput1_4", "XInputGetState") ?: function("xinput9_1_0", "XInputGetState") }
