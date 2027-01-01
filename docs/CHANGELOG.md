@@ -2,6 +2,18 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
+## [v0.8.35](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.35) (Bản thử)
+<!-- bien-tap: v0.8.35 -->
+> Phát hành ngày 01/01/2027 (UTC) dạng bản thử.
+
+- **Sửa lỗi:** Đang thêm game mà máy hết chỗ trống thì app dừng ngay, nói rõ lý do và còn mấy tệp chưa thêm. ([#984](https://github.com/aowvn-10diem/aowvn-monika/pull/984))
+- **Sửa lỗi:** Tệp có đuôi .zip nhưng bên trong không phải file nén thì app báo đúng lý do. ([#984](https://github.com/aowvn-10diem/aowvn-monika/pull/984))
+- **Sửa lỗi:** Game PSP: bật nhiều mã cheat cùng lúc thì mã nào cũng có tác dụng, và bớt một trường hợp đứng hình khi danh sách mã quá dài. ([#984](https://github.com/aowvn-10diem/aowvn-monika/pull/984))
+- **Sửa lỗi:** Game 3DS không còn treo mãi nếu lỡ bật tùy chọn "GDB stub". ([#984](https://github.com/aowvn-10diem/aowvn-monika/pull/984))
+- **Sửa lỗi:** Game 3DS từng bị văng trên một số máy Samsung thì lần mở sau tự chuyển sang cách vẽ an toàn hơn (game có thể chậm hơn một chút). ([#984](https://github.com/aowvn-10diem/aowvn-monika/pull/984))
+- **Sửa lỗi:** Vuốt tắt app hoặc bấm dọn máy không còn bị tính là lỗi. ([#984](https://github.com/aowvn-10diem/aowvn-monika/pull/984))
+- Nội bộ: cập nhật cấu hình bản 0.8.34 ([#978](https://github.com/aowvn-10diem/aowvn-monika/pull/978)), công cụ tự tạo trang ghép game ([#982](https://github.com/aowvn-10diem/aowvn-monika/pull/982)), cập nhật app xong không còn đọc cấu hình cũ đã lưu ([#984](https://github.com/aowvn-10diem/aowvn-monika/pull/984)).
+
 ## [v0.8.34](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.34) (Bản ổn định)
 <!-- bien-tap: v0.8.34 -->
 > Phát hành ngày 29/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 29/12/2026 (UTC).
