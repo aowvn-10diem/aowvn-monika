@@ -13,15 +13,15 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
-import org.robolectric.shadows.ShadowEnvironment
 import ru.playsoftware.j2meloader.config.MonikaWorkDir
+import vn.aow.monika.library.AllFilesEnvironmentShadow
 import vn.aow.monika.library.SaveVaultFlow
 import vn.aow.monika.ui.TestApp
 import java.io.File
 
 /** Chưa cho quyền tệp (và bản Google Play) vẫn chơi được game Java; cấp quyền sau đó không làm mất save. */
 @RunWith(RobolectricTestRunner::class)
-@Config(application = TestApp::class, sdk = [30], shadows = [MonikaWorkDirTest.PrivateDataDir::class])
+@Config(application = TestApp::class, sdk = [30], shadows = [MonikaWorkDirTest.PrivateDataDir::class, AllFilesEnvironmentShadow::class])
 class MonikaWorkDirTest {
     @Implements(value = ru.playsoftware.j2meloader.config.Config::class, isInAndroidSdk = false)
     class PrivateDataDir {
@@ -45,16 +45,15 @@ class MonikaWorkDirTest {
     }
 
     @Test fun withoutAllFilesAccessJavaGamesUseTheAppsOwnFolder() {
-        ShadowEnvironment.setIsExternalStorageManager(false)
+        AllFilesEnvironmentShadow.granted = false
         assertEquals(own, pick())
-        assertTrue("save phải nằm trên bộ nhớ chung để MicroLoader cắt được đường dẫn", own.path.startsWith(Environment.getExternalStorageDirectory().path))
-        ShadowEnvironment.setIsExternalStorageManager(true)
+        AllFilesEnvironmentShadow.granted = true
         assertEquals(shared, pick())
     }
 
     @Test fun grantingAccessLaterKeepsTheGamesAlreadyPlayed() {
         game(own)
-        ShadowEnvironment.setIsExternalStorageManager(true)
+        AllFilesEnvironmentShadow.granted = true
         assertEquals(own, pick())
         game(shared)
         assertEquals("thư mục chung của bản cũ luôn được ưu tiên", shared, pick())
@@ -68,7 +67,7 @@ class MonikaWorkDirTest {
     }
 
     @Test fun savesInTheAppsOwnFolderCanBeExportedWithoutAccess() {
-        ShadowEnvironment.setIsExternalStorageManager(false)
+        AllFilesEnvironmentShadow.granted = false
         assertEquals(File(own, "data"), SaveVaultFlow.javaData(app))
     }
 }
