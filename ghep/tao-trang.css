@@ -1,0 +1,29 @@
+/* Riêng trang tạo trang ghép, dùng biến màu của ghep.css. */
+h2 { font-size: 1.1rem; margin: 0 0 10px; }
+.drop { position: relative; display: block; margin: 0 0 12px; padding: 18px 16px; border: 2px dashed #ffffff33; border-radius: 14px; cursor: pointer; }
+.drop:hover, .drop.over { border-color: var(--orange); }
+.drop.has { border-style: solid; border-color: #35c77f99; }
+.drop:focus-within { outline: 3px solid var(--orange); outline-offset: 3px; }
+.drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.drop .what { display: block; }
+.drop .file { display: block; font-weight: 400; color: var(--muted); overflow-wrap: anywhere; }
+.drop.has .file { color: var(--text); }
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0 14px; align-items: end; }
+.check { display: flex; align-items: center; gap: 10px; }
+.check input { width: 20px; height: 20px; flex: none; accent-color: var(--orange); }
+#make { width: 100%; }
+#link { display: block; min-height: 1.6em; overflow-wrap: anywhere; }
+#steps, #runs { list-style: none; margin: 0; padding: 0; }
+#steps li { display: flex; gap: 10px; padding: 6px 0; color: var(--muted); }
+#steps li::before { content: '○'; width: 1.2em; flex: none; text-align: center; }
+#steps li[data-state="xong"] { color: var(--text); }
+#steps li[data-state="xong"]::before { content: '✓'; color: #35c77f; }
+#steps li[data-state="dang"] { color: var(--text); font-weight: 700; }
+#steps li[data-state="dang"]::before { content: '●'; color: var(--orange); animation: pulse 1.2s ease-in-out infinite; }
+#steps li[data-state="loi"]::before { content: '✕'; color: var(--coral); }
+@keyframes pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { #steps li::before { animation: none !important; } }
+#runs li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; padding: 8px 0; border-top: 1px solid var(--line); }
+#runs li:first-child { border-top: 0; }
+.plain { min-height: 0; margin: 0; padding: 4px 0; background: none; color: var(--muted); font-weight: 400; text-decoration: underline; }
+.share { display: flex; flex-wrap: wrap; gap: 0 10px; }

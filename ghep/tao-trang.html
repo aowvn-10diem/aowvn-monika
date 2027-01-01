@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#161412">
+<title>Tạo trang ghép · AowVN Monika</title>
+<link rel="icon" href="../assets/favicon.png">
+<link rel="stylesheet" href="./ghep.css">
+<link rel="stylesheet" href="./tao-trang.css">
+</head>
+<body>
+<a class="brand" href="../"><img src="../assets/icon-192.png" width="34" height="34" alt="">AowVN Monika</a>
+<h1>Tạo trang ghép</h1>
+<p class="intro">Chọn game, bấm một nút, nhận đường dẫn để gửi người chơi. Tệp game ở lại trên máy này, chỉ bản vá được gửi đi.</p>
+
+<section id="login">
+  <label for="token">Khóa GitHub</label>
+  <p class="muted"><a id="newToken" target="_blank" rel="noreferrer">Tạo khóa ở GitHub</a>: phần Repository access chọn “Only select repositories” rồi chọn <b>aowvn-monika</b>, bấm Generate token và dán vào đây. Đóng thẻ này là khóa tự mất.</p>
+  <form id="loginForm">
+    <input id="token" type="password" autocomplete="off" required placeholder="github_pat_…">
+    <label class="check"><input id="remember" type="checkbox"> Nhớ khóa trên máy này (chỉ bật ở máy riêng)</label>
+    <button type="submit">Tiếp tục</button>
+    <div id="loginInfo" role="status" aria-live="polite"></div>
+  </form>
+</section>
+
+<form id="form" hidden>
+  <section>
+    <label class="drop"><span class="what">Game gốc</span><span class="file" id="originalName">Chọn hoặc kéo tệp vào đây</span><input id="original" type="file"></label>
+    <label class="drop"><span class="what">Bản vá, hoặc game đã Việt hóa</span><span class="file" id="secondName">Chọn hoặc kéo tệp vào đây</span><input id="second" type="file"></label>
+    <small>Luôn cần game gốc, kể cả khi đã có game Việt hóa: trang so hai bản để tách ra bản vá. Game không được đăng lên mạng, người chơi tự có game gốc.</small>
+  </section>
+  <section>
+    <label for="game">Tên game</label>
+    <input id="game" maxlength="200" required>
+    <small id="link"></small>
+    <div class="row">
+      <div><label for="system">Hệ máy</label><select id="system" required></select></div>
+      <div><label for="region">Bản nước của game gốc</label>
+        <select id="region">
+          <option value="">Không ghi</option>
+          <option value="USA">Mỹ (USA)</option>
+          <option value="Europe">Châu Âu (Europe)</option>
+          <option value="Japan">Nhật (Japan)</option>
+          <option value="UK">Anh (UK)</option>
+        </select></div>
+      <div><label for="version">Phiên bản Việt hóa</label><input id="version" maxlength="32" required value="1.0"></div>
+    </div>
+    <label class="check" id="replaceRow" hidden><input id="replace" type="checkbox"> Trang này đã có. Thay bằng bản mới.</label>
+  </section>
+  <button id="make" type="submit">Tạo trang</button>
+  <div id="result" role="status" aria-live="polite"></div>
+</form>
+
+<section id="run" hidden>
+  <h2 id="runTitle"></h2>
+  <ol id="steps"></ol>
+  <div id="runInfo" role="status" aria-live="polite"></div>
+</section>
+
+<section id="recent" hidden>
+  <h2>Đã tạo gần đây</h2>
+  <ul id="runs"></ul>
+</section>
+
+<p class="muted" id="logout" hidden><button id="forget" type="button" class="plain">Xóa khóa GitHub khỏi trình duyệt này</button></p>
+
+<script type="module" src="./tao-trang.mjs"></script>
+</body>
+</html>
