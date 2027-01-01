@@ -2,9 +2,9 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
-## [v0.8.35](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.35) (Bản thử)
+## [v0.8.35](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.35) (Bản ổn định)
 <!-- bien-tap: v0.8.35 -->
-> Phát hành ngày 01/01/2027 (UTC) dạng bản thử.
+> Phát hành ngày 01/01/2027 (UTC) dạng bản thử; lên bản ổn định ngày 01/01/2027 (UTC).
 
 - **Sửa lỗi:** Đang thêm game mà máy hết chỗ trống thì app dừng ngay, nói rõ lý do và còn mấy tệp chưa thêm. ([#984](https://github.com/aowvn-10diem/aowvn-monika/pull/984))
 - **Sửa lỗi:** Tệp có đuôi .zip nhưng bên trong không phải file nén thì app báo đúng lý do. ([#984](https://github.com/aowvn-10diem/aowvn-monika/pull/984))
