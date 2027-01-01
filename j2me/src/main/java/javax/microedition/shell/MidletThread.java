@@ -33,6 +33,8 @@ import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LifecycleEventObserver;
 import androidx.lifecycle.LifecycleOwner;
 
+import ru.playsoftware.j2meloader.AowBackground;
+
 public class MidletThread extends HandlerThread implements Handler.Callback {
 	private static final String TAG = MidletThread.class.getName();
 	private static final UncaughtExceptionHandler uncaughtExceptionHandler = (t, e) ->
@@ -48,6 +50,9 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 	private static final int PAUSED = 3;
 	private static final int DESTROYED = 4;
 	private static MidletThread instance;
+	// Aow Monika: chạy ngay trước khi tiến trình game Java tự tắt, để chẩn đoán không coi đó là bị hệ thống tắt.
+	private static volatile Runnable beforeSelfExit;
+	private static volatile boolean loadFailed;
 	private final MicroLoader microLoader;
 	private final String mainClass;
 	private final LifecycleEventObserver activityLifecycleObserver = this::onActivityStateChanged;
@@ -62,8 +67,28 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 		instance = this;
 	}
 
+	public static void setBeforeSelfExit(Runnable hook) {
+		beforeSelfExit = hook;
+	}
+
+	/** Aow Monika: game không mở được thì lần tắt tiến trình sau đó không tính là người chơi tự thoát. */
+	static void markLoadFailed() {
+		loadFailed = true;
+	}
+
+	private static void runBeforeSelfExit() {
+		Runnable hook = beforeSelfExit;
+		if (hook == null || loadFailed) return;
+		try {
+			hook.run();
+		} catch (RuntimeException e) {
+			Log.w(TAG, "beforeSelfExit", e);
+		}
+	}
+
 	public static void notifyDestroyed() {
 		Thread.setDefaultUncaughtExceptionHandler(uncaughtExceptionHandler);
+		runBeforeSelfExit();
 		if (instance != null) {
 			instance.state = DESTROYED;
 		}
@@ -85,11 +110,13 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 	}
 
 	static void destroyApp() {
+		AowBackground.setBackground(false);
 		Thread.setDefaultUncaughtExceptionHandler(uncaughtExceptionHandler);
 		new Thread(() -> {
 			try {
 				Thread.sleep(1000);
 			} catch (InterruptedException ignored) {}
+			runBeforeSelfExit();
 			Process.killProcess(Process.myPid());
 		}, "ForceDestroyTimer").start();
 		MicroActivity activity = ContextHolder.getActivity();
@@ -183,9 +210,18 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 	private void onActivityStateChanged(LifecycleOwner lifecycleOwner, Lifecycle.Event event) {
 		switch (event) {
 			case ON_CREATE -> handler.obtainMessage(INIT).sendToTarget();
-			case ON_START -> handler.obtainMessage(START).sendToTarget();
-			case ON_STOP -> handler.obtainMessage(PAUSE).sendToTarget();
-			case ON_DESTROY -> handler.obtainMessage(DESTROY).sendToTarget();
+			case ON_START -> {
+				AowBackground.setBackground(false);
+				handler.obtainMessage(START).sendToTarget();
+			}
+			case ON_STOP -> {
+				AowBackground.setBackground(true);
+				handler.obtainMessage(PAUSE).sendToTarget();
+			}
+			case ON_DESTROY -> {
+				AowBackground.setBackground(false); // để game chạy nhanh tới chỗ lưu rồi thoát
+				handler.obtainMessage(DESTROY).sendToTarget();
+			}
 		}
 	}
 }

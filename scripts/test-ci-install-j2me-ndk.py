@@ -7,7 +7,9 @@ import tempfile
 import unittest
 
 SCRIPT = Path(__file__).with_name('ci-install-j2me-ndk.sh')
-NDK = 'ndk;22.1.7171670'
+NDK27 = 'ndk;27.2.12479018'  # V212: :j2me + :app (căn 16 KB)
+NDK22 = 'ndk;22.1.7171670'  # :libretrodroid
+NDK = (NDK27, NDK22)
 CMAKE = 'cmake;3.22.1'
 INSTALL = '''
 import os,pathlib
@@ -62,7 +64,7 @@ for package in sys.argv[2:]: install(package)
     def test_success_ignores_yes_sigpipe_and_verifies_packages(self):
         result,calls=self.run_case()
         self.assertEqual(0,result.returncode,result.stderr+result.stdout)
-        self.assertEqual([['--install',NDK,CMAKE]],calls)
+        self.assertEqual([['--install',*NDK,CMAKE]],calls)
 
     def test_two_bad_archives_recover_on_third_attempt(self):
         result,calls=self.run_case(failures=2)
@@ -81,19 +83,36 @@ for package in sys.argv[2:]: install(package)
         self.assertEqual(3,len(calls))
 
     def test_verified_install_does_not_download_again(self):
-        result,calls=self.run_case(preinstalled=(NDK,CMAKE))
+        result,calls=self.run_case(preinstalled=(*NDK,CMAKE))
         self.assertEqual(0,result.returncode)
         self.assertEqual([],calls)
 
     def test_only_incomplete_cmake_is_reinstalled(self):
-        result,calls=self.run_case(preinstalled=(NDK,))
+        result,calls=self.run_case(preinstalled=NDK)
         self.assertEqual(0,result.returncode,result.stdout)
         self.assertEqual([['--install',CMAKE]],calls)
 
     def test_present_but_unusable_tools_are_reinstalled(self):
-        result,calls=self.run_case(preinstalled=(NDK,CMAKE),broken=True)
+        result,calls=self.run_case(preinstalled=(*NDK,CMAKE),broken=True)
         self.assertEqual(0,result.returncode,result.stdout)
-        self.assertEqual([['--install',NDK,CMAKE]],calls)
+        self.assertEqual([['--install',*NDK,CMAKE]],calls)
+
+    def test_only_missing_ndk_is_installed(self):
+        # V212: máy CI đã có NDK 22 (libretrodroid) thì chỉ tải thêm r27 cho :j2me/:app.
+        result,calls=self.run_case(preinstalled=(NDK22,CMAKE))
+        self.assertEqual(0,result.returncode,result.stdout)
+        self.assertEqual([['--install',NDK27]],calls)
+
+    def test_ndk_list_matches_gradle_modules(self):
+        root=SCRIPT.resolve().parents[1]
+        def version(path,pattern):
+            import re
+            match=re.search(pattern,(root/path).read_text())
+            self.assertIsNotNone(match,path)
+            return 'ndk;'+match.group(1)
+        self.assertEqual(NDK27,version('j2me/build.gradle',r"ndkVersion '([^']+)'"))
+        self.assertEqual(NDK27,version('app/build.gradle.kts',r'ndkVersion = "([^"]+)"'))
+        self.assertEqual(NDK22,version('libretrodroid/build.gradle',r"ndkVersion '([^']+)'"))
 
 
 if __name__=='__main__': unittest.main()

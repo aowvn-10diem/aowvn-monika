@@ -12,11 +12,15 @@ permissions:
   contents: read
   actions: read
   security-events: write
+# Head mới của PR hủy lượt cũ. Lượt ngoài PR (main, chạy tay, lịch) có nhóm riêng nên không bao giờ bị hủy:
+# phát hành cần xanh đúng SHA.
 concurrency:
-  group: codeql-${{ github.ref }}
-  cancel-in-progress: true
+  group: codeql-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   analyze:
+    # A85: chỉ chạy trong repo chính thức (workflow có quyền write security-events).
+    if: github.repository == 'aowvn-10diem/aowvn-monika'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -30,7 +34,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with: {cache-provider: basic}
         if: matrix.language == 'java-kotlin'
       - name: Cài NDK cho build app

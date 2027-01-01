@@ -1,0 +1,7 @@
+# [A110] Bản chính thức trước đó: cài mới, mở, thấy thanh điều hướng.
+appId: com.aow.monika
+---
+- launchApp:
+    clearState: true
+- runFlow: qua-man-chao.yaml
+- takeScreenshot: 01-ban-cu

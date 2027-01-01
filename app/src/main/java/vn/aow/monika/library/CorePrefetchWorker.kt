@@ -2,8 +2,6 @@ package vn.aow.monika.library
 
 import android.app.NotificationManager
 import android.content.Context
-import android.content.pm.ServiceInfo
-import android.os.Build
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
@@ -24,7 +22,7 @@ class CorePrefetchWorker(context: Context, params: WorkerParameters) : Coroutine
         val extra = inputData.getStringArray(KEY_IDS).orEmpty().toList()
         val ids = extra + AppGraph.config.current.prefetchCores
         if (AppGraph.cores.missing(ids).isEmpty()) return Result.success()
-        runCatching { setForeground(info("Đang chuẩn bị giả lập", "Tải lõi giả lập lần đầu, chỉ một lần", null)) }
+        runCatching { WorkerForeground.enter(this, info("Đang chuẩn bị giả lập", "Tải lõi giả lập lần đầu, chỉ một lần", null)) } // diag: bỏ qua không vào được dịch vụ nền thì vẫn tải lõi bình thường
         val nm = applicationContext.getSystemService(NotificationManager::class.java)
         var lastPct = -1
         val ok = AppGraph.cores.prefetchWithProgress(ids) { id, i, n, pct ->
@@ -46,9 +44,7 @@ class CorePrefetchWorker(context: Context, params: WorkerParameters) : Coroutine
     override suspend fun getForegroundInfo(): ForegroundInfo = info("Đang chuẩn bị giả lập", "Tải lõi giả lập lần đầu, chỉ một lần", null)
 
     private fun info(title: String, text: String, pct: Int?): ForegroundInfo {
-        val n = Notifier.progress(applicationContext, title, text, pct)
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ForegroundInfo(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        else ForegroundInfo(NOTIFICATION_ID, n)
+        return WorkerForeground.info(NOTIFICATION_ID, Notifier.progress(applicationContext, title, text, pct))
     }
 
     companion object {

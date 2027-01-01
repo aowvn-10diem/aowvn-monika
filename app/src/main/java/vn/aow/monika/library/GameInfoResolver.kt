@@ -9,9 +9,9 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import vn.aow.monika.feed.FeedRepository
+import vn.aow.monika.patch.SeekableSource
 import java.io.File
 import java.io.RandomAccessFile
-import java.text.Normalizer
 import java.util.zip.ZipFile
 
 /**
@@ -44,6 +44,8 @@ class GameInfoResolver(
         /** Tên / icon đọc trong file game (giữ riêng để lần tra sau không phải đọc lại). */
         val localTitle: String? = null,
         val localIcon: String? = null,
+        /** Tra lúc bài viết đang tắt: bật lại thì khớp bài ngay, không chờ [RETRY_MS]. */
+        val feedOff: Boolean = false,
     )
 
     private val file = File(context.filesDir, "game-info.json")
@@ -68,6 +70,12 @@ class GameInfoResolver(
         return (fresh?.takeIf { it.isNotEmpty() } ?: cached ?: fresh)?.also { index = it }
     }
 
+    /** Tên bài đã tách sẵn của danh mục đang dùng; danh mục đổi thì tách lại. */
+    private var titles: Pair<List<vn.aow.monika.feed.Post>, List<GameName>>? = null
+
+    private fun titlesOf(posts: List<vn.aow.monika.feed.Post>): List<GameName> =
+        titles?.takeIf { it.first === posts }?.second ?: postNames(posts).also { titles = posts to it }
+
     /** Tăng mỗi khi có thêm thông tin → Thư viện vẽ lại. */
     val updated = MutableStateFlow(0)
 
@@ -90,27 +98,33 @@ class GameInfoResolver(
         if (g.system == null || g.locked || g.evicted || g.entry == null) return false
         if (g.meta?.cover != null) return false
         val info = synchronized(map) { map[g.key] } ?: return true
-        if (info.v < VERSION) return true
+        if (info.v < VERSION || (info.feedOff && feed.isEnabled)) return true
         return info.postId == null && now - info.checkedAt > RETRY_MS
     }
 
     /** Tra thông tin cho các game còn thiếu (chạy nền, tuần tự, bỏ qua nếu đang chạy). */
     suspend fun resolveAll(games: List<Game>) {
         if (!lock.tryLock()) return
+        var changed = 0
         try {
             val now = System.currentTimeMillis()
-            var changed = 0
+            var shown = now
             for (g in games.filter { needs(it, now) }.take(MAX_PER_RUN)) {
                 val old = synchronized(map) { map[g.key] }
                 val info = runCatching { resolve(g, old) }.getOrNull() ?: continue
                 synchronized(map) { map[g.key] = info }
                 if (info != old) changed++
-                if (changed > 0 && changed % 4 == 0) { save(); updated.value++ }
+                // Hiện dần mỗi giây một lần: ghi tệp và vẽ lại sau từng vài game làm thư viện lớn bị giật.
+                if (changed > 0 && System.currentTimeMillis() - shown >= SHOW_EVERY_MS) {
+                    save(); updated.value++; shown = System.currentTimeMillis()
+                }
             }
-            if (changed > 0) { save(); updated.value++ }
+            if (changed > 0) save()
         } finally {
             lock.unlock()
         }
+        // Báo sau khi nhả khóa: màn Thư viện nhận tin này là gọi tra tiếp [MAX_PER_RUN] game sau ngay.
+        if (changed > 0) updated.value++
     }
 
     private suspend fun resolve(g: Game, old: Info?): Info {
@@ -126,7 +140,7 @@ class GameInfoResolver(
         val own = g.system?.labels.orEmpty()
         // Nhãn của các hệ máy khác (bỏ nhãn chung như "Game Android Việt Hóa" của hệ APK — bài nào cũng có).
         val others = config().systems.filter { it.runner != "apk" }.flatMap { it.labels }.toSet() - own.toSet()
-        val best = posts?.let { match(candidates, own, it, others) }
+        val best = posts?.let { match(candidates, own, it, others, titlesOf(it)) }
         val now = System.currentTimeMillis()
         if (best != null) {
             return Info(
@@ -136,24 +150,36 @@ class GameInfoResolver(
                 localTitle = local?.title, localIcon = local?.cover,
             )
         }
+        // Mất mạng khi tra lại: giữ nguyên bài đã khớp lần trước.
+        if (posts == null && old?.postId != null) return old
         // Không có bài trên aow.vn → ảnh bìa gốc của game từ kho libretro (như Daijishō).
         val sys = g.system
+        // Chưa lấy được danh sách tên thì chưa phải "đã tra xong" (names() tự chờ rồi mới tải lại).
+        var namesMissing = false
         if (boxArts != null && sys != null) {
             for (repo in boxArts.reposFor(sys.id, sys.thumbnails)) {
-                val names = boxArts.names(repo) ?: continue
-                val hit = BoxArts.best(candidates, names) ?: continue
+                val names = boxArts.names(repo)
+                if (names == null) {
+                    namesMissing = true
+                    continue
+                }
+                val hit = boxArts.find(repo, candidates, names) ?: continue
                 val junkName = tokens(fromName).none { t -> t.length >= 2 && t.any(Char::isLetter) }
                 return Info(
                     title = if (g.meta?.title.isNullOrBlank() && (junkName || local?.title != null)) cleanName(hit) else null,
                     cover = boxArts.url(repo, hit), checkedAt = now, v = VERSION,
-                    localTitle = local?.title, localIcon = local?.cover,
+                    localTitle = local?.title, localIcon = local?.cover, feedOff = posts == null && !feed.isEnabled,
                 )
             }
         }
-        val title = local?.title?.takeIf { g.external || g.meta == null }?.let(::pretty)
+        // Nguồn ảnh bìa đang hỏng: giữ ảnh đã tìm được lần trước.
+        val kept = old?.takeIf { o -> o.cover?.let { BoxArts.alternatives(config().boxArt.imageSources, it) } != null }
+        val title = kept?.title ?: local?.title?.takeIf { g.external || g.meta == null }?.let(::pretty)
+        // Bài viết tắt (bản Play) là đã tra xong, hẹn lần sau; mất mạng thì lần mở kế tiếp tra lại.
+        val off = posts == null && !feed.isEnabled
         return Info(
-            title = title, cover = local?.cover, checkedAt = if (posts != null) now else 0, v = VERSION,
-            localTitle = local?.title, localIcon = local?.cover,
+            title = title, cover = kept?.cover ?: local?.cover, checkedAt = if (!namesMissing && (posts != null || off)) now else 0, v = VERSION,
+            localTitle = local?.title, localIcon = local?.cover, feedOff = off,
         )
     }
 
@@ -170,26 +196,11 @@ class GameInfoResolver(
         }
     }.getOrNull()
 
-    /** Banner NDS: icon 4bpp 32×32 (4×4 ô 8×8) + bảng 16 màu BGR555; tên tiếng Anh UTF-16 "Tên\nPhụ đề\nHãng". */
-    private fun readNds(f: File): Info? = RandomAccessFile(f, "r").use { raf ->
-        val header = ByteArray(0x6C).also { raf.readFully(it) }
-        val off = le32(header, 0x68).toLong()
-        if (off <= 0 || off + 0x440 > raf.length()) return@use null
-        val banner = ByteArray(0x440).also { raf.seek(off); raf.readFully(it) }
-        val lines = String(banner, 0x340, 0x100, Charsets.UTF_16LE).trim('\u0000', ' ').lines().map { it.trim() }.filter { it.isNotEmpty() }
-        val title = (if (lines.size >= 2) lines.dropLast(1) else lines).joinToString(" ").takeIf { it.isNotBlank() }
-        val palette = IntArray(16) { i ->
-            val c = (banner[0x220 + i * 2].toInt() and 0xff) or ((banner[0x221 + i * 2].toInt() and 0xff) shl 8)
-            if (i == 0) 0 else (0xff shl 24) or (((c and 0x1f) * 255 / 31) shl 16) or ((((c shr 5) and 0x1f) * 255 / 31) shl 8) or (((c shr 10) and 0x1f) * 255 / 31)
-        }
-        val px = IntArray(32 * 32)
-        for (t in 0 until 16) for (i in 0 until 64) {
-            val b = banner[0x20 + t * 32 + i / 2].toInt() and 0xff
-            val idx = if (i % 2 == 0) b and 0x0f else b shr 4
-            px[((t / 4) * 8 + i / 8) * 32 + (t % 4) * 8 + i % 8] = palette[idx]
-        }
-        val cover = if (px.any { it != 0 }) saveIcon(f, Bitmap.createBitmap(px, 32, 32, Bitmap.Config.ARGB_8888)) else null
-        Info(title = title, cover = cover)
+    /** Tên + icon trong banner của ROM NDS ([NdsBanner]). */
+    private fun readNds(f: File): Info? = SeekableSource.of(f).use { src ->
+        val banner = NdsBanner.read(src) ?: return@use null
+        val cover = banner.icon?.let { saveIcon(f, Bitmap.createBitmap(it, NdsBanner.SIDE, NdsBanner.SIDE, Bitmap.Config.ARGB_8888)) }
+        Info(title = banner.title, cover = cover)
     }
 
     /** Header GBA: tên 12 ký tự ASCII ở 0xA0. */
@@ -222,107 +233,33 @@ class GameInfoResolver(
         "file://" + out.path
     }.getOrNull()
 
-    private fun le32(b: ByteArray, o: Int) =
-        (b[o].toInt() and 0xff) or ((b[o + 1].toInt() and 0xff) shl 8) or ((b[o + 2].toInt() and 0xff) shl 16) or ((b[o + 3].toInt() and 0xff) shl 24)
-
     companion object {
         private const val RETRY_MS = 3L * 24 * 3600 * 1000
         private const val INDEX_TTL_MS = 24L * 3600 * 1000
         /** Tăng khi đổi cách khớp → tra lại mọi game. */
-        const val VERSION = 3
+        const val VERSION = 4
         private const val MAX_PER_RUN = 40
+        private const val SHOW_EVERY_MS = 1_000L
         private const val MIN_SCORE = 0.6
 
         /** Ảnh là icon nhỏ đọc từ file game (vẽ giữa ô, giữ nét pixel) chứ không phải ảnh bìa. */
         fun isIcon(cover: String?) = cover?.startsWith("file://") == true
 
-        private val STOP = setOf(
-            "game", "viet", "hoa", "the", "of", "a", "an", "and", "ban", "full", "rom", "nds", "gba", "gbc", "gb", "psp", "ps1", "jar", "java",
-            "usa", "europe", "japan", "eur", "jpn", "en", "vn", "v", "version", "fan", "hot", "moi", "sieu", "100", "pc", "android", "ios",
-        )
-        private val ROMAN = mapOf("ii" to "2", "iii" to "3", "iv" to "4")
+        /** Phần so tên nằm ở [GameNames] vì bản PC cũng dùng. */
+        fun cleanName(s: String): String = GameNames.cleanName(s)
+        fun pretty(s: String): String = GameNames.pretty(s)
+        fun tokens(s: String): Set<String> = GameNames.tokens(s)
+        fun score(query: String, title: String): Double = GameNames.score(query, title)
 
-        /** "1234 - Pokemon_Fire_Red (USA) [v1.1]" → "Pokemon Fire Red". */
-        fun cleanName(s: String): String = GameMeta.cleanTitle(
-            // Tên file dạng "Pokemon - HeartGold Version": " - " là 1 phần tên, không phải phần mô tả như tiêu đề bài.
-            s.replace('_', ' ').replace('.', ' ')
-                .replace(Regex("""^\s*\d{3,5}\s*[-–]\s*"""), "")
-                .replace(Regex("""\s+[-–]\s+(?=\p{L})"""), " ")
-                .replace(Regex("""[\[(][^\])]*[\])]"""), " ")
-                .replace(Regex("""(?i)\bv\d+(\s\d+)*\b"""), " ")
-        ).replace(Regex("""\s+"""), " ").trim()
+        /** Chọn bài khớp nhất cho 1 game, xem [GameNames.bestPost]. */
+        fun match(names: List<String>, systemLabels: List<String>, posts: List<vn.aow.monika.feed.Post>, otherLabels: Set<String> = emptySet()): vn.aow.monika.feed.Post? =
+            match(names, systemLabels, posts, otherLabels, postNames(posts))
 
-        /** Chữ HOA toàn bộ → Viết Hoa Đầu Từ. */
-        fun pretty(s: String): String = if (s.any { it.isLowerCase() }) s
-        else s.lowercase().split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+        private fun postNames(posts: List<vn.aow.monika.feed.Post>) = posts.map { GameName(GameMeta.cleanTitle(it.title)) }
 
-        fun tokens(s: String): Set<String> = tokenList(s).toSet()
-
-        private fun tokenList(s: String): List<String> =
-            Normalizer.normalize(s.replace('đ', 'd').replace('Đ', 'D'), Normalizer.Form.NFD)
-                .replace(Regex("""\p{M}+"""), "").lowercase()
-                .split(Regex("""[^a-z0-9]+""")).map { ROMAN[it] ?: it }.filter { it.isNotEmpty() && it !in STOP }
-
-        /** 2 từ coi là giống nhau: trùng hẳn, hoặc từ dài sai 1 chữ (≥5 ký tự) / 2 chữ (≥8) — "Plantium" ≈ "Platinum". Số phải trùng hẳn. */
-        private fun same(a: String, b: String): Boolean {
-            if (a == b) return true
-            if (a.any(Char::isDigit) || b.any(Char::isDigit)) return false
-            val n = minOf(a.length, b.length)
-            val limit = when { n >= 8 -> 2; n >= 5 -> 1; else -> return false }
-            if (kotlin.math.abs(a.length - b.length) > limit) return false
-            return levenshtein(a, b) <= limit
-        }
-
-        private fun levenshtein(a: String, b: String): Int {
-            var prev = IntArray(b.length + 1) { it }
-            for (i in 1..a.length) {
-                val cur = IntArray(b.length + 1).also { it[0] = i }
-                for (j in 1..b.length) cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
-                prev = cur
-            }
-            return prev[b.length]
-        }
-
-        /**
-         * Điểm khớp tên game ↔ tên bài (0..1): chủ yếu là tỉ lệ từ khóa của tên game có trong tên bài (phải ≥ 60%),
-         * cộng độ trùng 2 chiều để bài đúng game xếp trên bài tổng hợp / bản mod.
-         */
-        fun score(query: String, title: String): Double {
-            val q = tokens(query)
-            if (q.isEmpty() || (q.size == 1 && q.first().length < 4)) return 0.0
-            val t = tokens(title)
-            if (t.isEmpty()) return 0.0
-            // "Mega Man" ≈ "Megaman": ghép 2 từ liền nhau của mỗi bên để so.
-            val tJoined = t + title.let(::tokenList).zipWithNext { x, y -> x + y }
-            val qList = tokenList(query)
-            val joinedHits = qList.zipWithNext().filter { (x, y) -> (x + y) in t }.flatMap { listOf(it.first, it.second) }.toSet()
-            val hit = q.count { a -> a in joinedHits || tJoined.any { b -> same(a, b) } }
-            val recall = hit.toDouble() / q.size
-            // Tên file dài hơn tên bài ("Ghost Trick Phantom Detective" ↔ "Ghost Trick"): đủ mọi từ của tên bài (≥ 2 từ) cũng tính là khớp.
-            val hitT = t.count { b -> q.any { a -> same(a, b) } }
-            val cover = if (t.size >= 2 && hitT == t.size) 1.0 else 0.0
-            if (hit == 0 || maxOf(recall, cover) < 0.6) return 0.0
-            // Tên 1 từ ("Pokemon") chỉ khớp bài tên cũng ngắn — tránh gắn bừa ảnh 1 bài Pokemon bất kỳ.
-            if (q.size == 1 && t.size > 2) return 0.0
-            val dice = 2.0 * hit / (q.size + t.size)
-            return maxOf(recall, cover) * 0.7 + dice * 0.3
-        }
-
-        /**
-         * Chọn bài khớp nhất cho 1 game. Bài có nhãn đúng hệ máy +0.15; bài mang nhãn của hệ máy KHÁC ([otherLabels]) −0.5.
-         * Ngưỡng 0.62 → thà để trống còn hơn gắn nhầm ảnh.
-         */
-        fun match(names: List<String>, systemLabels: List<String>, posts: List<vn.aow.monika.feed.Post>, otherLabels: Set<String> = emptySet()): vn.aow.monika.feed.Post? {
-            if (names.isEmpty()) return null
-            return posts.map { p ->
-                val title = GameMeta.cleanTitle(p.title)
-                var sc = names.maxOf { score(it, title) }
-                if (sc > 0) when {
-                    p.labels.any { it in systemLabels } -> sc += 0.15
-                    p.labels.any { it in otherLabels } -> sc -= 0.5
-                }
-                p to sc
-            }.filter { it.second >= 0.62 }.maxByOrNull { it.second }?.first
-        }
+        private fun match(
+            names: List<String>, systemLabels: List<String>, posts: List<vn.aow.monika.feed.Post>, otherLabels: Set<String>, titles: List<GameName>,
+        ): vn.aow.monika.feed.Post? =
+            GameNames.bestPost(names, systemLabels, otherLabels, titles) { posts[it].labels }?.let(posts::get)
     }
 }

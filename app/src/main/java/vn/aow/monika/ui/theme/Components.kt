@@ -96,11 +96,11 @@ fun Modifier.softShadow(shape: Shape, floating: Boolean = false): Modifier {
 
 /** Nhấn thẻ/nút → thu nhỏ 0.98 (tắt khi máy tắt hiệu ứng). */
 @Composable
-fun Modifier.pressable(interaction: MutableInteractionSource, onClick: () -> Unit, role: Role = Role.Button, target: Float = 0.97f): Modifier {
+fun Modifier.pressable(interaction: MutableInteractionSource, onClick: () -> Unit, role: Role = Role.Button, target: Float = 0.97f, shape: Shape = Radius.pill): Modifier {
     val motion = Monika.motion
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed && motion.enabled) target else 1f, tween(motion.fast.coerceAtLeast(1)), label = "press")
-    return graphicsLayer { scaleX = scale; scaleY = scale }.clickable(interaction, null, role = role, onClick = onClick)
+    return graphicsLayer { scaleX = scale; scaleY = scale }.focusRing(shape).clickable(interaction, null, role = role, onClick = onClick)
 }
 
 @Composable
@@ -144,6 +144,7 @@ fun GradientButton(
     subtitle: String? = null,
     enabled: Boolean = true,
     height: Dp = 56.dp,
+    horizontalPadding: Dp = 22.dp,
 ) {
     val c = Monika.colors
     val interaction = remember { MutableInteractionSource() }
@@ -151,7 +152,7 @@ fun GradientButton(
         modifier.heightIn(min = height).then(if (enabled) Modifier.softShadow(Radius.pill) else Modifier).clip(Radius.pill)
             .background(if (enabled) primaryGradient() else Brush.linearGradient(listOf(c.track, c.track)))
             .then(if (enabled) Modifier.pressable(interaction, onClick) else Modifier)
-            .padding(horizontal = 22.dp),
+            .padding(horizontal = horizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -168,12 +169,12 @@ fun GradientButton(
 
 /** Nút phụ: charcoal, cao 52. */
 @Composable
-fun DarkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, subtitle: String? = null, enabled: Boolean = true) {
+fun DarkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, subtitle: String? = null, enabled: Boolean = true, horizontalPadding: Dp = 20.dp) {
     val c = Monika.colors
     val interaction = remember { MutableInteractionSource() }
     Row(
         modifier.heightIn(min = 52.dp).clip(Radius.pill).background(if (enabled) c.surfaceDark else c.track)
-            .then(if (enabled) Modifier.pressable(interaction, onClick) else Modifier).padding(horizontal = 20.dp),
+            .then(if (enabled) Modifier.pressable(interaction, onClick) else Modifier).padding(horizontal = horizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -250,6 +251,7 @@ fun <T> ChipBar(
 fun SectionTabs(items: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val c = Monika.colors
     val motion = Monika.motion
+    val sidePadding = if (isLargeText()) 2.dp else 10.dp
     Row(
         modifier.clip(Radius.pill).background(c.chip).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -269,8 +271,9 @@ fun SectionTabs(items: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
             Box(
                 Modifier.weight(1f).height(38.dp).clip(Radius.pill)
                     .background(primaryGradient(), alpha = fade)
+                    .focusRing(Radius.pill)
                     .selectable(selected = on, role = Role.Tab, onClick = { onSelect(index) })
-                    .padding(horizontal = 10.dp),
+                    .padding(horizontal = sidePadding),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -324,7 +327,7 @@ fun MonikaCard(
     val interaction = remember { MutableInteractionSource() }
     Column(
         modifier.softShadow(shape).clip(shape).background(if (dark) c.surfaceDark else c.surface)
-            .then(if (onClick != null) Modifier.pressable(interaction, onClick, target = 0.98f) else Modifier)
+            .then(if (onClick != null) Modifier.pressable(interaction, onClick, target = 0.98f, shape = shape) else Modifier)
             .padding(padding),
         content = content,
     )
@@ -365,6 +368,10 @@ fun EmptyState(@DrawableRes image: Int, title: String, message: String, action: 
     }
 }
 
+/** Người chơi để chữ hệ thống từ 150% trở lên: chỗ nào chật thì xếp lại để chữ không bị cắt. */
+@Composable
+fun isLargeText(): Boolean = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
+
 /** Header: nút tròn trái — tiêu đề giữa — nút tròn phải. Nền trong suốt. */
 @Composable
 fun MonikaHeader(
@@ -377,20 +384,25 @@ fun MonikaHeader(
 ) {
     val c = Monika.colors
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(104.dp)) { left?.invoke() }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             if (titleContent != null) { titleContent(); return@Column }
-            Text(title, style = Monika.type.cardTitle.copy(fontSize = Monika.type.sectionTitle.fontSize), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, style = Monika.type.caption, color = c.textSecondary, maxLines = 1)
+            // Chữ phóng to: tiêu đề vốn đã lớn, giữ cỡ của thẻ để không thành "Thư v…".
+            val titleSize = if (isLargeText()) Monika.type.cardTitle.fontSize else Monika.type.sectionTitle.fontSize
+            Text(title, style = Monika.type.cardTitle.copy(fontSize = titleSize), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(
+                subtitle, style = Monika.type.caption, color = c.textSecondary,
+                maxLines = if (isLargeText()) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
         }
         Row(Modifier.width(104.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), content = right)
     }
 }
 
-/** Logo chữ "Monika" (bộ nhận diện M Portal), tự đổi bản sáng/tối theo giao diện. */
+/** Logo chữ "Monika" kèm mặt cáo tay cầm, tự đổi bản sáng/tối theo giao diện. */
 @Composable
 fun MonikaWordmark(modifier: Modifier = Modifier) {
     val res = if (androidx.compose.foundation.isSystemInDarkTheme()) vn.aow.monika.R.drawable.monika_wordmark_on_dark else vn.aow.monika.R.drawable.monika_wordmark_on_light
@@ -406,8 +418,16 @@ fun Screen(content: @Composable BoxScope.() -> Unit) {
 /** Khoảng đệm đáy nội dung để menu nổi không che (spec: 110dp). */
 val DockClearance = 110.dp
 
+/** Thanh phụ ở đáy (gợi ý nút tay cầm) làm nội dung phải chừa thêm. */
+val LocalBottomBarExtra = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
+/** false ở bản không có menu nổi (Play): đáy danh sách không phải chừa chỗ cho menu. */
+val LocalHasDock = androidx.compose.runtime.staticCompositionLocalOf { true }
+
 @Composable
-fun dockContentClearance(insets: androidx.compose.foundation.layout.WindowInsets = androidx.compose.foundation.layout.WindowInsets.navigationBars): Dp = DockClearance +
+fun dockContentClearance(insets: androidx.compose.foundation.layout.WindowInsets = androidx.compose.foundation.layout.WindowInsets.navigationBars): Dp =
+    // Ngang: thanh trái thay menu nổi, chỉ chừa lề thở.
+    (if (LocalNavRailWidth.current > 0.dp || !LocalHasDock.current) 16.dp else DockClearance) + LocalBottomBarExtra.current +
     with(androidx.compose.ui.platform.LocalDensity.current) {
         insets.getBottom(this).toDp()
     }

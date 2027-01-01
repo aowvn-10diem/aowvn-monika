@@ -18,9 +18,13 @@ serialization = "1.7.3"
 coil = "2.7.0"
 mlkit-ocr-gms = "19.0.1"
 mlkit-ocr-gms-ja = "16.0.1"
+# V212 PR 2b: Play Feature Delivery, CHỈ bản Play (playImplementation) để xin Play cài module lõi tải khi cần.
+playFeatureDelivery = "2.1.0"
 webkit = "1.12.1"
 junit = "4.13.2"
 robolectric = "4.16.1"
+composeDesktop = "1.7.3" # chỉ Monika PC (pc/): bản cuối chạy với Kotlin 2.0.21, nâng cùng lúc với Kotlin
+jna = "5.15.0" # chỉ Monika PC: gọi hàm Windows (màu thanh tiêu đề, tay cầm); Apache-2.0
 coroutinesTest = "1.9.0" # cùng phiên bản cho test dispatcher và công cụ JVM kiểm gói
 zip4j = "2.11.5" # giải nén .zip (mật khẩu ZipCrypto/AES), Java thuần
 commonsCompress = "1.27.1" # chỉ dùng cho 7z có mật khẩu
@@ -31,9 +35,17 @@ arsclib = "1.3.5" # đọc/sửa AndroidManifest nhị phân của APK (Apache-2
 apksig = "8.7.3" # ký APK v1/v2/v3 (Apache-2.0, cùng bản với AGP)
 libadb = "3.1.1" # gỡ lỗi không dây tự kết nối vào chính máy (Cách 3 của trình cài game); Apache-2.0
 r8 = "8.7.18" # D8: biên dịch bộ nạp data thành .dex lúc build
+# V212: âm thanh độ trễ thấp cho J2ME (prefab). 1.9.3 là bản đầu căn trang 16 KB (Play bắt buộc, Android 15+).
+oboe = "1.9.3"
+# V212: FFmpeg của J2ME Loader (chuyển âm thanh ADPCM). Không có bản căn 16 KB nên chỉ bản GitHub đóng gói.
+mobileFfmpeg = "v4.3.2-compact"
 # BouncyCastle: bản vá dùng chung cho classpath plugin Gradle và runtime của app (libadb kéo vào APK).
 # Bốn artifact phải cùng một phiên bản; nâng = sửa đúng dòng này.
 bouncycastle = "1.85"
+# netty: chỉ nằm trên classpath plugin Gradle (grpc-netty của AGP); cả họ io.netty dùng chung số này.
+netty = "4.1.137.Final"
+# freemarker: chỉ nằm trên classpath plugin Gradle (Kover kéo qua coverage-report).
+freemarker = "2.3.35"
 # guava: vào APK qua `:j2me` → `acra-http` → `auto-service`, đồng thời có trên classpath plugin (AGP).
 # Nâng để vá cảnh báo bảo mật mức high; không phải thư viện app gọi trực tiếp.
 guava = "33.7.2-jre"
@@ -58,6 +70,7 @@ androidx-lifecycle-runtime = { module = "androidx.lifecycle:lifecycle-runtime-kt
 androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigation" }
 androidx-work = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
+androidx-work-testing = { module = "androidx.work:work-testing", version.ref = "work" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 compose-ui = { module = "androidx.compose.ui:ui" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
@@ -68,6 +81,7 @@ okhttp-tls = { module = "com.squareup.okhttp3:okhttp-tls", version.ref = "okhttp
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 mlkit-ocr = { module = "com.google.android.gms:play-services-mlkit-text-recognition", version.ref = "mlkit-ocr-gms" }
 mlkit-ocr-ja = { module = "com.google.android.gms:play-services-mlkit-text-recognition-japanese", version.ref = "mlkit-ocr-gms-ja" }
+play-feature-delivery = { module = "com.google.android.play:feature-delivery", version.ref = "playFeatureDelivery" }
 coil-compose = { module = "io.coil-kt:coil-compose", version.ref = "coil" }
 androidx-webkit = { module = "androidx.webkit:webkit", version.ref = "webkit" }
 zip4j = { module = "net.lingala.zip4j:zip4j", version.ref = "zip4j" }
@@ -79,6 +93,10 @@ arsclib = { module = "io.github.reandroid:ARSCLib", version.ref = "arsclib" }
 apksig = { module = "com.android.tools.build:apksig", version.ref = "apksig" }
 libadb = { module = "com.github.MuntashirAkon:libadb-android", version.ref = "libadb" }
 r8 = { module = "com.android.tools:r8", version.ref = "r8" }
+oboe = { module = "com.google.oboe:oboe", version.ref = "oboe" }
+mobile-ffmpeg = { module = "com.github.nikita36078:mobile-ffmpeg", version.ref = "mobileFfmpeg" }
+bcprov = { module = "org.bouncycastle:bcprov-jdk15to18", version.ref = "bouncycastle" }
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 junit = { module = "junit:junit", version.ref = "junit" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutinesTest" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
@@ -88,8 +106,11 @@ compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutinesTest" }
 
 [plugins]
+compose-desktop = { id = "org.jetbrains.compose", version.ref = "composeDesktop" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 android-application = { id = "com.android.application", version.ref = "agp" }
+# V212 PR 2b: module lõi bản Play (thư mục playcores/), chỉ dựng khi có -Pmonika.playModules=true.
+android-dynamic-feature = { id = "com.android.dynamic-feature", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

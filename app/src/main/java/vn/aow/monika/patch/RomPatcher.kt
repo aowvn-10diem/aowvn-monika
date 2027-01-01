@@ -2,6 +2,7 @@ package vn.aow.monika.patch
 
 import java.io.IOException
 import java.util.zip.CRC32
+import vn.aow.monika.ui.FlavorText
 
 /** Lỗi khi vá: thông điệp tiếng Việt, hiển thị thẳng cho người chơi. */
 class PatchException(message: String) : IOException(message)
@@ -66,26 +67,28 @@ object RomPatcher {
         if (crc(p, 0, p.size - 4) != patchCrc) throw PatchException("Bản vá BPS bị hỏng (sai CRC). Hãy tải lại bản vá.")
         val r = Reader(p, 4, footer)
         val srcSize = r.varint(); val dstSize = r.varint(); val metaSize = r.varint()
-        r.skip(metaSize.toInt())
+        r.skip(metaSize)
         if (srcSize != rom.size.toLong() || crc(rom, 0, rom.size) != srcCrc)
-            throw PatchException("ROM không đúng bản mà bản Việt hóa này yêu cầu (sai kích thước hoặc CRC32). Hãy dùng đúng ROM gốc (thường ghi trong bài viết).")
-        if (dstSize > Int.MAX_VALUE) throw PatchException("Kết quả quá lớn.")
+            throw PatchException("ROM không đúng bản mà bản Việt hóa này yêu cầu (sai kích thước hoặc CRC32). Hãy dùng đúng ROM gốc${FlavorText.ROM_SOURCE}.")
+        if (dstSize !in 0..Int.MAX_VALUE.toLong()) throw PatchException("Kết quả quá lớn.")
         val out = ByteArray(dstSize.toInt())
         var o = 0; var srcRel = 0L; var dstRel = 0L
         while (r.hasMore()) {
-            val data = r.varint(); val len = (data shr 2).toInt() + 1
-            if (o + len > out.size) throw PatchException("Bản vá BPS không khớp kích thước.")
+            // So ở kiểu Long trước khi ép về Int: số tự khai quá lớn không được tràn thành số âm rồi lọt qua kiểm tra.
+            val data = r.varint(); val length = (data shr 2) + 1
+            if (length !in 1..(out.size - o).toLong()) throw PatchException("Bản vá BPS không khớp kích thước.")
+            val len = length.toInt()
             when ((data and 3).toInt()) {
                 0 -> { if (o + len > rom.size) throw PatchException("Bản vá BPS không khớp ROM."); System.arraycopy(rom, o, out, o, len); o += len }
                 1 -> { r.copyTo(out, o, len); o += len }
                 2 -> {
                     val d = r.varint(); srcRel += if (d and 1L != 0L) -(d shr 1) else (d shr 1)
-                    if (srcRel < 0 || srcRel + len > rom.size) throw PatchException("Bản vá BPS không khớp ROM.")
+                    if (srcRel < 0 || srcRel > rom.size - len) throw PatchException("Bản vá BPS không khớp ROM.")
                     System.arraycopy(rom, srcRel.toInt(), out, o, len); o += len; srcRel += len
                 }
                 else -> {
                     val d = r.varint(); dstRel += if (d and 1L != 0L) -(d shr 1) else (d shr 1)
-                    if (dstRel < 0) throw PatchException("Bản vá BPS bị hỏng.")
+                    if (dstRel < 0 || dstRel >= o) throw PatchException("Bản vá BPS bị hỏng.")
                     repeat(len) { out[o++] = out[dstRel.toInt()]; dstRel++ } // chép từng byte: được phép đè lên vùng vừa ghi
                 }
             }
@@ -104,15 +107,15 @@ object RomPatcher {
         val r = Reader(p, 4, footer)
         val inSize = r.varint(); val outSize = r.varint()
         if (inSize != rom.size.toLong() || crc(rom, 0, rom.size) != srcCrc)
-            throw PatchException("ROM không đúng bản mà bản Việt hóa này yêu cầu (sai kích thước hoặc CRC32). Hãy dùng đúng ROM gốc (thường ghi trong bài viết).")
-        if (outSize > Int.MAX_VALUE) throw PatchException("Kết quả quá lớn.")
+            throw PatchException("ROM không đúng bản mà bản Việt hóa này yêu cầu (sai kích thước hoặc CRC32). Hãy dùng đúng ROM gốc${FlavorText.ROM_SOURCE}.")
+        if (outSize !in 0..Int.MAX_VALUE.toLong()) throw PatchException("Kết quả quá lớn.")
         val out = rom.copyOf(outSize.toInt())
         var pos = 0L
         while (r.hasMore()) {
             pos += r.varint()
             while (true) {
                 val x = r.byte()
-                if (pos < out.size) out[pos.toInt()] = (out[pos.toInt()].toInt() xor x).toByte()
+                if (pos in 0 until out.size.toLong()) out[pos.toInt()] = (out[pos.toInt()].toInt() xor x).toByte()
                 pos++
                 if (x == 0) break
             }
@@ -131,7 +134,7 @@ object RomPatcher {
     private class Reader(val b: ByteArray, var pos: Int, val end: Int) {
         fun hasMore() = pos < end
         fun byte(): Int { if (pos >= end) throw PatchException("Bản vá bị cắt cụt."); return b[pos++].toInt() and 0xFF }
-        fun skip(n: Int) { if (n < 0 || pos + n > end) throw PatchException("Bản vá bị hỏng."); pos += n }
+        fun skip(n: Long) { if (n !in 0..(end - pos).toLong()) throw PatchException("Bản vá bị hỏng."); pos += n.toInt() }
         fun copyTo(dst: ByteArray, off: Int, n: Int) { if (pos + n > end) throw PatchException("Bản vá bị cắt cụt."); System.arraycopy(b, pos, dst, off, n); pos += n }
         fun varint(): Long {
             var data = 0L; var shift = 1L

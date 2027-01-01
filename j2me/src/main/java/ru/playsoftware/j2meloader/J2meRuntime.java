@@ -48,6 +48,11 @@ public final class J2meRuntime {
 
 		/** "Hỏi nhóm": ảnh chụp màn hình game (có thể null) + tên game → mở Group Facebook. */
 		void askCommunity(android.app.Activity activity, android.graphics.Bitmap shot, String gameName);
+
+		/** Phím ảo có tỏa vòng sáng khi nhấn không (cài đặt "Hiệu ứng lún khi bấm" và mức hiệu ứng của app). */
+		default boolean pressEffects(android.content.Context context) {
+			return true;
+		}
 	}
 
 	/** Null = dùng menu gốc của J2ME Loader. */

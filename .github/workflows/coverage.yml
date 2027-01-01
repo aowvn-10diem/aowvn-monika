@@ -10,6 +10,12 @@ on:
     branches: [main]
     paths-ignore: ["docs/**", "**/*.md"]
 
+# Head mới của PR hủy lượt cũ. Lượt ngoài PR (main, chạy tay, lịch) có nhóm riêng nên không bao giờ bị hủy:
+# phát hành cần xanh đúng SHA.
+concurrency:
+  group: coverage-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -21,9 +27,13 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 17
-      - uses: gradle/actions/setup-gradle@v6
+          java-version: |
+            21
+            17
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with: {cache-provider: basic}
+      - name: Tải Gradle (thử lại tối đa 3 lần)
+        run: bash scripts/ci-tai-gradle.sh
       - name: Cài NDK cho J2ME Loader
         run: bash scripts/ci-install-j2me-ndk.sh
       - name: Chạy test + báo cáo Kover

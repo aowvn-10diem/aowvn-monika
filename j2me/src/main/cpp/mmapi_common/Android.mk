@@ -24,9 +24,7 @@ LOCAL_EXPORT_C_INCLUDES := $(LOCAL_PATH)/include
 LOCAL_EXPORT_LDLIBS := $(LOCAL_LDLIBS)
 LOCAL_EXPORT_SHARED_LIBRARIES := $(LOCAL_SHARED_LIBRARIES)
 
-ifeq ($(TARGET_ARCH_ABI),armeabi-v7a)
-    LOCAL_ARM_NEON := false
-endif
+# V212: NDK r27 bỏ hỗ trợ dựng armv7 không NEON; minSdk 26 nên máy armv7 thực tế đều có NEON.
 
 # Don't strip debug builds
 ifeq ($(NDK_DEBUG),1)

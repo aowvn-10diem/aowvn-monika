@@ -240,7 +240,7 @@ private fun InGameCard() {
                 scope.launch {
                     runCatching { AppGraph.ra.enableInGame(password) }
                         .onSuccess { password = ""; Toast.makeText(context, "Đã bật thành tựu trong game", Toast.LENGTH_SHORT).show() }
-                        .onFailure { error = if (it is RaAuthException) (it.message ?: "Sai mật khẩu") else "Không kết nối được RetroAchievements" }
+                        .onFailure { error = vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.SIGN_IN) }
                     busy = false
                 }
             }, Modifier.fillMaxWidth().padding(top = 12.dp), icon = R.drawable.ic_fluent_star_24_regular, height = 48.dp, enabled = !busy)

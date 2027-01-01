@@ -35,6 +35,9 @@ object PadFaceKeys {
     /** Mã phím overlay gửi khi bấm nút có nhãn [label]. */
     fun key(layout: PadLayout, label: String): Int = table(layout).getValue(label)
 
+    /** Nhãn các nút mặt của hệ máy. */
+    fun labels(layout: PadLayout): List<String> = table(layout).keys.toList()
+
     private fun table(layout: PadLayout): Map<String, Int> = when (layout) {
         PadLayout.GB, PadLayout.GBA, PadLayout.RPG -> NINTENDO
         PadLayout.NDS, PadLayout.SNES, PadLayout.N3DS -> NINTENDO

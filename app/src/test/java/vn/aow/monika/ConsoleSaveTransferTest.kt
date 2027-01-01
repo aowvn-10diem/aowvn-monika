@@ -159,6 +159,28 @@ class ConsoleSaveTransferTest {
         } finally { dir.deleteRecursively();outside.deleteRecursively() }
     }
 
+    @Test fun threeDsSaveTransferIgnoresAnOldCitraDefaultChoice() {
+        val dir=Files.createTempDirectory("3ds-locked").toFile()
+        val rom=File(dir,"Fixture.3ds").apply { writeBytes(ncch()) }
+        val previous=AppGraph.prefs.coreOverride("3ds")
+        try {
+            AppGraph.prefs.setCoreOverride("3ds","citra")
+            vn.aow.monika.runner.CoreOptions.save(app,"citra","citra_use_libretro_save_path","Citra Default")
+            // Kho save lõi tạo sau lần chơi đầu (ROM mẫu có title 0004000012345600).
+            val profile=AppGraph.config.current.saveTransfer.systems.getValue("3ds")
+            val data=File(app.filesDir,"${profile.saveDirectory}/Citra/sdmc/Nintendo 3DS/${"0".repeat(32)}/${"0".repeat(32)}/title/00040000/12345600/data/00000001")
+            data.mkdirs()
+            val target=GameSaveTransfer.target(app,Game(dir,"Fixture",AppGraph.config.current.system("3ds"),rom))
+            assertEquals("citra",target.core)
+            assertEquals(data.canonicalFile,target.directory!!.canonicalFile)
+        } finally {
+            vn.aow.monika.runner.CoreOptions.reset(app,"citra")
+            AppGraph.prefs.setCoreOverride("3ds",previous)
+            File(app.filesDir,"saves/Citra").deleteRecursively()
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun newProfilesEnableSharedActionsOnlyForReadyRecognizedGames() {
         val dir=Files.createTempDirectory("save-actions").toFile()
         try {

@@ -1,0 +1,4 @@
+PCSX ReARMed (PlayStation)
+Giấy phép: GPL-2.0
+Mã nguồn, kèm submodule: https://github.com/libretro/pcsx_rearmed/tree/228c14e10e9a8fae0ead8adf30daad2cdd8655b9
+Bản dựng gốc của libretro, không chỉnh sửa: https://buildbot.libretro.com/stable/1.22.2/windows/x86_64/RetroArch_cores.7z

@@ -1,0 +1,149 @@
+name: Monika PC
+
+# Dựng bản Windows của Monika PC (pc/) rồi TỰ CHẠY THẬT: mở game thử bằng đúng tệp .exe giao cho người dùng,
+# trong thư mục có dấu tiếng Việt, và kiểm màu trên ảnh chụp. Không đụng app Android, không dùng secret.
+on:
+  pull_request:
+    paths:
+      - 'pc/**'
+      - '.github/workflows/monika-pc.yml'
+      - 'app/src/main/java/vn/aow/monika/library/GameMeta.kt'
+      - 'app/src/main/java/vn/aow/monika/library/NdsContent.kt'
+      - 'app/src/main/java/vn/aow/monika/library/DiscSet.kt'
+      - 'app/src/main/java/vn/aow/monika/feed/Thumbs.kt'
+      - 'app/src/main/java/vn/aow/monika/config/PatchEntry.kt'
+      - 'app/src/main/java/vn/aow/monika/ghep/PackFile.kt'
+      - 'app/src/main/java/vn/aow/monika/patch/**'
+      - 'app/src/main/java/vn/aow/monika/ui/ghep/GhepRom.kt'
+      - 'app/src/main/java/vn/aow/monika/ui/ghep/GhepText.kt'
+      - 'app/src/main/java/vn/aow/monika/ui/ghep/RomRegion.kt'
+      - 'app/src/github/java/vn/aow/monika/ui/FlavorText.kt'
+      - 'app/src/main/java/vn/aow/monika/config/HomeConfig.kt'
+      - 'app/src/main/java/vn/aow/monika/config/BoxArtConfig.kt'
+      - 'app/src/main/java/vn/aow/monika/library/BoxArts.kt'
+      - 'app/src/main/java/vn/aow/monika/library/GameName.kt'
+      - 'app/src/main/java/vn/aow/monika/library/NdsBanner.kt'
+      - 'app/src/main/java/vn/aow/monika/util/PercentText.kt'
+      - 'app/src/main/java/vn/aow/monika/config/J2meScreenConfig.kt'
+      - 'app/src/main/java/vn/aow/monika/runner/J2meScreen.kt'
+      - 'app/src/main/java/vn/aow/monika/config/SaveTransferConfig.kt'
+      - 'app/src/main/java/vn/aow/monika/library/ConsoleSaveFormats.kt'
+      - 'app/src/main/java/vn/aow/monika/library/SaveFormats.kt'
+      - 'app/src/main/java/vn/aow/monika/library/SavePack.kt'
+      - 'app/src/test/resources/save/**'
+      - 'app/src/main/java/vn/aow/monika/ui/theme/Theme.kt'
+      - 'gradle/libs.versions.toml'
+  workflow_dispatch:
+  workflow_call: # release-pc.yml dùng lại để chỉ phát hành bản đã tự chạy thử
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monika-pc-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+      MONIKA_CHINH_CHU: ${{ github.repository == 'aowvn-10diem/aowvn-monika' }} # bật sẵn bài viết, bản tự dựng thì tắt
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 21}
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        with: {cache-provider: basic}
+      - uses: actions/cache@v4
+        with:
+          path: pc/build/tai-ve
+          key: retroarch-${{ hashFiles('pc/dong-goi/chuan-bi-retroarch.py') }}
+      - name: Tải RetroArch và lõi đã ghim, dựng trình chạy game Java, tạo game thử
+        run: |
+          python -m pip install --quiet pillow==11.3.0
+          python pc/dong-goi/chuan-bi-retroarch.py
+          python pc/dong-goi/dung-freej2me.py
+          python pc/dong-goi/tao-rom-thu.py pc/build/rom-thu
+      - name: Lấy config đã ký đang dùng thật
+        shell: bash
+        run: |
+          # monika.aow.vn chặn máy ngoài Việt Nam nên lấy từ nhánh của trang đó.
+          git fetch --depth 1 origin trang-web
+          git show FETCH_HEAD:config.signed.json > pc/build/config-da-ky.json
+      - name: Test và đóng gói
+        run: ./gradlew.bat -p pc test createDistributable --console=plain
+      - name: Cho phép đặt app trong thư mục có dấu
+        shell: pwsh
+        run: |
+          # Trình mở app của jpackage đọc đường dẫn bằng bảng mã cũ của Windows, nên thư mục có dấu làm app không mở được.
+          $mt = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\mt.exe" | Sort-Object FullName | Select-Object -Last 1
+          $exe = 'pc\build\compose\binaries\main\app\MonikaPC\MonikaPC.exe'
+          Set-ItemProperty $exe IsReadOnly $false
+          & $mt.FullName -nologo -manifest pc\dong-goi\utf8.manifest "-updateresource:$exe;#1"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Tự chạy thử bằng tệp .exe
+        shell: pwsh
+        run: |
+          # Tách từng trường hợp để biết hỏng do dấu ở đâu hay do chuyện khác.
+          function Chay($ten, $app, $duLieu) {
+            Write-Host "== $ten"
+            New-Item -ItemType Directory -Force (Split-Path $app), $duLieu | Out-Null
+            Copy-Item pc/build/compose/binaries/main/app/MonikaPC $app -Recurse
+            $env:LOCALAPPDATA = $duLieu
+            $out = "$PWD\pc\build\tu-kiem\$ten"
+            New-Item -ItemType Directory -Force $out | Out-Null
+            $p = Start-Process "$app\MonikaPC.exe" -PassThru -ArgumentList '--tu-kiem', "`"$PWD\pc\build\rom-thu`"", "`"$out`"", "`"$PWD\pc\build\config-da-ky.json`""
+            if ($p.WaitForExit(240000)) { Write-Host "Mã thoát $($p.ExitCode)" }
+            else {
+              Write-Host "Quá 4 phút chưa xong, cửa sổ: $(Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle })"
+              $p.Kill($true)
+            }
+            Get-ChildItem $duLieu -Recurse -File | ForEach-Object { Write-Host $_.FullName }
+            Get-ChildItem $duLieu -Recurse -Filter *.txt | ForEach-Object { Get-Content $_.FullName -Tail 100 | Out-Host }
+            python pc/dong-goi/kiem-anh.py $out | Out-Host
+            return $LASTEXITCODE -eq 0
+          }
+          $kq = [ordered]@{
+            'khong-dau' = Chay 'khong-dau' 'D:\thu\MonikaPC' 'D:\thu\du-lieu'
+            'ten-nguoi-dung-co-dau' = Chay 'ten-nguoi-dung-co-dau' 'D:\thu2\MonikaPC' 'D:\Người dùng\Bình Minh'
+            'thu-muc-app-co-dau' = Chay 'thu-muc-app-co-dau' 'D:\Máy tính\Monika thử' 'D:\thu3\du-lieu'
+          }
+          $kq | Format-Table -AutoSize | Out-Host
+          if ($kq.Values -contains $false) { exit 1 }
+      - name: Mở cửa sổ như người dùng, kiểm cỡ, màu thanh tiêu đề và chỗ đã nhớ
+        shell: pwsh
+        run: |
+          Copy-Item pc\build\rom-thu D:\thu\rom -Recurse
+          # Thư mục tạm có dấu như máy của người dùng tên có dấu: thư viện gọi hàm Windows giải nén tệp vào đây.
+          $env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force 'D:\Người dùng\Bình Minh\Tạm').FullName
+          pc\dong-goi\kiem-cua-so.ps1 -App 'D:\Máy tính\Monika thử' -DuLieu 'D:\Người dùng\Bình Minh' -Rom 'D:\thu\rom' -Ra "$PWD\pc\build\tu-kiem\cua-so"
+      - name: Chơi thử game Java (V216), kiểm phím, save, báo lỗi và rào an toàn
+        run: |
+          python pc/dong-goi/kiem-java.py pc/build/tu-kiem/java "D:\Máy tính\Monika thử\app\resources" "D:\Máy tính\Monika thử\MonikaPC.exe"
+      - name: Dựng bộ cài, cài, nâng cấp rồi gỡ như người dùng
+        shell: pwsh
+        run: |
+          $ban = python pc/dong-goi/phat-hanh.py --version
+          pc\dong-goi\kiem-bo-cai.ps1 -App "$PWD\pc\build\compose\binaries\main\app\MonikaPC" -PhienBan $ban -Ra "$PWD\pc\build\bo-cai" -Anh "$PWD\pc\build\tu-kiem\bo-cai"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: monika-pc-anh-kiem
+          path: |
+            pc/build/tu-kiem
+            pc/build/anh-chup
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MonikaPC-chay-thu
+          path: pc/build/compose/binaries/main/app
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MonikaPC-bo-cai
+          path: pc/build/bo-cai
+          if-no-files-found: error
+          retention-days: 14

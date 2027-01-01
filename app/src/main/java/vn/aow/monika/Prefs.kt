@@ -17,14 +17,43 @@ class Prefs(private val context: Context) {
         get() = sp.getBoolean("library_storage_explained", false)
         set(value) = sp.edit().putBoolean("library_storage_explained", value).apply()
 
+    /** V212: đã qua màn chào lần đầu (bấm Chơi, Để sau, hoặc máy đã có game) → không hiện lại. */
+    var onboardingDone: Boolean
+        get() = sp.getBoolean("onboarding_done", false)
+        set(value) = sp.edit().putBoolean("onboarding_done", value).apply()
+
+    /** Đã đóng thẻ "Báo khi có bài mới" ở Trang chủ (hoặc từ chối quyền từ thẻ đó) → không hiện lại. */
+    var notifyCardDismissed: Boolean
+        get() = sp.getBoolean("notify_card_dismissed", false)
+        set(value) = sp.edit().putBoolean("notify_card_dismissed", value).apply()
+
     var supportHiddenUntil: Long
         get() = sp.getLong("support_hidden_until", 0L)
         set(value) = sp.edit().putLong("support_hidden_until", value).apply()
+
+    /** V211: luôn bật chế độ tay cầm (khung chọn, gợi ý nút). Tắt = chỉ tự bật khi cắm tay cầm. */
+    var gamepadUi: Boolean
+        get() = sp.getBoolean("gamepad_ui", false)
+        set(value) = sp.edit().putBoolean("gamepad_ui", value).apply()
+
+    /** V211: cách xếp game ở mục Chơi (xem LibrarySort). */
+    var librarySort: String
+        get() = sp.getString("library_sort", null) ?: "added"
+        set(value) = sp.edit().putString("library_sort", value).apply()
 
     /** Mục đang chọn ở Thư viện: "play" (Chơi) | "read" (Đọc) | "files" (Tệp). Mở lại vẫn đúng mục cũ. */
     var librarySection: String
         get() = sp.getString("library_section", "play") ?: "play"
         set(value) = sp.edit().putString("library_section", value).apply()
+
+    /**
+     * Trang đang đọc dở của một tài liệu (0-based), khoá theo đường dẫn/tên tệp.
+     * Màn đọc PDF (module :reader) ghi qua đây để lần sau mở lại đúng trang [V142].
+     */
+    fun readingPage(key: String): Int = vn.aow.monika.reader.ReadingProgress(context).page(key)
+
+    fun setReadingPage(key: String, page: Int) =
+        vn.aow.monika.reader.ReadingProgress(context).setPage(key, page)
 
     /** Mã các bài đã thấy, để biết bài nào mới. Rỗng = chưa chạy lần nào. */
     var seenPostIds: Set<String>
@@ -89,7 +118,10 @@ class Prefs(private val context: Context) {
     /** Lượt tải là app/plugin (cài đặt ngay) chứ không phải game. */
     fun markToolDownload(id: Long) = sp.edit().putBoolean("tool_$id", true).apply()
     fun isToolDownload(id: Long) = sp.getBoolean("tool_$id", false)
-    fun clearDownload(id: Long) = sp.edit().remove("tool_$id").remove("meta_$id").apply()
+    /** V204: nhớ ID do chính app đặt vào DownloadManager để DownloadReceiver không xử lý ID lạ. */
+    fun markDownload(id: Long) = sp.edit().putBoolean("own_$id", true).apply()
+    fun isOwnDownload(id: Long) = sp.getBoolean("own_$id", false)
+    fun clearDownload(id: Long) = sp.edit().remove("tool_$id").remove("meta_$id").remove("own_$id").apply()
 
     /** Thông tin bài viết gắn với lượt tải (JSON của GameMeta), để game tải xong có ảnh bìa + tên đẹp. */
     fun setDownloadMeta(id: Long, json: String) = sp.edit().putString("meta_$id", json).apply()
@@ -203,9 +235,9 @@ class Prefs(private val context: Context) {
     var padScale: Float
         get() = gsp.getFloat("pad_scale", sp.getFloat("pad_scale", 1f))
         set(value) = gsp.edit().putFloat("pad_scale", value).apply()
-    fun padOffset(group: String): Pair<Float, Float> =
-        gsp.getFloat("pad_${group}_x", sp.getFloat("pad_${group}_x", 0f)) to gsp.getFloat("pad_${group}_y", sp.getFloat("pad_${group}_y", 0f))
-    fun setPadOffset(group: String, x: Float, y: Float) = gsp.edit().putFloat("pad_${group}_x", x).putFloat("pad_${group}_y", y).apply()
+    // Khóa "pad2_": bộ nút máy cầm tay đổi bố cục, độ lệch lưu cho bố cục cũ không còn đúng → về mặc định một lần.
+    fun padOffset(group: String): Pair<Float, Float> = gsp.getFloat("pad2_${group}_x", 0f) to gsp.getFloat("pad2_${group}_y", 0f)
+    fun setPadOffset(group: String, x: Float, y: Float) = gsp.edit().putFloat("pad2_${group}_x", x).putFloat("pad2_${group}_y", y).apply()
 
     /** Kiểu hiển thị đã chọn cho từng lõi ("lcd" | "sharp" | "smooth"…); ghi từ tiến trình game nên dùng file riêng của game. */
     fun displayStyle(coreId: String): String? = gsp.getString("display_$coreId", null) ?: sp.getString("display_$coreId", null)
@@ -227,6 +259,11 @@ class Prefs(private val context: Context) {
     var padHidden: Boolean
         get() = gsp.getBoolean("pad_hidden", sp.getBoolean("pad_hidden", false))
         set(value) = gsp.edit().putBoolean("pad_hidden", value).apply()
+
+    /** Đã nhắc cách mở menu bằng tay cầm (chỉ nhắc một lần). Ghi từ tiến trình game. */
+    var padMenuHintShown: Boolean
+        get() = gsp.getBoolean("pad_menu_hint_shown", false)
+        set(value) = gsp.edit().putBoolean("pad_menu_hint_shown", value).apply()
 
     // ---- Sự kiện từ tiến trình game gửi về (ghi vào file nối đuôi, tiến trình chính nhặt khi quay lại) ----
 

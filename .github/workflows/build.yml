@@ -2,10 +2,16 @@ name: Build
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]   # nhánh khác đã được dựng qua pull_request; dựng cả hai làm nghẽn hàng chờ
     paths-ignore: ["docs/**", "**/*.md"]   # commit chỉ sửa tài liệu không cần chạy Gradle (V11)
   pull_request:
     paths-ignore: ["docs/**", "**/*.md"]
+
+# Head mới của PR hủy lượt cũ. Lượt ngoài PR (main, chạy tay, lịch) có nhóm riêng nên không bao giờ bị hủy:
+# phát hành cần xanh đúng SHA.
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -20,7 +26,9 @@ jobs:
           persist-credentials: false
       - name: Chặn handler nuốt lỗi mới (V113, offline)
         env:
-          DIAG_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          # push chỉ còn main (so với commit trước); pull_request so với gốc PR; thiếu cả hai thì so với merge-base
+          # của origin/main (0000..00), không vỡ khi rebase (#656) và không lọt lỗi ở commit thứ 2.
+          DIAG_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || '0000000000000000000000000000000000000000' }}
           DIAG_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
           DIAG_EVENT: ${{ github.event_name }}
         run: |
@@ -33,9 +41,14 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 17
-      - uses: gradle/actions/setup-gradle@v6
+          # JDK đứng cuối (17) là mặc định để build; JDK 21 cho test Robolectric API 36.
+          java-version: |
+            21
+            17
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with: {cache-provider: basic}
+      - name: Tải Gradle (thử lại tối đa 3 lần)
+        run: bash scripts/ci-tai-gradle.sh
       - name: Cài NDK cho J2ME Loader
         run: bash scripts/ci-install-j2me-ndk.sh
       - name: Kiểm bản giả Win32API (Ruby)
@@ -60,23 +73,58 @@ jobs:
           retention-days: 2   # hạn mức lưu trữ Actions từng đầy (14 GB artifact) → giữ ngắn
       - name: Kiểm chính sách máy ảo (V71, không mạng/SDK)
         run: python3 scripts/test-ci-emulator-policy.py
+      - name: Cài PyYAML cho kiểm bảo mật workflow
+        run: python3 -m pip install --quiet --disable-pip-version-check pyyaml
       - name: Kiểm major action và bảo mật workflow (V50, A85)
         run: |
           python3 scripts/test-workflow-action-majors.py
           python3 scripts/test-workflow-security.py
       - name: Kiểm cửa chặn release (V30, chỉ dữ liệu giả)
         run: python3 scripts/test-release-guards.py
+      - name: Khối app trong config chỉ trỏ bản đã là chính thức [A110]
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/check-app-block.py
       - name: Kiểm hợp đồng crash-worker (V29)
         run: node --test cloudflare/crash-worker/worker.test.js
+      - name: Kiểm worker cấu hình (V206)
+        run: node --test cloudflare/worker.test.js
       - name: Kiểm mapping và ký hiệu native (V20/D1)
         run: python3 scripts/test-crash-symbols.py --require-tools
       - name: Build APK debug
         run: ./gradlew assembleDebug --console=plain
       - name: Kiểm mã và dữ liệu bản Play (V150)
-        run: python3 scripts/check-play-apk.py app/build/outputs/apk/play/debug/app-play-universal-debug.apk
+        # V212: mọi .so 64-bit bản Play phải căn trang 16 KB (:j2me NDK r27, oboe 1.9.3, bỏ ffmpeg khỏi bản Play) → chặn.
+        run: python3 scripts/check-play-apk.py app/build/outputs/apk/play/debug/app-play-universal-debug.apk --page-align block
       - uses: actions/upload-artifact@v7
         continue-on-error: true   # hạn mức lưu trữ Actions từng đầy: tải artifact lỗi không làm đỏ job
         with:
           name: AowVN-Monika-debug
           path: app/build/outputs/apk/*/debug/*.apk
           retention-days: 1   # mỗi bản 83 MB; hạn mức lưu trữ Actions từng đầy
+
+  # lintVital chặn bản release: assembleDebug không chạy nó, nên lỗi chỉ lộ lúc dựng APK/AAB phát hành.
+  # Nằm trong workflow Build để check bắt buộc `gate` đợi luôn cả job này.
+  lint-release:
+    name: lintVital (hai bản)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        with: {cache-provider: basic}
+      - name: Tải Gradle (thử lại tối đa 3 lần)
+        run: bash scripts/ci-tai-gradle.sh
+      - name: Cài NDK cho J2ME Loader
+        run: bash scripts/ci-install-j2me-ndk.sh
+      - name: lintVital bản GitHub và bản Play
+        run: ./gradlew lintVitalGithubRelease lintVitalPlayRelease --continue --console=plain
+      # AAB gửi Play chia mỗi lõi một module (bundle-play.yml). Kiểm phần đó ngay trên PR, không cần dựng lõi thật.
+      - name: Bản Play chia module lõi (thư viện không trùng, module đủ tệp build)
+        run: ./gradlew :app:checkPlayReleaseLibraries lintVitalPlayRelease -Pmonika.playModules=true --continue --console=plain

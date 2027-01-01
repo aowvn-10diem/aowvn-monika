@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import vn.aow.monika.diag.Diagnostics
 import vn.aow.monika.library.BoxArts
 import vn.aow.monika.library.GameInfoResolver
 import java.io.File
@@ -63,7 +64,9 @@ class CheatDb(private val context: Context, private val http: OkHttpClient) {
     /** Tải nội dung .cht (có bộ nhớ đệm trong máy). Null = lỗi mạng. */
     fun fetch(c: Candidate): List<CheatEntry>? {
         val cache = File(context.filesDir, "cheats-db/" + (c.repo + "_" + c.file).replace(Regex("[^A-Za-z0-9._-]+"), "_") + ".cht")
-        val text = cache.takeIf { it.isFile }?.readText() ?: run {
+        // #714 (phòng ngừa): đệm .cht hỏng (bị thay bằng thư mục, mất quyền, đang bị ghi) không được ném ra
+        // coroutine của CheatController.prepare() — đọc lỗi = coi như chưa có đệm, tải lại rồi mới báo lỗi ở đây.
+        val text = CheatCache.read(cache) { reason -> Diagnostics.crumb(context, "cheat-cache", reason) } ?: run {
             val path = "cht/" + Uri.encode(c.repo) + "/" + Uri.encode(c.file) + ".cht"
             val body = listOf(RAW + path, JSDELIVR + path).firstNotNullOfOrNull { url ->
                 runCatching {

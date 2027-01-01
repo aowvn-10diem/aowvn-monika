@@ -1,6 +1,7 @@
 package vn.aow.monika.config
 
 import kotlinx.serialization.Serializable
+import vn.aow.monika.BuildConfig
 
 /**
  * Host được phép cho URL **tải mã/gói** trong config từ xa (lõi, module/engine, apk cập nhật,
@@ -18,10 +19,52 @@ val ALLOWED_DOWNLOAD_HOSTS: Set<String> = setOf(
     "monika.aow.vn",                    // CDN/trang chính thức
     "aow.vn",                           // link mời cài app/plugin (externalApps, plugins)
     "www.aow.vn",
-)
+) + BuildConfig.EXTRA_DOWNLOAD_HOSTS
+    .split(',', ';')
+    .map { it.trim().lowercase() }
+    .filter { it.isNotEmpty() }
 
 /** [host] đã hạ chữ thường trước khi truyền vào. */
 internal fun isAllowedDownloadHost(host: String): Boolean = host in ALLOWED_DOWNLOAD_HOSTS
+
+/**
+ * V206: tiền tố đường dẫn **bắt buộc** trên host dùng chung nhiều chủ sở hữu.
+ *
+ * `github.com`, `raw.githubusercontent.com`, `codeload.github.com` phục vụ mọi tài khoản, nên chỉ kiểm
+ * tên miền là không đủ. Ghim tiền tố chủ sở hữu để URL tải mã/gói luôn nằm trong kho chính thức.
+ * Host không có trong map thì không ràng buộc đường dẫn.
+ */
+val REQUIRED_DOWNLOAD_PATH_PREFIXES: Map<String, String> = mapOf(
+    "github.com" to "/aowvn-10diem/",
+    "raw.githubusercontent.com" to "/aowvn-10diem/",
+    "codeload.github.com" to "/aowvn-10diem/",
+    // Script web player (ruffle): chỉ đúng gói đã chốt, không nhận gói khác trên cùng CDN.
+    "cdn.jsdelivr.net" to "/npm/@ruffle-rs/ruffle",
+)
+
+/**
+ * Host chỉ được xuất hiện như **hop redirect** từ một URL gốc hợp lệ, không được là URL gốc trong config
+ * (asset GitHub Releases luôn 302 sang các host này; nội dung do GitHub ký nên không tự đặt được).
+ */
+val REDIRECT_ONLY_DOWNLOAD_HOSTS: Set<String> = setOf(
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+)
+
+/** [host] đã hạ chữ thường trước khi truyền vào. */
+internal fun isRedirectOnlyDownloadHost(host: String): Boolean = host in REDIRECT_ONLY_DOWNLOAD_HOSTS
+
+/**
+ * V206 (CFG-01): [path] (đường dẫn đã chuẩn hoá, không gồm query) phải bắt đầu bằng tiền tố của [host].
+ * Tiền tố kết thúc bằng `/` nên `/aowvn-10diem-khac/` không lọt; với jsDelivr còn chặn `ruffle.evil`.
+ */
+internal fun isAllowedDownloadPath(host: String, path: String): Boolean {
+    val prefix = REQUIRED_DOWNLOAD_PATH_PREFIXES[host] ?: return true
+    if (!path.startsWith(prefix)) return false
+    if (prefix.endsWith("/") || path.length == prefix.length) return true
+    return path[prefix.length] == '/' || path[prefix.length] == '@'
+}
+
 
 /**
  * V196b: host của **tệp người dùng** (`downloadHosts[].directUrl`, link dán vào để tải game/tài liệu).
@@ -43,6 +86,8 @@ internal fun isAllowedDirectUrlHost(host: String): Boolean = host in ALLOWED_DIR
 data class MonikaConfig(
     val configVersion: Int = 0,
     val app: AppInfo = AppInfo(),
+    /** Nguồn ảnh bìa gốc của game trong Thư viện. */
+    val boxArt: BoxArtConfig = BoxArtConfig(),
     /** Nơi tải, hướng dẫn kiểm và kênh báo bản giả; bản Play lọc dữ liệu phân phối ngoài. */
     val official: OfficialConfig = OfficialConfig(),
     val feed: FeedConfig = FeedConfig(),
@@ -63,7 +108,7 @@ data class MonikaConfig(
     val forum: ForumConfig = ForumConfig(),
     /** Chặn quảng cáo trong trình duyệt nhúng. */
     val adblock: AdBlockConfig = AdBlockConfig(),
-    /** Tài khoản AowVN (Firebase của web aow.vn): đăng nhập, điểm danh, đánh giá, vote/donate. */
+    /** Tài khoản AowVN (Firebase của web aow.vn): đăng nhập, điểm danh, đánh giá, bình chọn. */
     val account: AccountConfig = AccountConfig(),
     /** Bản dịch tên/giá trị tùy chọn lõi giả lập (tiếng Anh → tiếng Việt). */
     val coreOptionText: CoreOptionText = CoreOptionText(),
@@ -79,8 +124,20 @@ data class MonikaConfig(
     val j2meScreen: J2meScreenConfig = J2meScreenConfig(),
     /** [A78] V154: tự kiểm chứng thư ký APK lúc mở app để cảnh báo bản giả mạo. */
     val security: SecurityConfig = SecurityConfig(),
+    /** G3 "Ghép bản Việt hóa": kho gợi ý bản vá theo ROM gốc (nhận diện bằng hash, không chứa ROM/link ROM). */
+    val patches: List<PatchEntry> = emptyList(),
+    /** Các mục của Trang chủ bản APK. */
+    val home: HomeConfig = HomeConfig(),
 ) {
     fun system(id: String): SystemDef? = systems.firstOrNull { it.id == id }
+
+    /** Bản vá khớp ROM có CRC32 + kích thước này (so không phân biệt hoa/thường; kích thước 0 = không ràng buộc). */
+    fun patchesForRom(crc32: String, size: Long): List<PatchEntry> {
+        val c = crc32.trim().lowercase().trimStart('0')
+        if (c.isEmpty()) return emptyList()
+        return patches.filter { it.romCrc32.trim().lowercase().trimStart('0') == c && (it.romSize <= 0L || it.romSize == size) }
+    }
+
     fun externalApp(id: String): ExternalApp? = externalApps.firstOrNull { it.id == id }
 
     /** Nhãn blog dùng làm bộ lọc, giữ thứ tự khai báo, bỏ trùng. */
@@ -403,20 +460,16 @@ data class DownloadHost(
 )
 
 /**
- * V135: đoán độ phân giải màn hình game Java (J2ME) khi mở lần đầu.
- * Chỉ dùng cho cấu hình MỚI của J2ME Loader — game đã có `config.json` (kể cả sếp đã chỉnh tay) thì không ghi đè.
+ * URL tải patch đã qua kiểm: bản Play ([allowDownload] = false) và URL rỗng/sai → null. Chỉ `https://` và
+ * host + đường dẫn nằm trong danh sách cứng của APK (`ALLOWED_DOWNLOAD_HOSTS`, config từ xa không mở rộng được).
  */
-@Serializable
-data class J2meScreenConfig(
-    /** Thuộc tính trong JAD/manifest chứa kích thước game được thiết kế, theo thứ tự ưu tiên. */
-    val attributes: List<String> = emptyList(),
-    /** Độ phân giải điện thoại J2ME thường gặp ([rộng, cao]); dùng khi jar không khai báo mà có ảnh trùng khớp. */
-    val presets: List<List<Int>> = emptyList(),
-    /** Số tệp ảnh tối đa đọc trong jar khi đoán. */
-    val maxImages: Int = 200,
-    /** Số byte đầu mỗi tệp ảnh được đọc (đủ cho header PNG/GIF/JPEG); <= 0 = không đoán theo ảnh. */
-    val maxImageBytes: Int = 128 * 1024,
-    /** Không đoán được thì dùng kích thước này (mặc định cũ của J2ME Loader). */
-    val defaultWidth: Int = 240,
-    val defaultHeight: Int = 320,
-)
+fun PatchEntry.safePatchUrl(allowDownload: Boolean): String? {
+    if (!allowDownload || patchUrl.isBlank()) return null
+    val uri = runCatching { java.net.URI(patchUrl.trim()) }.getOrNull() ?: return null
+    if (uri.scheme != "https" || uri.userInfo != null || uri.port != -1) return null
+    val host = uri.host?.lowercase() ?: return null
+    if (!isAllowedDownloadHost(host) || isRedirectOnlyDownloadHost(host)) return null
+    val path = uri.normalize().path.orEmpty()
+    if (!isAllowedDownloadPath(host, path) || path.contains("..")) return null
+    return patchUrl.trim()
+}

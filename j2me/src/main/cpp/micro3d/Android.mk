@@ -11,9 +11,7 @@ LOCAL_LDLIBS := -llog -lGLESv2 -ljnigraphics
 LOCAL_STATIC_LIBRARIES :=
 LOCAL_C_INCLUDES := $(LOCAL_PATH)/inc
 
-ifeq ($(TARGET_ARCH_ABI),armeabi-v7a)
-    LOCAL_ARM_NEON := false
-endif
+# V212: NDK r27 bỏ hỗ trợ dựng armv7 không NEON; minSdk 26 nên máy armv7 thực tế đều có NEON.
 
 # Don't strip debug builds
 ifeq ($(NDK_DEBUG),1)

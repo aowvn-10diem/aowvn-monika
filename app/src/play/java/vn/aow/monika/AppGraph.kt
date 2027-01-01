@@ -28,6 +28,18 @@ object AppGraph {
         }
     }
 
+    /**
+     * V202: nhả bộ đệm tiến trình chính khi Android báo thiếu RAM hoặc app vừa ra nền.
+     * Bản Play không có trình duyệt nên không có AdBlock.
+     */
+    fun trimMemory(level: Int) {
+        if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) return
+        // diag: bỏ qua lỗi nhả bộ đệm ảnh — đây chỉ là tối ưu RAM, không ảnh hưởng dữ liệu người chơi.
+        runCatching { coil.Coil.imageLoader(app).memoryCache?.clear() }
+        // diag: bỏ qua lỗi nhả cache feed — mở lại bài sẽ tải lại từ đĩa/mạng.
+        runCatching { feed.trimMemory() }
+    }
+
     val http: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
@@ -55,11 +67,12 @@ object AppGraph {
 
     val feed by lazy { FeedRepository(http, config, java.io.File(app.cacheDir, "feed").apply { mkdirs() }, app) { feedEnabled } }
     val forum by lazy { vn.aow.monika.forum.ForumRepository(http, config, java.io.File(app.cacheDir, "forum").apply { mkdirs() }) }
-    val cores by lazy { CoreManager(app, http, config) }
-    val packs by lazy { vn.aow.monika.pack.SimpleModule(app, http, config) }
-    val azahar by lazy { vn.aow.monika.azahar.AzaharModule(app, http, config) }
+    // V212: bản Play không tải/nạp mã từ mạng — lõi đóng sẵn trong APK, không có gói engine tải thêm.
+    val cores by lazy { CoreManager(app, config) }
+    val packs by lazy { vn.aow.monika.pack.SimpleModule(app, config) }
+    val azahar by lazy { vn.aow.monika.azahar.AzaharModule(app, config) }
     val gameInfo by lazy {
-        vn.aow.monika.library.GameInfoResolver(app, feed, boxArts = vn.aow.monika.library.BoxArts(http, java.io.File(app.filesDir, "boxarts")))
+        vn.aow.monika.library.GameInfoResolver(app, feed, boxArts = vn.aow.monika.library.BoxArts(http, java.io.File(app.filesDir, "boxarts"), { config.current.boxArt }))
     }
     val library by lazy { GameLibrary(app, config, gameInfo) }
     val launcher by lazy { GameLauncher(config) }

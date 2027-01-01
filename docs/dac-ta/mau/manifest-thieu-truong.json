@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "id": "aow-mau-thieu",
+  "game": "Thiếu trường bắt buộc",
+  "system": "snes",
+  "patchFormat": "BPS",
+  "patchFile": "patch.bps",
+  "outputName": "x.sfc",
+  "sources": []
+}

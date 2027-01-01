@@ -1,0 +1,78 @@
+name: Lõi Windows cho Monika PC (A123)
+
+# PR chỉ tách lõi và kiểm giấy phép, không có secret. Đăng lên kho packs thì PM bấm chạy tay từ main, mỗi lần một số mới.
+on:
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Số của tag cores-windows-<số>, không được dùng lại
+        default: '1'
+        required: true
+  pull_request:
+    paths:
+      - .github/workflows/publish-cores-windows.yml
+      - pc/dong-goi/goi-loi.py
+      - pc/dong-goi/test-goi-loi.py
+      - pc/dong-goi/chuan-bi-retroarch.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: loi-windows-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false}
+      - name: Tách lõi, kiểm giấy phép và commit nguồn
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ inputs.number || '1' }}
+        run: |
+          python3 pc/dong-goi/test-goi-loi.py
+          python3 pc/dong-goi/goi-loi.py --out out --tag "cores-windows-$NUMBER"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: loi-windows
+          path: out/
+          retention-days: 3
+
+  publish:
+    needs: prepare
+    if: github.repository == 'aowvn-10diem/aowvn-monika' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v8
+        with: {name: loi-windows, path: out}
+      - name: Tạo bản phát hành mới trong kho packs
+        env:
+          GH_TOKEN: ${{ secrets.PACKS_TOKEN }}
+          NUMBER: ${{ inputs.number }}
+          PACKS_REPO: aowvn-10diem/aowvn-monika-packs
+        run: |
+          set -euo pipefail
+          [[ "$NUMBER" =~ ^[1-9][0-9]*$ ]]
+          TAG="cores-windows-$NUMBER"
+          test -n "$GH_TOKEN"
+          # Chỉ 404 mới là chưa có; lỗi quyền hay lỗi mạng thì dừng.
+          for path in "releases/tags/$TAG" "git/ref/tags/$TAG"; do
+            if gh api "repos/$PACKS_REPO/$path" > /dev/null 2> loi.txt; then
+              echo "::error::$TAG đã có, chọn số mới"; exit 1
+            fi
+            grep -q 'HTTP 404' loi.txt || { echo '::error::Không kiểm được tag đã có hay chưa'; exit 1; }
+          done
+          gh release create "$TAG" out/*.zip out/*.tar.gz out/manifest.json --repo "$PACKS_REPO" --draft --title "$TAG" --notes-file out/notes.md
+          gh release edit "$TAG" --repo "$PACKS_REPO" --draft=false --latest=false
+      - name: Tải lại không đăng nhập, so SHA-256
+        run: |
+          set -euo pipefail
+          jq -r '.[] | "\(.sha256) \(.url)"' out/manifest.json | while read -r sha url; do
+            curl -fsSL --retry 3 -o tai-lai.zip "$url"
+            echo "$sha  tai-lai.zip" | sha256sum -c -
+          done

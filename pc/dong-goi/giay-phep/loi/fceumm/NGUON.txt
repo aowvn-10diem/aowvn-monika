@@ -1,0 +1,4 @@
+FCEUmm (NES / Famicom)
+Giấy phép: GPL-2.0
+Mã nguồn: https://github.com/libretro/libretro-fceumm/tree/5cd4a43e16a7f3cd35628d481c347a0a98cfdfa2
+Bản dựng gốc của libretro, không chỉnh sửa: https://buildbot.libretro.com/stable/1.22.2/windows/x86_64/RetroArch_cores.7z

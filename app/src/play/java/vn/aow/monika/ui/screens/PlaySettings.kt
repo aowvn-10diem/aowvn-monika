@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,6 +52,7 @@ import vn.aow.monika.AppGraph
 import vn.aow.monika.BuildConfig
 import vn.aow.monika.R
 import vn.aow.monika.ui.theme.ChipBar
+import vn.aow.monika.ui.theme.GamepadModeSetting
 import vn.aow.monika.ui.theme.CircleButton
 import vn.aow.monika.ui.theme.DarkButton
 import vn.aow.monika.ui.theme.GradientButton
@@ -76,22 +78,18 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
     val c = Monika.colors
     var open by remember { mutableStateOf<String?>(null) }
     var refreshTick by remember { mutableIntStateOf(0) }
-    // V193 G1: mặc định tắt; công tắc này là nơi duy nhất bật lại.
-    var feedOn by remember { mutableStateOf(AppGraph.feedEnabled) }
 
     Screen {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = if (onBack == null) DockClearance else 24.dp)) {
             if (header != null) header()
             else MonikaHeader("Cài đặt", subtitle = "Aow Monika", left = onBack?.let { back -> { CircleButton(R.drawable.ic_fluent_arrow_left_24_regular, "Quay lại", back) } })
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Bạn có thể ủng hộ AowVN trên web aow.vn.", style = Monika.type.caption, color = c.textSecondary)
-                if (cfg.account.enabled) AccountCard()
+                // [A95] Bản Play không có câu mời trả tiền ngoài cửa hàng (anti-steering).
+                // [A65] Bản Play ẩn thẻ tài khoản: không mời đăng nhập hay sang trang web AowVN.
                 // Thẻ tối: app + phiên bản + cập nhật.
                 MonikaCard(Modifier.fillMaxWidth(), dark = true, shape = Radius.hero, padding = PaddingValues(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(64.dp).clip(Radius.pill).background(c.textOnDark.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
-                            Illustration(R.drawable.fluent3d_joystick, Modifier.size(44.dp))
-                        }
+                        Illustration(R.drawable.monika_logo, Modifier.size(64.dp))
                         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                             Text("Aow Monika", style = Monika.type.cardTitle, color = c.textOnDark)
                             Text("Bản ${BuildConfig.VERSION_NAME} · cấu hình v${cfg.configVersion}", style = Monika.type.caption, color = c.textOnDarkSecondary)
@@ -107,18 +105,11 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                         "Tự động: máy mạnh dùng hiệu ứng đầy đủ, máy yếu (RAM < 3GB hoặc < 6 nhân) dùng bản tiết kiệm, và tắt hẳn khi bạn tắt hiệu ứng trong Cài đặt Android.",
                         style = Monika.type.caption, color = c.textSecondary,
                     )
+                    GamepadModeSetting()
                 }
 
-                SettingGroup("feed", open, { open = it }, R.drawable.ic_fluent_news_24_regular, primaryGradient(), "Bài viết & tin tức", if (feedOn) "Đang bật" else "Đang tắt") {
-                    ChipBar(listOf(true, false), feedOn, { if (it) "Bật" else "Tắt" }, { on ->
-                        feedOn = on
-                        AppGraph.setFeedEnabled(on)
-                    }, accent = true, contentPadding = PaddingValues(0.dp))
-                    Text(
-                        "Khi bật, app tải bài viết từ aow.vn. Mặc định tắt để bản tự build không gọi dịch vụ AowVN.",
-                        style = Monika.type.caption, color = c.textSecondary,
-                    )
-                }
+                // [A65] Bản Play không có trình đọc bài viết (đã bỏ PlayArticles) nên ẩn hẳn công tắc
+                // "Bài viết & tin tức": feed luôn tắt trong catalog Play, không mời người chơi sang aow.vn.
 
                 SettingGroup("controller", open, { open = it }, R.drawable.ic_fluent_xbox_controller_24_regular, primaryGradient(), "Tay cầm ảo", "Rung, hiệu ứng bấm và cỡ nút") {
                     vn.aow.monika.ui.controls.ControllerSettings(AppGraph.prefs)
@@ -170,7 +161,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                             testing = true
                             scope.launch {
                                 val r = runCatching { AppGraph.screenTranslator.translateTexts(listOf(if (lang == "ja") "こんにちは、勇者よ。" else "Welcome, hero. Your journey begins here.")).first() }
-                                Toast.makeText(context, r.getOrElse { "Lỗi: ${it.message}" }, Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, r.getOrElse { vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.TRANSLATE) }, Toast.LENGTH_LONG).show()
                                 testing = false
                             }
                         }, R.drawable.ic_fluent_globe_24_regular)
@@ -180,7 +171,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                     }
                 }
 
-                SettingGroup("emu", open, { open = it }, R.drawable.ic_fluent_top_speed_24_regular, primaryGradient(), "Hiệu năng giả lập", "Mức chất lượng theo sức máy · tải trước game") {
+                SettingGroup("emu", open, { open = it }, R.drawable.ic_fluent_top_speed_24_regular, primaryGradient(), "Hiệu năng giả lập", "Mức chất lượng theo sức máy · nạp sẵn game") {
                     val tiers = listOf("auto", "lite", "mid", "full")
                     val tierLabel = mapOf("auto" to "Tự động", "lite" to "Tiết kiệm", "mid" to "Cân bằng", "full" to "Mạnh")
                     var emuPerf by remember { mutableStateOf(AppGraph.prefs.emuPerf) }
@@ -190,15 +181,15 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                         style = Monika.type.caption, color = c.textSecondary,
                     )
                     var preload by remember { mutableStateOf(AppGraph.prefs.preloadGame) }
-                    ChipBar(listOf(true, false), preload, { if (it) "Tải trước game: Bật" else "Tải trước game: Tắt" }, { preload = it; AppGraph.prefs.preloadGame = it }, accent = true, contentPadding = PaddingValues(0.dp))
+                    ChipBar(listOf(true, false), preload, { if (it) "Nạp sẵn game: Bật" else "Nạp sẵn game: Tắt" }, { preload = it; AppGraph.prefs.preloadGame = it }, accent = true, contentPadding = PaddingValues(0.dp))
                     Text(
                         "Bật: khi sắp chơi (vd. mở Thư viện có game \"Tiếp tục chơi\"), Monika đọc sẵn file game và dựng sẵn trình chạy ở nền để vào game nhanh hơn.",
                         style = Monika.type.caption, color = c.textSecondary,
                     )
-                    var autoCrash by remember { mutableStateOf(AppGraph.prefs.autoSendCrash) }
-                    ChipBar(listOf(true, false), autoCrash, { if (it) "Tự gửi báo lỗi game: Bật" else "Tự gửi báo lỗi game: Tắt" }, { autoCrash = it; AppGraph.prefs.autoSendCrash = it }, accent = true, contentPadding = PaddingValues(0.dp))
+                    // [A65] Catalog Play đặt crash.autoSend=false nên công tắc tự gửi không còn tác dụng:
+                    // bản Play chỉ gửi báo lỗi khi người dùng chủ động bấm gửi (Data Safety khai tùy chọn).
                     Text(
-                        "Khi lõi giả lập sập hoặc không chạy được game, Monika tự gửi báo lỗi ẩn danh (tên game, hệ máy, lõi, kiểu máy, log của lõi; không có tên bạn, email hay đường dẫn file) để AowVN sửa nhanh.",
+                        "Bản Play không tự gửi báo lỗi. Khi lõi giả lập sập, Monika hiện nút để bạn xem và tự bấm gửi báo lỗi ẩn danh (tên game, hệ máy, lõi, kiểu máy, log của lõi; không có tên bạn, email hay đường dẫn file).",
                         style = Monika.type.caption, color = c.textSecondary,
                     )
                 }
@@ -239,27 +230,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                     primaryGradient(),
                     "Save game", "Monika quản lý · sao lưu / chuyển máy",
                 ) {
-                    val ctx = androidx.compose.ui.platform.LocalContext.current
-                    val scope = androidx.compose.runtime.rememberCoroutineScope()
-                    var msg by remember { mutableStateOf<String?>(null) }
-                    var stat by remember { mutableStateOf(vn.aow.monika.library.SaveVault.summary(ctx)) }
-                    val exp = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")) { u ->
-                        if (u != null) scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                            val n = runCatching { vn.aow.monika.library.SaveVault.export(ctx, u) }.getOrDefault(-1)
-                            msg = if (n >= 0) "Đã xuất $n file save" else "Xuất thất bại"
-                        }
-                    }
-                    val imp = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { u ->
-                        if (u != null) scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                            val n = runCatching { vn.aow.monika.library.SaveVault.import(ctx, u) }.getOrDefault(-1)
-                            stat = vn.aow.monika.library.SaveVault.summary(ctx)
-                            msg = if (n >= 0) "Đã nhập $n file save" else "Nhập thất bại (file không đúng)"
-                        }
-                    }
-                    Text("Đang giữ ${stat.first} file save · ${stat.second / 1024} KB (save pin, save state mọi giả lập, dữ liệu 3DS).", style = Monika.type.caption, color = c.textSecondary)
-                    SoftPillButton("Xuất save ra file .zip", { exp.launch("aow-monika-save.zip") }, R.drawable.ic_fluent_document_24_regular)
-                    SoftPillButton("Nhập save từ file .zip", { imp.launch(arrayOf("application/zip", "application/octet-stream")) }, R.drawable.ic_fluent_document_24_regular)
-                    msg?.let { Text(it, style = Monika.type.bodyStrong, color = c.text) }
+                    SaveVaultPanel()
                 }
 
                 SettingGroup(
@@ -286,12 +257,54 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                         val installed = remember(id, refreshTick) { AppGraph.cores.installedVersion(id) }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(id, style = Monika.type.body, color = c.text, modifier = Modifier.weight(1f))
-                            Tag(when (installed) { null -> "Chưa cài"; def.version -> "Đã có"; else -> "Có bản mới" }, accent = installed == def.version)
-                            if (installed != null) SoftPillButton("Xóa", { AppGraph.cores.delete(id); refreshTick++ }, modifier = Modifier.padding(start = 8.dp))
+                            // V212: lõi đóng sẵn trong APK nên không có nút Xóa; thiếu lõi là bản này chưa hỗ trợ.
+                            Tag(if (installed != null) "Đã có" else "Chưa hỗ trợ", accent = installed != null)
                         }
                     }
                 }
+
+                // GPL/MPL: chỉ cho người chơi chỗ lấy mã nguồn của app và của từng lõi, kèm toàn văn giấy phép đọc offline.
+                val licenses = remember { vn.aow.monika.play.PlayLicenses.parse(BuildConfig.PLAY_LICENSES) }
+                var reading by remember { mutableStateOf<vn.aow.monika.play.PlayLicenses.Row?>(null) }
+                SettingGroup("licenses", open, { open = it }, R.drawable.ic_fluent_document_24_regular, secondaryGradient(), "Giấy phép mã nguồn mở", "App GPLv3 · ${licenses.size - 1} thành phần đi kèm") {
+                    Text(
+                        "Aow Monika là phần mềm tự do theo giấy phép GPLv3. Mã nguồn của app và cách dựng từng lõi: ${vn.aow.monika.play.PlayLicenses.APP_SOURCE}. Bấm từng dòng để đọc toàn văn giấy phép.",
+                        style = Monika.type.caption, color = c.textSecondary,
+                    )
+                    licenses.forEach { row ->
+                        Column(Modifier.fillMaxWidth().clip(Radius.small).clickable { reading = row }.padding(vertical = 4.dp)) {
+                            Text("${row.name} · ${row.license}", style = Monika.type.bodyStrong, color = c.text)
+                            Text("${row.source} · ${vn.aow.monika.play.PlayLicenses.shortVersion(row.version)}", style = Monika.type.caption, color = c.textSecondary)
+                        }
+                    }
+                }
+                reading?.let { row -> LicenseTextDialog(row) { reading = null } }
             }
+        }
+    }
+}
+
+/** Toàn văn giấy phép của một thành phần, đọc từ assets (không cần mạng). */
+@Composable
+private fun LicenseTextDialog(row: vn.aow.monika.play.PlayLicenses.Row, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var text by remember(row) { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(row) {
+        text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            vn.aow.monika.diag.Diagnostics.op(context, "doc-giay-phep") { vn.aow.monika.play.PlayLicenses.fullText(context, row) }
+                .getOrElse { "Không đọc được tệp giấy phép trong app. Toàn văn có ở ${row.source}." }
+        }
+    }
+    vn.aow.monika.ui.theme.MonikaDialog(
+        onDismissRequest = onClose,
+        title = "${row.name} · ${row.license}",
+        confirm = {},
+        dismiss = { DarkButton("Đóng", onClose) },
+    ) {
+        val body = text
+        if (body == null) Spinner()
+        else Box(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            Text(body, style = Monika.type.caption, color = Monika.colors.textSecondary)
         }
     }
 }

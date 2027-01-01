@@ -8,5 +8,7 @@ class TestApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppGraph.init(this)
+        // V212: test màn khác mở thẳng app như người dùng cũ; OnboardingTest tự đặt lại cờ này.
+        AppGraph.prefs.onboardingDone = true
     }
 }

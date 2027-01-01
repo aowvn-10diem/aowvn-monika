@@ -57,7 +57,8 @@ class PlayDistributionTest {
         val raw = app.assets.open(ConfigRepository.ASSET_NAME).bufferedReader().use { it.readText() }
         val root = kotlinx.serialization.json.Json.parseToJsonElement(raw).let { it as kotlinx.serialization.json.JsonObject }
         assertFalse(root.containsKey("official"))
-        assertTrue(ConfigRepository(app, OkHttpClient()).current.security.officialCertSha256.isBlank())
+        // Catalog Play: rỗng hoặc đúng chứng thư riêng bản Play (scripts/play-config.py), không bao giờ là chứng thư bản GitHub.
+        assertEquals(BuildConfig.PLAY_OFFICIAL_CERT_SHA256, ConfigRepository(app, OkHttpClient()).current.security.officialCertSha256)
     }
 
     @Test fun importsStayInsidePrivateStorage() {
@@ -85,8 +86,9 @@ class PlayDistributionTest {
      */
     @Test fun playCatalogSkipsCertCheckUntilPlaySigningCertIsKnown() {
         val official = ConfigRepository(app, OkHttpClient()).current.security.officialCertSha256
-        assertTrue(official, official.isEmpty())
-        assertFalse(vn.aow.monika.security.OfficialCert.isForeignBuild("f".repeat(64), official, debugBuild = false))
+        assertEquals(BuildConfig.PLAY_OFFICIAL_CERT_SHA256, official)
+        // Chưa điền: không coi là bản lạ. Đã điền: chứng thư khác thì là bản lạ (test ba trường hợp ở PlayOfficialCertTest).
+        assertEquals(official.isNotEmpty(), vn.aow.monika.security.OfficialCert.isForeignBuild("f".repeat(64), official, debugBuild = false))
     }
 
     /**

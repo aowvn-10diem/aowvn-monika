@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- V212 PR 2b: tên module lõi chỉ được manifest của module dynamic-feature tham chiếu; giữ khi R8 thu gọn tài nguyên. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@string/playcore_title_*" />

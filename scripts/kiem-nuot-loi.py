@@ -68,6 +68,9 @@ def lex(source):
                 while index < len(source):
                     if source.startswith(quote, index):
                         index += len(quote)
+                        # Chuỗi ba nháy kết thúc ở dấu nháy cuối của dãy: """a"""" là chuỗi a".
+                        while quote == '"""' and index < len(source) and source[index] == '"':
+                            index += 1
                         literal_hash = hashlib.sha256(source[literal_start:index].encode()).hexdigest()
                         tokens.append(Token("literal:" + literal_hash, literal_line))
                         break

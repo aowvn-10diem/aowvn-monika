@@ -30,11 +30,14 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import ru.woesss.j2me.mmapi.FileCacheDataSource;
 
 class InternalDataSource extends FileCacheDataSource {
 	private static final String TAG = InternalDataSource.class.getSimpleName();
+	/** Aow Monika (V212): chỉ ghi log "không có FFmpeg" một lần, không lặp ở mỗi âm thanh. */
+	private static final AtomicBoolean FFMPEG_MISSING_LOGGED = new AtomicBoolean();
 
 	InternalDataSource(InputStream stream, String type) throws IllegalArgumentException, IOException {
 		super(type);
@@ -63,6 +66,15 @@ class InternalDataSource extends FileCacheDataSource {
 	}
 
 	private void convert() {
+		// Aow Monika (V212): bản Google Play không đóng gói mobile-ffmpeg (chưa có bản căn trang 16 KB).
+		// Khi đó bỏ qua bước đổi ADPCM sang PCM: âm thanh khác vẫn phát, riêng tệp ADPCM có thể không có tiếng.
+		Throwable ffmpegMissing = FfmpegSupport.failure();
+		if (ffmpegMissing != null) {
+			if (FFMPEG_MISSING_LOGGED.compareAndSet(false, true)) {
+				Log.w(TAG, "FFmpeg unavailable in this build, ADPCM conversion skipped", ffmpegMissing);
+			}
+			return;
+		}
 		try {
 			String path = mediaFile.getPath();
 			MediaInformation mediaInformation = FFprobe.getMediaInformation(path);

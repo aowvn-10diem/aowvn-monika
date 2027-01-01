@@ -1,5 +1,6 @@
 package vn.aow.monika.browser
 
+import vn.aow.monika.download.PixeldrainRoute
 import vn.aow.monika.ui.theme.MonikaIcon
 import android.webkit.ValueCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -110,6 +111,8 @@ class InAppBrowserActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val url = intent.getStringExtra(EXTRA_URL) ?: return finish()
+        // [A109] Mở thẳng một link Pixeldrain: bản chính chủ tải trong app, không nạp trang.
+        if (PixeldrainRoute.take(this, url)) return finish()
         host = Uri.parse(url).host.orEmpty()
         startHost = host.lowercase()
 
@@ -268,14 +271,23 @@ class InAppBrowserActivity : ComponentActivity() {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun createWebView(ctx: Context) = WebView(ctx).apply {
+    internal fun createWebView(ctx: Context) = WebView(ctx).apply {
         settings.javaScriptEnabled = true
+        // V204: trang ngoài không được đọc tệp nội bộ của app qua file:// hoặc content://.
+        settings.allowFileAccess = false
+        settings.allowContentAccess = false
+        @Suppress("DEPRECATION")
+        settings.allowFileAccessFromFileURLs = false
+        @Suppress("DEPRECATION")
+        settings.allowUniversalAccessFromFileURLs = false
         settings.domStorageEnabled = true // Discord web cần localStorage để giữ đăng nhập.
         settings.databaseEnabled = true
         settings.mediaPlaybackRequiresUserGesture = true
         setDownloadListener { url, ua, disposition, mime, _ ->
             if (url.startsWith("blob:") || url.startsWith("data:")) {
                 android.widget.Toast.makeText(this@InAppBrowserActivity, "Trang này tạo file ngay trong trình duyệt, chưa tải được bằng Monika", android.widget.Toast.LENGTH_LONG).show()
+            } else if (PixeldrainRoute.take(this@InAppBrowserActivity, url)) {
+                // [A109] bản chính chủ: đã mở bảng tải.
             } else if (vn.aow.monika.download.PixeldrainHost.matches(url)) {
                 // V193 G2: không tự tải Pixeldrain; chỉ nhận khi người dùng dán link trong mục Tải xuống.
                 android.widget.Toast.makeText(this@InAppBrowserActivity, "Pixeldrain chỉ tải khi bạn dán link trong mục Tải xuống và xác nhận cảnh báo.", android.widget.Toast.LENGTH_LONG).show()
@@ -298,7 +310,8 @@ class InAppBrowserActivity : ComponentActivity() {
                         if (done || u.isNullOrBlank() || u == "about:blank") return
                         done = true
                         val h = Uri.parse(u).host.orEmpty().lowercase()
-                        if (popupsOn && adOn && h.isNotEmpty() && AppGraph.adblock.blocks(h) && !isAllowedHost(h, allow)) { blocked++ }
+                        if (PixeldrainRoute.take(this@InAppBrowserActivity, u)) Unit
+                        else if (popupsOn && adOn && h.isNotEmpty() && AppGraph.adblock.blocks(h) && !isAllowedHost(h, allow)) { blocked++ }
                         else view.post { view.loadUrl(u) }
                         view.post { tmp.destroy() }
                     }
@@ -325,10 +338,19 @@ class InAppBrowserActivity : ComponentActivity() {
                 return runCatching { pickFile.launch(params.createIntent()); true }.getOrElse { fileCallback = null; false }
             }
 
-            // Facebook / Discord xin camera, micro (gọi video, quay story): cho phép trên các trang đó.
+            // Facebook / Discord xin camera, micro (gọi video, quay story): chỉ đúng tên miền đó và phải xác nhận.
             override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
-                val h = request.origin?.host.orEmpty()
-                if (isFacebookHost(h) || h.contains("discord")) runOnUiThread { request.grant(request.resources) } else request.deny()
+                val h = request.origin?.host.orEmpty().lowercase()
+                if (!(isFacebookHost(h) || isDiscordHost(h))) { request.deny(); return }
+                runOnUiThread {
+                    android.app.AlertDialog.Builder(this@InAppBrowserActivity)
+                        .setTitle("Cho phép camera/micro?")
+                        .setMessage("Trang $h xin dùng camera hoặc micro.")
+                        .setPositiveButton("Cho phép") { _, _ -> request.grant(request.resources) }
+                        .setNegativeButton("Từ chối") { _, _ -> request.deny() }
+                        .setOnCancelListener { request.deny() }
+                        .show()
+                }
             }
         }
         webViewClient = object : WebViewClient() {
@@ -351,13 +373,22 @@ class InAppBrowserActivity : ComponentActivity() {
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url
+                // [A109] Link bấm hoặc chuyển hướng tới Pixeldrain.
+                if (request.isForMainFrame && PixeldrainRoute.take(this@InAppBrowserActivity, u.toString())) {
+                    // Chuyển hướng ngay từ trang đầu thì trình duyệt chưa có gì để xem: đóng, không để màn trắng.
+                    if (request.isRedirect && !view.canGoBack()) finish()
+                    return true
+                }
                 if (u.scheme == "http" || u.scheme == "https") return false
                 val intent = runCatching {
-                    if (u.scheme == "intent") Intent.parseUri(u.toString(), Intent.URI_INTENT_SCHEME) else Intent(Intent.ACTION_VIEW, u)
+                    val parsed = if (u.scheme == "intent") Intent.parseUri(u.toString(), Intent.URI_INTENT_SCHEME) else Intent(Intent.ACTION_VIEW, u)
+                    sanitizeExternalIntent(parsed)
                 }.getOrNull() ?: return true
                 // Facebook: KHÔNG bao giờ nhảy sang app FB (bấm Quay lại sẽ kẹt trong app FB) → ở lại trong trình duyệt nhúng.
                 if (isFacebookApp(u, intent)) {
-                    intent.getStringExtra("browser_fallback_url")?.let { view.loadUrl(it) }
+                    intent.getStringExtra("browser_fallback_url")
+                        ?.takeIf { it.startsWith("https://", ignoreCase = true) }
+                        ?.let { view.loadUrl(it) }
                     return true
                 }
                 // App khác (discord://, zalo…): mở app tương ứng nếu có.
@@ -365,6 +396,12 @@ class InAppBrowserActivity : ComponentActivity() {
                 return true
             }
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                // [A109] Lưới cuối cho chuyển hướng WebView không hỏi qua shouldOverrideUrlLoading (vd. gửi form).
+                if (url != null && PixeldrainRoute.take(this@InAppBrowserActivity, url)) {
+                    view.stopLoading()
+                    if (view.canGoBack()) view.goBack() else finish()
+                    return
+                }
                 blocked = 0
                 this@InAppBrowserActivity.host = url?.let { Uri.parse(it).host }.orEmpty()
                 hideAds(view)
@@ -392,7 +429,14 @@ class InAppBrowserActivity : ComponentActivity() {
         view.evaluateJavascript(js, null)
     }
 
+    override fun onResume() {
+        super.onResume()
+        web?.onResume()
+    }
+
     override fun onPause() {
+        // V202: dừng WebView khi mở app khác để không giữ CPU/RAM của tiến trình chính.
+        web?.onPause()
         CookieManager.getInstance().flush()
         super.onPause()
     }
@@ -412,8 +456,25 @@ class InAppBrowserActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * V204: intent do trang web tạo chỉ được mở app ngoài. Bỏ component/selector/clipData và mọi cờ
+     * cấp quyền URI; chặn tự gọi thành phần của Monika. `null` = không mở.
+     */
+    private fun sanitizeExternalIntent(intent: Intent): Intent? {
+        intent.component = null
+        intent.selector = null
+        intent.clipData = null
+        val grants = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+        intent.flags = intent.flags and grants.inv()
+        if (intent.`package` == packageName) return null
+        val target = intent.resolveActivity(packageManager) ?: return null
+        if (target.packageName == packageName) return null
+        return intent
+    }
+
     companion object {
-        private const val EXTRA_URL = "url"
+        internal const val EXTRA_URL = "url"
         private const val EXTRA_ATTACH = "attach"
 
         internal fun searchUrl(host: String, q: String): String? {
@@ -423,7 +484,18 @@ class InAppBrowserActivity : ComponentActivity() {
             else "https://www.google.com/search?q=" + Uri.encode(t)
         }
 
-        internal fun isFacebookHost(h: String) = h.contains("facebook.com") || h.contains("fb.com") || h.contains("messenger.com")
+        internal fun isFacebookHost(h: String): Boolean {
+            val host = h.lowercase().trimEnd('.')
+            return FACEBOOK_HOSTS.any { host == it || host.endsWith(".$it") }
+        }
+
+        internal fun isDiscordHost(h: String): Boolean {
+            val host = h.lowercase().trimEnd('.')
+            return DISCORD_HOSTS.any { host == it || host.endsWith(".$it") }
+        }
+
+        private val FACEBOOK_HOSTS = listOf("facebook.com", "fb.com", "messenger.com")
+        private val DISCORD_HOSTS = listOf("discord.com", "discordapp.com")
 
         internal fun isFacebookApp(u: Uri, i: Intent): Boolean {
             val scheme = u.scheme.orEmpty().lowercase()
@@ -447,6 +519,7 @@ class InAppBrowserActivity : ComponentActivity() {
 
         /** @param attach ảnh (vd. chụp màn hình game) tự đính kèm khi trang mở hộp chọn ảnh. */
         fun start(context: Context, url: String, attach: File? = null) {
+            if (attach == null && PixeldrainRoute.take(context, url)) return
             context.startActivity(
                 Intent(context, InAppBrowserActivity::class.java).putExtra(EXTRA_URL, url).putExtra(EXTRA_ATTACH, attach?.absolutePath)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -25,31 +25,36 @@ jobs:
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
-      ndk: ${{ steps.plan.outputs.ndk }}
       cmake: ${{ steps.plan.outputs.cmake }}
+      count: ${{ steps.plan.outputs.count }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0   # cần điểm tách khỏi nhánh đích để biết PR đổi gì
           persist-credentials: false
       - run: python3 scripts/test-prepare-core-build.py
       - id: plan
+        # PR: chỉ dựng lõi có thay đổi (mục lock, mục `cores` trong config, script dựng, workflow); không có thì bỏ qua.
+        # Chạy tay: dựng tất cả. Không đọc được nhánh đích: dựng tất cả.
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          python3 - <<'PY'
-          import importlib.util, json, os
-          from pathlib import Path
-          spec = importlib.util.spec_from_file_location("corebuild", "scripts/prepare-core-build.py")
-          module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
-          lock = module.load_lock(Path("engines/sources.lock.json"), Path("config/monika-config.json"))
-          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              print("matrix=" + json.dumps(module.plan(lock), separators=(",", ":")), file=output)
-              print("ndk=" + lock["toolchain"]["ndk"], file=output)
-              print("cmake=" + lock["toolchain"]["cmake"], file=output)
-          PY
+          set -euo pipefail
+          args=(--plan)
+          # Nhánh PR tách trước khi có bộ lọc thì script chưa có --base-rev: dựng đủ.
+          if [[ -n "$BASE_SHA" ]] && grep -q -- '--base-rev' scripts/prepare-core-build.py; then
+            args+=(--base-rev "$BASE_SHA")
+          fi
+          matrix="$(python3 scripts/prepare-core-build.py "${args[@]}")"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          python3 -c 'import json, sys; print("count=%d" % len(json.loads(sys.argv[1])["include"]))' "$matrix" >> "$GITHUB_OUTPUT"
+          python3 -c 'import json; print("cmake=" + json.load(open("engines/sources.lock.json"))["toolchain"]["cmake"])' >> "$GITHUB_OUTPUT"
   build:
     needs: plan
+    if: needs.plan.outputs.count != '0'   # ma trận rỗng: bỏ qua, không đỏ
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -62,12 +67,12 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: |
-            ${{ env.ANDROID_HOME }}/ndk/${{ needs.plan.outputs.ndk }}
+            ${{ env.ANDROID_HOME }}/ndk/${{ matrix.ndk }}
             ${{ env.ANDROID_HOME }}/cmake/${{ needs.plan.outputs.cmake }}
-          key: v198-tools-${{ runner.os }}-${{ needs.plan.outputs.ndk }}-${{ needs.plan.outputs.cmake }}-${{ matrix.abi }}-${{ hashFiles('engines/sources.lock.json') }}
+          key: v198-tools-${{ runner.os }}-${{ matrix.ndk }}-${{ needs.plan.outputs.cmake }}-${{ matrix.abi }}-${{ hashFiles('engines/sources.lock.json') }}
       - name: Cài NDK và CMake ghim (không tải binary core)
         env:
-          CORE_NDK: ${{ needs.plan.outputs.ndk }}
+          CORE_NDK: ${{ matrix.ndk }}
           CORE_CMAKE: ${{ needs.plan.outputs.cmake }}
         run: |
           set -euo pipefail
@@ -76,7 +81,7 @@ jobs:
         env:
           CORE_ID: ${{ matrix.core }}
           CORE_ABI: ${{ matrix.abi }}
-          CORE_NDK: ${{ needs.plan.outputs.ndk }}
+          CORE_NDK: ${{ matrix.ndk }}
           CORE_CMAKE: ${{ needs.plan.outputs.cmake }}
         run: |
           python3 scripts/prepare-core-build.py --core "$CORE_ID" --abi "$CORE_ABI" \

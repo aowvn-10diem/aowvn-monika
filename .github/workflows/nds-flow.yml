@@ -9,7 +9,11 @@ on:
       - 'scripts/test-ci-nds-frame.py'
       - '.github/workflows/nds-flow.yml'
 permissions: {contents: read}
-concurrency: {group: 'v106-${{ github.ref }}', cancel-in-progress: true}
+# Head mới của PR hủy lượt cũ. Lượt ngoài PR (main, chạy tay, lịch) có nhóm riêng nên không bao giờ bị hủy:
+# phát hành cần xanh đúng SHA.
+concurrency:
+  group: v106-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   nds:
     runs-on: ubuntu-latest
@@ -18,14 +22,14 @@ jobs:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - uses: actions/setup-java@v6
-        with: {distribution: temurin, java-version: 17}
-      - uses: gradle/actions/setup-gradle@v6
+        with: {distribution: temurin, java-version: "21\n17"}
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with: {cache-provider: basic}
       - name: Kiểm lệnh adb qua remote shell (offline)
         run: python3 scripts/test-ci-nds-adb.py
       - name: Unit trên cấu hình sản phẩm
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;22.1.7171670" "cmake;3.22.1" > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;22.1.7171670" "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
           ./gradlew testDebugUnitTest --console=plain
       - name: ROM tự sinh và bridge x86_64 chỉ trong APK CI
         run: python3 scripts/ci-nds-fixture.py prepare --out "$RUNNER_TEMP/v106"

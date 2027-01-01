@@ -1,0 +1,308 @@
+name: Dựng AAB bản Google Play (V212, chạy tay, không đăng)
+
+# Chạy tay trên main. Dựng lõi bản Play từ nguồn ghim, lấy Ruffle bản ghim, chạy Android Lint bộ chính sách,
+# đóng AAB và tách APK chung để quét chính sách. Kết quả CHỈ nằm trong artifact của lượt chạy:
+# không tạo release, tag, không đăng lên Google Play hay nơi nào khác. AAB dựng ra CHƯA KÝ.
+# Bật `ky` thì job `ky` riêng ký AAB bằng khóa GitHub sẵn có, dùng làm khóa TẢI LÊN (Google giữ khóa ký app).
+# Tắt `ky` (mặc định) thì không job nào đọc khóa (docs/play/HUONG-DAN-DANG-PLAY.md).
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "SHA đầy đủ 40 ký tự trên main để dựng (bỏ trống = commit main lúc bấm)"
+        required: false
+        default: ""
+      module_loi:
+        description: "Mỗi lõi một module Google Play tải khi cần (tắt = lõi nằm trong gói chính)"
+        type: boolean
+        default: true
+      ky:
+        description: "Ký AAB bằng khóa tải lên (khóa GitHub sẵn có). Tắt = chỉ xuất AAB chưa ký"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bundle-play
+  cancel-in-progress: false
+
+env:
+  ANDROID_HOME: /usr/local/lib/android/sdk
+
+jobs:
+  chuan-bi:
+    if: github.repository == 'aowvn-10diem/aowvn-monika' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.guard.outputs.sha }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      cmake: ${{ steps.plan.outputs.cmake }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - name: Chỉ nhận SHA nằm trên main (chặn ref lạ)
+        id: guard
+        env:
+          DISPATCH_EVENT: ${{ github.event_name }}
+          DISPATCH_REF: ${{ github.ref }}
+          DISPATCH_SHA: ${{ github.sha }}
+          REQUESTED_REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          [ "$DISPATCH_EVENT" = workflow_dispatch ] || { echo "::error::Chỉ chạy tay"; exit 1; }
+          [ "$DISPATCH_REF" = refs/heads/main ] || { echo "::error::Chỉ chạy từ main"; exit 1; }
+          SHA="${REQUESTED_REF:-$DISPATCH_SHA}"
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::ref phải là SHA đầy đủ 40 ký tự thường"; exit 1; }
+          git fetch -q origin refs/heads/main:refs/remotes/origin/main
+          git cat-file -e "$SHA^{commit}" || { echo "::error::Không có commit này"; exit 1; }
+          git merge-base --is-ancestor "$SHA" refs/remotes/origin/main || { echo "::error::SHA không nằm trên main"; exit 1; }
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+      - name: Lập ma trận lõi Play từ tệp khóa
+        id: plan
+        env:
+          SELECTED_SHA: ${{ steps.guard.outputs.sha }}
+        run: |
+          set -euo pipefail
+          git -c advice.detachedHead=false checkout -q "$SELECTED_SHA"
+          python3 scripts/test-play-bundle.py
+          python3 scripts/test-prepare-core-build.py
+          python3 scripts/play-bundle.py modules
+          python3 scripts/play-bundle.py plan >> "$GITHUB_OUTPUT"
+
+  loi:
+    needs: chuan-bi
+    if: github.repository == 'aowvn-10diem/aowvn-monika' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: true
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.chuan-bi.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.chuan-bi.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/ndk/${{ matrix.ndk }}
+            ${{ env.ANDROID_HOME }}/cmake/${{ needs.chuan-bi.outputs.cmake }}
+          key: v212-play-tools-${{ runner.os }}-${{ matrix.ndk }}-${{ needs.chuan-bi.outputs.cmake }}-${{ matrix.abi }}-${{ hashFiles('engines/sources.lock.json') }}
+      - name: Cài NDK và CMake ghim (không tải binary lõi)
+        env:
+          CORE_NDK: ${{ matrix.ndk }}
+          CORE_CMAKE: ${{ needs.chuan-bi.outputs.cmake }}
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$CORE_NDK" "cmake;$CORE_CMAKE" > /dev/null
+      - name: Dựng lõi từ nguồn ghim, kiểm ELF/libretro/hash
+        env:
+          CORE_ID: ${{ matrix.core }}
+          CORE_ABI: ${{ matrix.abi }}
+          CORE_NDK: ${{ matrix.ndk }}
+          CORE_CMAKE: ${{ needs.chuan-bi.outputs.cmake }}
+        run: |
+          python3 scripts/prepare-core-build.py --core "$CORE_ID" --abi "$CORE_ABI" \
+            --ndk "$ANDROID_HOME/ndk/$CORE_NDK" \
+            --cmake "$ANDROID_HOME/cmake/$CORE_CMAKE/bin/cmake" --out out/core
+      - uses: actions/upload-artifact@v7
+        with:
+          name: play-core-${{ matrix.core }}-${{ matrix.abi }}
+          path: |
+            out/core/${{ matrix.core }}-${{ matrix.abi }}.zip
+            out/core/${{ matrix.core }}-${{ matrix.commit }}-source.tar.gz
+            out/core/provenance.json
+            out/core/SHA256SUMS
+          retention-days: 1
+          if-no-files-found: error
+
+  aab:
+    needs: [chuan-bi, loi]
+    if: github.repository == 'aowvn-10diem/aowvn-monika' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    # Sếp đặt người duyệt cho environment này trong Settings → Environments nếu muốn mỗi lượt phải bấm duyệt.
+    environment: google-play-aab
+    env:
+      SELECTED_SHA: ${{ needs.chuan-bi.outputs.sha }}
+      GEN: app/build/generated
+      # V212 PR 2b: true = mỗi lõi một module Play Feature Delivery `:playcore_<lõi>` (Gradle -Pmonika.playModules).
+      MODULE_LOI: ${{ inputs.module_loi }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.chuan-bi.outputs.sha }}
+          persist-credentials: false
+      - name: Checkout đúng SHA đã qua cửa chặn
+        run: test "$(git rev-parse HEAD)" = "$SELECTED_SHA" || { echo "::error::Checkout không đúng SHA"; exit 1; }
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            17
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+      - name: Cài NDK cho J2ME Loader
+        run: bash scripts/ci-install-j2me-ndk.sh
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: play-core-*
+          path: ${{ runner.temp }}/loi
+      - name: Lấy Ruffle bản ghim từ npm, kiểm integrity và SHA-256
+        run: |
+          set -euo pipefail
+          URL=$(python3 scripts/play-bundle.py ruffle-url)
+          mkdir "$RUNNER_TEMP/ruffle-tai"
+          curl --disable --fail --silent --show-error --location --proto '=https' --tlsv1.2 --max-time 300 \
+            --output "$RUNNER_TEMP/ruffle-tai/ruffle.tgz" "$URL"
+          python3 scripts/play-bundle.py ruffle --tarball "$RUNNER_TEMP/ruffle-tai/ruffle.tgz" --out "$GEN/play-ruffle/assets"
+      - name: Chốt cờ module lõi (chỉ nhận true/false)
+        run: |
+          set -euo pipefail
+          case "$MODULE_LOI" in true|false) ;; *) echo "::error::module_loi phải là true/false"; exit 1 ;; esac
+          echo "PLAY_MODULES=$MODULE_LOI" >> "$GITHUB_ENV"
+      - name: Kiểm lõi (SHA, commit, ABI, căn trang 16 KB) và đổ vào thư mục sinh ra
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ra"
+          MODULES=()
+          if [ "$PLAY_MODULES" = true ]; then MODULES=(--modules "$GEN/play-cores/modules"); fi
+          python3 scripts/play-bundle.py stage --artifacts "$RUNNER_TEMP/loi" \
+            --jni "$GEN/play-cores/jni" --assets "$GEN/play-cores/assets" --report "$RUNNER_TEMP/ra/loi" "${MODULES[@]}"
+          cat "$RUNNER_TEMP/ra/loi/LOI-VA-GIAY-PHEP.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Android Lint bộ chính sách (lintPlayRelease)
+        run: ./gradlew lintPlayRelease -Pmonika.lintPlay=true -Pmonika.playModules="$PLAY_MODULES" --console=plain
+      - uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: lint-play-release
+          path: app/build/reports/lint-results-playRelease.*
+          retention-days: 14
+          if-no-files-found: ignore
+      # packagePlayReleaseUniversalApk = `bundletool build-apks --mode=universal` có sẵn trong Android Gradle Plugin
+      # (bundletool đi theo phiên bản AGP ghim ở libs.versions.toml), không tải jar bundletool riêng.
+      - name: Dựng AAB (không ký)
+        run: ./gradlew bundlePlayRelease packagePlayReleaseUniversalApk -Pmonika.playModules="$PLAY_MODULES" --console=plain
+      - name: Gỡ chữ ký debug khỏi AAB, kiểm mapping R8
+        run: |
+          set -euo pipefail
+          AAB=app/build/outputs/bundle/playRelease/app-play-release.aab
+          MAPPING=app/build/outputs/mapping/playRelease/mapping.txt
+          test -s "$AAB" && test -s "$MAPPING"
+          python3 scripts/check-r8-mapping.py "$MAPPING"
+          # V212 PR 2b: lõi nằm đúng module của nó (hoặc đúng gói chính khi tắt module), không lẫn hai nơi.
+          AAB_MODE=--base; if [ "$PLAY_MODULES" = true ]; then AAB_MODE=--modules; fi
+          python3 scripts/play-bundle.py aab --aab "$AAB" "$AAB_MODE" | tee -a "$GITHUB_STEP_SUMMARY"
+          # Gradle ký bằng khóa debug khi không có khóa phát hành; gỡ để AAB để trống chữ ký (ký ở job `ky` hoặc tự ký).
+          zip -q -d "$AAB" 'META-INF/*'
+          VERIFY=$(jarsigner -verify "$AAB" 2>&1 || true)
+          grep -q 'jar is unsigned' <<<"$VERIFY" || { echo "::error::AAB vẫn còn chữ ký"; exit 1; }
+          SUFFIX=chua-ky
+          SHORT=${SELECTED_SHA:0:7}
+          cp "$AAB" "$RUNNER_TEMP/ra/aowvn-monika-play-$SHORT-$SUFFIX.aab"
+          cp "$MAPPING" "$RUNNER_TEMP/ra/mapping-play-$SHORT.txt"
+      - name: Tách APK chung từ AAB, quét chính sách Play và đếm hệ có lõi
+        run: |
+          set -euo pipefail
+          APK=$(find app/build/outputs/apk_from_bundle/playRelease -name '*-universal.apk' -type f -print -quit)
+          test -n "$APK" || { echo "::error::Không có APK chung tách từ AAB"; exit 1; }
+          HELP=$(python3 scripts/check-play-apk.py --help)
+          grep -q -- '--page-align' <<<"$HELP" \
+            || { echo "::error::check-play-apk.py chưa có --page-align (cần PR kiểm căn trang 16 KB gộp trước)"; exit 1; }
+          python3 scripts/check-play-apk.py "$APK" --page-align block
+          python3 scripts/play-bundle.py apk --apk "$APK" > "$RUNNER_TEMP/ra/he-co-loi.md"
+          { echo '### Hệ có lõi trong APK tách từ AAB'; cat "$RUNNER_TEMP/ra/he-co-loi.md"; } >> "$GITHUB_STEP_SUMMARY"
+          if [ -f scripts/do-chi-so.py ]; then
+            unzip -p "$APK" assets/monika-config.json > "$RUNNER_TEMP/catalog-play.json"
+            python3 scripts/do-chi-so.py --play-systems "$RUNNER_TEMP/catalog-play.json" \
+              --play-cores engines/play-cores.lock.json | tee "$RUNNER_TEMP/ra/chi-so-play.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          # APK ký debug chỉ để thử trên máy, không nộp Play.
+          cp "$APK" "$RUNNER_TEMP/ra/aowvn-monika-play-${SELECTED_SHA:0:7}-thu-may-debug.apk"
+      - name: Ghi SHA-256 các tệp kết quả
+        run: |
+          set -euo pipefail
+          cp app/build/reports/lint-results-playRelease.html "$RUNNER_TEMP/ra/" 2>/dev/null || true
+          cd "$RUNNER_TEMP/ra"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          { echo '### SHA-256 (AAB, mapping, APK thử)'; echo '```text'; grep -E '\.(aab|apk|txt)$' SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: aab-play-${{ needs.chuan-bi.outputs.sha }}
+          path: ${{ runner.temp }}/ra/
+          retention-days: 14
+          if-no-files-found: error
+
+  # Job ký tách riêng: runner sạch, không checkout, không Gradle, không chạy mã trong repo khi cầm khóa.
+  ky:
+    needs: [chuan-bi, aab]
+    if: github.repository == 'aowvn-10diem/aowvn-monika' && github.ref == 'refs/heads/main' && inputs.ky
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: google-play-aab
+    env:
+      SELECTED_SHA: ${{ needs.chuan-bi.outputs.sha }}
+      # Vân tay chứng thư (công khai), phải trùng security.officialCertSha256; test-workflow-security.py kiểm.
+      CERT_CHUAN: c46902e97029a96593f43c38abd9871170a7519d90992a0b5466c752d45ab20c
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: aab-play-${{ needs.chuan-bi.outputs.sha }}
+          path: ${{ runner.temp }}/chua-ky
+      - name: Ký AAB bằng khóa tải lên
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MONIKA_KEYSTORE_BASE64 }}
+          MONIKA_KEYSTORE_PASSWORD: ${{ secrets.MONIKA_KEYSTORE_PASSWORD }}
+          MONIKA_KEY_ALIAS: ${{ secrets.MONIKA_KEY_ALIAS }}
+          MONIKA_KEY_PASSWORD: ${{ secrets.MONIKA_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for name in KEYSTORE_BASE64 MONIKA_KEYSTORE_PASSWORD MONIKA_KEY_ALIAS MONIKA_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then echo "::error::Thiếu cấu hình ký: $name"; exit 1; fi
+          done
+          SHORT=${SELECTED_SHA:0:7}
+          VAO="$RUNNER_TEMP/chua-ky/aowvn-monika-play-$SHORT-chua-ky.aab"
+          test -s "$VAO" || { echo "::error::Không thấy AAB chưa ký"; exit 1; }
+          # Khóa này cũng ký bản GitHub: chỉ ký tệp đúng cấu trúc AAB. APK cần AndroidManifest.xml ở gốc.
+          TEN=$(unzip -Z1 "$VAO")
+          [ "$(grep -v / <<<"$TEN" || true)" = BundleConfig.pb ] \
+            && grep -qxF base/manifest/AndroidManifest.xml <<<"$TEN" \
+            || { echo "::error::Tệp cần ký không phải AAB"; exit 1; }
+          mkdir "$RUNNER_TEMP/da-ky"
+          KHOA="$RUNNER_TEMP/monika-tai-len.jks"
+          trap 'rm -f "$KHOA"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KHOA"
+          # -sigfile: tên tệp chữ ký trong AAB không lấy theo bí danh khóa.
+          jarsigner -keystore "$KHOA" -storepass:env MONIKA_KEYSTORE_PASSWORD -keypass:env MONIKA_KEY_PASSWORD \
+            -sigfile MONIKA -signedjar "$RUNNER_TEMP/da-ky/aowvn-monika-play-$SHORT-da-ky.aab" "$VAO" "$MONIKA_KEY_ALIAS" \
+            > /dev/null 2>&1 || { echo "::error::jarsigner không ký được; kiểm lại 4 secret ký"; exit 1; }
+      - name: Kiểm chữ ký, chứng thư và ghi SHA-256
+        run: |
+          set -euo pipefail
+          AAB="aowvn-monika-play-${SELECTED_SHA:0:7}-da-ky.aab"
+          cd "$RUNNER_TEMP/da-ky"
+          VERIFY=$(jarsigner -J-Duser.language=en -verify "$AAB" 2>&1) || { echo "::error::jarsigner -verify lỗi"; exit 1; }
+          grep -q 'jar verified' <<<"$VERIFY" || { echo "::error::AAB chưa được ký"; exit 1; }
+          if grep -q 'unsigned entries' <<<"$VERIFY"; then echo "::error::AAB còn tệp chưa ký"; exit 1; fi
+          # Kiểm lại cấu trúc trên chính tệp sắp đưa ra (do jarsigner ghi lại).
+          TEN=$(unzip -Z1 "$AAB")
+          [ "$(grep -v / <<<"$TEN" || true)" = BundleConfig.pb ] \
+            && grep -qxF base/manifest/AndroidManifest.xml <<<"$TEN" \
+            || { echo "::error::Tệp đã ký không phải AAB"; exit 1; }
+          CERT=$(keytool -J-Duser.language=en -printcert -jarfile "$AAB" \
+            | sed -n 's/^[[:space:]]*SHA256:[[:space:]]*//p' | tr -d ':' | tr 'A-F' 'a-f' | sort -u)
+          [ "$CERT" = "$CERT_CHUAN" ] || { echo "::error::Chứng thư AAB không khớp officialCertSha256"; exit 1; }
+          sha256sum "$AAB" > SHA256SUMS
+          { echo '### AAB đã ký bằng khóa tải lên'; echo '```text'; cat SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: aab-ky-${{ needs.chuan-bi.outputs.sha }}
+          path: ${{ runner.temp }}/da-ky/
+          retention-days: 14
+          if-no-files-found: error

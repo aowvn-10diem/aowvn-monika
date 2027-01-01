@@ -1,1 +1,17 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" />
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- V142: màn đọc PDF đứng độc lập (module :reader), chưa nối vào tab Đọc của Thư viện. -->
+    <application>
+        <activity
+            android:name=".reader.PdfReaderActivity"
+            android:exported="false"
+            android:label="Đọc PDF" />
+        <activity
+            android:name=".runner.PadStudioActivity"
+            android:exported="false"
+            android:label="Xưởng tay cầm"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|layoutDirection|keyboard|keyboardHidden|navigation"
+            android:screenOrientation="fullUser"
+            android:theme="@style/Theme.Monika.Fullscreen" />
+    </application>
+</manifest>

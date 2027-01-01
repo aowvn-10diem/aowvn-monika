@@ -14,9 +14,7 @@ LOCAL_SRC_FILES := \
 	src/m3g_android.cpp \
 	src/m3g_android_gl.cpp
 
-ifeq ($(TARGET_ARCH_ABI),armeabi-v7a)
-    LOCAL_ARM_NEON := false
-endif
+# V212: NDK r27 bỏ hỗ trợ dựng armv7 không NEON; minSdk 26 nên máy armv7 thực tế đều có NEON.
 
 # Don't strip debug builds
 ifeq ($(NDK_DEBUG),1)

@@ -85,7 +85,7 @@ fun PostScreen(postId: String, onGo: (String) -> Unit = {}, onBack: () -> Unit) 
         when {
             result == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner() }
             result.isFailure -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                EmptyState(R.drawable.fluent3d_newspaper, "Không mở được bài", result.exceptionOrNull()?.message.orEmpty()) {
+                EmptyState(R.drawable.fluent3d_newspaper, "Không mở được bài", vn.aow.monika.ui.UserErrorText.of(result.exceptionOrNull(), vn.aow.monika.ui.UserErrorText.Action.LOAD_PAGE)) {
                     DarkButton("Quay lại", onBack)
                 }
             }
@@ -121,11 +121,11 @@ private fun PostContent(post: Post, onGo: (String) -> Unit, onBack: () -> Unit) 
         // Nội dung đầy đủ (ảnh lớn + tiêu đề + bài) trong WebView, CSS theo hệ thiết kế Monika.
         AndroidView(
             factory = { ctx -> createPostWebView(ctx, scope, post) },
-            update = { it.loadDataWithBaseURL("https://www.aow.vn/", html, "text/html", "utf-8", null) },
+            update = { it.loadDataWithBaseURL("https://appassets.androidplatform.net/post/", html, "text/html", "utf-8", null) },
             modifier = Modifier.fillMaxSize(),
         )
         // Mọi thao tác dồn xuống thanh nổi dưới đáy (vùng ngón cái): Quay lại · Tải game · Menu.
-        val direct = links.firstOrNull { it.directUrl != null }
+        val direct = links.firstOrNull { it.directUrl != null } ?: links.firstOrNull { downloadsInApp(it) }
         Row(
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 18.dp)
                 .softShadow(Radius.pill, floating = true)
@@ -142,7 +142,7 @@ private fun PostContent(post: Post, onGo: (String) -> Unit, onBack: () -> Unit) 
                     { if (direct != null) startDownload(direct.pageUrl) else sheet = PostSheet.LINKS },
                     Modifier.weight(1f),
                     icon = R.drawable.ic_fluent_arrow_download_24_regular,
-                    subtitle = direct?.let { listOf(it.label, it.hostName).filter(String::isNotBlank).distinct().joinToString(" · ") } ?: "${links.size} link",
+                    subtitle = direct?.let { linkSubtitle(it) } ?: "${links.size} link",
                 )
                 else -> DarkButton("Đánh giá bản dịch", { showReviews = true }, Modifier.weight(1f), icon = R.drawable.ic_fluent_star_24_regular)
             }
@@ -178,10 +178,15 @@ private fun PostContent(post: Post, onGo: (String) -> Unit, onBack: () -> Unit) 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     links.forEach { link ->
                         val title = listOf(link.label.ifBlank { "Tải" }, link.hostName).distinct().joinToString(" · ")
+                        val inApp = downloadsInApp(link)
                         SheetRow(
-                            title, icon = if (link.directUrl != null) R.drawable.ic_fluent_arrow_download_24_regular else R.drawable.ic_fluent_open_24_regular,
-                            subtitle = if (link.directUrl != null) "Tải trong app" else "Mở trình duyệt",
-                            trailing = { SheetChip(if (link.directUrl != null) "Tải" else "Mở", link.directUrl != null) { close(); startDownload(link.pageUrl) } },
+                            title, icon = if (inApp) R.drawable.ic_fluent_arrow_download_24_regular else R.drawable.ic_fluent_open_24_regular,
+                            subtitle = when {
+                                !inApp -> "Mở trình duyệt"
+                                link.directUrl == null -> "Tải trong app · ${vn.aow.monika.download.PixeldrainHost.WARNING}"
+                                else -> "Tải trong app"
+                            },
+                            trailing = { SheetChip(if (inApp) "Tải" else "Mở", inApp) { close(); startDownload(link.pageUrl) } },
                             onClick = { close(); startDownload(link.pageUrl) },
                         )
                     }
@@ -208,6 +213,15 @@ private fun PostContent(post: Post, onGo: (String) -> Unit, onBack: () -> Unit) 
 
     if (showReviews) ReviewsSheet(post.id) { showReviews = false }
 }
+
+/** Link tải được ngay trong app: host tải thẳng, hoặc Pixeldrain khi là APK chính chủ [A109]. */
+internal fun downloadsInApp(link: vn.aow.monika.download.DownloadLink): Boolean =
+    link.directUrl != null || (AppGraph.officialBuild && vn.aow.monika.download.PixeldrainHost.matches(link.pageUrl))
+
+/** Chữ nhỏ trên nút "Tải game"; tệp Pixeldrain ghi rõ là bên thứ ba. */
+internal fun linkSubtitle(link: vn.aow.monika.download.DownloadLink): String =
+    listOf(link.label, link.hostName).filter(String::isNotBlank).distinct().joinToString(" · ") +
+        if (vn.aow.monika.download.PixeldrainHost.matches(link.pageUrl)) " (bên thứ ba)" else ""
 
 private enum class PostSheet { NONE, MENU, LINKS, COMMUNITY }
 
@@ -245,6 +259,13 @@ private fun createPostWebView(context: Context, scope: CoroutineScope, post: Pos
     setBackgroundColor(0)
     settings.javaScriptEnabled = true // Cho video YouTube nhúng trong bài.
     settings.domStorageEnabled = true
+    // V204: nội dung bài viết không được đọc tệp nội bộ của app.
+    settings.allowFileAccess = false
+    settings.allowContentAccess = false
+    @Suppress("DEPRECATION")
+    settings.allowFileAccessFromFileURLs = false
+    @Suppress("DEPRECATION")
+    settings.allowUniversalAccessFromFileURLs = false
     webViewClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             handleLink(context, scope, request.url.toString(), post)
@@ -255,18 +276,20 @@ private fun createPostWebView(context: Context, scope: CoroutineScope, post: Pos
 
 /** Bấm link: host tải thẳng → tải trong app (kèm tên + ảnh bìa từ bài); còn lại → trình duyệt. */
 fun handleLink(context: Context, scope: CoroutineScope, url: String, post: Post? = null, onStarted: (Long) -> Unit = {}) {
+    val meta = post?.let {
+        GameMeta(GameMeta.cleanTitle(it.title), GameMeta.largeCover(it.thumbnail), it.url, it.id, it.labels)
+    }
+    // [A109] Bản chính chủ: link Pixeldrain tải trong app, kèm tên + ảnh bìa của bài.
+    if (vn.aow.monika.download.PixeldrainRoute.take(context, url, meta)) return
     val direct = LinkResolver.resolve(url, AppGraph.config.current.downloadHosts)?.directUrl
     if (direct == null) {
         openInApp(context, url)
         return
     }
-    val meta = post?.let {
-        GameMeta(GameMeta.cleanTitle(it.title), GameMeta.largeCover(it.thumbnail), it.url, it.id, it.labels)
-    }
     scope.launch {
         runCatching { AppGraph.downloader.enqueue(direct, meta = meta) }
             .onSuccess { id -> onStarted(id) }
-            .onFailure { Toast.makeText(context, "Lỗi: ${it.message}", Toast.LENGTH_LONG).show() }
+            .onFailure { Toast.makeText(context, vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.DOWNLOAD), Toast.LENGTH_LONG).show() }
     }
 }
 
@@ -277,6 +300,8 @@ private fun renderHtml(post: Post, c: MonikaColors): String {
     return """
 <!doctype html><html><head>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- V204: bài viết chỉ cần ảnh/CSS/frame YouTube; chặn script, tệp nội bộ và mọi nguồn khác. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; media-src https:; frame-src https://www.youtube.com https://www.youtube-nocookie.com https://www.youtube.com/; style-src 'unsafe-inline'; font-src data:; script-src 'none'">
 <style>
   body{margin:0;background:${c.bg.css()};color:${c.text.css()};font-family:Manrope,system-ui,-apple-system,Roboto,sans-serif;
        font-size:16px;line-height:1.6;word-wrap:break-word}

@@ -9,11 +9,11 @@
 **A. App Android Aow Monika** — `?app=monika&state=<16–64 ký tự ngẫu nhiên>`
 1. App mở trang bằng Chrome Custom Tab, kèm `state` ngẫu nhiên (app tự nhớ).
 2. Người dùng đăng nhập Google (popup; bị chặn popup thì chuyển trang), bấm **Cho phép**.
-3. Trang chuyển về `aowmonika://login#state=..&uid=..&id_token=..&refresh_token=..&name=..&email=..&photo=..`
+3. Trang chuyển về app kèm `state`, `uid`, `id_token`, `refresh_token`, `name`, `email`, `photo`: trên Android bằng `intent://login?…#Intent;scheme=aowmonika;package=com.aow.monika;end`, máy khác bằng `aowmonika://login?…`. App vẫn nhận kiểu cũ `aowmonika://login#…`.
 4. App kiểm `state` khớp → lưu `refresh_token` (mã hóa), gọi Firebase REST với `id_token`
    (`https://aowvn-xemtrang.firebaseio.com/...json?auth=<id_token>`), hết hạn 1 giờ thì đổi token mới qua
    `https://securetoken.googleapis.com/v1/token?key=<apiKey>` (grant_type=refresh_token).
-Token không được lưu lên database; nằm sau dấu `#` nên không gửi lên máy chủ nào.
+Token không được lưu lên database; link mở thẳng app trên máy nên không gửi lên máy chủ web nào.
 Chỉ app có trong danh sách `APPS` của trang mới nhận được token.
 
 **B. Desktop / Patch C#** — `?code=AOW-7842` (tài liệu tích hợp chương 2.2)

@@ -30,7 +30,7 @@ class ConfigRemoteAppliedTest {
     private fun repo() = ConfigRepository(app, OkHttpClient.Builder().addInterceptor { chain ->
         Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
             .body(reply.toResponseBody("application/json".toMediaType())).build()
-    }.build())
+    }.build(), configPublicKeyHex = "")
     private fun valid(version: Int) = """{"configVersion":$version,"feed":{"url":"https://example.test/feed"}}"""
 
     @Before fun clean() {
@@ -52,6 +52,22 @@ class ConfigRemoteAppliedTest {
         val r = repo()
         assertFalse(r.remoteApplied.value)
         assertFalse(r.current.configVersion == bundled + 5)
+    }
+
+    /** #904: vừa cập nhật app thì bản cấu hình đã tải trước đó thấp hơn bản đóng trong APK: bình thường, không phải lỗi. */
+    @Test fun cacheOlderThanTheUpdatedApkIsSkippedWithoutAnErrorReport() {
+        cache.writeText(valid(bundled - 1))
+        val r = repo()
+        assertTrue(r.current.configVersion == bundled)
+        assertFalse(r.remoteApplied.value)
+        assertTrue(vn.aow.monika.diag.Diagnostics.list(app).none { it.component == "app:config" })
+    }
+
+    /** Bản đã tải bị hỏng thật thì vẫn phải có báo cáo. */
+    @Test fun brokenCacheStillLeavesAReport() {
+        cache.writeText("""{"configVersion":${bundled + 5},"feed":{"url":"javascript:alert(1)"}}""")
+        repo()
+        assertTrue(vn.aow.monika.diag.Diagnostics.list(app).any { it.component == "app:config" })
     }
 
     @Test fun successfulRefreshFlipsTheFlag() = runBlocking {

@@ -31,11 +31,13 @@ import java.io.FileInputStream
 /**
  * Chạy game dạng web trong WebView:
  * - html5: RPG Maker MV/MZ, TyranoScript... (mở index.html của game)
- * - ruffle: Flash .swf qua Ruffle (script lấy từ link trong cấu hình → cập nhật Ruffle không cần phát hành app)
+ * - ruffle: Flash .swf qua Ruffle (bản GitHub: script theo link trong cấu hình; bản Play: đóng sẵn trong APK, xem [RuffleSource])
  *
  * File game được phục vụ qua https://appassets.androidplatform.net/game/... để game đọc file JSON/âm thanh như trên web thật.
  */
 class WebGameActivity : ComponentActivity() {
+
+    private var webView: WebView? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -120,6 +122,7 @@ class WebGameActivity : ComponentActivity() {
             addView(web)
             addView(overlay)
         })
+        webView = web
         if (player == "onsyuri") {
             // Engine ONScripter nằm trong gói tải khi cần (thường đã được tải trước lúc bấm tải game).
             val pm = vn.aow.monika.pack.PackManager
@@ -142,12 +145,32 @@ class WebGameActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        webView?.onResume()
         clock?.resume()
     }
 
     override fun onPause() {
+        // V202: tạm dừng riêng WebView của game khi ra nền — không dùng `pauseTimers()` toàn cục:
+        // API đó dừng timer JS của MỌI WebView trong tiến trình (kể cả trình duyệt mở sau đó và
+        // khung đọc bài), nên quay lại trình duyệt sẽ thấy trang đứng im.
+        webView?.onPause()
         clock?.pause()
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        // V202: gỡ và huỷ WebView để tiến trình chính không giữ renderer sau khi thoát game web.
+        webView?.let { web ->
+            (web.parent as? android.view.ViewGroup)?.removeView(web)
+            // diag: bỏ qua lỗi lúc đóng WebView — activity đang huỷ, không còn gì để báo.
+            runCatching { web.stopLoading() }
+            // diag: bỏ qua lỗi nạp about:blank khi huỷ — chỉ để nhả renderer.
+            runCatching { web.loadUrl("about:blank") }
+            // diag: bỏ qua lỗi destroy — WebView đã ở trạng thái đóng.
+            runCatching { web.destroy() }
+        }
+        webView = null
+        super.onDestroy()
     }
 
     /** Phục vụ file trong thư mục game, chặn đọc ra ngoài thư mục. */
@@ -201,8 +224,10 @@ class WebGameActivity : ComponentActivity() {
         override fun handle(path: String): WebResourceResponse? {
             // Phông dự phòng cho ONScripter khi game không có default.ttf (Manrope, OFL, có đủ chữ Việt).
             if (path == "default.ttf") return WebResourceResponse("font/ttf", null, res.openRawResource(vn.aow.monika.R.font.manrope))
+            // V212: bản Play phục vụ Ruffle đóng sẵn trong assets; bản GitHub không phục vụ gì ở đây (lấy theo config).
+            if (path.startsWith(RuffleSource.LOCAL_PREFIX)) return RuffleSource.serve(res.assets, path.removePrefix(RuffleSource.LOCAL_PREFIX))
             if (path != "ruffle.html") return null
-            val script = AppGraph.config.current.webPlayers["ruffle"]?.script ?: return null
+            val script = RuffleSource.scriptUrl(res.assets, "https://$HOST/__monika/${RuffleSource.LOCAL_PREFIX}") ?: return null
             val swf = "/game/" + android.net.Uri.encode(swfName)
             val html = """
                 <!doctype html><html><head>

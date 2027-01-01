@@ -1,8 +1,8 @@
 package vn.aow.monika.ui
 
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import vn.aow.monika.ghep.read
 import vn.aow.monika.AppGraph
-import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -11,7 +11,6 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -32,7 +31,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -51,28 +49,35 @@ import vn.aow.monika.ui.screens.HubScreen
 import vn.aow.monika.ui.screens.LibraryScreen
 import vn.aow.monika.ui.screens.PostScreen
 import vn.aow.monika.ui.screens.SettingsScreen
+import vn.aow.monika.ui.screens.onboarding.OnboardingGate
+import vn.aow.monika.ui.screens.onboarding.OnboardingRoute
 import vn.aow.monika.ui.theme.DockItem
-import vn.aow.monika.ui.theme.FloatingDock
+import vn.aow.monika.ui.theme.AdaptiveNavShell
 import vn.aow.monika.ui.theme.Monika
 import vn.aow.monika.ui.theme.MonikaMotion
 import vn.aow.monika.ui.theme.MonikaTheme
-import vn.aow.monika.ui.theme.dockOffset
+import vn.aow.monika.ui.theme.NavRailInset
 
 class MainActivity : ComponentActivity() {
     /** Yêu cầu mở từ thông báo: mã bài viết hoặc "emulator". */
     private val deepLink = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Màn chờ: logo M Portal trên nền than, rời đi bằng hiệu ứng phóng + mờ dần.
+        // Màn chờ: logo cáo tay cầm trên nền than, rời đi bằng hiệu ứng phóng + mờ dần.
         installSplashScreen().setOnExitAnimationListener { splash ->
             splash.view.animate().alpha(0f).scaleX(1.08f).scaleY(1.08f).setDuration(260)
                 .withEndAction { splash.remove() }.start()
         }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        askPermissions()
+        // V212: không xin quyền nào lúc mở app. Thông báo: xin khi bật bài viết; bộ nhớ: xin khi bấm tìm game.
         handleIntent(intent)
-        setContent { MonikaTheme { MonikaRoot(deepLink.value) { deepLink.value = null } } }
+        // APK Monika Pack: vào thẳng màn ghép.
+        vn.aow.monika.ghep.PackLaunch.onActivityCreated(this, intent, restored = savedInstanceState != null)
+        setContent { MonikaTheme { androidx.compose.foundation.layout.Box {
+            MonikaRoot(deepLink.value, onOpenLibrary = { deepLink.value = Routes.EMULATOR }) { deepLink.value = null }
+            vn.aow.monika.ui.ghep.GhepHost(AppGraph.downloadHttp)
+        } } }
     }
 
     override fun onResume() {
@@ -82,9 +87,13 @@ class MainActivity : ComponentActivity() {
         AppGraph.prefs.endSession()
         // Phiên game trước chết bất thường? (lõi native sập, hết RAM, treo…) → tạo báo cáo + hỏi người chơi.
         lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching {
+            // Chặng hiện tại của phiên mức tiến trình, để ANR ở màn chính báo "app-foreground".
+            vn.aow.monika.diag.Diagnostics.processStage(applicationContext, "app-foreground")
             val cr = AppGraph.config.current.crash
             val fresh = listOfNotNull(vn.aow.monika.diag.Diagnostics.collect(applicationContext)) + vn.aow.monika.diag.Diagnostics.collectProcessDeaths(applicationContext)
             fresh.forEach { r -> vn.aow.monika.diag.Diagnostics.autoSend(applicationContext, AppGraph.http, r, cr.endpoint, cr.autoSend, AppGraph.prefs.autoSendCrash) }
+            // #302: báo xong mới dọn phiên game Java thoát bình thường — không bao giờ chạy trước collect.
+            runCatching { vn.aow.monika.diag.MidletDiagnostics.cleanupAfterCollect(application) }
             vn.aow.monika.diag.Breadcrumbs.sweep(applicationContext)
         } }
     }
@@ -102,6 +111,8 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra(EXTRA_GAME_KEY) // xoay màn hình không mở lại lần nữa
         }
         if (intent?.getBooleanExtra(EXTRA_OPEN_LIBRARY, false) == true) deepLink.value = Routes.EMULATOR
+        // Ghép bản Việt hóa: gói .monikapatch hoặc thông báo "có bản Việt hóa" đi vào luồng ghép, không nhập như game.
+        if (vn.aow.monika.ghep.GhepRequests.take(intent, ::patchEntry)) return
         // "Mở bằng Aow Monika": đưa file vào Thư viện (nhận diện hệ máy), không chạy thẳng.
         val uris = when (intent?.action) {
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
@@ -118,15 +129,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun askPermissions() {
-        val perms = buildList {
-            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-            if (Build.VERSION.SDK_INT <= 29) add(Manifest.permission.WRITE_EXTERNAL_STORAGE) // Android 9-10: cần để chép OBB/Data
-        }
-        if (perms.isNotEmpty()) {
-            registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}.launch(perms.toTypedArray())
-        }
-    }
+    /** Mục `patches` (config + gói Pack) theo id, cho thông báo "có bản Việt hóa". */
+    private fun patchEntry(id: String) =
+        (AppGraph.config.current.patches + vn.aow.monika.ghep.PackFile.read(applicationContext)).firstOrNull { it.id == id }
 
     companion object {
         const val EXTRA_POST_ID = "post_id"
@@ -166,9 +171,12 @@ fun NavHostController.goTab(route: String) = navigate(route) {
     restoreState = true
 }
 
-/** Toàn bộ giao diện: chặn "Cần cập nhật" (V157 [A71]) trước khi vào điều hướng chính. */
+/**
+ * Toàn bộ giao diện: chặn "Cần cập nhật" (V157 [A71]) trước khi vào điều hướng chính.
+ * V212: lần đầu mở (máy chưa có game) hiện màn chào; mở từ thông báo / tệp thì vào thẳng.
+ */
 @Composable
-private fun MonikaRoot(deepLink: String?, onDeepLinkHandled: () -> Unit) {
+private fun MonikaRoot(deepLink: String?, onOpenLibrary: () -> Unit, onDeepLinkHandled: () -> Unit) {
     val cfg by AppGraph.config.config.collectAsState()
     val fromServer by AppGraph.config.remoteApplied.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -182,7 +190,14 @@ private fun MonikaRoot(deepLink: String?, onDeepLinkHandled: () -> Unit) {
             scope.launch { runCatching { AppGraph.downloader.enqueue(url, isTool = true) } }
             android.widget.Toast.makeText(context, "Đang tải bản mới…", android.widget.Toast.LENGTH_SHORT).show()
         },
-    ) { MonikaNav(deepLink, onDeepLinkHandled) }
+    ) {
+        OnboardingGate(
+            skip = deepLink != null || AppGraph.pendingImports.value.isNotEmpty() ||
+                vn.aow.monika.ghep.PackLaunch.skipsOnboarding(context),
+            onboarding = { done -> OnboardingRoute(done) },
+            onOpenLibrary = onOpenLibrary,
+        ) { MonikaNav(deepLink, onDeepLinkHandled) }
+    }
 }
 
 @Composable
@@ -211,23 +226,37 @@ private fun MonikaNav(deepLink: String?, onDeepLinkHandled: () -> Unit) {
         onDeepLinkHandled()
     }
 
-    Box(Modifier.fillMaxSize()) {
+    // Dọc: menu nổi. Ngang: thanh trái (V211). Chỉ hiện ở các tab chính; đọc bài / cài đặt thì ẩn đi.
+    AdaptiveNavShell(
+        items = dockItems.mapIndexed { i, d -> if (i == dockItems.lastIndex && unread > 0) d.copy(badge = if (unread > 9) "9+" else "$unread") else d },
+        selected = if (menuOpen) dockItems.lastIndex else Routes.tabs.indexOf(route),
+        onSelect = { i -> if (i == dockItems.lastIndex) menuOpen = !menuOpen else { menuOpen = false; nav.goTab(Routes.tabs[i]) } },
+        showNav = route in Routes.tabs,
+        covered = menuOpen || vn.aow.monika.ui.theme.SheetsOpen.count.intValue > 0,
+        dimRail = !menuOpen && vn.aow.monika.ui.theme.SheetsOpen.count.intValue > 0,
+        overlay = {
+            CrashUi()
+            AppMenuSheet(menuOpen, { menuOpen = false }, onGo = { menuOpen = false; go(it) }, onOpenPost = { menuOpen = false; nav.navigate("post/$it") })
+        },
+    ) {
         NavHost(
             nav, startDestination = Routes.HOME, modifier = Modifier.fillMaxSize(),
             enterTransition = { enter(motion) }, exitTransition = { exit(motion) },
             popEnterTransition = { enter(motion) }, popExitTransition = { exit(motion) },
         ) {
             composable(Routes.HOME) {
-                HomeScreen(
-                    onOpenPost = { nav.navigate("post/${it.id}") },
-                    onGo = go,
-                )
+                NavRailInset {
+                    HomeScreen(
+                        onOpenPost = { nav.navigate("post/${it.id}") },
+                        onGo = go,
+                    )
+                }
             }
-            composable(Routes.GAMES) { GamesScreen(onOpen = { nav.navigate("post/${it.id}") }) }
+            composable(Routes.GAMES) { NavRailInset { GamesScreen(onOpen = { nav.navigate("post/${it.id}") }) } }
             // Tab Tìm kiếm riêng: lịch sử, đã xem gần đây, gợi ý tức thì khi gõ.
-            composable(Routes.SEARCH) { vn.aow.monika.ui.screens.SearchScreen(onOpenPost = { nav.navigate("post/${it.id}") }, onOpenLibrary = { nav.goTab(Routes.EMULATOR) }) }
-            composable(Routes.EMULATOR) { LibraryScreen(onSettings = { hubSegment.intValue = 1; nav.goTab(Routes.DOWNLOADS) }) }
-            composable(Routes.DOWNLOADS) { HubScreen(hubSegment, onOpenLibrary = { nav.goTab(Routes.EMULATOR) }) }
+            composable(Routes.SEARCH) { NavRailInset { vn.aow.monika.ui.screens.SearchScreen(onOpenPost = { nav.navigate("post/${it.id}") }, onOpenLibrary = { nav.goTab(Routes.EMULATOR) }) } }
+            composable(Routes.EMULATOR) { NavRailInset { LibraryScreen(onSettings = { hubSegment.intValue = 1; nav.goTab(Routes.DOWNLOADS) }) } }
+            composable(Routes.DOWNLOADS) { NavRailInset { HubScreen(hubSegment, onOpenLibrary = { nav.goTab(Routes.EMULATOR) }) } }
             composable(Routes.SETTINGS) { SettingsScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.ACHIEVEMENTS) { vn.aow.monika.achievements.AchievementsScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.POST) { entry -> PostScreen(entry.arguments?.getString("id").orEmpty(), onGo = go) { nav.popBackStack() } }
@@ -235,15 +264,6 @@ private fun MonikaNav(deepLink: String?, onDeepLinkHandled: () -> Unit) {
                 GameDetailRoute(entry.arguments?.getString("key").orEmpty()) { nav.popBackStack() }
             }
         }
-        // Menu nổi: chỉ hiện ở 5 tab chính; đọc bài / cài đặt thì trượt xuống ẩn đi.
-        FloatingDock(
-            items = dockItems.mapIndexed { i, d -> if (i == dockItems.lastIndex && unread > 0) d.copy(badge = if (unread > 9) "9+" else "$unread") else d },
-            selected = if (menuOpen) dockItems.lastIndex else Routes.tabs.indexOf(route),
-            onSelect = { i -> if (i == dockItems.lastIndex) menuOpen = !menuOpen else { menuOpen = false; nav.goTab(Routes.tabs[i]) } },
-            modifier = Modifier.align(Alignment.BottomCenter).dockOffset(route in Routes.tabs && !menuOpen && vn.aow.monika.ui.theme.SheetsOpen.count.intValue == 0),
-        )
-        CrashUi()
-        AppMenuSheet(menuOpen, { menuOpen = false }, onGo = { menuOpen = false; go(it) }, onOpenPost = { menuOpen = false; nav.navigate("post/$it") })
     }
 }
 

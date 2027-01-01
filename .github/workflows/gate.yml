@@ -12,6 +12,9 @@ name: Gate (V200)
 # Không dùng secret, không bên thứ ba, quyền chỉ đọc. Không đầu vào do người ngoài đặt nào vào lệnh shell
 # (chỉ số PR và SHA của GitHub, truyền qua biến môi trường).
 # Chạy lại Build/Coverage/CodeQL sau khi đỏ thì phải chạy lại cả gate (gate chỉ nhìn một lần).
+# Hàng chờ Actions dài: gate đỏ "quá giờ" (55 phút) dù code không lỗi. Đợi ba workflow xanh rồi Re-run gate.
+# KHÔNG tăng timeout: gate đang đợi cũng giữ một máy chạy, càng làm nghẽn.
+# Lượt bị concurrency hủy chỉ thuộc head cũ (hoặc lượt cũ cùng head); gate lấy lượt mới nhất của đúng head.
 # Ranh giới tin cậy: PR sửa chính tệp này, scripts/gate-expected.py hoặc scripts/test-gate-expected.py (gate chạy trực tiếp tệp này từ nhánh PR) vẫn tự duyệt mình được, nên mọi PR
 # đụng .github/workflows/** hoặc ba tệp trên phải qua duyệt hai lượt và sếp (đã ghi ở docs/BAO-VE-MAIN.md).
 on:
@@ -98,6 +101,6 @@ jobs:
             done <<< "$need"
             if [ $bad -eq 1 ]; then exit 1; fi
             if [ $pending -eq 0 ]; then echo "Tất cả workflow bắt buộc đã xanh."; exit 0; fi
-            if [ $SECONDS -ge $deadline ]; then echo "ĐỎ: quá giờ chờ workflow bắt buộc"; exit 1; fi
+            if [ $SECONDS -ge $deadline ]; then echo "ĐỎ: quá giờ chờ workflow bắt buộc. Do hàng chờ dài thì đợi Build/Coverage/CodeQL xanh rồi Re-run gate, không cần đẩy commit mới."; exit 1; fi
             sleep 60
           done

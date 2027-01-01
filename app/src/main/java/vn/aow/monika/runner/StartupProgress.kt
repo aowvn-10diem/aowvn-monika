@@ -34,6 +34,8 @@ internal class StartupProgress(private val now: () -> Long, private val breadcru
         return isSlow()
     }
     @Synchronized fun text(): String = detail
+    /** Bước đang chạy (không kèm câu chữ) — để báo cáo `core-error` ghi đúng chỗ lõi dừng. */
+    @Synchronized fun stage(): String = stage
     @Synchronized fun describe(): String =
         (timings + "$stage=${now() - since}ms (hiện tại)" + "total=${now() - started}ms").joinToString("\n")
 
@@ -51,6 +53,10 @@ data class CoreProgress(val stage: String, val bytes: Long = 0, val total: Long 
         "core-unzip" -> "Đang giải nén lõi…"
         "core-cache" -> "Dùng lõi đã lưu trong bộ nhớ đệm"
         "system-download" -> "Đang tải dữ liệu hệ thống…"
+        // V212 PR 2b: chỉ bản Google Play dùng (lõi là module Play tải khi cần); bản GitHub không phát các bước này.
+        "core-play-wait" -> "Đang chờ Google Play tải lõi…"
+        "core-play-confirm" -> "Google Play đang hỏi bạn có đồng ý tải lõi không…"
+        "core-play-install" -> "Đang cài lõi từ Google Play…"
         else -> "Đang kiểm tra lõi…"
     }
 }

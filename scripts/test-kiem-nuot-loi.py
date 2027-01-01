@@ -73,6 +73,11 @@ class HandlerTest(unittest.TestCase):
         self.bad('val s = "runCatching { fail() }"', 0)
         self.bad('val s = """catch(e: Exception) { fail() }"""', 0)
 
+    def test_raw_string_ending_in_a_quote_keeps_later_code_readable(self):
+        source = 'val r = Regex("""href="([^"]+)\\.png"""")\nrunCatching { fail() }'
+        self.bad(source)
+        self.bad(source.replace('runCatching { fail() }', 'ok()'), 0)
+
     def test_string_template_code_is_not_hidden(self):
         self.bad('val s = "${runCatching { fail() }}"')
         self.bad('val s = """${runCatching { "nested ${runCatching { fail() }}" }}"""', 2)

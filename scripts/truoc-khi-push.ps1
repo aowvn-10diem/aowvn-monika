@@ -25,7 +25,8 @@ try {
     }
     $taskStage = 'quét APK Play'
     $taskScannerArgs = @('-X', 'utf8', 'scripts/check-play-apk.py',
-        'app/build/outputs/apk/play/debug/app-play-universal-debug.apk')
+        'app/build/outputs/apk/play/debug/app-play-universal-debug.apk', '--page-align', 'block')
+    # V212: mọi .so 64-bit bản Play phải căn trang 16 KB (:j2me NDK r27, oboe 1.9.3, ffmpeg chỉ ở bản GitHub) → chặn.
     if (Get-Command py -ErrorAction SilentlyContinue) {
         & py -3 @taskScannerArgs
     } elseif (Get-Command python3 -ErrorAction SilentlyContinue) {

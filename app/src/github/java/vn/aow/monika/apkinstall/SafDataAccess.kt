@@ -86,7 +86,7 @@ object SafDataAccess {
         } catch (e: SecurityException) {
             return Result.Failed("Android không cho ghi vào thư mục này. Hãy chọn lại thư mục dữ liệu của game.")
         } catch (e: IOException) {
-            return Result.Failed("Chép dữ liệu lỗi: ${e.message}")
+            return Result.Failed(vn.aow.monika.ui.UserErrorText.of(e, vn.aow.monika.ui.UserErrorText.Action.COPY_GAME_DATA))
         }
         return Result.Ok(files.size, files.sumOf { it.payload.size })
     }

@@ -1,76 +1,107 @@
 # Privacy Policy — Aow Monika
 
-> **Draft, pending owner approval.** Items marked [UNVERIFIED] or [owner to decide] must be resolved before publishing.
-> Effective date: [owner to decide]
+> Published at https://monika.aow.vn/chinh-sach-rieng-tu.html#en (branch `trang-web`). Change both together.
 
-Aow Monika is an Android app from the aow.vn community. This page explains what data the app handles, why, and what you can control.
+AowVN Monika is a free Android app by the aow.vn community. This page explains what data the app uses, why, how long it is kept and how to ask for deletion.
 
-## 1. What data is handled
+Effective date: 23 December 2026.
 
-**Stays on your device and is not sent anywhere:** your game library, save files and backups, settings, and reading history. Game files you pick are read on the device only.
+## The two versions of the app
 
-**Automatic error reports.** When a game core or the app crashes, freezes, shows no picture, or runs out of memory, the app sends a report to AowVN's server so the errors can be fixed. A report contains:
+| Feature | Google Play version | Version downloaded from this site or GitHub |
+|---|---|---|
+| AowVN account sign-in with Google | Not available | Optional |
+| Error reports | Sent only when you tap send | Sent automatically on errors (can be turned off in Settings) or when you tap send |
+| aow.vn articles, in-app browser | Not available | Available |
+| Downloading games, files and engine packs; installing APKs | No game downloads, no APK installs. Game cores are delivered by Google Play | Available, when you choose to |
 
-- app version, time, and error type;
-- device information: manufacturer, model, Android version, CPU architecture, and hardware;
-- device state at the time of the error: memory, free storage, and network status [UNVERIFIED: whether battery level is included];
-- recent technical logs and the trail of actions before the error;
-- the name of the game running, if the error happened during play.
+## Data that stays on your device
 
-Before sending, the app replaces private file paths, tokens, secret keys, and email addresses. **Automatic error reports are on by default.** You can turn them off in Settings under "Tự gửi báo lỗi game" (automatic game error reports). [owner to decide: whether the default stays on in the Play build]
+Your game library, the game files you choose, save files and backups, settings and reading history. We do not upload your game files or save files to AowVN servers.
 
-**Error reports you send.** When you report an error for a game, you can write a description and attach a screenshot. Nothing is sent until you press send.
+If Android backup is enabled, some settings and small app data may be backed up by Android to your Google account or moved to a new device. AowVN and RetroAchievements sign-in files are excluded.
 
-**Google account (optional).** If you sign in with Google through aow.vn, the app stores on the device: a user ID (uid), your name, email, profile photo, and sign-in tokens. Tokens are kept in the app's private storage. [UNVERIFIED: which features need sign-in, and what data goes to Firebase when you use them]
+## Data that is sent
 
-**On-screen translation (optional).** You choose the translation provider and enter that provider's API key yourself. Text recognised on your screen is sent directly to the provider you chose, not through AowVN's server. If you turn on direct image reading (AI vision) and choose an AI provider or endpoint you configure (which may include Gemini), the current screen frame, as a JPEG image, is sent to that provider to be read and translated. [owner to decide: how this is declared under Play's data rules]
+### Error reports
 
-**Configuration download.** The app downloads a configuration file (system list, links, notice settings) from AowVN's server. That request contains no personal information.
+When the app or a game fails (crash, black screen, freeze, out of memory), the report sent to the AowVN server contains:
 
-**Reading posts and forum content.** The app reads content from aow.vn. As with any internet connection, the server receives your IP address and the app's name and version.
+- app version, time, error type and the signature of the installed build (to tell official builds apart);
+- device maker, model, Android version, processor type and graphics hardware;
+- device state at the time: memory, free space, network type, volume and audio output, installed engine packs;
+- the app's technical log and the actions taken just before the error;
+- the name of the running game (usually taken from the file name), if the error happened during play.
 
-## 2. What the app does not do
+Before sending, the app tries to mask private paths, sign-in tokens, secret keys and email addresses. Reports do not include your name or account.
 
-- No advertising, and no third-party analytics or tracking code in the app.
-- No access to your location, contacts, camera, or microphone.
-- We do not sell data.
-- Based on our code review at the time of writing, the app does not upload your game files, ROMs, or save files to AowVN's server.
+When you report a game problem yourself, the report also contains the description you type and a game screenshot if you attach one. Please do not put personal information in the description.
 
-## 3. Permissions the app uses
+The version from outside Google Play sends error reports automatically by default. You can turn this off in Settings. The Google Play version never sends them automatically.
 
-This table applies to the GitHub build. The Play build may differ; see the note at the end.
+### AowVN account (only outside Google Play)
+
+If you sign in with Google through aow.vn, the app stores your user ID, name, email, profile picture and sign-in token on your device. Google Firebase stores your points, check-in streak, name, email and the translation reviews you write. **Reviews are public**: others can see your name, picture, text and time. If your Google account has no name, the part of your email before @ is shown as your name. You can edit your review inside the app; to delete it, email us as described under "Requesting deletion". The sign-out button removes the sign-in data from your device.
+
+### On-screen text translation (optional)
+
+Text recognition uses Google ML Kit and runs on your device: images and text are not sent to Google for recognition. ML Kit may send Google technical information such as device type, app version, per-installation identifiers and performance metrics for diagnostics and usage analytics ([Google's disclosure](https://developers.google.com/ml-kit/android-data-disclosure)).
+
+To translate, the recognized text is sent directly to the service you choose (Google Cloud Translation or an AI service you configure) using your own API key. If you turn on AI image reading, the game screen image is sent to that service. API keys are encrypted on your device.
+
+### RetroAchievements (optional)
+
+When you sign in, the app sends your username and Web API key directly to retroachievements.org. When you enable achievements in a game, your password is sent once to obtain a sign-in token and is not stored. While you play, the app sends your username, token, game hash and unlocked achievements. None of this passes through AowVN servers.
+
+### Connections to other services
+
+- Box art comes from the libretro-thumbnails repository on GitHub, with thumbnails.libretro.com as a backup. The list of game names for each system comes from the libretro-database repository on GitHub, with jsDelivr and thumbnails.libretro.com as backups. Cheat codes come from the libretro-database repository on GitHub or jsDelivr. The game name is part of the address used to download box art and cheat files.
+- The donation screen in the version from outside Google Play connects to vietqr.io to create a QR code for the chosen amount and to list banking apps; no user ID is sent.
+- The version from outside Google Play also downloads configuration, articles, updates, engine packs and files you choose from AowVN servers, aow.vn, GitHub, libretro's server, Pixeldrain and file hosting sites or ad-blocking lists.
+- Some games (for example Java games) may connect to the internet on their own.
+- Links to Facebook, Discord and other sites follow the policies of those services.
+
+As with any internet connection, servers receive your IP address. The error report server runs on Cloudflare. Data sent to it is encrypted in transit (HTTPS).
+
+## What the app does not do
+
+- No ads, and we do not sell your data.
+- We do not add tracking tools to profile you. The Google components mentioned above (ML Kit, Google Play) work under Google's policies.
+- No access to contacts or camera.
+- The Google Play version does not request microphone, location, Bluetooth or all-files access.
+
+## Permissions
 
 | Permission | Purpose |
 |---|---|
-| INTERNET | Read posts, download configuration, and download games and engine packages you choose |
-| POST_NOTIFICATIONS | Notify you of new posts |
-| FOREGROUND_SERVICE, FOREGROUND_SERVICE_DATA_SYNC | Download and extract games in the background |
-| QUERY_ALL_PACKAGES | Recognise installed apps (external emulators) so they open correctly |
-| MANAGE_EXTERNAL_STORAGE, READ/WRITE_EXTERNAL_STORAGE | Read game files you pick and write save files |
-| REQUEST_INSTALL_PACKAGES | Install an APK you choose (the Play build will remove this) |
-| VIBRATE | Haptic feedback when you tap |
+| Both versions: internet, network state, notifications, vibration, wake lock, foreground work, resuming work after restart | Network access, progress notices, touch feedback, finishing work in progress |
+| Outside Play only: read and write files, all-files access | Reading the games you choose, writing saves |
+| Outside Play only: install apps, list installed apps, create shortcuts | Installing APKs you choose, opening external emulators, pinning game shortcuts |
+| Outside Play only: background data transfer | Downloading and extracting games while you do something else |
+| Outside Play only: microphone, location, Bluetooth | For some old Java games. Android asks when a game needs them and you can refuse. The app does not send audio or location to AowVN servers |
 
-The Play build will remove the restricted permissions and APK installation. This list will be updated when the Play build is complete. [pending V150]
+## How long data is kept
 
-## 4. How long data is kept
+- **On your device:** removed when you uninstall the app or clear its data. Files you put in shared storage remain.
+- **Error reports on the server:** deleted 30 days after the same error was last reported. Exception: a small number of older reports, or reports held in a backup store during a server fault, are kept for up to 60 days.
+- **Public technical summaries:** to track fixes, we may post an anonymous summary on GitHub (error type, version, time, failing component). It contains no game name, device model or images; it may include graphics hardware, free storage space and the technical code location of the error. Some summaries are kept longer than 30 days.
+- **AowVN account data:** kept until you ask us to delete it.
 
-- Data on your device: deleted when you uninstall the app or clear its data in Android settings.
-- Error reports already sent to AowVN's server: [owner to decide: retention period].
+## Requesting deletion
 
-## 5. Your choices
+Email [Aowvn@proton.me](mailto:Aowvn@proton.me). We delete the data within 24 hours of receiving your request.
 
-- Turn off automatic error reports in Settings.
-- If you do not sign in, the app holds no account data on the device. [UNVERIFIED: whether a sign-out option clears tokens on the device]
-- To request deletion of error reports you sent: [owner to decide: contact channel and verification].
+- **Error reports:** because reports are anonymous, include your device model, the approximate date and time of the error and the game name.
+- **AowVN account:** write from the email address you use to sign in and say what to delete.
 
-## 6. Children
+Data already sent to other services (RetroAchievements, translation services, Google) is managed by those services. Sign out of RetroAchievements in the Achievements section to remove its sign-in data from your device.
 
-The app is not directed at children under 13. [owner to decide: confirm against Play policy]
+## Children
 
-## 7. Changes to this policy
+AowVN Monika is not directed to children under 13.
 
-When features change, we update this page and set a new effective date.
+## Changes and contact
 
-## 8. Contact
+When features change, we update this page and its effective date.
 
-[UNVERIFIED: email or official contact channel chosen by the owner]. Public source code: https://github.com/aowvn-10diem/aowvn-monika
+Contact: [Aowvn@proton.me](mailto:Aowvn@proton.me). Source code: [github.com/aowvn-10diem/aowvn-monika](https://github.com/aowvn-10diem/aowvn-monika).

@@ -46,6 +46,23 @@ class DiagnosticsTest {
         assertNull(Diagnostics.collect(app))
     }
 
+    /**
+     * #981: ở nền mà máy không ghi lý do dừng thì không lập báo cáo nữa. Có lý do thật thì báo cáo vẫn phải nói rõ
+     * "ở nền": xem `UserCleanDeathTest.signalInBackgroundIsStillReported`.
+     */
+    @Test fun deadSessionInBackgroundWithoutAReasonMakesNoReport() {
+        fakeDeadSession("paused")
+        assertNull(Diagnostics.collect(app))
+        assertEquals(0, Diagnostics.list(app).size)
+    }
+
+    @Test fun phaseLabelDistinguishesPlayingPausedAndLoading() {
+        assertEquals("khi đang chơi", Diagnostics.phaseLabel("first-frame"))
+        assertEquals("khi đang chơi", Diagnostics.phaseLabel("playing"))
+        assertEquals("khi đang ở nền", Diagnostics.phaseLabel("paused"))
+        assertEquals("lúc đang khởi động", Diagnostics.phaseLabel("loading-game"))
+    }
+
     @Test fun crashWhileLoadingIsSaidSo() {
         fakeDeadSession("loading-game")
         assertTrue(Diagnostics.collect(app)!!.title.contains("khởi động"))

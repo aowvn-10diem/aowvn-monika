@@ -60,13 +60,13 @@ jobs:
       - uses: actions/setup-java@v6
         if: github.event_name != 'workflow_dispatch' || !inputs.catalog_only
         with: {distribution: temurin, java-version: 17}
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         if: github.event_name != 'workflow_dispatch' || !inputs.catalog_only
         with: {cache-provider: basic}
       - name: Cài SDK33 của Kirikiri và NDK trong catalog
         if: github.event_name != 'workflow_dispatch' || !inputs.catalog_only
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-33" "ndk;22.1.7171670" "cmake;3.22.1" > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-33" "ndk;22.1.7171670" "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
           # Fail here if SDK installation/download is incomplete, before Gradle or GCP.
           python3 - <<'PY'
           import os, zipfile
@@ -87,7 +87,7 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || !inputs.catalog_only
         run: ./gradlew :app:assembleGithubDebug :app:assembleGithubDebugAndroidTest --console=plain
       # PR chỉ biên dịch; không có GCP Secrets, máy thật hay artifact APK/game trên PR.
-      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         if: github.event_name == 'workflow_dispatch'
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}

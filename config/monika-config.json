@@ -1,13 +1,13 @@
 {
   "documentExtensions": ["pdf", "doc", "docx", "txt", "epub"],
-  "configVersion": 62,
+  "configVersion": 89,
   "_huong_dan": "Sửa file này rồi push lên nhánh main là app tự cập nhật (không cần phát hành APK mới). Chi tiết: docs/CAP-NHAT.md",
   "app": {
-    "latestVersionCode": 55,
-    "latestVersionName": "0.8.10",
+    "latestVersionCode": 80,
+    "latestVersionName": "0.8.35",
     "minVersionCode": 1,
-    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.10/AowVN-Monika-v0.8.10.apk",
-    "changelog": "Bản thử 0.8.10: Thư viện có trang chi tiết game, sao lưu trước khi xóa. Sửa phím ảo và phím Java; dễ xếp hai màn hình Nintendo DS hơn. Thêm nơi kiểm tra bản Monika chính thức."
+    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.35/AowVN-Monika-v0.8.35.apk",
+    "changelog": "Bản 0.8.35: Hết chỗ trống thì dừng và nói rõ; sửa lỗi mã cheat PSP, game 3DS bị treo hoặc văng."
   },
   "security": {
     "officialCertSha256": "c46902e97029a96593f43c38abd9871170a7519d90992a0b5466c752d45ab20c"
@@ -29,6 +29,48 @@
       "Đối chiếu địa chỉ nơi tải với danh sách bên trên. Tên và biểu tượng giống nhau chưa đủ để xác nhận bản chính thức.",
       "Trên máy tính có Android SDK Build-Tools, đổi tên tệp APK thành app.apk rồi chạy: apksigner verify --print-certs app.apk. Đối chiếu dòng Signer #1 certificate SHA-256 digest với chứng thư bên trên.",
       "Trước khi ủng hộ, đối chiếu ngân hàng, số tài khoản và chủ tài khoản trong mục Ủng hộ. Gặp thông tin khác hoặc nguồn tải đáng ngờ, hãy bấm Báo bản giả."
+    ]
+  },
+  "home": {
+    "_huong_dan": "Trang chủ bản APK. Thứ tự sections là thứ tự trên màn; kệ (shelf) lấy bài theo label trên aow.vn; style: cover | wide | grid (trống = xen kẽ).",
+    "heroCount": 5,
+    "shelfSize": 10,
+    "maxShelves": 6,
+    "refreshMinutes": 15,
+    "sections": [
+      { "type": "hero" },
+      { "type": "chips" },
+      { "type": "notify" },
+      { "type": "continue", "title": "Tiếp tục chơi" },
+      { "type": "checkin" },
+      { "type": "latest", "title": "Mới đăng" },
+      { "type": "daily", "title": "Hôm nay chơi gì" },
+      { "type": "shelf", "title": "Nintendo DS", "label": "Game NDS Việt Hóa", "systems": ["nds"] },
+      { "type": "unplayed", "title": "Có trong máy, chưa chơi" },
+      { "type": "shelf", "title": "Nintendo 3DS", "label": "Game 3DS Việt Hoá", "systems": ["3ds"] },
+      { "type": "shelf", "title": "PSP", "label": "Game PS & PSP Việt Hóa", "systems": ["psp", "ps1"] },
+      { "type": "shelf", "title": "Game Boy Advance", "label": "Game GBA Việt Hóa", "systems": ["gba"] },
+      { "type": "shelf", "title": "Java", "label": "Game Java Việt Hóa", "systems": ["java"], "style": "grid" },
+      { "type": "shelf", "title": "PC", "label": "Game PC Việt Hóa" },
+      { "type": "shelf", "title": "Android", "label": "Game Android Việt Hóa", "systems": ["apk"] },
+      { "type": "shelf", "title": "RPG Maker", "label": "RPGmaker Việt Hoá", "systems": ["rpg2k", "rpgmv", "rgss"] },
+      { "type": "shelf", "title": "Visual Novel", "label": "Visual Novel Việt Hóa", "systems": ["tyrano", "renpy", "onscripter"] },
+      { "type": "support" },
+      { "type": "community", "title": "Cộng đồng AowVN" }
+    ]
+  },
+  "boxArt": {
+    "_huong_dan": "Ảnh bìa gốc của game trong Thư viện (kho libretro-thumbnails). Thử theo thứ tự. {repo} = tên kho, {repo_} = tên kho đổi dấu cách thành _, {name} = tên ảnh. nameSources là tệp danh sách tên, không dùng API có hạn mức lượt gọi.",
+    "imageSources": [
+      "https://raw.githubusercontent.com/libretro-thumbnails/{repo_}/master/Named_Boxarts/{name}.png",
+      "https://thumbnails.libretro.com/{repo}/Named_Boxarts/{name}.png"
+    ],
+    "nameSources": [
+      "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/redump/{repo}.dat",
+      "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/no-intro/{repo}.dat",
+      "https://cdn.jsdelivr.net/gh/libretro/libretro-database@master/metadat/redump/{repo}.dat",
+      "https://cdn.jsdelivr.net/gh/libretro/libretro-database@master/metadat/no-intro/{repo}.dat",
+      "https://thumbnails.libretro.com/{repo}/Named_Boxarts/"
     ]
   },
   "feed": {
@@ -568,13 +610,6 @@
         "subtitle": "Chat, nhóm dịch",
         "url": "https://discord.gg/ynZAnpnXPk",
         "emoji": "fluent3d_speech_balloon"
-      },
-      {
-        "id": "forum",
-        "name": "Forum AowVN",
-        "subtitle": "Bài viết, thảo luận",
-        "url": "https://forum.aowvn.org",
-        "emoji": "fluent3d_classical_building"
       }
     ]
   },
@@ -822,7 +857,7 @@
       "version": "1",
       "url": "https://buildbot.libretro.com/nightly/android/latest/{abi}/desmume_libretro_android.so.zip",
       "options": {
-        "desmume_internal_resolution": "512x384",
+        "desmume_internal_resolution": "256x192",
         "desmume_num_cores": "2"
       },
       "perf": {
@@ -831,7 +866,8 @@
           "desmume_num_cores": "1"
         },
         "full": {
-          "desmume_num_cores": "4"
+          "desmume_num_cores": "4",
+          "desmume_internal_resolution": "256x192"
         }
       }
     },
@@ -959,9 +995,13 @@
       "url": "https://github.com/aowvn-10diem/aowvn-monika-packs/releases/download/cores-ppsspp-1/ppsspp-{abi}.zip",
       "systemFiles": "https://buildbot.libretro.com/assets/system/PPSSPP.zip",
       "lowLatencyAudio": false,
+      "options": {
+        "ppsspp_vertex_cache": "disabled"
+      },
       "perf": {
         "lite": {
-          "ppsspp_auto_frameskip": "enabled"
+          "ppsspp_auto_frameskip": "enabled",
+          "ppsspp_internal_resolution": "480x272"
         },
         "full": {
           "ppsspp_internal_resolution": "960x544"
@@ -1410,7 +1450,7 @@
     ]
   },
   "forum": {
-    "enabled": true,
+    "enabled": false,
     "baseUrl": "https://forum.aowvn.org",
     "limit": 6,
     "hiddenTags": [
@@ -1442,6 +1482,7 @@
     "defaultWidth": 240,
     "defaultHeight": 320
   },
+  "patches": [],
   "saveTransfer": {
     "systems": {
       "java": {

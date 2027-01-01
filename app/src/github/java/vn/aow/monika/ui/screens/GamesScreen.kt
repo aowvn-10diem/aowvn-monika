@@ -52,9 +52,9 @@ import kotlinx.coroutines.launch
 import vn.aow.monika.AppGraph
 import vn.aow.monika.R
 import vn.aow.monika.feed.Post
+import vn.aow.monika.feed.FeedSource
 import vn.aow.monika.ui.theme.ChipBar
 import vn.aow.monika.ui.theme.DarkButton
-import vn.aow.monika.ui.theme.DockClearance
 import vn.aow.monika.ui.theme.EmptyState
 import vn.aow.monika.ui.theme.Monika
 import vn.aow.monika.ui.theme.MonikaCard
@@ -66,7 +66,10 @@ import vn.aow.monika.ui.theme.Tag
 import vn.aow.monika.ui.theme.artworkScrim
 
 /** Giữ danh sách bài, bộ lọc và từ khóa khi chuyển tab. */
-class FeedViewModel : ViewModel() {
+class FeedViewModel(
+    /** Nguồn bài; mặc định feed thật của app, test truyền dữ liệu tĩnh để không chạm mạng. */
+    private val source: FeedSource = AppGraph.feed,
+) : ViewModel() {
     val posts = mutableStateListOf<Post>()
     var label by mutableStateOf<String?>(null); private set
     var query by mutableStateOf(""); private set
@@ -77,10 +80,10 @@ class FeedViewModel : ViewModel() {
     // Hiện ngay trang đầu đã lưu (nếu có), rồi tải bản mới.
     init {
         // Từ Trang chủ chạm 1 hệ máy → mở sẵn đúng bộ lọc.
-        GamesFilter.take()?.let { label = it }
+        GamesFilter.applyTo { label = it }
         // V193 G1: đang tắt bài viết thì không đọc cache mạng, không gọi feed.
         if (AppGraph.feedEnabled) {
-            AppGraph.feed.cachedList(key())?.let { posts.addAll(it) }; load(reset = true)
+            source.cachedList(key())?.let { posts.addAll(it) }; load(reset = true)
         }
     }
 
@@ -105,15 +108,15 @@ class FeedViewModel : ViewModel() {
         error = null
         viewModelScope.launch {
             runCatching {
-                if (reset && query.isBlank()) AppGraph.feed.fetchList(key(), label = label)
-                else AppGraph.feed.fetch(label = label, startIndex = if (reset) 1 else posts.size + 1, query = query)
+                if (reset && query.isBlank()) source.fetchList(key(), label = label)
+                else source.fetch(label = label, startIndex = if (reset) 1 else posts.size + 1, query = query)
             }
                 .onSuccess {
                     if (reset) posts.clear()
                     posts.addAll(it.filter { p -> posts.none { old -> old.id == p.id } })
                     endReached = it.isEmpty()
                 }
-                .onFailure { error = it.message ?: "Lỗi mạng" }
+                .onFailure { error = vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.LOAD_PAGE) }
             loading = false
         }
     }
@@ -122,17 +125,21 @@ class FeedViewModel : ViewModel() {
 @Composable
 fun GamesScreen(onOpen: (Post) -> Unit, focusSearch: Boolean = false, vm: FeedViewModel = viewModel()) {
     // Màn còn sống khi đổi tab: nhận bộ lọc hệ máy mà Trang chủ vừa chọn.
-    androidx.compose.runtime.LaunchedEffect(Unit) { GamesFilter.take()?.let(vm::selectLabel) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { GamesFilter.applyTo(vm::selectLabel) }
     val c = Monika.colors
     val cfg by AppGraph.config.config.collectAsState()
     var feedOn by remember { mutableStateOf(AppGraph.feedEnabled) }
+    // V212: quyền thông báo xin lúc người chơi bật bài viết, không xin lúc mở app.
+    val askNotifications = rememberNotificationAsk()
     var text by remember { mutableStateOf(vm.query) }
     LaunchedEffect(Unit) { if (vm.posts.isEmpty() && !vm.loading) vm.load(reset = true) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(focusSearch) { if (focusSearch) runCatching { focus.requestFocus() } }
 
     Screen {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = DockClearance), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // V152 (targetSdk 36, edge-to-edge bắt buộc): chừa thêm đúng phần thanh hệ thống dưới, không chỉ 110dp của menu nổi.
+        val bottomClearance = vn.aow.monika.ui.theme.dockContentClearance()
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomClearance), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Đầu trang tối kiểu "Tìm kiếm" của design: ô tìm + bộ lọc.
             item {
                 Column(
@@ -171,6 +178,7 @@ fun GamesScreen(onOpen: (Post) -> Unit, focusSearch: Boolean = false, vm: FeedVi
                     FeedOff {
                         AppGraph.setFeedEnabled(true)
                         feedOn = true
+                        askNotifications()
                         vm.load(reset = true)
                     }
                 }

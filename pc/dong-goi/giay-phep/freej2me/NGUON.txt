@@ -1,0 +1,12 @@
+FreeJ2ME-Plus 1.53 (trình chạy game Java cho điện thoại, tệp java/freej2me.jar)
+Giấy phép: GPLv3 trở lên, toàn văn trong LICENSE
+Mã nguồn đúng bản đang dùng: https://github.com/TASEmulators/freej2me-plus/tree/52b25f75824d247c23e352625be45157bfe87620
+AowVN dựng lại từ mã nguồn đó và có sửa: từng dòng đã sửa ghi trong SUA-DOI.txt.
+Cách dựng: https://github.com/aowvn-10diem/aowvn-monika/blob/main/pc/dong-goi/dung-freej2me.py
+
+Phần mã của người khác nằm trong trình chạy:
+- ObjectWeb ASM (org/objectweb/asm): BSD 3 điều khoản. Copyright (c) 2000-2011 INRIA, France Telecom. Toàn văn ở đầu tệp LICENSE.
+- JLayer (javazoom/jl): GNU Library GPL 2 trở lên, toàn văn trong ../thu-vien/LGPL-2.0.txt. Copyright (C) 1993, 1994 Tobias Bading;
+  JavaZOOM và các tác giả ghi ở đầu từng tệp nguồn.
+- Mascot Capsule v3 (com/mascotcapsule/micro3d/v3): MIT, toàn văn trong MascotCapsule-MIT.txt.
+- com/vodafone/v10/system/media: hai tệp ResourceOperator và ResourceOperatorManager theo Apache-2.0. Copyright 2020 Yury Kharchenko, toàn văn trong ../Apache-2.0.txt.

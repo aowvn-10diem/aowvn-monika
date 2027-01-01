@@ -3,7 +3,11 @@ on:
   pull_request:
     paths: ['scripts/ci-renpy-pack.sh', 'scripts/ci-renpy-menu.sh', 'scripts/*renpy-bytecode*', 'scripts/*renpy8-config*', '.github/workflows/check-renpy-pack.yml', 'tools/pack-check/**']
 permissions: {contents: read}
-concurrency: {group: 'v45-${{ github.ref }}', cancel-in-progress: true}
+# Head mới của PR hủy lượt cũ. Lượt ngoài PR (main, chạy tay, lịch) có nhóm riêng nên không bao giờ bị hủy:
+# phát hành cần xanh đúng SHA.
+concurrency:
+  group: v45-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   pack:
     runs-on: ubuntu-latest
@@ -16,7 +20,7 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-java@v6
         with: {distribution: temurin, java-version: 17}
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb >/dev/null
       - run: python3 scripts/test-renpy-bytecode-layout.py
       - run: python3 scripts/test-renpy8-config.py
@@ -53,16 +57,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: v45-renpy8-arm64-v8a
           path: ${{ runner.temp }}/v45-engine
       - uses: actions/setup-java@v6
-        with: {distribution: temurin, java-version: 17}
-      - uses: gradle/actions/setup-gradle@v6
+        with: {distribution: temurin, java-version: "21\n17"}
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
       - name: Units on production config, debug APK stays on runner
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;22.1.7171670' 'cmake;3.22.1' > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;22.1.7171670' 'ndk;27.2.12479018' 'cmake;3.22.1' > /dev/null
           ./gradlew testDebugUnitTest assembleDebug --console=plain
       - name: Enable KVM
         run: |

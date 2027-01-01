@@ -40,20 +40,32 @@ class GameLibrary(
 ) {
 
     /** Danh sách lần quét gần nhất: mở tab Thư viện hiện ngay, không chớp màn "Chưa có game". */
-    @Volatile var cached: List<Game>? = null
-        private set
+    val cached: List<Game>? get() = shown.value
+
+    private val shown = ShownList(Game::key) { g -> info?.apply(g) ?: g }
 
     @Volatile var cachedDocuments: List<LibraryDocument> = emptyList()
         private set
 
     val scanner = DeviceScanner(context)
 
-    fun list(): List<Game> {
-        val internal = internalContents()
-        cachedDocuments = internal.documents
-        return (internal.games + externalGames()).map { g -> info?.apply(g) ?: g }
-            .also { cached = it; prefetchFor(it) }
-    }
+    /** Quét lại từ đĩa: đọc từng thư mục game, tốn công khi thư viện lớn. */
+    fun list(): List<Game> = shown.scan(
+        work = { internalContents() to externalGames() },
+        items = { (internal, external) -> internal.games + external },
+        published = { (internal, _) -> cachedDocuments = internal.documents },
+    ).also { prefetchFor(it) }
+
+    private val shared = SharedRun(::list)
+
+    /**
+     * Như [list] nhưng dùng chung lượt quét đang chạy. Dành cho lúc mở app (Trang chủ, Thư viện, màn chào, quét sẵn cùng hỏi
+     * một lúc). Vừa thêm hay đổi game thì gọi [list], vì lượt đang chạy có thể đã đi qua thư mục đó.
+     */
+    fun listShared(): List<Game> = shared.get()
+
+    /** Vừa tra thêm được tên/ảnh ([GameInfoResolver.updated]): gắn vào danh sách đã có, không đọc lại đĩa. Null = chưa quét lần nào. */
+    fun refreshInfo(): List<Game>? = shown.redecorate()
 
     private val prefetched = HashSet<String>()
 
@@ -90,7 +102,8 @@ class GameLibrary(
     }.getOrDefault(emptyList())
 
     private fun internalContents(): LibraryContents = partitionLibrary(
-        GameStorage.games(context).listFiles().orEmpty()
+        // Cả thư mục riêng khi đang dùng Tải xuống (Android 10 trở xuống, cấp quyền ghi sau khi đã thêm game).
+        GameStorage.gameDirs(context).flatMap { it.listFiles().orEmpty().asList() }
             .filter { it.isDirectory }
             .sortedByDescending { it.lastModified() }
             // 1 thư mục lỗi không được làm hỏng cả thư viện (và không bao giờ làm app crash).
@@ -121,7 +134,7 @@ class GameLibrary(
     ): GameDeleteOutcome {
         if (game.external) {
             scanner.hide(game.key)
-            cached = cached?.filterNot { it.key == game.key }
+            shown.remove(game.key)
             return GameDeleteOutcome(
                 deleted = true, backup = null,
                 message = "Đã ẩn \"${game.name}\" khỏi Thư viện. Tệp game trong máy và save không bị xoá.",
@@ -129,8 +142,8 @@ class GameLibrary(
         }
         // Chỉ xoá thư mục game ngay dưới kho Monika; thư mục lạ/ngoài kho thì app không đụng.
         val managed = runCatching {
-            val kho = GameStorage.games(context).canonicalFile
-            game.dir.canonicalFile.parentFile == kho
+            val parent = game.dir.canonicalFile.parentFile
+            GameStorage.gameDirs(context).any { it.canonicalFile == parent }
         }.onFailure { Diagnostics.recordHandled(context, "thu-vien", "xoá game: kiểm tra thư mục trong kho", it) }
             .getOrDefault(false)
         if (!managed) {
@@ -160,7 +173,7 @@ class GameLibrary(
             )
         }
         val ok = game.dir.deleteRecursively() || !game.dir.exists()
-        cached = cached?.filterNot { it.key == game.key && ok }
+        if (ok) shown.remove(game.key)
         val kept = saved.file?.let {
             "Bản sao lưu thư mục game: ${it.absolutePath}" +
                 (if (saved.notes.isEmpty()) "" else "\nGhi chú: " + saved.notes.joinToString(" "))

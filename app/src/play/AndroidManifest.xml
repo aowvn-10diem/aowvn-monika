@@ -4,18 +4,37 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- V212: bản Play không chạy dịch vụ nền dataSync. Ba worker dùng nó (ImportWorker, CorePrefetchWorker,
+         PackWorker) chỉ được xếp từ lượt tải của bản GitHub hoặc khi catalog có link gói (catalog Play để trống),
+         nên bản Play không khai quyền và loại dịch vụ, khỏi phải khai báo dịch vụ nền trên Play Console.
+         ImportWorker và CorePrefetchWorker ở bản Play không vào chế độ nền trước (library/WorkerForeground.kt);
+         muốn chạy nền trước thì phải khai lại cả quyền lẫn foregroundServiceType. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" tools:node="remove" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" tools:node="remove" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" tools:node="remove" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" tools:node="remove" />
+    <!-- [A65] :j2me (JL-Mod) kéo micro, vị trí và Bluetooth vào manifest chung cho JSR-135/179/82;
+         bản Play không dùng các API đó nên gỡ khỏi APK, bản GitHub giữ nguyên. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.BLUETOOTH" tools:node="remove" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" tools:node="remove" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" tools:node="remove" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" tools:node="remove" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" tools:node="remove" />
+    <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" tools:node="remove" />
     <uses-feature android:glEsVersion="0x00030000" android:required="false" />
-    <application android:name=".MonikaApp" android:allowBackup="true" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:label="@string/app_name" android:supportsRtl="true" android:theme="@style/Theme.Monika" tools:targetApi="35">
+    <!-- V152 (targetSdk 36): Android 16 bỏ khoá xoay/tỉ lệ ở màn ≥600dp, có miễn trừ cho app khai
+         `appCategory="game"`. Giữ khai báo này (khớp bản github) để activity chơi game còn được tôn
+         trọng `screenOrientation` trên tablet. -->
+    <application android:name=".MonikaApp" android:allowBackup="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:label="@string/app_name" android:supportsRtl="true" android:theme="@style/Theme.Monika" android:appCategory="game" android:enableOnBackInvokedCallback="true" tools:targetApi="36">
         <activity android:name="ru.playsoftware.j2meloader.MainActivity" android:exported="false" tools:node="merge" tools:replace="android:exported" />
         <activity android:name="ru.playsoftware.j2meloader.config.ConfigActivity" android:exported="false" tools:node="merge" tools:replace="android:exported" />
         <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="ocr,ocr_japanese" />
-        <activity android:name=".ui.MainActivity" android:theme="@style/Theme.Monika.Starting" android:exported="true" android:launchMode="singleTop">
+        <activity android:name=".ui.MainActivity" android:theme="@style/Theme.Monika.Starting" android:exported="true" android:launchMode="singleTop" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -38,27 +57,38 @@
                 <data android:mimeType="application/x-shockwave-flash" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
-        </activity>
-        <activity android:name=".runner.RetroActivity" android:process=":game" android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|smallestScreenSize" android:screenOrientation="fullUser" android:theme="@style/Theme.Monika.Fullscreen" />
-        <activity android:name=".runner.EnginePrepActivity" android:exported="false" android:theme="@style/Theme.Monika.Fullscreen" />
-        <activity android:name=".notify.NotificationOpenActivity" android:exported="false" android:noHistory="true" android:theme="@android:style/Theme.NoDisplay" />
-        <activity android:name=".runner.RgssGameActivity" android:process=":game" android:taskAffinity="com.aow.monika.rgss" android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|smallestScreenSize|density|uiMode|layoutDirection" android:screenOrientation="sensorLandscape" android:windowSoftInputMode="adjustPan" android:exported="false" android:theme="@style/Theme.Monika.Fullscreen" />
-        <activity android:name=".runner.RenpyGameActivity" android:process=":game" android:taskAffinity="com.aow.monika.renpy" android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|smallestScreenSize|density|uiMode|layoutDirection" android:screenOrientation="sensorLandscape" android:windowSoftInputMode="adjustPan" android:exported="false" android:theme="@style/Theme.Monika.Fullscreen" />
-        <activity android:name=".runner.KirikiriGameActivity" android:process=":game" android:taskAffinity="com.aow.monika.kirikiri" android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|smallestScreenSize" android:screenOrientation="sensorLandscape" android:windowSoftInputMode="adjustPan" android:exported="false" android:theme="@style/Theme.Monika.Fullscreen" />
-        <activity android:name=".azahar.AzaharActivity" android:process=":game" android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|smallestScreenSize" android:screenOrientation="fullUser" android:theme="@style/Theme.Monika.Fullscreen" />
-        <activity android:name=".azahar.AzaharInstallActivity" android:process=":game" android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|smallestScreenSize" android:theme="@style/Theme.Monika.Fullscreen" />
-        <activity android:name=".runner.WebGameActivity" android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|smallestScreenSize" android:screenOrientation="fullUser" android:hardwareAccelerated="true" android:theme="@style/Theme.Monika.Fullscreen" />
-        <activity android:name=".CrashActivity" android:process=":crash" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity android:name=".account.AuthCallbackActivity" android:exported="true" android:launchMode="singleTask" android:noHistory="true" android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <!-- Ghép bản Việt hóa: gói .monikapatch (đuôi tệp là đường chính; mimetype riêng cho trình duyệt/quản lý tệp). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="aowmonika" android:host="login" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/x-monikapatch" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="*/*" />
+                <data android:host="*" />
+                <data android:pathPattern=".*\\.monikapatch" />
             </intent-filter>
         </activity>
-        <receiver android:name=".pack.PackChoiceReceiver" android:exported="false" />
-        <service android:name="androidx.work.impl.foreground.SystemForegroundService" android:foregroundServiceType="dataSync" tools:node="merge" />
+        <activity android:name=".runner.RetroActivity" android:process=":game" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|layoutDirection|keyboard|keyboardHidden|navigation" android:screenOrientation="fullUser" android:theme="@style/Theme.Monika.Fullscreen" />
+        <!-- V212 PR 2b: hộp thoại "đồng ý tải" của Google Play khi cài module lõi tải khi cần. -->
+        <activity android:name=".runner.CoreModuleConfirmActivity" android:exported="false" android:excludeFromRecents="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity android:name=".runner.EnginePrepActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|layoutDirection|keyboard|keyboardHidden|navigation" android:theme="@style/Theme.Monika.Fullscreen" />
+        <activity android:name=".notify.NotificationOpenActivity" android:exported="false" android:noHistory="true" android:theme="@android:style/Theme.NoDisplay" />
+        <activity android:name=".runner.RgssGameActivity" android:enableOnBackInvokedCallback="false" android:process=":game" android:taskAffinity="com.aow.monika.rgss" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|layoutDirection|keyboard|keyboardHidden|navigation" android:screenOrientation="sensorLandscape" android:windowSoftInputMode="adjustPan" android:exported="false" android:theme="@style/Theme.Monika.Fullscreen" />
+        <activity android:name=".runner.RenpyGameActivity" android:enableOnBackInvokedCallback="false" android:process=":game" android:taskAffinity="com.aow.monika.renpy" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|layoutDirection|keyboard|keyboardHidden|navigation" android:screenOrientation="sensorLandscape" android:windowSoftInputMode="adjustPan" android:exported="false" android:theme="@style/Theme.Monika.Fullscreen" />
+        <activity android:name=".runner.KirikiriGameActivity" android:enableOnBackInvokedCallback="false" android:process=":game" android:taskAffinity="com.aow.monika.kirikiri" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|layoutDirection|keyboard|keyboardHidden|navigation" android:screenOrientation="sensorLandscape" android:windowSoftInputMode="adjustPan" android:exported="false" android:theme="@style/Theme.Monika.Fullscreen" />
+        <activity android:name=".azahar.AzaharActivity" android:process=":game" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|layoutDirection|keyboard|keyboardHidden|navigation" android:screenOrientation="fullUser" android:theme="@style/Theme.Monika.Fullscreen" />
+        <activity android:name=".azahar.AzaharInstallActivity" android:process=":game" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|layoutDirection|keyboard|keyboardHidden|navigation" android:theme="@style/Theme.Monika.Fullscreen" />
+        <activity android:name=".runner.WebGameActivity" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|layoutDirection|keyboard|keyboardHidden|navigation" android:screenOrientation="fullUser" android:hardwareAccelerated="true" android:theme="@style/Theme.Monika.Fullscreen" />
+        <activity android:name=".CrashActivity" android:process=":crash" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- V212: bản Play tắt đăng nhập ([A65]) nên không khai AuthCallbackActivity (scheme đăng nhập web):
+             không còn activity exported mở được từ trình duyệt mà không dùng tới. Bản GitHub giữ nguyên. -->
         <service android:name=".runner.GameWarmService" android:process=":game" android:exported="false" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />

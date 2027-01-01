@@ -23,7 +23,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Chạy đủ 10 test N04, báo lỗi sau khi chạy hết
+      - name: Chạy đủ 11 test N04, báo lỗi sau khi chạy hết
         run: |
           python3 - <<'PY'
           import subprocess
@@ -41,6 +41,7 @@ jobs:
               'test-r3ds-evidence.py',
               'test-real-games.py',
               'test-crash-insight.py',
+              'test-quet-luat-don.py',
           )
           failed = []
           for case in cases:
@@ -58,9 +59,24 @@ jobs:
         run: python3 scripts/test-truoc-khi-push.py
       - name: Kiểm lock và recipe dựng lõi từ nguồn (V198, offline)
         run: python3 scripts/test-prepare-core-build.py
-      - name: Kiểm snapshot PPSSPP bằng dữ liệu giả, không đăng (V198)
-        run: python3 scripts/test-ppsspp-snapshot.py
+      - name: Kiểm chuẩn bị lõi và Ruffle cho AAB bản Play bằng dữ liệu giả (V212, offline)
+        run: python3 scripts/test-play-bundle.py
+      - name: Kiểm snapshot PPSSPP/Citra bằng dữ liệu giả, không đăng (V198, #783)
+        run: python3 scripts/test-source-snapshot.py
+      - name: Kiểm phần chấm điểm Citra trên máy ảo (#783, offline)
+        run: python3 scripts/test-citra-emulator.py
       - name: Kiểm tin sáng Telegram bằng dữ liệu giả (V177, offline)
         run: python3 scripts/test-telegram-tom-tat.py
+      - name: Kiểm tạo Monika Pack bằng APK và gói giả (G4b, offline)
+        run: python3 scripts/test-build-pack.py
+      - name: Kiểm dữ liệu trang ghép bằng gói giả (offline)
+        run: python3 scripts/test-tao-trang-ghep.py
+      - name: Kiểm ký gói Việt hóa bằng khóa dùng một lần (offline)
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check \
+            --require-hashes --only-binary=:all: -r scripts/requirements-config-sign.txt
+          python3 scripts/test-sign-pack.py
+      - name: Cài PyYAML cho kiểm bảo mật workflow
+        run: python3 -m pip install --quiet --disable-pip-version-check pyyaml
       - name: Kiểm bảo mật tĩnh toàn bộ workflow (A85, offline)
         run: python3 scripts/test-workflow-security.py

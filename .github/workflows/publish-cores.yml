@@ -40,7 +40,7 @@ jobs:
     if: github.repository == 'aowvn-10diem/aowvn-monika' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: {name: core-snapshot, path: snapshot}
       - name: Tạo release mới chỉ trong repo packs (ngoại lệ SOL-007 A)
         env:

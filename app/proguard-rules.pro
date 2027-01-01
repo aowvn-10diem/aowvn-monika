@@ -19,7 +19,11 @@
 -keep class net.sf.sevenzipjbinding.** { *; }
 
 # Báo lỗi game (kotlinx.serialization) + thông tin game tự nhận diện
--keep class vn.aow.monika.diag.** { *; }
+# A78-3: chỉ giữ các lớp @Serializable cần cho JSON, không giữ cả package để R8 đổi tên hàm kiểm chứng thư.
+-keep class vn.aow.monika.diag.Diagnostics$Report* { *; }
+-keep class vn.aow.monika.diag.Diagnostics$Session* { *; }
+-keep class vn.aow.monika.diag.Diagnostics$DeathSnapshot* { *; }
+-keep class vn.aow.monika.diag.Diagnostics$ReportImage* { *; }
 -keep class vn.aow.monika.library.GameInfoResolver* { *; }
 
 # Engine 3DS nhúng (Azahar): thư viện native gọi ngược lớp Kotlin theo tên/chữ ký
@@ -56,3 +60,11 @@
 -keepclassmembers class * implements com.swordfish.libretrodroid.LibretroDroid$StartupListener {
     public void onStage(java.lang.String);
 }
+
+# V212 PR 2b: Play Feature Delivery (chỉ bản Play) — SplitCompat dùng reflection để nạp module lõi vừa cài.
+# Thư viện có luật đi kèm; giữ thêm hai gói này cho chắc. Bản GitHub không có các lớp này nên luật không ảnh hưởng.
+-keep class com.google.android.play.core.splitcompat.** { *; }
+-keep class com.google.android.play.core.splitinstall.** { *; }
+
+# Cầu nối WebView (xuất/nhập save game web): JS gọi các hàm này theo tên.
+-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }

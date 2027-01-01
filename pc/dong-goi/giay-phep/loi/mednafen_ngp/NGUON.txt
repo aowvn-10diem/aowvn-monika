@@ -1,0 +1,4 @@
+Beetle NeoPop (Neo Geo Pocket)
+Giấy phép: GPL-2.0
+Mã nguồn: https://github.com/libretro/beetle-ngp-libretro/tree/139fe34c8dfc5585d6ee1793a7902bca79d544de
+Bản dựng gốc của libretro, không chỉnh sửa: https://buildbot.libretro.com/stable/1.22.2/windows/x86_64/RetroArch_cores.7z

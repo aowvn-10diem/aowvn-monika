@@ -56,7 +56,7 @@ private fun ForceUpdateScreen(app: AppInfo, apkDownloadAllowed: Boolean, onDownl
             verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Illustration(R.drawable.fluent3d_joystick, Modifier.size(96.dp))
+            Illustration(R.drawable.monika_logo, Modifier.size(96.dp))
             Text("Cần cập nhật", style = Monika.type.sectionTitle, color = c.text, textAlign = TextAlign.Center)
             Text(
                 if (app.latestVersionName.isNotBlank()) "Bản đang cài đã cũ. Cập nhật lên ${app.latestVersionName} để tiếp tục dùng Aow Monika."

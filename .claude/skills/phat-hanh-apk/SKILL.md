@@ -32,5 +32,6 @@ Bản release bật R8, build tách APK theo chip (arm64-v8a, armeabi-v7a, unive
 - Tăng `versionCode`, `versionName` trong `app/build.gradle.kts`; tăng `configVersion` nếu sửa `config/monika-config.json`. Muốn user thấy thẻ "Có bản mới": sửa khối `app` trong config (`latestVersionCode`, `latestVersionName`, `apkUrl`, `changelog`) — xem `docs/CAP-NHAT.md` mục A.7, B.
 - `./gradlew testDebugUnitTest` phải xanh trước khi build; đừng nối `test; commit && push` mà không kiểm mã thoát test.
 - Workflow `release.yml` có hai cửa chặn (V30): chặn khi thiếu cấu hình ký/tag sai, và chặn APK ký bằng chứng chỉ "Android Debug" rồi ghi SHA-256. Thử cửa chặn bằng dữ liệu giả: `python3 scripts/test-release-guards.py`.
+- [A110] Cổng tự động: preflight đòi versionCode tăng, `docs/CHANGELOG.md` có mục `## [vX.Y.Z]` có gạch đầu dòng, khối `app` trong config khớp bản chính thức mới nhất (gộp PR khối app trước khi cắt bản kế). Release đăng prerelease, `verify-release.yml` cài đè trên máy ảo API 30/34, xanh thì job `promote` tự đặt chính thức; `tat_tu_len=true` để giữ ở bản thử. Đỏ do máy ảo chập chờn: "Re-run failed jobs"; đỏ do lỗi app: sửa rồi cắt phiên bản mới. Chạy thử cổng trên bản đã có: dispatch "Verify release".
 - Chữ ký, `configVersion`, `modules.*` phải đúng chỗ — `ConfigTest` chặn.
 - Không đẩy tag/phát hành khi PM chưa báo; ghi CHANGELOG mỗi tag (việc của Luna).

@@ -21,24 +21,40 @@ data class GameMeta(
     companion object {
         private const val FILE = ".monika.json"
         private val json = Json { ignoreUnknownKeys = true }
+        // Dựng một lần: [cleanTitle] chạy cho hàng nghìn tên bài và tên ảnh bìa.
+        private val BRACKETS = Regex("""\[[^\]]*]""")
+        private val VIET_HOA = Regex("""(?i)vi\p{M}*e\p{M}*t\s*ho\p{M}*a\p{M}*""")
+        private val GAME_PREFIX = Regex("""(?i)^\s*(fan\s+)?game\s+""")
+        private val SPACES = Regex("""\s+""")
 
         fun fromJson(text: String?): GameMeta? = text?.let { runCatching { json.decodeFromString(serializer(), it) }.getOrNull() }
         /** Không đọc được (file do bản cài trước tạo, Android 11+ chặn) → null, không bao giờ ném lỗi. */
         fun read(dir: File): GameMeta? = runCatching { File(dir, FILE).takeIf { it.isFile }?.let { fromJson(it.readText()) } }.getOrNull()
-        fun write(dir: File, meta: GameMeta) = runCatching { File(dir, FILE).writeText(meta.toJson()) }
+
+        /**
+         * Giờ sửa của tệp này là mốc "lúc nhập" mà [StorageCleaner] dựa vào để nhận ra save, nên ghi lại nội dung
+         * (tải lại bài vào thư mục đã có) không được đẩy mốc: save ghi trước đó sẽ bị coi là tệp của game và bị dọn.
+         */
+        // diag: bỏ qua không ghi được thông tin bài thì game vẫn chơi được, chỉ thiếu ảnh bìa
+        fun write(dir: File, meta: GameMeta) = runCatching {
+            val file = File(dir, FILE)
+            val imported = file.lastModified()
+            file.writeText(meta.toJson())
+            if (imported > 0) file.setLastModified(imported)
+        }
 
         /** "[MỚI] Game Pokemon Fire Red Việt Hóa | GBA Android PC - ..." → "Pokemon Fire Red". */
         fun cleanTitle(title: String): String = java.text.Normalizer.normalize(title, java.text.Normalizer.Form.NFC)
             .substringBefore(" | ").substringBefore(" - ")
-            .replace(Regex("""\[[^\]]*]"""), "")
+            .replace(BRACKETS, "")
             // So khớp "Việt Hóa/Hoá" không phụ thuộc cách mã hóa dấu (dựng sẵn hay tổ hợp).
             .let { s ->
                 val nfd = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
-                val cut = Regex("""(?i)vi\p{M}*e\p{M}*t\s*ho\p{M}*a\p{M}*""").replace(nfd, "")
+                val cut = VIET_HOA.replace(nfd, "")
                 java.text.Normalizer.normalize(cut, java.text.Normalizer.Form.NFC)
             }
-            .replace(Regex("""(?i)^\s*(fan\s+)?game\s+"""), "")
-            .replace(Regex("""\s+"""), " ").trim()
+            .replace(GAME_PREFIX, "")
+            .replace(SPACES, " ").trim()
             .ifBlank { title }
 
         /** Ảnh bìa lớn hơn (Blogger cho đổi cỡ qua đường dẫn). */

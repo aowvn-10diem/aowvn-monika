@@ -1,0 +1,43 @@
+name: Promote release
+
+# V209 — Thăng cấp một bản phát hành ĐÃ CÓ từ prerelease thành bản chính thức.
+# Chỉ đổi đúng hai cờ của release: prerelease=false và make_latest=true.
+# KHÔNG build lại, KHÔNG tạo/xoá tag, KHÔNG thêm/xoá asset. Cổng nào sai → dừng, không sửa gì.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag cần thăng cấp, dạng vX.Y.Z (release phải đang là prerelease)"
+        required: true
+        type: string
+
+concurrency:
+  group: release-publication
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    # Chỉ main, chỉ chủ repo hoặc người có tên trong vars.RELEASE_PROMOTERS.
+    if: >-
+      github.repository == 'aowvn-10diem/aowvn-monika' &&
+      github.ref == 'refs/heads/main' &&
+      (github.actor == github.repository_owner ||
+      contains(format(',{0},', vars.RELEASE_PROMOTERS), format(',{0},', github.actor)))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Kiểm cổng rồi chỉ PATCH hai cờ — prerelease=false, make_latest=true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          ACTOR: ${{ github.actor }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          ALLOWED_PROMOTERS: ${{ vars.RELEASE_PROMOTERS }}
+        run: python3 scripts/promote-release.py

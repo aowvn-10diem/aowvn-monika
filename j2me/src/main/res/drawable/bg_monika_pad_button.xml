@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nút ẩn/hiện phím ảo: mặt nút 36dp nằm giữa vùng chạm 48dp. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/bg_monika_menu_button"
+    android:inset="6dp" />
