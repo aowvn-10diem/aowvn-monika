@@ -15,11 +15,10 @@ import tkinter as tk
 r=tk.Tk(); r.overrideredirect(True); r.geometry(f'{r.winfo_screenwidth()}x{r.winfo_screenheight()}+0+0'); r.configure(bg='#00ff00'); r.title('NEN'); r.mainloop()"""])
 time.sleep(2)
 cp=open("cp.txt").read()
-env=os.environ|{"LOCALAPPDATA":os.path.abspath("dl"),"SKIKO_RENDER_API":os.environ.get("RA","")}
-if not env["SKIKO_RENDER_API"]: env.pop("SKIKO_RENDER_API")
+env=os.environ|{"LOCALAPPDATA":os.path.abspath("dl")}
 t0=time.time()
 log=open("app.log","wb")
-p=subprocess.Popen(["java","-Dskiko.logging.enabled=true","-cp",cp,"vn.aow.monika.pc.MainKt"],env=env,stdout=log,stderr=log)
+p=subprocess.Popen(["java","-Dskiko.logging.enabled=true","-cp",cp,*(["-Dskiko.renderApi=DIRECT3D",".thu/D3d.java"] if os.environ.get("RA") else ["vn.aow.monika.pc.MainKt"])],env=env,stdout=log,stderr=log)
 u.FindWindowW.restype=W.HWND; u.FindWindowW.argtypes=[W.LPCWSTR,W.LPCWSTR]
 h=None
 while time.time()-t0<40:

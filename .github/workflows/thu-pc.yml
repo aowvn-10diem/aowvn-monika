@@ -3,7 +3,7 @@ on: {push: {branches: [claude/project-thread-dco5k1], paths: ['.thu/**', '.githu
 permissions: {contents: read}
 jobs:
   thu:
-    strategy: {fail-fast: false, matrix: {os: [windows-latest, windows-2022]}}
+    strategy: {fail-fast: false, matrix: {os: [windows-latest, windows-2022], ra: ['', d3d]}}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -16,4 +16,4 @@ jobs:
       - run: ./gradlew.bat -p pc -I ${{ github.workspace }}/.thu/cp.gradle inCp --console=plain -q
       - run: python -m pip install --quiet pillow==11.3.0
       - run: python .thu/thu.py
-        env: {PYTHONUTF8: '1'}
+        env: {PYTHONUTF8: '1', RA: '${{ matrix.ra }}'}

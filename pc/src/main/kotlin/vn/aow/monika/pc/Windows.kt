@@ -38,6 +38,13 @@ object Windows {
         return set(CAPTION_COLOR, colorRef(colors.surface))
     }
 
+    /** Cửa sổ đã tự vẽ góc bo thì Windows 11 đừng bo và kẻ viền thêm lần nữa. */
+    internal fun noSystemFrame(hwnd: Pointer) {
+        val call = setAttribute ?: return
+        for ((id, value) in listOf(33 to 1 /* không bo */, BORDER_COLOR to -2 /* không viền */))
+            runCatching { call.invokeInt(arrayOf(hwnd, id, IntByReference(value), 4)) }
+    }
+
     /** Windows xếp màu theo thứ tự xanh dương, xanh lá, đỏ. */
     internal fun colorRef(color: Color): Int {
         val argb = color.toArgb()

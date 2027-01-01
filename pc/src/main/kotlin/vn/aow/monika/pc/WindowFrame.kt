@@ -198,6 +198,7 @@ class WindowFrame private constructor(private val hwnd: Pointer) {
                 canvases(window).forEach { canvas ->
                     frame.subclass(Native.getComponentPointer(canvas)) { _, msg, _, l -> if (msg == WM_NCHITTEST && frame.hit(l) != HTCLIENT) HTTRANSPARENT else null }
                 }
+                Windows.noSystemFrame(hwnd)
                 U.SetWindowPos(hwnd, null, 0, 0, 0, 0, SWP_FRAMECHANGED)
                 frame
             }.onFailure { System.err.println("Không dựng được khung cửa sổ: $it") }.getOrNull()
