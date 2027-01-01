@@ -92,6 +92,9 @@ def wait(out: Path, wanted: str, seconds: int = 90, helpers: tuple[str, ...] = (
                 tap(n)
                 break
             label = n.get("text") or n.get("content-desc") or ""
+            if label == "Để sau":  # hộp "Cho Monika quét cả máy?": bài này chọn ROM bằng tay
+                tap(n)
+                break
             if label in helpers and label not in pressed:
                 pressed.add(label)
                 tap(n)

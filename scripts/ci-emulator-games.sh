@@ -316,6 +316,7 @@ else
       adb shell "for f in $RD/*.json; do echo \$f; grep -o '\"component\": *\"[^\"]*\"' \$f; done" 2>/dev/null | tr -d '\r' | paste -sd' ' | cut -c1-600 | sed 's/^/K10 các báo cáo hiện có: /' | tee -a "$OUT/games/summary.txt"
       if [ -z "$rep" ]; then
         [ -z "$diagrep" ] || adb shell "cat $diagrep" > "$OUT/games/k10-report-diag.json" 2>/dev/null
+        adb shell dumpsys activity exit-info "$PKG" | tr -d '\r' | head -60
         note "K10 FAIL không có báo cáo engine:rgss sau khi game tự gây SIGSEGV (báo cáo khác nếu có: games/k10-report-diag.json, chỉ để chẩn đoán)"; result=K10_FAIL
       else
         adb shell "cat $rep" > "$OUT/games/k10-report.json" 2>/dev/null
