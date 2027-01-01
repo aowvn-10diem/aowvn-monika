@@ -463,6 +463,7 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
             }
             if (AzaharExit.canEndSession(engine)) dir?.let { AzaharSession.end(app, it) }
             // Engine còn sống thì giữ khóa tới lúc tiến trình bị kill (hệ điều hành tự nhả).
+            // diag: bỏ qua lỗi nhả khóa save — engine đã dừng, hệ điều hành tự nhả khóa khi tiến trình đóng.
             if (AzaharExit.canEndSession(engine)) runCatching { lease?.close() }
             if (AzaharExit.shouldKillProcess(true, handoff)) android.os.Process.killProcess(android.os.Process.myPid())
         }, "AzaharExit").start()
