@@ -15,8 +15,6 @@
  *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <sys/system_properties.h>
-#include <cstdlib>
 #include <jni.h>
 
 #include <EGL/egl.h>
@@ -339,10 +337,6 @@ void LibretroDroid::create(
     audioEnabled = true;
     frameSpeed = 1;
 
-    char tam[92] = {0};
-    __system_property_get("debug.tam", tam);
-    if (tam[0]) setenv("PIXMAN_DISABLE", tam, 1);
-    LOGI("TAM pixman=%s", tam);
     core = std::make_unique<Core>(soFilePath);
 
     core->retro_set_video_refresh(&callback_hw_video_refresh);
@@ -685,16 +679,6 @@ void LibretroDroid::handleVideoRefresh(
     unsigned int height,
     size_t pitch
 ) {
-    static int dem = 0;
-    if (dem++ % 300 == 0) {
-        unsigned khac = 0, alpha = 0;
-        if (data) for (unsigned y = 0; y < height; y++) for (unsigned x = 0; x < width; x++) {
-            uint32_t p = *(const uint32_t*) ((const uint8_t*) data + y * pitch + x * 4);
-            if (p & 0xFFFFFF) khac++;
-            if (p >> 24) alpha++;
-        }
-        LOGI("TAM hinh %d %p %ux%u pitch=%zu khac-den=%u alpha=%u", dem, data, width, height, pitch, khac, alpha);
-    }
     if (video) {
         video->onNewFrame(data, width, height, pitch);
 
