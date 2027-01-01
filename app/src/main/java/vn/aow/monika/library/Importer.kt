@@ -73,10 +73,12 @@ object Importer {
         if (src.extension.equals("rar", true) && src.parentFile?.listFiles().orEmpty().any { MultiPart.parse(it.name)?.base == src.name.lowercase() }) {
             return importPart(context, src, MultiPart.Piece(src.name.lowercase(), 0), passwords, progress)
         }
-        val archive = ArchiveExtractor.isArchive(src)
-        val dir = gameDirFor(context, src.name, archive)
+        val jar = MisnamedJar.jarName(src)
+        val name = jar ?: src.name
+        val archive = jar == null && ArchiveExtractor.isArchive(src)
+        val dir = gameDirFor(context, name, archive)
         if (!archive) {
-            val dest = File(dir, src.name)
+            val dest = File(dir, name)
             // Tệp thường (không phải file nén): chép thẳng vào thư mục game. Trước đây nhánh này không có báo cáo
             // nên tệp không chép được (hết dung lượng, quyền, tệp nguồn biến mất) chỉ hiện lỗi chung chung.
             vn.aow.monika.diag.Diagnostics.op(context, vn.aow.monika.diag.Diagnostics.Op.IMPORT, src.name) {
@@ -176,7 +178,9 @@ object Importer {
             copyUri(context, uri, tmp, name)
             return importFile(context, tmp, deleteSource = true, passwords = passwords, progress = progress)
         }
-        val dir = gameDirFor(context, name, ArchiveExtractor.isArchiveName(name))
+        // `Game.jar.zip`: chưa đọc được nội dung nên chỉ bỏ đuôi thừa khỏi tên thư mục; chép xong mới biết có phải game Java.
+        val folder = if (name.endsWith(".jar.zip", ignoreCase = true)) name.dropLast(4) else name
+        val dir = gameDirFor(context, folder, ArchiveExtractor.isArchiveName(name))
         val tmp = File(dir, name)
         try {
             copyUri(context, uri, tmp, name)
@@ -217,6 +221,15 @@ object Importer {
     private fun extractInPlaceLocked(dir: File, passwords: List<String>, progress: ExtractProgress?, context: Context?): ImportResult {
         val archive = dir.listFiles().orEmpty().firstOrNull { it.isFile && ArchiveExtractor.isArchive(it) }
             ?: return ImportResult(dir, "Không tìm thấy file nén trong thư mục game.")
+        // Game Java bị đổi đuôi: chỉ trả lại tên đúng, không bao giờ giải nén ra.
+        MisnamedJar.jarName(archive)?.let { jar ->
+            val dest = File(dir, jar)
+            return when {
+                dest.exists() -> ImportResult(dir, "Game này đã có sẵn tệp \"$jar\" nên không cần giải nén. Hãy mở game để chơi.")
+                archive.renameTo(dest) -> ImportResult(dir)
+                else -> failed(dir, IOException("Không đổi được tên \"${archive.name}\" thành \"$jar\""))
+            }
+        }
         val work = File(dir, ".dang-giai-nen").apply { deleteRecursively() }
         val error = extractOp(context, archive.name) { stage ->
             stage.at("tao-thu-muc-tam")

@@ -2,6 +2,7 @@ package vn.aow.monika.cheats
 
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.LibretroDroid
+import com.swordfish.libretrodroid.Variable
 
 /**
  * Áp mã cheat vào lõi libretro qua retro_cheat_set (lõi nào hỗ trợ thì có tác dụng, không thì bỏ qua êm).
@@ -20,6 +21,9 @@ import com.swordfish.libretrodroid.LibretroDroid
  * PPSSPP ([ppsspp]) giữ mã trong một tệp: **mỗi** `retro_cheat_set` đọc, ghi rồi phân tích lại cả tệp (nghìn mã là
  * nghìn lượt đọc ghi trên GLThread → treo, #956). Bản đang dùng (`9366aa7`) còn chèn thêm một mục đầu tệp ở mỗi lần
  * ghi nên index bị lệch, mã sau đè mã trước. Vì vậy xóa hết rồi gửi mọi mã đang bật gộp thành **một** mã.
+ * `retro_cheat_set` chỉ chạy mã đúng một lần; lõi chạy lại đều đặn khi tùy chọn `ppsspp_cheats` bật (mặc định tắt).
+ * App bật tùy chọn đó qua [setOption] chỉ khi có mã đang bật: lõi giữ tệp mã giữa các lần chơi, bật sẵn từ config thì
+ * mã cũ vẫn chạy ở chế độ thành tựu hardcore, lúc app cố ý không áp mã.
  */
 class LibretroCheats(
     private val post: (Runnable) -> Unit,
@@ -28,7 +32,11 @@ class LibretroCheats(
     private val ppsspp: Boolean = false,
     private val reset: () -> Unit = {},
     private val onTooLong: (count: Int) -> Unit = {},
+    private val setOption: (key: String, value: String) -> Unit = { _, _ -> },
 ) : CheatBackend {
+    /** Đã bật `ppsspp_cheats` trong phiên này. Chỉ gửi khi đổi: mỗi lần đổi tùy chọn lõi phải đọc lại mọi tùy chọn. */
+    private var ppssppOn = false
+
     constructor(coreId: String, view: () -> GLRetroView?, onTooLong: (Int) -> Unit) : this(
         post = { view()?.queueEvent(it) },
         set = { index, enabled, code -> view()?.setCheat(index, enabled, code, useEmulationThread = false) },
@@ -36,6 +44,7 @@ class LibretroCheats(
         ppsspp = coreId == "ppsspp",
         reset = { if (view() != null) LibretroDroid.resetCheat() },
         onTooLong = onTooLong,
+        setOption = { key, value -> view()?.updateVariables(Variable(key, value)) },
     )
 
     override fun apply(previous: List<CheatEntry>, list: List<CheatEntry>) {
@@ -75,6 +84,12 @@ class LibretroCheats(
             // diag: bỏ qua — như trên.
             if (code.isNotEmpty()) runCatching { set(0, true, code) }
         })
+        // Sau lệnh gửi mã: lõi bật lên là đọc ngay danh sách mới.
+        val on = code.isNotEmpty()
+        if (on != ppssppOn) {
+            ppssppOn = on
+            setOption(PPSSPP_OPTION, if (on) "enabled" else "disabled")
+        }
     }
 
     /**
@@ -85,6 +100,7 @@ class LibretroCheats(
         code.split('+', ' ', '\t', '\r', '\n').filter { it.length > 2 }.let { it.dropLast(it.size % 2) }
 
     private companion object {
+        const val PPSSPP_OPTION = "ppsspp_cheats"
         /** Đúng tập ký tự DeSmuME giữ lại (`CHEATS::XXCodeFromString`), phần khác nó tự bỏ. */
         const val DESMUME_CHARS = "Oo0123456789ABCDEFabcdef"
         /** `char ds_code[1024]` trong `retro_cheat_set`, trừ byte kết thúc chuỗi. */
