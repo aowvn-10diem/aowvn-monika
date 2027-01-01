@@ -154,4 +154,59 @@ class DownloadGuardTest {
         guard.intercept(chain)
         org.junit.Assert.assertEquals("github.com", chain.proceeded?.host)
     }
+
+    // ---- A85-C06: cổng tải gói /pack/ → R2 ----
+
+    private val r2 = "0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com"
+    private val gate = "https://api.monika.aow.vn/pack/core-gb.zip"
+    private val signed = "https://$r2/monika-packs/core-gb.zip?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=deadbeef"
+    private val appGuard get() = AppGraph.downloadHttp.networkInterceptors.filterIsInstance<DownloadGuard>().single()
+
+    @Test fun congPackChuyenHuongSangR2CoChuKyThiDuocTai() {
+        val hash = "c".repeat(64)
+        val json = """{"configVersion":1,"modules":{"x":{"version":"1","url":"$gate","sha256":"$hash"}}}"""
+        val origin = vn.aow.monika.config.ConfigValidation.parse(json, 0).modules.getValue("x").url
+        for ((target, from) in listOf(origin to origin, signed to origin, signed to origin)) {
+            // Hop R2 lặp lại hai lần: OkHttp gửi lại cùng request khi kết nối rớt, không được tính là hop mới.
+            val chain = FakeChain(target, origin = from)
+            assertNotNull(target, appGuard.intercept(chain))
+            assertNotNull(target, chain.proceeded)
+        }
+    }
+
+    @Test fun r2ChiNhanTuCongPackVaPhaiCoChuKy() {
+        for ((target, from) in listOf(
+            signed to signed,
+            signed to "https://github.com/aowvn-10diem/aowvn-monika-packs/releases/download/v1/x.zip",
+            signed to "https://monika.aow.vn/config.json",
+            signed to "https://api.monika.aow.vn/report",
+            signed to "http://api.monika.aow.vn/pack/core-gb.zip",
+            signed to "https://api.monika.aow.vn:8443/pack/core-gb.zip",
+            signed.replace("https://", "http://") to gate,
+            signed.replace(r2, "$r2:8443") to gate,
+            signed.replace(r2, "$r2.evil.com") to gate,
+            signed.replace(r2, "$r2@evil.com") to gate,
+            signed.replace(r2, r2.drop(1)) to gate,
+            signed.replace(r2, "a$r2") to gate,
+            signed.replace("/monika-packs/", "/kho-khac/") to gate,
+            signed.replace("/monika-packs/", "/monika-packs/%2e%2e/kho-khac/") to gate,
+            signed.replace("=deadbeef", "=") to gate,
+            "https://$r2/monika-packs/core-gb.zip" to gate,
+            "https://api.monika.aow.vn/report" to gate,
+            "https://release-assets.githubusercontent.com/github-production-release-asset/1/x.zip" to gate,
+        )) {
+            val chain = FakeChain(target, origin = from)
+            assertTrue("$from -> $target", runCatching { appGuard.intercept(chain) }.exceptionOrNull() is IOException)
+            assertNull("$from -> $target", chain.proceeded)
+        }
+    }
+
+    @Test fun configKhongTroThangVaoR2HayNgoaiCongPack() {
+        assertFalse(vn.aow.monika.config.isAllowedDownloadHost(r2))
+        val hash = "d".repeat(64)
+        for (bad in listOf(signed, "https://api.monika.aow.vn/report", "https://api.monika.aow.vn/reports/x.zip")) {
+            val json = """{"configVersion":1,"modules":{"x":{"version":"1","url":"$bad","sha256":"$hash"}}}"""
+            assertTrue(bad, runCatching { vn.aow.monika.config.ConfigValidation.parse(json, 0) }.exceptionOrNull() is IllegalArgumentException)
+        }
+    }
 }

@@ -1,6 +1,7 @@
 package vn.aow.monika.config
 
 import kotlinx.serialization.Serializable
+import okhttp3.HttpUrl
 import vn.aow.monika.BuildConfig
 
 /**
@@ -17,12 +18,35 @@ val ALLOWED_DOWNLOAD_HOSTS: Set<String> = setOf(
     "buildbot.libretro.com",            // lõi libretro nightly (đường tải cũ)
     "cdn.jsdelivr.net",                 // script web player (ruffle)
     "monika.aow.vn",                    // CDN/trang chính thức
+    "api.monika.aow.vn",                // A85-C06: cổng tải gói `/pack/<tên>` của Worker
     "aow.vn",                           // link mời cài app/plugin (externalApps, plugins)
     "www.aow.vn",
 ) + BuildConfig.EXTRA_DOWNLOAD_HOSTS
     .split(',', ';')
     .map { it.trim().lowercase() }
     .filter { it.isNotEmpty() }
+
+/** A85-C06: miền của Worker cấp URL tải gói có hạn dùng ngắn (`GET /pack/<tên>` → 302 sang R2). */
+internal const val PACK_GATE_HOST = "api.monika.aow.vn"
+private const val PACK_GATE_PREFIX = "/pack/"
+
+/** Endpoint S3 của Cloudflare R2: mã tài khoản 32 ký tự hex. */
+private val PACK_STORAGE_HOST = Regex("[0-9a-f]{32}\\.r2\\.cloudflarestorage\\.com")
+private const val PACK_STORAGE_PREFIX = "/monika-packs/"
+
+/**
+ * A85-C06: kho gói trên R2. Host này **không** nằm trong [ALLOWED_DOWNLOAD_HOSTS] nên config, bản vá và
+ * DownloadManager không trỏ thẳng vào được; chỉ [isPackGateRedirect] mở cho hop sau cổng `/pack/`.
+ */
+internal fun isPackStorageHost(host: String): Boolean = PACK_STORAGE_HOST.matches(host)
+
+/** Hop [target] (kho gói R2) chỉ hợp lệ khi cả chuỗi bắt đầu từ cổng `/pack/` và URL có chữ ký SigV4. */
+internal fun isPackGateRedirect(origin: HttpUrl, target: HttpUrl): Boolean =
+    origin.isHttps && origin.host == PACK_GATE_HOST && origin.port == 443 &&
+        origin.encodedPath.startsWith(PACK_GATE_PREFIX) &&
+        target.isHttps && isPackStorageHost(target.host) && target.port == 443 &&
+        target.encodedPath.startsWith(PACK_STORAGE_PREFIX) &&
+        !target.queryParameter("X-Amz-Signature").isNullOrBlank()
 
 /** [host] đã hạ chữ thường trước khi truyền vào. */
 internal fun isAllowedDownloadHost(host: String): Boolean = host in ALLOWED_DOWNLOAD_HOSTS
@@ -40,6 +64,8 @@ val REQUIRED_DOWNLOAD_PATH_PREFIXES: Map<String, String> = mapOf(
     "codeload.github.com" to "/aowvn-10diem/",
     // Script web player (ruffle): chỉ đúng gói đã chốt, không nhận gói khác trên cùng CDN.
     "cdn.jsdelivr.net" to "/npm/@ruffle-rs/ruffle",
+    // Cùng miền còn có API khác của Worker (báo cáo lỗi…): tải gói chỉ đi qua cổng.
+    "api.monika.aow.vn" to "/pack/",
 )
 
 /**

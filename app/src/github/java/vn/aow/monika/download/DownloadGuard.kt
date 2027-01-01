@@ -4,6 +4,8 @@ import okhttp3.Interceptor
 import okhttp3.Response
 import java.io.IOException
 import vn.aow.monika.config.isAllowedDownloadPath
+import vn.aow.monika.config.isPackGateRedirect
+import vn.aow.monika.config.isPackStorageHost
 import vn.aow.monika.config.isRedirectOnlyDownloadHost
 
 /**
@@ -24,6 +26,13 @@ class DownloadGuard(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val url = chain.request().url
+        // A85-C06: kho gói R2 chỉ mở cho hop sau cổng `/pack/`, không bao giờ cho URL gốc hay luồng người dùng.
+        if (enforceArtifactPaths && isPackStorageHost(url.host)) {
+            if (!isPackGateRedirect(chain.call().request().url, url)) {
+                throw IOException("Chặn tải: kho gói chỉ nhận chuyển hướng có chữ ký từ cổng /pack/")
+            }
+            return chain.proceed(chain.request())
+        }
         if (url.scheme != "https" || !allowedHost(url.host)) {
             throw IOException("Chặn tải: địa chỉ không phải HTTPS hoặc host không nằm trong danh sách cho phép")
         }
