@@ -44,6 +44,15 @@ object Windows {
         return (argb and 0xFF shl 16) or (argb and 0xFF00) or (argb shr 16 and 0xFF)
     }
 
+    private val parameters by lazy { function("user32", "SystemParametersInfoW") }
+
+    /** Người dùng tắt hiệu ứng trong Cài đặt của Windows (Trợ năng, Hiệu ứng hình ảnh) thì app cũng không chuyển động. */
+    fun animations(): Boolean {
+        val on = IntByReference(1)
+        runCatching { parameters?.invokeInt(arrayOf(0x1042, 0, on, 0)) } // SPI_GETCLIENTAREAANIMATION
+        return on.value != 0
+    }
+
     private val getState by lazy { function("xinput1_4", "XInputGetState") ?: function("xinput9_1_0", "XInputGetState") }
 
     /** Trạng thái tay cầm kiểu Xbox ở cổng [port] (0 đến 3); null khi cổng trống. */

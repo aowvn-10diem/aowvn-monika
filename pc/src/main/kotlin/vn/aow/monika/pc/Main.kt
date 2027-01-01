@@ -1,24 +1,32 @@
 package vn.aow.monika.pc
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowDecoration
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -111,6 +119,7 @@ private fun checkSaves(transfer: SaveTransfer, retroArch: RetroArch, found: List
     return "${sizes.joinToString()}, thẻ PS1 ${card.size} byte"
 }
 
+@OptIn(ExperimentalComposeUiApi::class) // WindowDecoration
 private fun app() {
     runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } // hộp chọn thư mục giống Windows
     val data = PcData()
@@ -125,12 +134,23 @@ private fun app() {
     val plays = PlayLog(data)
     val screens = WindowPlace.screens()
     val place = WindowPlace.fit(data.window, screens)
+    val motion = Windows.animations()
     application {
         val scope = rememberCoroutineScope()
-        val windowState = rememberWindowState(
-            placement = if (place.maximized) WindowPlacement.Maximized else WindowPlacement.Floating,
-            position = WindowPosition(place.x.dp, place.y.dp), size = DpSize(place.width.dp, place.height.dp),
-        )
+        // Cửa sổ tự vẽ góc bo; người dùng tắt được trong Cài đặt, và tự về khung gốc khi máy không cho dựng.
+        var round by remember { mutableStateOf(onWindows && data.roundFrame) }
+        val windowState = remember(round) {
+            val place = WindowPlace.fit(data.window, screens)
+            val outer = if (round) place.grow(FRAME_MARGIN) else place
+            WindowState(
+                placement = if (place.maximized) WindowPlacement.Maximized else WindowPlacement.Floating,
+                position = WindowPosition(outer.x.dp, outer.y.dp), size = DpSize(outer.width.dp, outer.height.dp),
+            )
+        }
+        var frame by remember { mutableStateOf<WindowFrame?>(null) }
+        var ready by remember { mutableStateOf(false) }
+        var splash by remember { mutableStateOf(true) }
+        var skipSplash by remember { mutableStateOf(false) }
         var window by remember { mutableStateOf<ComposeWindow?>(null) }
         var state by remember { mutableStateOf(LibraryState(folders = data.gameDirs.map { it.path })) }
         var appearance by remember { mutableStateOf(data.appearance) }
@@ -203,25 +223,36 @@ private fun app() {
             }
         }
 
-        Window(
+        key(round) { Window(
             onCloseRequest = ::exitApplication, title = "AowVN Monika", icon = painterResource("monika_logo.webp"),
-            state = windowState, onPreviewKeyEvent = shell::onPreviewKey, onKeyEvent = shell::onKey,
+            state = windowState, visible = ready || !round, decoration = if (round) WindowDecoration.Undecorated(0.dp) else WindowDecoration.SystemDefault, transparent = round,
+            onPreviewKeyEvent = { if (splash && it.type == KeyEventType.KeyDown) skipSplash = true; shell.onPreviewKey(it) }, onKeyEvent = shell::onKey,
         ) {
             val dark = appearance.isDark()
             LaunchedEffect(Unit) {
+                // Dựng khung trước khi cửa sổ hiện, để không lóe lên cửa sổ không khung.
+                if (round) {
+                    frame = WindowFrame.install(this@Window.window)
+                    if (frame == null) { round = false; return@LaunchedEffect }
+                    ready = true
+                } else frame = null
                 window = this@Window.window.apply {
+                    val margin = if (round) 2 * FRAME_MARGIN else 0
                     // Màn nhỏ hoặc tỉ lệ 200% có thể hẹp hơn mức tối thiểu.
-                    minimumSize = Dimension(minOf(WindowPlace.MIN_WIDTH, screens[0].width), minOf(WindowPlace.MIN_HEIGHT, screens[0].height))
+                    minimumSize = Dimension(minOf(WindowPlace.MIN_WIDTH, screens[0].width) + margin, minOf(WindowPlace.MIN_HEIGHT, screens[0].height) + margin)
                 }
                 actions.rescan()
                 withContext(Dispatchers.IO) { images.trim() }
             }
             LaunchedEffect(dark) {
+                if (round) return@LaunchedEffect // tự vẽ cả thanh tiêu đề
                 val colors = if (dark) DarkColors else LightColors
                 this@Window.window.background = java.awt.Color(colors.bg.toArgb()) // không chớp trắng khi kéo giãn cửa sổ
                 Windows.paintTitleBar(this@Window.window.windowHandle, colors)
             }
-            LaunchedEffect(Unit) { rememberPlace(windowState, place) { withContext(Dispatchers.IO) { data.window = it } } }
+            LaunchedEffect(Unit) {
+                rememberPlace(windowState, place, margin = { if (round && frame?.flat != true) FRAME_MARGIN else 0 }) { withContext(Dispatchers.IO) { data.window = it } }
+            }
             LaunchedEffect(Unit) {
                 watchPads({ this@Window.window.isFocused && state.playing == null }, { shell.padConnected = it }, shell::onPad)
             }
@@ -230,9 +261,10 @@ private fun app() {
                 shell.newVersion = update?.latestVersionName
             }
             LaunchedEffect(state.games, feedOn) { covers.resolve(state.games, feedOn) }
-            MonikaTheme(dark) {
-                if (PackGate(packs, data, shell, ::play, onPatched = { state = state.copy(folders = data.gameDirs.map { it.path }); actions.rescan() }) { packs = Result.success(emptyList()) }) return@MonikaTheme
-                CompositionLocalProvider(LocalImages provides images, LocalCovers provides covers) {
+            MonikaTheme(dark) { MonikaFrame(frame, windowState.placement == WindowPlacement.Fullscreen, onArt = splash) {
+                val packing = packs.getOrNull()?.isNotEmpty() != false
+                if (packing) Box(Modifier.fillMaxSize().padding(top = LocalTitleBar.current)) { PackGate(packs, data, shell, ::play, onPatched = { state = state.copy(folders = data.gameDirs.map { it.path }); actions.rescan() }) { packs = Result.success(emptyList()) } }
+                if (!packing) CompositionLocalProvider(LocalImages provides images, LocalCovers provides covers) {
                     ShellFrame(shell) { page ->
                         when (page) {
                             Page.HOME -> HomePage(config, state, plays, feed, feedOn, turnOnFeed = { turnFeed(true) }, openLibrary = { library.open = it?.file?.path; shell.page = Page.LIBRARY }, play = ::play)
@@ -243,12 +275,14 @@ private fun app() {
                                 onRemoveFolder = { actions.useFolders(state.folders - it) },
                                 onAppearance = { appearance = it; data.appearance = it }, onFeed = ::turnFeed,
                                 onOpenSaves = { openFolder(data.saves) }, checksDaily = UpdateCheck.OFFICIAL, update = update, onUpdate = { update?.let { Web.browse(it.url) } },
+                                roundFrame = round, onRoundFrame = { data.roundFrame = it; round = it && onWindows; ready = false },
                             )
                         }
                     }
                 }
-            }
-        }
+                if (splash) Splash(motion, skipSplash) { splash = false }
+            } }
+        } }
     }
 }
 
@@ -284,20 +318,22 @@ private fun saveButtons(transfer: SaveTransfer, window: () -> ComposeWindow?, li
     )
 }
 
+private val onWindows = System.getProperty("os.name").startsWith("Windows")
+
 private fun openFolder(dir: File) { runCatching { Desktop.getDesktop().open(dir) } }
 
 /** jpackage tự đặt; chạy từ Gradle thì không có. */
 private val VERSION = System.getProperty("jpackage.app-version") ?: "dev"
 
 /** Ghi lại chỗ và cỡ cửa sổ nửa giây sau lần đổi cuối. Lúc phóng to hay toàn màn hình thì giữ cỡ của cửa sổ thường. */
-private suspend fun rememberPlace(state: WindowState, start: WindowPlace, save: suspend (WindowPlace) -> Unit) {
+private suspend fun rememberPlace(state: WindowState, start: WindowPlace, margin: () -> Int, save: suspend (WindowPlace) -> Unit) {
     var last = start
     snapshotFlow { Triple(state.placement, state.position, state.size) }.collectLatest { (placement, position, size) ->
         delay(500)
         val now = when (placement) {
             WindowPlacement.Floating -> WindowPlace(
                 position.x.value.toInt(), position.y.value.toInt(), size.width.value.toInt(), size.height.value.toInt(), maximized = false,
-            )
+            ).grow(-margin())
             WindowPlacement.Maximized -> last.copy(maximized = true)
             WindowPlacement.Fullscreen -> last
         }

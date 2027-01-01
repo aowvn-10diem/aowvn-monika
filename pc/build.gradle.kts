@@ -58,7 +58,7 @@ val maChung = tasks.register<Sync>("maChung") {
 val taiNguyenChung = tasks.register<Sync>("taiNguyenChung") {
     from("../config") { include("monika-config.json") }
     from("$android/res/font") { include("manrope.ttf") }
-    from("$android/res/drawable-nodpi") { include("monika_wordmark_on_light.webp", "monika_wordmark_on_dark.webp", "monika_logo.webp") }
+    from("$android/res/drawable-nodpi") { include("monika_wordmark_on_light.webp", "monika_wordmark_on_dark.webp", "monika_logo.webp", "monika_splash_icon.webp") }
     from("$android/res/drawable-nodpi") { include("fluent3d_*.webp"); into("emoji") }
     from("$android/res/drawable") {
         include(listOf("home", "library", "keyboard", "settings", "chevron_right", "search", "dismiss", "play", "arrow_left").map { "ic_fluent_${it}_24_*.xml" })
