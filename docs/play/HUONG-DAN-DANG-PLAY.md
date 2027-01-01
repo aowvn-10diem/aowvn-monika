@@ -30,7 +30,7 @@ Tài liệu cho sếp, bấm theo từng bước. **Google giữ khóa ký app.*
 
 ## Bước 1. Lấy tệp AAB đã ký
 
-AAB dựng bằng workflow `bundle-play.yml` (chạy tay trên `main`). Bật ô **ky** thì một job riêng, trên máy sạch, ký AAB bằng khóa GitHub sẵn có và dùng khóa đó làm **khóa tải lên** (upload key). Sếp không phải cài gì trên máy mình. Bản Play đã kèm đủ toàn văn giấy phép; luôn dùng lượt mới nhất có dấu xanh (hiện là `51692192636`, bản 0.8.32, ngày 25/12/2026).
+AAB dựng bằng workflow `bundle-play.yml` (chạy tay trên `main`). Bật ô **ky** thì một job riêng, trên máy sạch, ký AAB bằng khóa GitHub sẵn có và dùng khóa đó làm **khóa tải lên** (upload key). Sếp không phải cài gì trên máy mình. Bản Play đã kèm đủ toàn văn giấy phép; luôn dùng lượt mới nhất có dấu xanh (hiện là `53160284518`, bản 0.8.37, ngày 01/01/2027; GitHub giữ tệp tới 15/01/2027, quá hạn thì chạy lại). Không nộp lượt cũ hơn: theo mã, bản 0.8.32 không mở được game Java (sửa ở #992).
 
 1. Mở [workflow dựng AAB](https://github.com/aowvn-10diem/aowvn-monika/actions/workflows/bundle-play.yml).
 2. Bấm **Run workflow** → nhánh `main`. Ô **ref** để trống; ô **module_loi** để bật; **bật ô ky**. → **Run workflow**.
@@ -185,7 +185,7 @@ Chính sách liên quan nhất: **Device and Network Abuse** (lạm dụng thi�
 | Data safety không khớp hành vi app | Vừa | Khai theo 4.7; báo lỗi chỉ gửi khi người dùng bấm | "Crash reports are optional and sent only when the user taps Send." |
 | Bản Việt hóa (tệp vá) | Thấp–vừa | App chỉ áp tệp vá người dùng tự có vào ROM người dùng tự có, không kèm tệp vá hay ROM | "Patching is a local utility: the user supplies both the original file and the patch. The app distributes neither." |
 
-Các câu trả lời trên chỉ đúng với AAB đã qua quét chính sách **ĐẠT** ở Bước 1 (lõi đóng sẵn, không còn lớp tải mã). Lượt dựng có ký ngày 25/12/2026 (`51692192636`, commit `566b8c2`, bản 0.8.32) đã qua quét **ĐẠT**, có mục Giấy phép trong Cài đặt kèm toàn văn giấy phép (#845, #849, #856); chưa nộp lần nào. Nộp AAB từ lượt này hoặc lượt mới hơn thì dùng được câu "licenses listed in the app".
+Các câu trả lời trên chỉ đúng với AAB đã qua quét chính sách **ĐẠT** ở Bước 1 (lõi đóng sẵn, không còn lớp tải mã). Lượt dựng có ký ngày 01/01/2027 (`53160284518`, commit `f1a9377`, bản 0.8.37) đã qua quét **ĐẠT**, có mục Giấy phép trong Cài đặt kèm toàn văn giấy phép (#845, #849, #856); chưa nộp lần nào. Nộp AAB từ lượt này hoặc lượt mới hơn thì dùng được câu "licenses listed in the app".
 
 Nếu bị từ chối:
 1. Đọc kỹ email: chính sách nào, ảnh chụp/màn nào bị nêu.
