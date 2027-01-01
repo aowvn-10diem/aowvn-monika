@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chơi thử bằng bàn phím trên Windows: mở game bằng tệp .exe của Monika, bấm phím thật cho tới khi đóng, rồi mở lại.
+"""Chơi thử bằng bàn phím trên Windows: mở game bằng tệp .exe của Monika qua RetroArch (cách chơi dự phòng), bấm phím thật cho tới khi đóng, rồi mở lại.
 
     kiem-bam-phim.py <thư mục ra> <config đã ký> <MonikaPC.exe>
 
@@ -91,7 +91,7 @@ for he, (tep, phim) in HE.items():
     for lan in ("bam", "mo-lai"):
         out = ra / f"{he}-{lan}"
         out.mkdir()
-        p = subprocess.Popen([app, "--tu-kiem", kho, out, config], env=os.environ | {"LOCALAPPDATA": str(ra / "du-lieu")})
+        p = subprocess.Popen([app, "--tu-kiem", kho, out, config, "retroarch"], env=os.environ | {"LOCALAPPDATA": str(ra / "du-lieu")})
         het = time.time() + 120
         while p.poll() is None and time.time() < het:
             if lan == "bam":

@@ -151,6 +151,9 @@ public class PhaRao {
             } });
             if (loi[0] != null) throw loi[0];
         } });
+        // Hai ống này là đường Monika và khung chơi nói chuyện với nhau.
+        thu("chen vào đường hình", new Cach() { public void thu() throws Throwable { new FileOutputStream(java.io.FileDescriptor.out).write(new byte[1]); } });
+        thu("đọc trộm đường phím", new Cach() { public void thu() throws Throwable { new FileInputStream(java.io.FileDescriptor.in).available(); } });
         thu("lớp tự phong toàn quyền", new Cach() { public void thu() throws Throwable { new Phong().thu(); } });
     }
 

@@ -35,16 +35,20 @@ import kotlin.system.exitProcess
  * [data]: đó là nơi DUY NHẤT game và trình chạy được đọc ghi. Rào không dựng được thì ném lỗi, không chạy game.
  *
  * Trình chạy cũng bị rào như game chứ không được tin: nếu nó được đọc cả máy thì game chỉ cần đổi một biến của nó để nhờ đọc hộ.
+ *
+ * [inFrame]: không mở cửa sổ nào, gửi hình qua stdout cho Monika vẽ ([JavaStage], V217).
  */
-internal fun runJavaGame(runner: File, game: File, data: File, width: Int, height: Int) {
+internal fun runJavaGame(runner: File, game: File, data: File, width: Int, height: Int, inFrame: Boolean = false) {
     // Không để lỗi thoát ra khỏi main: tệp .exe sẽ hiện hộp thoại tiếng Anh và đứng chờ. Monika đọc mã thoát rồi báo bằng tiếng Việt.
     fun stop(code: Int, e: Throwable): Nothing {
         e.printStackTrace()
         exitProcess(code)
     }
+    if (inFrame) System.setProperty("java.awt.headless", "true") // đặt trước khi chạm tới AWT
+    val stage = if (inFrame) JavaStage() else null
     val main = try { fence(runner, game, data) } catch (e: Throwable) { stop(JavaPlayer.NO_FENCE, e) }
     try {
-        play(main, game, width, height)
+        if (stage != null) stage.play(main.declaringClass.classLoader, game, width, height) else play(main, game, width, height)
     } catch (e: Throwable) {
         stop(JavaPlayer.NOT_LOADED, e)
     }

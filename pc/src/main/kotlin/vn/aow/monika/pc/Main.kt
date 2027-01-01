@@ -18,6 +18,7 @@ import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -42,29 +43,31 @@ import javax.swing.JFileChooser
 import javax.swing.JOptionPane
 import javax.swing.UIManager
 import javax.swing.filechooser.FileNameExtensionFilter
+import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
-    if (args.firstOrNull() == "--tu-kiem") exitProcess(selfCheck(File(args[1]), File(args[2]), File(args[3])))
-    if (args.firstOrNull() == "--tu-kiem-java") exitProcess(selfCheckJava(File(args[1]), File(args[2]), "tay-cam" in args))
+    if (args.firstOrNull() == "--tu-kiem") exitProcess(selfCheck(File(args[1]), File(args[2]), File(args[3]), inFrame = "retroarch" !in args))
+    if (args.firstOrNull() == "--tu-kiem-java") exitProcess(selfCheckJava(File(args[1]), File(args[2]), "tay-cam" in args, "khung" in args))
     if (args.firstOrNull() == "--ve-chao") return drawSplashImages(File(args[1])) // Gradle gọi lúc đóng gói
-    // JavaPlayer gọi, ở tiến trình riêng: <trình chạy.jar> <game.jar> <thư mục dữ liệu> <rộng> <cao>
-    if (args.firstOrNull() == "--choi-java") return runJavaGame(File(args[1]), File(args[2]), File(args[3]), args[4].toInt(), args[5].toInt())
+    // JavaPlayer gọi, ở tiến trình riêng: <trình chạy.jar> <game.jar> <thư mục dữ liệu> <rộng> <cao> [khung]
+    if (args.firstOrNull() == "--choi-java") return runJavaGame(File(args[1]), File(args[2]), File(args[3]), args[4].toInt(), args[5].toInt(), inFrame = args.getOrNull(6) == "khung")
     app()
 }
 
-/** CI gọi: mở từng game trong [games] bằng đúng đường chạy thật, chụp khung hình cuối vào [out]; [config] để kiểm chữ ký. */
-private fun selfCheck(games: File, out: File, config: File): Int {
+/** CI gọi: mở từng game trong [games] bằng đúng đường chạy thật, chụp khung hình cuối vào [out]; [config] để kiểm chữ ký; [inFrame] false là qua RetroArch. */
+private fun selfCheck(games: File, out: File, config: File, inFrame: Boolean): Int {
     out.mkdirs()
     val data = PcData()
+    data.playInside = inFrame
     val retroArch = RetroArch(data = data)
     val found = GameScanner.scan(games)
     val report = found.mapIndexed { i, game ->
         val shot = File(out, "$i-${game.system.id}.png")
-        val result = retroArch.play(game, found, FRAMES + listOf("--max-frames-ss", "--max-frames-ss-path=${shot.path}")).let {
+        val result = retroArch.play(game, found, RetroArch.Trial(300, shot)).let {
             val folder = game.system.coreFolder
             if (it != RetroArch.Result.Played || data.saves.walk().maxDepth(2).any { dir -> dir.isDirectory && dir.name == folder }) it
-            else RetroArch.Result.Failed("RetroArch không lưu save vào thư mục $folder")
+            else RetroArch.Result.Failed("Không lưu save vào thư mục $folder")
         }
         "${game.system.id}\t${game.title}\t$result\t${shot.name}\t${shot.isFile}"
     }
@@ -74,18 +77,33 @@ private fun selfCheck(games: File, out: File, config: File): Int {
     return if (found.isNotEmpty() && report.all { "\tPlayed\t" in it && it.endsWith("true") }) 0 else 1
 }
 
-/** CI gọi (kiem-java.py): mở lần lượt từng game Java bằng đúng đường của Thư viện; [pad] thì đóng giả tay cầm bấm lần lượt mọi nút. */
-private fun selfCheckJava(games: File, out: File, pad: Boolean): Int {
+/**
+ * CI gọi (kiem-java.py): mở lần lượt từng game Java bằng đúng đường của Thư viện; [pad] thì đóng giả tay cầm bấm lần lượt mọi nút.
+ * [inFrame] thì chơi trong khung: bấm lần lượt mọi phím, chạm giữa hình, chụp hình cạnh [out] rồi thoát.
+ */
+private fun selfCheckJava(games: File, out: File, pad: Boolean, inFrame: Boolean): Int {
     val data = PcData()
+    data.playInside = inFrame
     val buttons = Pad.entries.map { PadState(it.mask, 0, 0, if (it == Pad.LT) 255 else 0, if (it == Pad.RT) 255 else 0) }
     val steps = generateSequence(0) { it + 1 }.map { if (it % 20 < 10) buttons[it / 20 % buttons.size] else PadState(0, 0, 0) }.iterator()
-    val retroArch = RetroArch(data = data, java = if (pad) JavaPlayer(data, pad = { port -> if (port == 0) steps.next() else null }) else JavaPlayer(data))
+    val onSession = { session: CoreSession? ->
+        if (session != null) thread(isDaemon = true) {
+            while (session.frame == 0) Thread.sleep(50)
+            Thread.sleep(2_000)
+            session.withPicture { it.image.encodeToData()?.bytes }?.let { File(out.path + "-${session.game.file.parentFile.name}.png").writeBytes(it) }
+            for (key in PhoneKey.entries) for (down in listOf(true, false)) { session.phoneKey(key, down); Thread.sleep(40) }
+            for (touch in listOf(0.5f to 0.25f, null)) { session.input(0, true, touch); Thread.sleep(40) }
+            Thread.sleep(8_000) // game xấu cần thì giờ thử hết cách của nó
+            session.quit()
+        }
+    }
+    val retroArch = RetroArch(data = data, onSession = onSession, java = if (pad) JavaPlayer(data, pad = { port -> if (port == 0) steps.next() else null }) else JavaPlayer(data))
     val found = GameScanner.scan(games).sortedBy { it.file.path }
     out.writeText(found.joinToString("") { "${it.system.id}\t${it.file.name}\t${retroArch.play(it, found)}\t${retroArch.slots.filesOf(it)}\n" })
     return 0
 }
 
-private val FRAMES = listOf("--max-frames=300")
+private val TRIAL = RetroArch.Trial(300)
 
 /** Xuất save game vừa ghi, sửa một byte, nhập lại, chơi tiếp: game thử tự ghi byte 1 = byte 0 + 1 nên biết nó có đọc save đã nhập không. */
 private fun checkSaves(transfer: SaveTransfer, retroArch: RetroArch, found: List<PcGame>, out: File): String {
@@ -106,7 +124,7 @@ private fun checkSaves(transfer: SaveTransfer, retroArch: RetroArch, found: List
         pack.outputStream().use { SavePack.write(it, mapOf(SavePack.RAM to mine), transfer.manifest(game)) }
         val backup = checkNotNull(transfer.import(game, found, pack).backup) { "$name: không sao lưu save cũ" }
         check(backup.listFiles()!!.single().readBytes().contentEquals(first)) { "$name: bản sao lưu khác save cũ" }
-        check(retroArch.play(game, found, FRAMES) == RetroArch.Result.Played) { "$name: không chơi tiếp được" }
+        check(retroArch.play(game, found, TRIAL) == RetroArch.Result.Played) { "$name: không chơi tiếp được" }
         val after = exported(game)
         check(after[0] == 65.toByte() && after[1] == 66.toByte()) { "game $name không đọc save đã nhập: ${after[0]}, ${after[1]}" }
         check(after.size == mine.size) { "$name: cỡ save đổi từ ${mine.size} thành ${after.size}" }
@@ -116,7 +134,7 @@ private fun checkSaves(transfer: SaveTransfer, retroArch: RetroArch, found: List
     val ps1 = played("ps1")
     val card = exported(ps1)
     transfer.import(ps1, found, pack)
-    check(retroArch.play(ps1, found, FRAMES) == RetroArch.Result.Played && exported(ps1).contentEquals(card)) { "thẻ nhớ PS1 đổi sau khi nhập" }
+    check(retroArch.play(ps1, found, TRIAL) == RetroArch.Result.Played && exported(ps1).contentEquals(card)) { "thẻ nhớ PS1 đổi sau khi nhập" }
     return "${sizes.joinToString()}, thẻ PS1 ${card.size} byte"
 }
 
@@ -124,7 +142,10 @@ private fun checkSaves(transfer: SaveTransfer, retroArch: RetroArch, found: List
 private fun app() {
     runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } // hộp chọn thư mục giống Windows
     val data = PcData()
-    val retroArch = RetroArch(data = data)
+    // Ván đang chơi trong khung; đặt từ luồng mở game, Compose đọc được ngay.
+    var playing by mutableStateOf<PlayControl?>(null)
+    var openPlay: (CoreSession) -> PlayControl? = { null }
+    val retroArch = RetroArch(data = data, onSession = { session -> java.awt.EventQueue.invokeLater { playing = session?.let(openPlay) } })
     val config = PcCatalog.config
     val boxArt = config.boxArt
     // Ảnh bìa có nhiều nguồn: nguồn đầu hỏng thì thử nguồn kế theo config.
@@ -152,6 +173,7 @@ private fun app() {
         var ready by remember { mutableStateOf(false) }
         var splash by remember { mutableStateOf(true) }
         var skipSplash by remember { mutableStateOf(false) }
+        var inside by remember { mutableStateOf(data.playInside) }
         var window by remember { mutableStateOf<ComposeWindow?>(null) }
         var state by remember { mutableStateOf(LibraryState(folders = data.gameDirs.map { it.path })) }
         var appearance by remember { mutableStateOf(data.appearance) }
@@ -204,6 +226,12 @@ private fun app() {
                 }
             }
         }
+        openPlay = { PlayControl(it, data, actions) }
+        fun close() {
+            // Game đang chạy phải kịp ghi save rồi mới tắt Monika.
+            playing?.session?.quitAndWait(3_000)
+            exitApplication()
+        }
         val transfer = remember { SaveTransfer(data, retroArch) }
         val saveButtons = remember { saveButtons(transfer, { window }) { state.games } }
         val shell = remember { Shell(actions) }
@@ -227,11 +255,13 @@ private fun app() {
         }
 
         key(round) { Window(
-            onCloseRequest = ::exitApplication, title = "AowVN Monika", icon = painterResource("monika_logo.webp"),
+            onCloseRequest = ::close, title = "AowVN Monika", icon = painterResource("monika_logo.webp"),
             state = windowState, visible = ready || !round, decoration = if (round) WindowDecoration.Undecorated(0.dp) else WindowDecoration.SystemDefault, transparent = round,
-            onPreviewKeyEvent = { if (splash && it.type == KeyEventType.KeyDown) skipSplash = true; shell.onPreviewKey(it) }, onKeyEvent = shell::onKey,
+            onPreviewKeyEvent = { if (splash && it.type == KeyEventType.KeyDown) skipSplash = true; playing?.onPreviewKey(it) ?: shell.onPreviewKey(it) },
+            onKeyEvent = { playing?.onKey(it) ?: shell.onKey(it) },
         ) {
             val dark = appearance.isDark()
+            val focus = LocalWindowInfo.current
             LaunchedEffect(Unit) {
                 // Dựng khung trước khi cửa sổ hiện, để không lóe lên cửa sổ không khung.
                 if (round) {
@@ -259,6 +289,8 @@ private fun app() {
             LaunchedEffect(Unit) {
                 watchPads({ this@Window.window.isFocused && state.playing == null }, { shell.padConnected = it }, shell::onPad)
             }
+            val play = playing
+            LaunchedEffect(play) { if (play != null) snapshotFlow { focus.isWindowFocused }.collectLatest { play.onFocus(it) } }
             LaunchedEffect(Unit) {
                 delay(3_000) // cách vẽ chỉ chốt sau khung hình đầu
                 val how = "Vẽ bằng ${this@Window.window.renderApi}, khung ${if (frame == null) "của Windows" else "tự vẽ"}, ${System.getProperty("os.name")} ${System.getProperty("os.version")}\n"
@@ -269,7 +301,8 @@ private fun app() {
                 shell.newVersion = update?.latestVersionName
             }
             LaunchedEffect(state.games, feedOn) { covers.resolve(state.games, feedOn) }
-            MonikaTheme(dark) { MonikaFrame(frame, onArt = splash) {
+            MonikaTheme(dark) { MonikaFrame(frame, onArt = splash || play != null) {
+                if (play != null) { PlayScreen(play, frame, fullscreen = frame?.fullscreen ?: (windowState.placement == WindowPlacement.Fullscreen)); return@MonikaFrame }
                 val packing = packs.getOrNull()?.isNotEmpty() != false
                 if (packing) Box(Modifier.fillMaxSize().padding(top = LocalTitleBar.current)) { PackGate(packs, data, shell, ::play, onPatched = { state = state.copy(folders = data.gameDirs.map { it.path }); actions.rescan() }) { packs = Result.success(emptyList()) } }
                 if (!packing) CompositionLocalProvider(LocalImages provides images, LocalCovers provides covers) {
@@ -283,6 +316,7 @@ private fun app() {
                                 onRemoveFolder = { actions.useFolders(state.folders - it) },
                                 onAppearance = { appearance = it; data.appearance = it }, onFeed = ::turnFeed,
                                 onOpenSaves = { openFolder(data.saves) }, checksDaily = UpdateCheck.OFFICIAL, update = update, onUpdate = { update?.let { Web.browse(it.url) } },
+                                playInside = inside, onPlayInside = { inside = it; data.playInside = it },
                                 roundFrame = round, onRoundFrame = { data.roundFrame = it; round = it && onWindows; ready = false },
                             )
                         }

@@ -13,6 +13,8 @@ Khung app: `Shell.kt` (thanh trái, phím tắt, tay cầm), `WindowPlace.kt` (c
 
 Cửa sổ bo góc và màn chào ([V217](../docs/dac-ta/V217-monika-pc-khung-choi.md)): `WindowFrame.kt` (nói chuyện với Windows: kéo, giãn, xếp mép, toàn màn hình), `FrameUi.kt` (vẽ góc, bóng, ba nút), `Splash.kt` và `SplashArt.kt` (tranh vẽ bằng mã). Tác vụ `anhChao` chụp tranh đó thành ảnh để máy Java hiện ngay lúc bấm mở. Cài đặt có nút quay về khung của Windows. CI in ảnh chụp vào nhật ký bằng `dong-goi/in-anh.py`.
 
+Chơi trong khung (V217): `pc/khung/khung.c` là tiến trình chạy lõi libretro, dựng bằng `dong-goi/dung-khung.py` (MinGW); giao thức ghi ở đầu tệp. `CoreSession.kt` nói chuyện với nó, `PlayControl.kt` lo phím, tay cầm và menu, `PlayScreen.kt` cùng `PlayMenu.kt` vẽ. Save ở `StateFile.kt`, phím ở `GameKeys.kt`, game Java ở `JavaStage.kt`. `RetroArch.kt` chọn mở trong khung hay bằng RetroArch. Kiểm thật: `dong-goi/kiem-khung-choi.py`.
+
 Trang chủ: `Feed.kt` (đọc feed aow.vn, bản lưu), `HomePage.kt` (nối dữ liệu), `HomeScreen.kt` (giao diện), `RemoteImage.kt` (ảnh). Các mục và thứ tự lấy từ `home` trong `config/monika-config.json`. Bấm bài thì mở trình duyệt.
 
 Thư viện: `LibraryScreen.kt` (tìm, lọc, xếp), `GamePage.kt` (trang một game), `GameScanner.kt` (quét nhiều thư mục), `PlayLog.kt` (lượt chơi), `SaveSlots.kt` (chỗ save).

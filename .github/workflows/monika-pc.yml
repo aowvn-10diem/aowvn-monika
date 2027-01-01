@@ -67,6 +67,7 @@ jobs:
           python -m pip install --quiet pillow==11.3.0
           python pc/dong-goi/chuan-bi-retroarch.py
           python pc/dong-goi/dung-freej2me.py
+          python pc/dong-goi/dung-khung.py
           python pc/dong-goi/tao-rom-thu.py pc/build/rom-thu
       - name: Lấy config đã ký đang dùng thật
         shell: bash
@@ -93,14 +94,14 @@ jobs:
         shell: pwsh
         run: |
           # Tách từng trường hợp để biết hỏng do dấu ở đâu hay do chuyện khác.
-          function Chay($ten, $app, $duLieu) {
+          function Chay($ten, $app, $duLieu, $cach = 'khung') {
             Write-Host "== $ten"
             New-Item -ItemType Directory -Force (Split-Path $app), $duLieu | Out-Null
             Copy-Item pc/build/compose/binaries/main/app/MonikaPC $app -Recurse
             $env:LOCALAPPDATA = $duLieu
             $out = "$PWD\pc\build\tu-kiem\$ten"
             New-Item -ItemType Directory -Force $out | Out-Null
-            $p = Start-Process "$app\MonikaPC.exe" -PassThru -ArgumentList '--tu-kiem', "`"$PWD\pc\build\rom-thu`"", "`"$out`"", "`"$PWD\pc\build\config-da-ky.json`""
+            $p = Start-Process "$app\MonikaPC.exe" -PassThru -ArgumentList '--tu-kiem', "`"$PWD\pc\build\rom-thu`"", "`"$out`"", "`"$PWD\pc\build\config-da-ky.json`"", $cach
             if ($p.WaitForExit(240000)) { Write-Host "Mã thoát $($p.ExitCode)" }
             else {
               Write-Host "Quá 4 phút chưa xong, cửa sổ: $(Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle })"
@@ -113,6 +114,8 @@ jobs:
           }
           $kq = [ordered]@{
             'khong-dau' = Chay 'khong-dau' 'D:\thu\MonikaPC' 'D:\thu\du-lieu'
+            # Cùng chỗ save đó, mở bằng RetroArch: hai cách chơi phải đọc được save của nhau.
+            'bang-retroarch' = Chay 'bang-retroarch' 'D:\thu4\MonikaPC' 'D:\thu\du-lieu' 'retroarch'
             'ten-nguoi-dung-co-dau' = Chay 'ten-nguoi-dung-co-dau' 'D:\thu2\MonikaPC' 'D:\Người dùng\Bình Minh'
             'thu-muc-app-co-dau' = Chay 'thu-muc-app-co-dau' 'D:\Máy tính\Monika thử' 'D:\thu3\du-lieu'
           }
@@ -128,7 +131,10 @@ jobs:
       - name: Chơi thử game Java (V216), kiểm phím, save, báo lỗi và rào an toàn
         run: |
           python pc/dong-goi/kiem-java.py pc/build/tu-kiem/java "D:\Máy tính\Monika thử\app\resources" "D:\Máy tính\Monika thử\MonikaPC.exe"
-      - name: Chơi thử bằng bàn phím, mở lại còn save (GBA, NDS, PS1)
+      - name: Chơi trong khung Monika (V217), phím, menu, toàn màn hình, save
+        run: |
+          python pc/dong-goi/kiem-khung-choi.py pc/build/tu-kiem/khung-choi "D:\Máy tính\Monika thử\MonikaPC.exe" "pc/build/tu-kiem/java/Thư mục thử/trong-khung/Trò chơi/màu.jar"
+      - name: Chơi thử bằng RetroArch, mở lại còn save (GBA, NDS, PS1)
         run: |
           python pc/dong-goi/kiem-bam-phim.py pc/build/tu-kiem/bam-phim pc/build/config-da-ky.json "D:\Máy tính\Monika thử\MonikaPC.exe"
       - name: Dựng bộ cài, cài, nâng cấp rồi gỡ như người dùng
