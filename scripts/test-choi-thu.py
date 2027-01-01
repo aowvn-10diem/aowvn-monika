@@ -97,6 +97,17 @@ class BangKetQua(unittest.TestCase):
         self.assertIn("ĐẠT", text.splitlines()[0])
         self.assertIn("| Hệ uu-tien | x | ✅✅ |", text)
 
+    def test_system_one_emulator_cannot_run_is_explained_not_red(self):
+        def nghi(kq):
+            if he := kq["he"].get("uu-tien"):
+                he.update(bo="lớp dịch ARM quá cũ", buoc={})
+        ma, text = self.chay(nghi)
+        self.assertEqual(0, ma, text)
+        self.assertIn("| Hệ uu-tien | x | ✅– |", text)
+        self.assertIn("Hệ uu-tien không thử trên Android 14: lớp dịch ARM quá cũ", text)
+        for ma_he, cf in may.HE.items():
+            self.assertLess(len(cf.get("bo", {})), len(bang.MAY), f"{ma_he}: phải còn ít nhất một máy ảo thử")
+
     def test_any_failure_or_missing_machine_is_red(self):
         def hong(kq): kq["he"].get("uu-tien", {"buoc": {}})["buoc"]["Cheat"] = {"dat": False, "ghi": "cần màn vàng"}
         def bao(kq): kq["bao_cao"] = ["engine:libretro: native"]

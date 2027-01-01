@@ -1,6 +1,47 @@
-# Checklist test trên máy thật — Aow Monika 0.7.7 (RC pre-release; chưa có bản ổn định)
+# Thử Aow Monika: máy ảo làm gì, máy thật làm gì
 
-Cài bản **arm64** (đa số máy từ 2017 trở lên). Máy báo "không tương thích" → cài bản **armeabi-v7a**.
+Từ 0.8.37, mỗi bản Android được **chơi thử trên máy ảo của GitHub trước khi lên bản chính thức** (workflow [Chơi thử trước khi ra bản](../.github/workflows/choi-thu.yml)). Bảng có dòng ❌ thì bản đó nằm lại ở bản thử, người chơi không được báo. Máy thật chỉ còn cần cho phần A2.
+
+## A1. Máy ảo đã thử thay (không cần làm tay)
+
+Android 11 và 14 chạy đúng tệp APK và đúng lõi ARM64 mà điện thoại tải, qua lớp dịch ARM của Android. Game thử do `scripts/choi-thu-rom.py` tự sinh: không có game của ai, không có BIOS.
+
+| Nhóm | Hệ máy | Máy ảo làm những gì | Mục bên dưới được thay |
+|---|---|---|---|
+| Android, thử sâu | GBA, NDS, PS1, PSP | Vào game, bấm phím ảo, lưu và tải ô lưu, thoát bằng menu, mở lại còn save, bật hai cheat cùng lúc, thoát, không sập. GBA thêm phím tay cầm; NDS thêm chạm màn dưới | 4.1, 4.3, 4.5, 4.6, 4.12, 4.17 |
+| Android, thử sâu | Game Java, Flash, game web (MV/MZ), ONScripter | Vào game, bấm phím hoặc chạm, mở lại còn save (trừ ONScripter), thoát, không sập | 4.8, 4.9, 5.1, 5.3 |
+| Android, mở game | GB/GBC, NES, SNES, Mega Drive, Master System, Game Gear, PC Engine, Lynx, Atari 2600, Atari 7800, WonderSwan, Neo Geo Pocket, Dreamcast, N64, 3DS, RPG Maker 2000/2003 | Tải lõi, vào game, hiện đúng hình, thoát, không sập | 4.4, 4.7 |
+| Android, mở game | RPG Maker XP/VX/Ace | Vào game, phím tới game, game cố tình sập thì app lập được báo cáo | 6c.1, 6c.3 |
+| Android, luồng chính | Nhập zip/rar/7z, mật khẩu, nhiều phần, `.jar.zip`, máy gần đầy, giữ save, cài đè, vá Việt hóa | `luong-chinh-may-ao.yml` và `scripts/ci-emulator-pack.py` | 1.1, 3.4, 3.6, dòng "Vá Việt hóa ROM" |
+| Windows | NDS, GBA, GB/GBC, NES, PC Engine, Lynx, Atari 2600, Atari 7800, WonderSwan, Neo Geo Pocket, PS1, Dreamcast, Java | Mở game, game hỏng, nhập save; GBA/NDS/PS1 bấm phím thật, mở lại còn save; cài, nâng cấp, gỡ | – |
+
+Hai hệ chỉ thử được trên máy ảo Android 14: **NDS** (lớp dịch ARM của Android 11 không hiểu lệnh JIT của lõi melonDS DS) và **ONScripter** (WebView của ảnh máy ảo Android 11 quá cũ).
+
+Cách chạy tay: Actions → **Chơi thử trước khi ra bản** → Run workflow. Ô `tag` để trống là dựng APK từ nhánh đang chọn, điền `v0.8.36` là thử bản đã phát hành; `nen` chọn Android, Windows hoặc cả hai; `he` chỉ thử vài hệ, ví dụ `gba,psp`. Bảng kết quả nằm ở trang Summary của lượt chạy.
+
+Thêm hệ máy mới: thêm hàm sinh game vào `scripts/choi-thu-rom.py`, một dòng vào `HE` của `scripts/choi-thu-android.py`.
+
+Khi bảng đỏ vì máy ảo chứ không phải vì app: chạy lại job hỏng. Cần đưa bản lên gấp thì chạy `promote-release.yml` với ô `bo_qua_choi_thu`, ghi lý do vào #337.
+
+## A2. Chỉ máy thật mới thử được
+
+| Việc | Vì sao máy ảo không thay được | Làm ở mục |
+|---|---|---|
+| Hình của PSP, 3DS, N64, Dreamcast trên GPU thật (Mali, Samsung Exynos/Xclipse, Adreno) | Máy ảo vẽ bằng GPU phần mềm, lỗi riêng của trình điều khiển GPU không hiện ra (ví dụ #760) | 4, chỉ các hệ 3D |
+| Tốc độ, giật, nóng máy, RAM thấp | Máy ảo chậm hơn và chạy qua lớp dịch | 7.4, 7.5 |
+| Tiếng | Máy ảo không có loa; bài thử không nghe | 4, cột Tiếng |
+| Tay cầm Bluetooth | Máy ảo chỉ gửi mã phím tay cầm, không có Bluetooth, cần analog và độ trễ thật | 4.18 |
+| Rung, cảm giác phím ảo | Máy ảo không có mô-tơ rung | 4.19 |
+| Hãng tắt app chạy nền (Xiaomi, Oppo, Vivo, Samsung), thông báo bài mới, tải lâu khi tắt màn | Máy ảo là Android gốc, không có bộ tiết kiệm pin của hãng | 2.5, 3.1 |
+| Kirikiri | Engine ARM64 sập dưới lớp dịch ARM của máy ảo | 6b |
+| Ren'Py, Symbian | Chạy bằng app ngoài (JoiPlay, EKA2L1) | 6.2, 6.3 |
+| Máy 32-bit | GitHub không có máy ảo 32-bit ARM chạy được app | 6b.2, 6c.11 |
+
+---
+
+# Danh sách đầy đủ để thử tay
+
+Cài bản **universal** (mỗi phiên bản chỉ có một APK).
 Ghi kết quả vào cột cuối: ✅ đạt · ❌ lỗi (ghi ngắn lỗi gì, chụp màn hình nếu được) · ⏭ bỏ qua.
 
 Thông tin máy: Hãng/đời máy: ______ · Android: ______ · RAM: ______

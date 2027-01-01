@@ -76,7 +76,8 @@ public class Config {
 				+ "/" + appName;
 		SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
 		String path = preferences.getString(PREF_EMULATOR_DIR, null);
-		if (path == null) path = Environment.getExternalStorageDirectory() + "/" + appName;
+		// Aow Monika: chưa có quyền ghi bộ nhớ chung thì dùng thư mục riêng của app.
+		if (path == null) path = MonikaWorkDir.pick(context, appName).getPath();
 		initDirs(path);
 		preferences.registerOnSharedPreferenceChangeListener(sPrefListener);
 	}

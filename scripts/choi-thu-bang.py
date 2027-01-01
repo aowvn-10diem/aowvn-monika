@@ -30,7 +30,7 @@ def o(kq: dict | None, ten: str) -> str:
 
 
 def android(goc: Path, he_chon: str) -> tuple[list[str], list[str]]:
-    dong, loi, kq, them = [], [], {}, []
+    dong, loi, kq, them, bo = [], [], {}, [], []
     for api, ten in MAY.items():
         for nhom in NHOM:
             tep = goc / f"choi-thu-android-{api}-{nhom}" / "ket-qua.json"
@@ -41,6 +41,8 @@ def android(goc: Path, he_chon: str) -> tuple[list[str], list[str]]:
             d = json.loads(tep.read_text(encoding="utf-8"))
             for ma, h in d["he"].items():
                 kq.setdefault(ma, {})[api] = h
+                if h.get("bo"):
+                    bo.append(f"- {h['ten']} không thử trên {ten}: {h['bo']}.")
                 loi += [f"{ten} · {h['ten']} · {c}: {b['ghi']}" for c, b in h["buoc"].items() if not b["dat"]]
             loi += [f"{ten}: app tự ghi báo cáo lỗi {b}" for b in d.get("bao_cao", [])]
             if va := d.get("va_viet_hoa"):
@@ -55,6 +57,10 @@ def android(goc: Path, he_chon: str) -> tuple[list[str], list[str]]:
             thieu = [MAY[a] for a in MAY if a not in may]
             if thieu and not he_chon:
                 loi.append(f"{dau['ten']}: chưa chạy trên {', '.join(thieu)}")
+            if all(h.get("bo") for h in may.values()):
+                loi.append(f"{dau['ten']}: không máy nào thử")
+        if bo:
+            dong += ["", *bo]
     if them:
         dong += ["", "| Luồng | Máy | Kết quả | Ghi chú |", "| --- | --- | :-: | --- |", *them]
     return dong, loi

@@ -36,16 +36,19 @@ DATA = f"/data/data/{PKG}"
 KHO = f"{DATA}/files/choi-thu"
 CHE = ["Vào game", "Bấm phím", "Ô lưu", "Mở lại còn save", "Cheat", "Thoát", "Không sập"]
 
+# bo: {api: lý do} khi riêng máy ảo đó không chạy được hệ này, máy còn lại vẫn thử.
 # phim: nhãn nút trên tay cầm ảo · tuong_tac: game theo kịch bản màu · cheat: hai mã, mỗi mã ghi một ô nhớ
 HE = {
     "gba": dict(nhom="uu-tien", tep="gba.gba", phim="A", o_luu=True, tay_cam=True, cheat=["3200A000 0055", "3200A001 00AA"]),
-    "nds": dict(nhom="uu-tien", tep="nds.nds", phim="A", o_luu=True, but=True, cheat=["0200A000 00000055", "0200A004 000000AA"]),
+    "nds": dict(nhom="uu-tien", tep="nds.nds", phim="A", o_luu=True, but=True, cheat=["0200A000 00000055", "0200A004 000000AA"],
+                bo={30: "lớp dịch ARM của Android 11 không hiểu lệnh JIT của lõi melonDS DS; điện thoại chạy thẳng ARM nên không gặp"}),
     "ps1": dict(nhom="uu-tien", tep="ps1/game.cue", phim="×", o_luu=True, cheat=["80100000 0055", "80100002 00AA"]),
     "psp": dict(nhom="uu-tien", tep="psp.iso", phim="×", o_luu=True, cheat=["_L 0x20100000 0x00000055", "_L 0x20100004 0x000000AA"]),
     "java": dict(nhom="uu-tien", tep="java.jar", kieu="java"),
     "flash": dict(nhom="uu-tien", tep="flash.swf", kieu="web", player="ruffle"),
     "rpgmv": dict(nhom="uu-tien", tep="web/index.html", kieu="web", player="html5", ten="Game web (HTML5, RPG Maker MV/MZ)"),
-    "onscripter": dict(nhom="uu-tien", tep="onscripter/0.txt", kieu="web", player="onsyuri", save=False),
+    "onscripter": dict(nhom="uu-tien", tep="onscripter/0.txt", kieu="web", player="onsyuri", save=False,
+                       bo={30: "WebView 83 của ảnh máy ảo Android 11 quá cũ cho trình chạy ONScripter (cần từ 85)"}),
     "gbc": dict(nhom="con-lai", tep="gbc.gbc"),
     "nes": dict(nhom="con-lai", tep="nes.nes"),
     "snes": dict(nhom="con-lai", tep="snes.sfc"),
@@ -126,7 +129,7 @@ def nut(nhan: str, giay: int = 12, keo: bool = False):
     het = time.time() + giay
     while time.time() < het:
         for n in ui.dump().walk():
-            if n.label == nhan and n.box[2] > n.box[0]:
+            if n.label in (nhan, f"Nút {nhan}") and n.box[2] > n.box[0]:
                 return n
         if keo:
             rong, cao = CO_MAN
@@ -222,7 +225,7 @@ class MotHe:
         return f"{trong_may}/{nguon.name}"
 
     def mo(self, game: str, giay: int) -> float:
-        adb("logcat", "-c")
+        adb("logcat", "-b", "all", "-c")
         bat_dau = time.time()
         ten = "Thu-" + self.ma
         if self.kieu == "libretro":
@@ -298,7 +301,7 @@ class MotHe:
 
     def tay_cam(self) -> str:
         for _ in range(12):
-            sh("input gamepad keyevent --longpress 97")
+            sh("input gamepad keyevent --longpress 96")  # nút dưới của tay cầm = B của GBA
             if mau().get("tím", 0) > 0.12:
                 return "nhận cả nút B tay cầm"
         raise Hong("tay cầm: nút B không tới game")
@@ -387,7 +390,8 @@ def chuan_bi(apk: str) -> None:
     time.sleep(3)
     adb("wait-for-device", timeout=300)
     # Cỡ màn như điện thoại phổ thông; nhỏ hơn máy thật để bộ vẽ phần mềm của máy ảo kịp.
-    sh("wm size 720x1600; wm density 280; settings put system screen_off_timeout 1800000; settings put secure show_ime_with_hard_keyboard 0")
+    sh("wm size 720x1600; wm density 280; settings put system screen_off_timeout 1800000; settings put secure show_ime_with_hard_keyboard 0; "
+       "settings put secure immersive_mode_confirmations confirmed")
     adb("install", "-r", "-g", apk, check=True, timeout=300)
     UID = sh(f"stat -c %u {DATA}").strip()
     CO_MAN = (720, 1600)
@@ -428,7 +432,13 @@ def main() -> int:
     chon = [h for h in a.he.split(",") if h] or [h for h, c in HE.items() if not a.nhom or c["nhom"] == a.nhom]
     chuan_bi(a.apk)
     kq = {"nen": f"Android {sh('getprop ro.build.version.release').strip()}", "he": {}, "bao_cao": []}
+    api = int(sh("getprop ro.build.version.sdk").strip())
     for ma in chon:
+        if ly_do := HE[ma].get("bo", {}).get(api):
+            print(f"== {ma}: không thử trên máy này, {ly_do}")
+            sys_ma = next(s for s in CONFIG["systems"] if s["id"] == ma)
+            kq["he"][ma] = {"ten": sys_ma["name"], "loi": sys_ma.get("core") or HE[ma].get("player", ""), "bo": ly_do, "buoc": {}}
+            continue
         if not (a.rom / HE[ma]["tep"]).is_file():
             kq["he"][ma] = {"ten": ma, "loi": "", "buoc": {"Vào game": {"dat": False, "ghi": "thiếu game thử"}}}
             continue
