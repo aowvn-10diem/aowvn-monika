@@ -437,7 +437,10 @@ def main() -> int:
     IN_ANH = a.in_anh
     CONFIG = json.loads((GOC / "config/monika-config.json").read_text(encoding="utf-8"))
     a.out.mkdir(parents=True, exist_ok=True)
-    chon = [h for h in a.he.split(",") if h] or [h for h, c in HE.items() if not a.nhom or c["nhom"] == a.nhom]
+    chon = [h for h, c in HE.items() if (not a.nhom or c["nhom"] == a.nhom) and (not a.he or h in a.he.replace(" ", "").split(","))]
+    if not chon:
+        print("Nhóm này không có hệ nào cần thử")
+        return 0
     chuan_bi(a.apk)
     kq = {"nen": f"Android {sh('getprop ro.build.version.release').strip()}", "he": {}, "bao_cao": []}
     api = int(sh("getprop ro.build.version.sdk").strip())
