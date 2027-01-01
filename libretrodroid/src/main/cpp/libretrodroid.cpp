@@ -824,7 +824,8 @@ void LibretroDroid::configureAchievements(const Achievements::Config& config) {
 
 float LibretroDroid::findDefaultAspectRatio(const retro_system_av_info& system_av_info) {
     float result = system_av_info.geometry.aspect_ratio;
-    if (result < 0) {
+    // Aow Monika: theo libretro.h, <= 0 nghĩa là lấy tỉ lệ từ kích thước khung. EasyRPG trả đúng 0, trước đây thành khung rộng 0 (màn đen).
+    if (result <= 0) {
         result =
             (float) system_av_info.geometry.base_width / (float) system_av_info.geometry.base_height;
     }
