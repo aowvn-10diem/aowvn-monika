@@ -1,13 +1,13 @@
 {
   "documentExtensions": ["pdf", "doc", "docx", "txt", "epub"],
-  "configVersion": 90,
+  "configVersion": 91,
   "_huong_dan": "Sửa file này rồi push lên nhánh main là app tự cập nhật (không cần phát hành APK mới). Chi tiết: docs/CAP-NHAT.md",
   "app": {
-    "latestVersionCode": 81,
-    "latestVersionName": "0.8.36",
+    "latestVersionCode": 82,
+    "latestVersionName": "0.8.37",
     "minVersionCode": 1,
-    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.36/AowVN-Monika-v0.8.36.apk",
-    "changelog": "Bản 0.8.36: Mã cheat PSP giữ tác dụng suốt lúc chơi; game Java bị thêm đuôi .zip vẫn mở được."
+    "apkUrl": "https://github.com/aowvn-10diem/aowvn-monika/releases/download/v0.8.37/AowVN-Monika-v0.8.37.apk",
+    "changelog": "Bản 0.8.37: Sửa lỗi game Java không mở được, RPG Maker 2000/2003 màn đen, Flash bị văng."
   },
   "security": {
     "officialCertSha256": "c46902e97029a96593f43c38abd9871170a7519d90992a0b5466c752d45ab20c"
