@@ -246,7 +246,19 @@ def nds() -> bytes:
     a.li(4, LA | 0x80008000)
     a.b("lenh-ghi", goi=True)
     a.b("lap")
-    b = Arm()  # ARM7
+    b = Arm()  # ARM7, nằm ở 0x037F8000
+    b.b("dau")
+    # Ngắt mỗi khung hình: lõi melonDS chỉ chạy mã cheat lúc ARM7 nhận ngắt này, game thật nào cũng bật.
+    b.li(0, 0x04000214)
+    b.mov(1, 1)
+    b.str(1, 0)
+    b(0xE12FFF1E)  # bx lr, về BIOS
+    b.o("dau")
+    b.ghi(0x0380FFFC, 0x037F8004)
+    b.ghi(0x04000004, 0x0008, 2)
+    b.ghi(0x04000210, 1)
+    b.ghi(0x04000208, 1)
+    b(0xE321F01F)  # msr cpsr_c, #0x1F: cho phép ngắt
     b.li(0, 0x04000130)
     b.li(5, 0x0200B000)
     b.o("lap")

@@ -235,10 +235,10 @@ class WebGameActivity : ComponentActivity() {
                 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}ruffle-player{width:100%;height:100%}</style>
                 <script>
                 // Bộ vẽ mặc định của Ruffle sập ngay lúc mở trên máy có WebGL yếu (giới hạn 256 biến đỉnh): mở lại bằng bộ vẽ cũ hơn.
-                // Chỉ đổi khi người chơi chưa chạm vào game, nên không mất gì.
+                // Ruffle tải từ CDN nên trình duyệt có thể giấu nội dung lỗi (e rỗng). Chỉ đổi khi người chơi chưa chạm vào game, nên không mất gì.
                 const ve=["","webgl","canvas"],lan=Math.max(0,ve.indexOf(location.hash.slice(1)));let choi=false;
                 for(const k of ["pointerdown","keydown"])addEventListener(k,()=>{choi=true},true);
-                const doi=(e)=>{if(!choi&&lan<2&&e instanceof WebAssembly.RuntimeError){choi=true;location.hash=ve[lan+1];location.reload()}};
+                const doi=(e)=>{if(!choi&&lan<2&&(!e||e instanceof WebAssembly.RuntimeError)){choi=true;location.hash=ve[lan+1];location.reload()}};
                 addEventListener("error",(e)=>doi(e.error));addEventListener("unhandledrejection",(e)=>doi(e.reason));
                 window.RufflePlayer=window.RufflePlayer||{};
                 window.RufflePlayer.config={autoplay:"on",unmuteOverlay:"hidden",letterbox:"on",...(lan?{preferredRenderer:ve[lan]}:{})};

@@ -49,7 +49,7 @@ HE = {
     "java": dict(nhom="uu-tien", tep="java.jar", kieu="java"),
     "flash": dict(nhom="uu-tien", tep="flash.swf", kieu="web", player="ruffle"),
     "rpgmv": dict(nhom="uu-tien", tep="web/index.html", kieu="web", player="html5", ten="Game web (HTML5, RPG Maker MV/MZ)"),
-    "onscripter": dict(nhom="uu-tien", tep="onscripter/0.txt", kieu="web", player="onsyuri", save=False,
+    "onscripter": dict(nhom="uu-tien", tep="onscripter/0.txt", kieu="web", player="onsyuri", save=False, cham=15,
                        bo={30: "WebView 83 của ảnh máy ảo Android 11 quá cũ cho trình chạy ONScripter (cần từ 85)"}),
     "gbc": dict(nhom="con-lai", tep="gbc.gbc"),
     "nes": dict(nhom="con-lai", tep="nes.nes"),
@@ -271,7 +271,7 @@ class MotHe:
         """Bấm như người chơi: nút trên tay cầm ảo, bàn phím ảo của game Java, hoặc chạm vào game web."""
         rong, cao = CO_MAN
         if self.kieu == "web":
-            return cham(rong // 2, cao // 2, 200)
+            return cham(rong // 2, cao * self.cf.get("cham", 50) // 100, 200)
         if self.kieu == "java":
             return cham(rong // 2, cao * 80 // 100, 250)
         n = nut(self.cf["phim"])
@@ -390,7 +390,7 @@ class MotHe:
         self.kq["Không sập"] = {"dat": not s, "ghi": s or ""}
         if not all(b["dat"] for b in self.kq.values()):
             (self.out / f"{self.ma}.log.txt").write_text(tong, encoding="utf-8")
-            loc_dong = [d for d in tong.splitlines() if any(k in d for k in ("MonikaGame", "AndroidRuntime", "Fatal signal", "DEBUG   :", "libretro", "chromium", "Monika"))]
+            loc_dong = [d for d in tong.splitlines() if any(k in d for k in ("MonikaGame", "Libretro Core", "AndroidRuntime", "Fatal signal", "DEBUG   :", "libretro", "chromium", "Monika"))]
             print("--- logcat (lọc) ---\n" + "\n".join(d[:240] for d in loc_dong[-50:]) + "\n---", flush=True)
         return {"ten": self.cf.get("ten", self.sys["name"]), "loi": self.sys.get("core") or self.cf.get("player") or "J2ME Loader", "buoc": self.kq}
 

@@ -50,6 +50,9 @@ void Environment::deinitialize() {
     hw_context_destroy = nullptr;
 
     retro_disk_control_callback = nullptr;
+    frameTimeCallback = {};
+    audioCallback = {};
+    audioCallbackEnabled = false;
 
     savesDirectory = std::string();
     systemDirectory = std::string();
@@ -336,6 +339,17 @@ bool Environment::handle_callback_environment(unsigned cmd, void *data) {
             return true;
         }
 
+        case RETRO_ENVIRONMENT_SET_FRAME_TIME_CALLBACK:
+            LOGD("Called RETRO_ENVIRONMENT_SET_FRAME_TIME_CALLBACK");
+            frameTimeCallback = data ? *static_cast<const struct retro_frame_time_callback*>(data) : retro_frame_time_callback {};
+            return true;
+
+        case RETRO_ENVIRONMENT_SET_AUDIO_CALLBACK:
+            LOGD("Called RETRO_ENVIRONMENT_SET_AUDIO_CALLBACK");
+            audioCallback = data ? *static_cast<const struct retro_audio_callback*>(data) : retro_audio_callback {};
+            audioCallbackEnabled = false;
+            return true;
+
         case RETRO_ENVIRONMENT_GET_PERF_INTERFACE:
             LOGD("Called RETRO_ENVIRONMENT_GET_PERF_INTERFACE");
             return false;
@@ -380,6 +394,21 @@ bool Environment::handle_callback_environment(unsigned cmd, void *data) {
             LOGD("callback environment has been called: %u", cmd);
             return false;
     }
+}
+
+void Environment::beforeCoreFrame() {
+    if (frameTimeCallback.callback) {
+        frameTimeCallback.callback(frameTimeCallback.reference);
+    }
+}
+
+void Environment::afterCoreFrame() {
+    if (!audioCallback.callback) return;
+    if (!audioCallbackEnabled) {
+        audioCallbackEnabled = true;
+        if (audioCallback.set_state) audioCallback.set_state(true);
+    }
+    audioCallback.callback();
 }
 
 void Environment::setLanguage(const std::string& androidLanguage) {

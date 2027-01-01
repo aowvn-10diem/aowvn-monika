@@ -9,11 +9,23 @@ ma=$?
 [ $ma = 2 ] && exit 1  # máy ảo chết: thử tiếp chỉ treo cho tới hết giờ
 [ $ma = 0 ] || fail=1
 if [ "$NHOM" = con-lai ] && [ -z "${HE:-}" ]; then
+  # Hai bài dưới viết cho máy ảo vừa bật: trả cỡ màn về mặc định, tắt app (app chỉ lập báo cáo sập ở lần khởi động kế tiếp).
+  adb shell "wm size reset; wm density reset; am force-stop com.aow.monika"
   # RPG Maker XP/VX/Ace: gói trong config, game tối thiểu tự sinh; gồm cả bài "game sập thì app lập được báo cáo" (K10).
   CHI_RGSS=1 RGSS_PACK_ZIP=goi/rgss.zip bash scripts/ci-emulator-games.sh out || fail=1
   python3 scripts/ci-emulator-pack.py run --apk goi/app-pack.apk --out out/pack > out/va.txt 2>&1 || echo "LỖI" >> out/va.txt
   cat out/va.txt
-  if tail -1 out/va.txt | grep -q LỖI; then fail=1; fi
+  if tail -1 out/va.txt | grep -q LỖI; then
+    fail=1
+    python3 - <<'PY'
+import importlib.util
+spec = importlib.util.spec_from_file_location("ui", "scripts/ci-giao-dien.py")
+ui = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ui)
+ui.shot("va-viet-hoa-LOI")
+print("Chữ trên màn:", " | ".join(n.label for n in ui.dump().walk() if n.label)[:1500])
+PY
+  fi
   python3 - <<'PY'
 import json
 from pathlib import Path

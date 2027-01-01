@@ -590,7 +590,9 @@ void LibretroDroid::step() {
     }
 
     for (size_t i = 0; i < frames * frameSpeed; i++) {
+        Environment::getInstance().beforeCoreFrame();
         core->retro_run();
+        Environment::getInstance().afterCoreFrame();
         if (achievements) achievements->doFrame(); // Aow Monika: mỗi khung hình lõi
     }
 
