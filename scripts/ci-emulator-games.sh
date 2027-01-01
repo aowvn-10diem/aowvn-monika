@@ -301,6 +301,10 @@ else
       adb shell "rm -f $RD/*.json" 2>/dev/null || true
       # Giết từ ngoài (kill -11) không chắc ra REASON_CRASH_NATIVE → để chính game tự gây SIGSEGV thật (Ruby: Process.kill(11, pid)).
       adb shell "touch $P/games/rgss-ci/crash-on-key.txt; rm -f $P/games/rgss-ci/monika-ok.txt $P/games/rgss-ci/monika-key.txt; chmod 666 $P/games/rgss-ci/crash-on-key.txt"
+      # Ruby có lúc tự thoát mã 1 thay vì chết vì tín hiệu (EXIT_SELF, hay gặp trên máy ảo dịch ARM): khi đó chưa có vụ sập nào để báo, nên mở lại và thử tiếp.
+      for k10 in 1 2 3 4; do
+      adb shell "rm -f $P/games/rgss-ci/monika-ok.txt $P/games/rgss-ci/monika-key.txt"
+      adb logcat -c 2>/dev/null || true
       adb shell am force-stop "$PKG"
       adb shell "am start -W -n $PKG/vn.aow.monika.runner.RgssGameActivity --es title CI-rgss --es game_path $P/games/rgss-ci" >/dev/null
       for i in $(seq 1 15); do adb shell "test -f $P/games/rgss-ci/monika-ok.txt" 2>/dev/null && break; sleep 2; done
@@ -308,6 +312,10 @@ else
       K10_T0=$(( $(adb shell date +%s | tr -d '\r') * 1000 - 5000 ))
       for i in $(seq 1 10); do adb shell input keyevent --longpress KEYCODE_ENTER; sleep 2; adb shell pidof "$PKG:game" >/dev/null 2>&1 || break; done
       sleep 3
+      K10_CHET=$(adb shell dumpsys activity exit-info "$PKG" | tr -d '\r' | grep -A12 "pid=$K10_PID" | grep -o 'reason=[0-9]* ([A-Z_ ]*)' | head -1)
+      echo "K10 lần $k10: pid=$K10_PID ${K10_CHET:-chưa thoát}"
+      case "$K10_CHET" in *EXIT_SELF*) adb logcat -d --pid="$K10_PID" | grep -v "chatty" | tail -40 | cut -c1-240 ;; *) break ;; esac
+      done
       echo "K10 lượt thử: pid=$K10_PID từ_ms=$K10_T0" | tee -a "$OUT/games/summary.txt"
       adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
       rep=""

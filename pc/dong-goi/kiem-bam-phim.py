@@ -31,6 +31,28 @@ HE = {
 }
 
 
+def tieu_de(cua_so: int) -> str:
+    chu = ctypes.create_unicode_buffer(200)
+    ctypes.windll.user32.GetWindowTextW(cua_so, chu, 200)
+    return chu.value
+
+
+def dua_len_truoc() -> str:
+    """Cửa sổ RetroArch phải đang được chọn thì phím mới tới game; trên máy Windows của GitHub có lúc cửa sổ khác giữ chỗ. Trả về tên cửa sổ đang chọn."""
+    u = ctypes.windll.user32
+    truoc = u.GetForegroundWindow()
+    game = u.FindWindowW("RetroArch", None)
+    if game and game != truoc:
+        # Windows chỉ cho đổi cửa sổ khi luồng gọi dùng chung hàng đợi phím với cửa sổ đang chọn.
+        ta, no = ctypes.windll.kernel32.GetCurrentThreadId(), u.GetWindowThreadProcessId(truoc, None)
+        u.AttachThreadInput(ta, no, True)
+        u.BringWindowToTop(game)
+        u.SetForegroundWindow(game)
+        u.AttachThreadInput(ta, no, False)
+        truoc = u.GetForegroundWindow()
+    return tieu_de(truoc) or "không tên"
+
+
 def bam(phim: int) -> None:
     ban_phim = ctypes.windll.user32
     ma = ban_phim.MapVirtualKeyW(phim, 0)
@@ -51,6 +73,13 @@ def mau(anh: Path) -> str:
 
 
 ra, config, app = (Path(a).resolve() for a in sys.argv[1:4])
+u32 = ctypes.windll.user32
+for ham in (u32.GetForegroundWindow, u32.FindWindowW):
+    ham.restype = ctypes.c_void_p
+u32.FindWindowW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
+u32.GetWindowTextW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_int]
+u32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+u32.BringWindowToTop.argtypes = u32.SetForegroundWindow.argtypes = [ctypes.c_void_p]
 shutil.rmtree(ra, ignore_errors=True)
 kq = {}
 for he, (tep, phim) in HE.items():
@@ -58,7 +87,7 @@ for he, (tep, phim) in HE.items():
     kho.mkdir(parents=True)
     for ten, tao in tep.items():
         (kho / ten).write_bytes(tao())
-    thay = []
+    thay, chon = [], []
     for lan in ("bam", "mo-lai"):
         out = ra / f"{he}-{lan}"
         out.mkdir()
@@ -66,6 +95,9 @@ for he, (tep, phim) in HE.items():
         het = time.time() + 120
         while p.poll() is None and time.time() < het:
             if lan == "bam":
+                ten = dua_len_truoc()
+                if ten not in chon:
+                    chon.append(ten)
                 bam(phim)
             else:
                 time.sleep(0.5)
@@ -73,7 +105,7 @@ for he, (tep, phim) in HE.items():
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
         thay.append(mau(out / f"0-{he}.png"))
     kq[he] = {"bam": thay[0] == "xanh lá", "save": thay[1] == "xanh dương"}
-    print(f"{he}: bấm phím ra {thay[0]}, mở lại ra {thay[1]}", flush=True)
+    print(f"{he}: bấm phím ra {thay[0]}, mở lại ra {thay[1]} (cửa sổ nhận phím: {', '.join(chon)})", flush=True)
 (ra / "bam-phim.json").write_text(json.dumps(kq), encoding="utf-8")
 shutil.rmtree(ra / "kho")
 loi = [he for he, k in kq.items() if not all(k.values())]
