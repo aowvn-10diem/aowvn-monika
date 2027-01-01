@@ -1,7 +1,7 @@
 # V217 — Monika PC: màn chào, cửa sổ bo góc, chơi trong khung
 
 - Người làm: luồng "Làm mới Monika PC"
-- Trạng thái: Đang làm. Sếp giao 01/01/2027; PM hết hạn mức tới trưa 03/01 nên đợt này tự duyệt, ghi lại ở đây và ở #337.
+- Trạng thái: Mã xong, đã có bản nháp `pc-v0.2.0` chờ sếp thử; chưa phát hành. Sếp giao 01/01/2027; PM hết hạn mức tới trưa 03/01 nên đợt này tự duyệt, ghi lại ở đây và ở #337.
 
 ### 1. Mục tiêu
 Mở Monika PC thấy màn chào riêng rồi chuyển mượt vào Trang chủ. Cửa sổ bo tròn bốn góc. Bấm chơi thì game hiện ngay trong cửa sổ Monika, có thanh và menu như bản Android, không bị ép toàn màn hình, không nhảy sang cửa sổ RetroArch.
@@ -17,7 +17,7 @@ Thêm hệ máy, đổi lõi, chuyển save nhanh sang điện thoại, phủ b�
 - [x] Menu trong game: chơi tiếp, lưu và tải theo ô, tốc độ, mã cheat, tùy chọn giả lập, đổi đĩa, chơi lại, thoát về Thư viện.
 - [x] Save cũ, save nhanh cũ của RetroArch đọc được; đường dẫn có dấu chạy được.
 - [x] Game Java cũng nằm trong khung, rào an toàn của V216 giữ nguyên.
-- [ ] `choi-thu.yml` lượt Windows đạt; ảnh chụp từ tệp `.exe` thật.
+- [x] `choi-thu.yml` lượt Windows đạt; ảnh chụp từ tệp `.exe` thật.
 
 ### 4. Bản Play
 `không`.
