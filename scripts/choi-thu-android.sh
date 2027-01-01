@@ -8,7 +8,7 @@ python3 scripts/choi-thu-android.py --apk goi/app.apk --rom goi/rom --out out --
 ma=$?
 [ $ma = 2 ] && exit 1  # máy ảo chết: thử tiếp chỉ treo cho tới hết giờ
 [ $ma = 0 ] || fail=1
-if [ "$NHOM" = con-lai ]; then
+if [ "$NHOM" = con-lai ] && [ -z "${HE:-}" ]; then
   # Hai bài dưới viết cho máy ảo vừa bật: trả cỡ màn về mặc định, tắt app (app chỉ lập báo cáo sập ở lần khởi động kế tiếp).
   adb shell "wm size reset; wm density reset; am force-stop com.aow.monika"
   # RPG Maker XP/VX/Ace: gói trong config, game tối thiểu tự sinh; gồm cả bài "game sập thì app lập được báo cáo" (K10).

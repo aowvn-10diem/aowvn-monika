@@ -133,7 +133,7 @@ jobs:
       fail-fast: false
       matrix:
         api: [30, 34]
-        nhom: [con-lai]
+        nhom: [uu-tien, con-lai, 3d]
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
@@ -148,7 +148,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
           NHOM: ${{ matrix.nhom }}
-          HE: rpg2k
+          HE: ${{ inputs.he }}
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
@@ -175,7 +175,7 @@ jobs:
 
   nhap-game:
     name: Nhập game, giữ save, cài đè
-    if: false
+    if: inputs.nen != 'windows' && inputs.he == ''
     uses: ./.github/workflows/luong-chinh-may-ao.yml
 
   windows:
