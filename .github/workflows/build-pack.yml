@@ -9,6 +9,13 @@ on:
       goi:
         description: "Dán nội dung Monika Pack từ monika.aow.vn/ghep/tao-goi.html (hoặc id trong config patches, hoặc URL tệp monika-pack.json)"
         required: true
+  # Chỉ tao-trang-ghep.yml gọi: cùng đầu vào `goi` trong tệp sự kiện, cùng điều kiện nhánh main.
+  workflow_call:
+    secrets:
+      MONIKA_KEYSTORE_BASE64: {required: true}
+      MONIKA_KEYSTORE_PASSWORD: {required: true}
+      MONIKA_KEY_ALIAS: {required: true}
+      MONIKA_KEY_PASSWORD: {required: true}
 
 permissions:
   contents: read

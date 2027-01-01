@@ -64,4 +64,9 @@ class CitraSaveDirTest {
         assertEquals("LibRetro Default", CoreOptions.locked("citra")[CitraSaveDir.SAVE_PATH_OPTION])
         assertTrue(CoreOptions.locked("mgba").isEmpty())
     }
+
+    /** #776: bật "GDB stub" thì lõi đứng chờ máy gỡ lỗi kết nối, game treo mãi và lần sau mở lại vẫn treo. */
+    @Test fun gdbStubIsLockedOff() {
+        assertEquals("disabled", CoreOptions.locked("citra")["citra_use_gdbstub"])
+    }
 }

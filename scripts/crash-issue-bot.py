@@ -372,7 +372,12 @@ def live(worker, github, repo, owners, rewrite=False, limit=MAX_WRITES):
         report_id = row.get("id", "")
         if not re.fullmatch(r"r:\d{13}:[a-f0-9-]{1,36}", report_id):
             raise ValueError("invalid Worker report ID")
-        records.append({"id": report_id, "report": worker.call("/reports/" + urllib.parse.quote(report_id, safe=""))})
+        report = worker.call("/reports/" + urllib.parse.quote(report_id, safe=""))
+        # D1 gộp theo fingerprint: số lần cộng dồn chỉ có ở danh sách, `count` trong chi tiết là của lượt gửi cuối.
+        total = row.get("count")
+        if isinstance(report, dict) and type(total) is int and total > 0:
+            report["count"] = min(total, 1000000)
+        records.append({"id": report_id, "report": report})
     planned = _plan(records, issues, owners, rewrite)  # All reads/validation finish before first mutation.
     if len(planned) > PLAN_ALERT:
         # Kế hoạch lớn ngoài dự kiến: cảnh báo, không huỷ lượt (lượt sau làm tiếp).

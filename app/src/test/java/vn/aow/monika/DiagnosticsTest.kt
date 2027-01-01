@@ -46,12 +46,14 @@ class DiagnosticsTest {
         assertNull(Diagnostics.collect(app))
     }
 
-    @Test fun deadSessionInBackgroundSaysOnBackground() {
+    /**
+     * #981: ở nền mà máy không ghi lý do dừng thì không lập báo cáo nữa. Có lý do thật thì báo cáo vẫn phải nói rõ
+     * "ở nền": xem `UserCleanDeathTest.signalInBackgroundIsStillReported`.
+     */
+    @Test fun deadSessionInBackgroundWithoutAReasonMakesNoReport() {
         fakeDeadSession("paused")
-        val r = Diagnostics.collect(app)
-        assertNotNull(r)
-        assertTrue("bị tắt khi đã chuyển sang app khác phải nói rõ", r!!.title.contains("ở nền"))
-        assertTrue(r.title.contains("Pokemon.nds"))
+        assertNull(Diagnostics.collect(app))
+        assertEquals(0, Diagnostics.list(app).size)
     }
 
     @Test fun phaseLabelDistinguishesPlayingPausedAndLoading() {

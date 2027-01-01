@@ -140,6 +140,8 @@ public abstract class Cocos2dxActivity extends Activity implements Cocos2dxHelpe
         this.hideVirtualButton();
 
         onLoadNativeLibraries();
+        // Aow Monika: nạp lõi hỏng thì lớp con đã báo và finish() — dừng ở đây, gọi tiếp hàm native sẽ văng UnsatisfiedLinkError.
+        if (isFinishing()) return;
 
         sContext = this;
         this.mHandler = new Cocos2dxHandler(this);

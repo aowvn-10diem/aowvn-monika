@@ -68,6 +68,39 @@ class ImporterTest {
         assertTrue(src.exists())
     }
 
+    /** Trình duyệt/trình quản lý tệp hay thêm đuôi .zip vào game Java: giải nén ra thì game không chạy được nữa. */
+    private val midlet = mapOf("META-INF/MANIFEST.MF" to "Manifest-Version: 1.0\r\nMIDlet-Name: Game\r\nMIDlet-1: Game, /i.png, G\r\n".toByteArray(),
+        "G.class" to ByteArray(300) { 7 })
+
+    @Test fun javaGameWithAnExtraZipSuffixStaysOneJar() {
+        val src = zip("Ngọc Rồng.jar.zip", midlet)
+
+        val result = Importer.importFile(context, src, deleteSource = false, passwords = emptyList())
+
+        assertNull(result.error)
+        assertEquals("Ngọc Rồng", result.dir.name)
+        assertEquals(listOf("Ngọc Rồng.jar"), result.dir.listFiles()!!.map { it.name })
+        assertArrayEquals(src.readBytes(), File(result.dir, "Ngọc Rồng.jar").readBytes())
+    }
+
+    @Test fun javaGameKeptAsZipByAnOlderVersionBecomesAJarWhenExtracted() {
+        val dir = File(GameStorage.games(context), "Cu").apply { mkdirs() }
+        File(dir, "Game.zip").writeBytes(zipBytes(midlet))
+
+        // Game đã nằm trong Thư viện ở dạng .zip từ bản cũ: bấm "Giải nén" cũng phải ra đúng một tệp .jar.
+        assertNull(Importer.extractInPlace(dir, emptyList(), context = context).error)
+        assertEquals(listOf("Game.jar"), dir.listFiles()!!.map { it.name })
+    }
+
+    /** Gói zip thật có .jar bên trong vẫn giải nén như cũ. */
+    @Test fun zipContainingAJarIsStillExtracted() {
+        val src = zip("Goi.zip", mapOf("Game.jar" to zipBytes(midlet), "doc.txt" to "x".toByteArray()))
+
+        val result = Importer.importFile(context, src, deleteSource = false, passwords = emptyList())
+
+        assertEquals(setOf("Game.jar", "doc.txt"), result.dir.listFiles()!!.map { it.name }.toSet())
+    }
+
     @Test fun deleteSourceMovesThePlainFile() {
         val src = source("Rom.gba")
         val bytes = src.readBytes()
