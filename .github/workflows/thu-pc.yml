@@ -3,9 +3,10 @@ on: {push: {branches: [claude/project-thread-dco5k1], paths: ['.thu/**', '.githu
 permissions: {contents: read}
 jobs:
   thu:
-    strategy: {fail-fast: false, matrix: {os: [windows-latest, windows-2022], ra: ['', d3d]}}
+    strategy: {fail-fast: false, matrix: {os: [windows-latest, windows-2022]}}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    env: {PYTHONUTF8: '1'}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: {persist-credentials: false}
@@ -13,7 +14,20 @@ jobs:
         with: {distribution: temurin, java-version: 21}
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with: {cache-provider: basic}
-      - run: ./gradlew.bat -p pc -I ${{ github.workspace }}/.thu/cp.gradle inCp --console=plain -q
-      - run: python -m pip install --quiet pillow==11.3.0
+      - run: |
+          python -m pip install --quiet pillow==11.3.0
+          mkdir -Force pc/build/kem-theo/windows | Out-Null
+          python -c "from PIL import Image; Image.open('app/src/main/res/drawable-nodpi/monika_logo.webp').convert('RGBA').save('pc/build/monika.ico', sizes=[(32,32),(256,256)])"
+      - run: ./gradlew.bat -p pc -I ${{ github.workspace }}/.thu/cp.gradle inCp createDistributable --console=plain -q
       - run: python .thu/thu.py
-        env: {PYTHONUTF8: '1', RA: '${{ matrix.ra }}'}
+        env: {RA: d3d}
+      - shell: pwsh
+        run: |
+          $mt = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\mt.exe" | Sort-Object FullName | Select-Object -Last 1
+          $exe = 'pc\build\compose\binaries\main\app\MonikaPC\MonikaPC.exe'
+          Set-ItemProperty $exe IsReadOnly $false
+          & $mt.FullName -nologo -manifest pc\dong-goi\utf8.manifest "-updateresource:$exe;#1"
+          Get-Content "$(Split-Path $exe)\app\MonikaPC.cfg"
+          New-Item -ItemType Directory -Force 'D:\Máy tính', 'D:\thu\rom', 'D:\Người dùng\Bình Minh' | Out-Null
+          Copy-Item (Split-Path $exe) 'D:\Máy tính\Monika thử' -Recurse
+          pc\dong-goi\kiem-cua-so.ps1 -App 'D:\Máy tính\Monika thử' -DuLieu 'D:\Người dùng\Bình Minh' -Rom 'D:\thu\rom' -Ra "$PWD\pc\build\tu-kiem\cua-so"

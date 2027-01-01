@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import com.sun.jna.Memory
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.Structure
@@ -46,7 +47,12 @@ class WindowFrame private constructor(private val hwnd: Pointer) {
 
     /** Bề dày mép kéo giãn: phần lề bóng cộng vài điểm ảnh bên trong. */
     @Volatile var edge = 0f
-    @Volatile var fullscreen = false
+    /**
+     * Toàn màn hình tự làm, không qua AWT: AWT đổi nền cửa sổ thành đục khi vào toàn màn hình, lúc ra thì góc và bóng thành màu đen.
+     */
+    var fullscreen by mutableStateOf(false)
+        private set
+    private val before = Memory(44)
 
     /** JNA không giữ hộ hàm gọi ngược: mất tham chiếu là Windows gọi vào chỗ trống. */
     private val procs = mutableListOf<WindowProc>()
@@ -69,6 +75,7 @@ class WindowFrame private constructor(private val hwnd: Pointer) {
                 if (U.IsZoomed(hwnd) && !fullscreen) workArea()?.let { a -> Pointer(l).write(0, intArrayOf(a[0], a[1], a[2], a[3]), 0, 4) }
                 return 0
             }
+            WM_FULLSCREEN -> { applyFullscreen(w != 0L); return 0 }
             WM_NCHITTEST -> return hit(l).toLong()
             // Không cho Windows vẽ khung cũ của nó đè lên khi cửa sổ được chọn hay mất chọn.
             WM_NCPAINT -> return 0
@@ -96,6 +103,28 @@ class WindowFrame private constructor(private val hwnd: Pointer) {
         return null
     }
 
+    /** Làm ở luồng của chính cửa sổ, để không lẫn với lúc Windows đang kéo hay đổi cỡ nó. */
+    fun toggleFullscreen(on: Boolean) { U.PostMessageW(hwnd, WM_FULLSCREEN, if (on) 1 else 0, 0) }
+
+    private fun applyFullscreen(on: Boolean) {
+        if (on == fullscreen) return
+        val style = U.GetWindowLongW(hwnd, GWL_STYLE)
+        if (on) {
+            val all = monitor(4) ?: return
+            before.clear()
+            before.setInt(0, 44)
+            if (!U.GetWindowPlacement(hwnd, before)) return
+            fullscreen = true
+            U.SetWindowLongW(hwnd, GWL_STYLE, style and FRAMED.inv())
+            U.SetWindowPos(hwnd, null, all[0], all[1], all[2] - all[0], all[3] - all[1], SWP_FRAMECHANGED and 0x0003.inv())
+        } else {
+            fullscreen = false
+            U.SetWindowLongW(hwnd, GWL_STYLE, style or FRAMED)
+            U.SetWindowPlacement(hwnd, before)
+            U.SetWindowPos(hwnd, null, 0, 0, 0, 0, SWP_FRAMECHANGED)
+        }
+    }
+
     fun click(button: FrameButton) {
         val command = when (button) {
             FrameButton.MINIMIZE -> SC_MINIMIZE
@@ -108,6 +137,7 @@ class WindowFrame private constructor(private val hwnd: Pointer) {
     private fun updateFlat() {
         if (U.IsIconic(hwnd)) return
         // IsWindowArranged có từ Windows 10 bản 1903; bản cũ hơn thì cửa sổ xếp sát mép vẫn giữ góc bo.
+        if (fullscreen) return
         val now = U.IsZoomed(hwnd) || runCatching { Arranged.IsWindowArranged(hwnd) }.getOrDefault(false)
         if (now != flat) flat = now
     }
@@ -138,10 +168,13 @@ class WindowFrame private constructor(private val hwnd: Pointer) {
 
     private fun rect(): IntArray? = IntArray(4).takeIf { U.GetWindowRect(hwnd, it) }
 
-    private fun workArea(): IntArray? {
-        val info = com.sun.jna.Memory(40).apply { clear(); setInt(0, 40) }
+    private fun workArea() = monitor(20)
+
+    /** Khung của màn hình đang chứa cửa sổ: [at] 4 là cả màn hình, 20 là phần không có thanh tác vụ. */
+    private fun monitor(at: Long): IntArray? {
+        val info = Memory(40).apply { clear(); setInt(0, 40) }
         if (!U.GetMonitorInfoW(U.MonitorFromWindow(hwnd, 2) ?: return null, info)) return null
-        return info.getIntArray(20, 4)
+        return info.getIntArray(at, 4)
     }
 
     private fun interface WindowProc : StdCallLibrary.StdCallCallback { fun callback(hwnd: Pointer, msg: Int, w: Long, l: Long): Long }
@@ -165,6 +198,8 @@ class WindowFrame private constructor(private val hwnd: Pointer) {
         fun PostMessageW(h: Pointer, msg: Int, w: Long, l: Long): Boolean
         fun SetWindowPos(h: Pointer, after: Pointer?, x: Int, y: Int, w: Int, c: Int, flags: Int): Boolean
         fun GetWindowRect(h: Pointer, rect: IntArray): Boolean
+        fun GetWindowPlacement(h: Pointer, place: Pointer): Boolean
+        fun SetWindowPlacement(h: Pointer, place: Pointer): Boolean
         fun IsZoomed(h: Pointer): Boolean
         fun IsIconic(h: Pointer): Boolean
         fun MonitorFromWindow(h: Pointer, flags: Int): Pointer?
@@ -193,7 +228,7 @@ class WindowFrame private constructor(private val hwnd: Pointer) {
                 val frame = WindowFrame(hwnd)
                 frame.subclass(hwnd, frame::onFrame)
                 // Các cờ này cho Windows biết cửa sổ kéo giãn, xếp sát mép, thu nhỏ có hiệu ứng như cửa sổ thường.
-                U.SetWindowLongW(hwnd, GWL_STYLE, U.GetWindowLongW(hwnd, GWL_STYLE) and WS_POPUP.inv() or WS_CAPTION or WS_THICKFRAME or WS_MINIMIZEBOX or WS_MAXIMIZEBOX or WS_SYSMENU)
+                U.SetWindowLongW(hwnd, GWL_STYLE, U.GetWindowLongW(hwnd, GWL_STYLE) and WS_POPUP.inv() or FRAMED)
                 // Vùng vẽ của Compose phủ kín cửa sổ: chỗ nào là tiêu đề hay mép thì nó nhường cho cửa sổ trả lời.
                 canvases(window).forEach { canvas ->
                     frame.subclass(Native.getComponentPointer(canvas)) { _, msg, _, l -> if (msg == WM_NCHITTEST && frame.hit(l) != HTCLIENT) HTTRANSPARENT else null }
@@ -239,6 +274,8 @@ class WindowFrame private constructor(private val hwnd: Pointer) {
         private const val WS_THICKFRAME = 0x00040000
         private const val WS_MINIMIZEBOX = 0x00020000
         private const val WS_MAXIMIZEBOX = 0x00010000
+        private const val FRAMED = WS_CAPTION or WS_THICKFRAME or WS_MINIMIZEBOX or WS_MAXIMIZEBOX or WS_SYSMENU
+        private const val WM_FULLSCREEN = 0x8000 + 0x4D // WM_APP, riêng của Monika
         private const val SWP_FRAMECHANGED = 0x0001 or 0x0002 or 0x0004 or 0x0010 or 0x0020
         private const val WM_WINDOWPOSCHANGED = 0x0047
         private const val WM_NCCALCSIZE = 0x0083

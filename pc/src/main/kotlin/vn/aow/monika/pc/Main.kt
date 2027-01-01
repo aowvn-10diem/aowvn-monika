@@ -47,6 +47,7 @@ import kotlin.system.exitProcess
 fun main(args: Array<String>) {
     if (args.firstOrNull() == "--tu-kiem") exitProcess(selfCheck(File(args[1]), File(args[2]), File(args[3])))
     if (args.firstOrNull() == "--tu-kiem-java") exitProcess(selfCheckJava(File(args[1]), File(args[2]), "tay-cam" in args))
+    if (args.firstOrNull() == "--ve-chao") return drawSplashImages(File(args[1])) // Gradle gọi lúc đóng gói
     // JavaPlayer gọi, ở tiến trình riêng: <trình chạy.jar> <game.jar> <thư mục dữ liệu> <rộng> <cao>
     if (args.firstOrNull() == "--choi-java") return runJavaGame(File(args[1]), File(args[2]), File(args[3]), args[4].toInt(), args[5].toInt())
     app()
@@ -190,11 +191,13 @@ private fun app() {
 
                 override fun toggleFullscreen() {
                     if (leaveFullscreen()) return
+                    frame?.let { it.toggleFullscreen(true); return }
                     beforeFullscreen = windowState.placement
                     windowState.placement = WindowPlacement.Fullscreen
                 }
 
                 override fun leaveFullscreen(): Boolean {
+                    frame?.let { if (!it.fullscreen) return false; it.toggleFullscreen(false); return true }
                     if (windowState.placement != WindowPlacement.Fullscreen) return false
                     windowState.placement = beforeFullscreen
                     return true
@@ -251,17 +254,22 @@ private fun app() {
                 Windows.paintTitleBar(this@Window.window.windowHandle, colors)
             }
             LaunchedEffect(Unit) {
-                rememberPlace(windowState, place, margin = { if (round && frame?.flat != true) FRAME_MARGIN else 0 }) { withContext(Dispatchers.IO) { data.window = it } }
+                rememberPlace(windowState, place, margin = { if (round && frame?.flat != true) FRAME_MARGIN else 0 }, fullscreen = { frame?.fullscreen == true }) { withContext(Dispatchers.IO) { data.window = it } }
             }
             LaunchedEffect(Unit) {
                 watchPads({ this@Window.window.isFocused && state.playing == null }, { shell.padConnected = it }, shell::onPad)
+            }
+            LaunchedEffect(Unit) {
+                delay(3_000) // cách vẽ chỉ chốt sau khung hình đầu
+                val how = "Vẽ bằng ${this@Window.window.renderApi}, khung ${if (frame == null) "của Windows" else "tự vẽ"}, ${System.getProperty("os.name")} ${System.getProperty("os.version")}\n"
+                withContext(Dispatchers.IO) { runCatching { File(data.logs, "cua-so.txt").writeText(how) } }
             }
             LaunchedEffect(Unit) {
                 update = withContext(Dispatchers.IO) { runCatching { UpdateCheck(data.dir).find() }.getOrNull() }
                 shell.newVersion = update?.latestVersionName
             }
             LaunchedEffect(state.games, feedOn) { covers.resolve(state.games, feedOn) }
-            MonikaTheme(dark) { MonikaFrame(frame, windowState.placement == WindowPlacement.Fullscreen, onArt = splash) {
+            MonikaTheme(dark) { MonikaFrame(frame, onArt = splash) {
                 val packing = packs.getOrNull()?.isNotEmpty() != false
                 if (packing) Box(Modifier.fillMaxSize().padding(top = LocalTitleBar.current)) { PackGate(packs, data, shell, ::play, onPatched = { state = state.copy(folders = data.gameDirs.map { it.path }); actions.rescan() }) { packs = Result.success(emptyList()) } }
                 if (!packing) CompositionLocalProvider(LocalImages provides images, LocalCovers provides covers) {
@@ -326,11 +334,11 @@ private fun openFolder(dir: File) { runCatching { Desktop.getDesktop().open(dir)
 private val VERSION = System.getProperty("jpackage.app-version") ?: "dev"
 
 /** Ghi lại chỗ và cỡ cửa sổ nửa giây sau lần đổi cuối. Lúc phóng to hay toàn màn hình thì giữ cỡ của cửa sổ thường. */
-private suspend fun rememberPlace(state: WindowState, start: WindowPlace, margin: () -> Int, save: suspend (WindowPlace) -> Unit) {
+private suspend fun rememberPlace(state: WindowState, start: WindowPlace, margin: () -> Int, fullscreen: () -> Boolean, save: suspend (WindowPlace) -> Unit) {
     var last = start
     snapshotFlow { Triple(state.placement, state.position, state.size) }.collectLatest { (placement, position, size) ->
         delay(500)
-        val now = when (placement) {
+        val now = if (fullscreen()) last else when (placement) {
             WindowPlacement.Floating -> WindowPlace(
                 position.x.value.toInt(), position.y.value.toInt(), size.width.value.toInt(), size.height.value.toInt(), maximized = false,
             ).grow(-margin())

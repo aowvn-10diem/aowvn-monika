@@ -53,13 +53,13 @@ val LocalTitleBar = staticCompositionLocalOf<Dp> { 0.dp }
 
 /** Cửa sổ tự vẽ: bóng đổ, góc bo, dải tiêu đề và ba nút. [frame] null là đang dùng khung gốc của Windows. */
 @Composable
-fun MonikaFrame(frame: WindowFrame?, fullscreen: Boolean, onArt: Boolean = false, content: @Composable BoxScope.() -> Unit) {
+fun MonikaFrame(frame: WindowFrame?, onArt: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     if (frame == null) return Box(Modifier.fillMaxSize().background(Monika.colors.bg), content = content)
+    val fullscreen = frame.fullscreen
     val flat = fullscreen || frame.flat
     val shape = if (flat) RectangleShape else RoundedCornerShape(CORNER)
     val density = LocalDensity.current
     SideEffect {
-        frame.fullscreen = fullscreen
         frame.edge = with(density) { (FRAME_MARGIN + 3).dp.toPx() }
     }
     CompositionLocalProvider(LocalTitleBar provides if (fullscreen) 0.dp else TITLE_BAR) {

@@ -63,3 +63,5 @@ u.PostMessageW(H,0x112,0xF060,0)
 try: print("thoat",p.wait(10))
 except Exception as e: print("khong thoat"); p.kill()
 nen.kill(); log.close(); print(open("app.log",encoding="utf8",errors="replace").read()[-3000:])
+
+print(open("dl/AowVN Monika PC/nhat-ky/cua-so.txt",encoding="utf8").read())
