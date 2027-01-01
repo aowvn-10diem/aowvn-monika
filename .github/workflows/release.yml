@@ -189,8 +189,18 @@ jobs:
       previous_tag: ${{ needs.preflight.outputs.previous_tag }}
       sha256: ${{ needs.create_tag.outputs.apk_sha256 }}
 
+  # Chơi thử đúng APK vừa đăng trên máy ảo: từng hệ máy, bấm phím, lưu, mở lại, cheat, vá Việt hóa. Bảng kết quả ở phần Summary của lượt này.
+  choi-thu:
+    needs: [preflight, create_tag]
+    if: github.repository == 'aowvn-10diem/aowvn-monika'
+    permissions: {contents: read}
+    uses: ./.github/workflows/choi-thu.yml
+    with:
+      tag: ${{ needs.preflight.outputs.tag }}
+      sha256: ${{ needs.create_tag.outputs.apk_sha256 }}
+
   promote:
-    needs: [preflight, create_tag, verify]
+    needs: [preflight, create_tag, verify, choi-thu]
     # Cùng điều kiện với promote-release.yml: chỉ từ main, chỉ chủ repo hoặc người trong vars.RELEASE_PROMOTERS.
     # Cổng nào phía trên đỏ thì job này không chạy, bản nằm lại ở prerelease (không xoá tag).
     if: >-

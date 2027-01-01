@@ -3,6 +3,7 @@ name: Chơi thử trước khi ra bản
 # Chơi thử bản Monika như người chơi trên máy ảo của GitHub: Android 11 và 14 (mở từng hệ máy, bấm phím, lưu, thoát, mở lại, cheat, vá Việt hóa)
 # và Windows (monika-pc.yml). Game thử tự viết, không có game thật, không secret, chỉ quyền đọc. Kết quả: một bảng ở phần Summary.
 #   - release.yml gọi với APK vừa đăng ở bản thử; bảng có LỖI thì bản đó không được lên bản chính thức.
+#   - PR sửa chính bài thử thì chơi thử bản chính thức mới nhất, khỏi dựng lại.
 #   - Chạy tay: bỏ trống `tag` là dựng APK từ nhánh đang chọn. Cách đọc bảng và phần máy ảo không thay được: docs/TEST-MAY-THAT.md.
 on:
   workflow_call:
@@ -42,13 +43,23 @@ jobs:
     if: inputs.nen != 'windows'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      TAG: ${{ inputs.tag }}
+    outputs:
+      tag: ${{ steps.chon.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - uses: actions/setup-java@v6
         with: {distribution: temurin, java-version: 17}
+      - name: Chọn APK
+        id: chon
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAG" ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name); fi
+          [[ -z "$TAG" || "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Tên tag không hợp lệ"; exit 1; }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
       - name: Game thử tự viết, gói RGSS trong config và game mẫu EasyRPG (GPL-3.0, ghim commit)
         run: |
           set -euo pipefail
@@ -65,12 +76,12 @@ jobs:
           pathlib.Path("goi/rgss.zip").write_bytes(data)
           PY
       - name: Tải APK đã đăng, kiểm SHA-256 và chứng thư
-        if: inputs.tag != ''
+        if: steps.chon.outputs.tag != ''
         env:
           EXPECTED_SHA256: ${{ inputs.sha256 }}
+          TAG: ${{ steps.chon.outputs.tag }}
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Tên tag không hợp lệ"; exit 1; }
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
           for tep in "AowVN-Monika-$TAG.apk" "SHA256SUMS-$TAG.txt"; do
             curl --disable --fail --silent --show-error --location --retry 3 --max-time 600 -o "$tep" "$base/$tep"
@@ -79,11 +90,11 @@ jobs:
           if [ -n "$EXPECTED_SHA256" ]; then echo "$EXPECTED_SHA256  AowVN-Monika-$TAG.apk" | sha256sum -c -; fi
           python3 scripts/verify-apk-cert.py "AowVN-Monika-$TAG.apk"
           mv "AowVN-Monika-$TAG.apk" goi/app.apk
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
-        if: inputs.tag == ''
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        if: steps.chon.outputs.tag == ''
         with: {cache-provider: basic}
       - name: Dựng APK như bản phát hành (R8), ký khóa debug
-        if: inputs.tag == ''
+        if: steps.chon.outputs.tag == ''
         run: |
           set -euo pipefail
           bash scripts/ci-tai-gradle.sh
@@ -180,6 +191,6 @@ jobs:
       - name: Gộp bảng, có LỖI thì đỏ
         env:
           NEEDS: ${{ toJSON(needs) }}
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ needs.chuan-bi.outputs.tag }}
           HE: ${{ inputs.he }}
         run: python3 scripts/choi-thu-bang.py kq
