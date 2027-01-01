@@ -2,6 +2,15 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
+## [v0.8.37](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.37) (Bản thử)
+<!-- bien-tap: v0.8.37 -->
+> Phát hành ngày 01/01/2027 (UTC) dạng bản thử.
+
+- **Sửa lỗi:** Game Java mở được trên Android 11 trở lên kể cả khi chưa bật quyền truy cập tệp. ([#992](https://github.com/aowvn-10diem/aowvn-monika/pull/992))
+- **Sửa lỗi:** Game RPG Maker 2000/2003 không còn màn hình đen và đã có tiếng. ([#992](https://github.com/aowvn-10diem/aowvn-monika/pull/992))
+- **Sửa lỗi:** Game Flash không còn bị văng lúc mở trên máy có đồ họa yếu. ([#992](https://github.com/aowvn-10diem/aowvn-monika/pull/992))
+- Nội bộ: mỗi bản được chơi thử từng hệ máy trên máy ảo trước khi lên bản ổn định ([#992](https://github.com/aowvn-10diem/aowvn-monika/pull/992)), chuẩn bị đường tải gói mới, chưa dùng ([#991](https://github.com/aowvn-10diem/aowvn-monika/pull/991)), cập nhật cấu hình bản 0.8.36 ([#993](https://github.com/aowvn-10diem/aowvn-monika/pull/993)), công cụ dựng bản ([#958](https://github.com/aowvn-10diem/aowvn-monika/pull/958)), ([#959](https://github.com/aowvn-10diem/aowvn-monika/pull/959)).
+
 ## [v0.8.36](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.36) (Bản ổn định)
 <!-- bien-tap: v0.8.36 -->
 > Phát hành ngày 01/01/2027 (UTC) dạng bản thử; lên bản ổn định ngày 01/01/2027 (UTC).
