@@ -555,42 +555,6 @@ def n64() -> bytes:
     return rom.place(0x200000, (0, struct.pack(">4I", 0x80371240, 0xF, 0x80000400, 0x1444)), (0x20, b"MONIKA THU".ljust(20)), (0x3B, b"NMTE"), (0x40, code))
 
 
-def n3ds() -> bytes:
-    """Chương trình .3dsx nhờ dịch vụ màn hình của máy tô kín hai màn, không cần tệp hệ thống."""
-    base, code, consts = 0x00100000, [], []
-
-    def store(*values: int):
-        for i, value in enumerate(values):  # gói lệnh gửi dịch vụ, nằm ở r4
-            consts.append(value)
-            code.extend([(0, len(consts) - 1), 0xE5840000 | i * 4])
-
-    call, red = 0xEF000032, 0x010000FF  # SendSyncRequest
-    code.append((1, 0))
-    consts.append(0)  # địa chỉ tên cổng, điền sau
-    code += [0xEF00002D, 0xE1A05001, 0xEE1D4F70, 0xE2844080]  # ConnectToPort ; mov r5,r1 ; r4 = vùng lệnh
-    store(0x00010002, 0x20)
-    code += [0xE1A00005, call]  # srv: RegisterClient
-    store(0x00050100, *struct.unpack("<2I", b"gsp::Gpu"), 8, 0)
-    code += [0xE1A00005, call, 0xE594600C]  # srv: GetServiceHandle ; ldr r6,[r4,#12]
-    colour = []
-    for register in (0x202204, 0x202A04):
-        store(0x00010082, register, 4, 0x10002, 0)
-        colour.append(len(consts) - 1)
-        code += [0xE1A00006, call]  # gsp::Gpu WriteHWRegs
-    code += [0xE3A00401, 0xE3A01000, 0xEF00000A, 0xEAFFFFFB]  # ngủ rồi lặp
-    end = base + (len(code) + len(consts)) * 4
-    consts[0] = end
-    for i in colour:
-        consts[i] = end + 8
-    out = b""
-    for i, op in enumerate(code):
-        if isinstance(op, tuple):
-            op = 0xE59F0000 | op[0] << 12 | (len(code) + op[1] - i) * 4 - 8
-        out += struct.pack("<I", op)
-    out = (out + struct.pack(f"<{len(consts)}I", *consts) + b"srv:".ljust(8, b"\0") + struct.pack("<I", red)).ljust(4096, b"\0")
-    return b"3DSX" + struct.pack("<2H6I", 0x20, 8, 0, 0, len(out), 0, 0, 0) + bytes(24) + out
-
-
 # ---- Flash ----
 
 def flash() -> bytes:
@@ -730,7 +694,7 @@ def tao(ra: Path) -> None:
         "gba.gba": gba(), "nds.nds": nds(), "psp.iso": psp(), "java.jar": java(), "flash.swf": flash(),
         "gbc.gbc": rom.gbc(), "nes.nes": rom.nes(), "pce.pce": rom.pce(), "a2600.a26": rom.a2600(), "a7800.a78": rom.a7800(),
         "ws.wsc": rom.wsc(), "ngp.ngc": rom.ngc(), "lynx.lnx": rom.lnx(), "snes.sfc": snes(), "genesis.md": genesis(),
-        "sms.sms": sms(), "gg.gg": sms(True), "n64.z64": n64(), "3ds.3dsx": n3ds(),
+        "sms.sms": sms(), "gg.gg": sms(True), "n64.z64": n64(),
         "ps1/game.bin": ps1(), "ps1/game.cue": b'FILE "game.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n',
         "dc/ranh1.bin": bytes(300 * 2048), "dc/ranh2.raw": bytes(300 * 2352), "dc/ranh3.bin": rom.dreamcast(),
         "dc/game.gdi": b"3\n1 0 4 2048 ranh1.bin 0\n2 450 0 2352 ranh2.raw 0\n3 45000 4 2048 ranh3.bin 0\n",

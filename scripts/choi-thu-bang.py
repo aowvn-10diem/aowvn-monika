@@ -16,6 +16,7 @@ MAY = {"30": "Android 11", "34": "Android 14"}
 NHOM = ("uu-tien", "con-lai", "3d")
 # Không chạy được trên máy ảo x86_64: nói rõ để không ai tưởng đã thử.
 CHI_MAY_THAT = [
+    ("Nintendo 3DS", "lõi Citra cần OpenGL ES 3.2, máy ảo chỉ có 3.1"),
     ("Kirikiri", "engine ARM64 sập dưới lớp dịch ARM của máy ảo; thử bằng Firebase Test Lab hoặc điện thoại"),
     ("Ren'Py", "chạy bằng app ngoài JoiPlay"),
     ("Symbian", "chạy bằng app ngoài EKA2L1"),
