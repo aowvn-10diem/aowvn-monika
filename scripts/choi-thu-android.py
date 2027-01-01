@@ -307,7 +307,8 @@ class MotHe:
 
     def tay_cam(self) -> str:
         for _ in range(12):
-            sh("input gamepad keyevent --longpress 96")  # nút dưới của tay cầm = B của GBA
+            # Nút dưới của tay cầm = B của GBA. Android 11 nhả phím ngay sau khi nhấn nên một lần bấm dễ lọt giữa hai khung hình: gửi cả loạt.
+            sh("input gamepad keyevent --longpress" + " 96" * 20)
             if mau().get("tím", 0) > 0.12:
                 return "nhận cả nút B tay cầm"
         raise Hong("tay cầm: nút B không tới game")

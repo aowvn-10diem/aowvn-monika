@@ -4,7 +4,7 @@ Từ 0.8.37, mỗi bản Android được **chơi thử trên máy ảo của Gi
 
 ## A1. Máy ảo đã thử thay (không cần làm tay)
 
-Android 11 và 14 chạy đúng tệp APK và đúng lõi ARM64 mà điện thoại tải, qua lớp dịch ARM của Android. Game thử do `scripts/choi-thu-rom.py` tự sinh: không có game của ai, không có BIOS.
+Android 11 và 14 chạy đúng tệp APK và đúng lõi ARM64 mà điện thoại tải, qua lớp dịch ARM của Android. Game thử do `scripts/choi-thu-rom.py` tự sinh, riêng RPG Maker 2000/2003 dùng game mẫu GPL của EasyRPG: không có game của ai, không có BIOS.
 
 | Nhóm | Hệ máy | Máy ảo làm những gì | Mục bên dưới được thay |
 |---|---|---|---|
