@@ -70,7 +70,7 @@ Settings → Rules → Rulesets → `main-bao-ve` → **Enforcement status: Disa
 |---|---|
 | Gộp #515, #518 (tài liệu, L3 Đạt, CI xanh) và #501 (G2, L3 + Ultra Đạt cùng head 1632a71, CI xanh, config 60→61) | đã gộp; Sync config lên Cloudflare chạy thành công; CI trên main chạy tiếp (kiểm ở lượt Nova 22:32 và 07:32) |
 | Phân việc Luna cho "DeepSeek Duyệt 2" (sếp tạo phiên) | đăng ở #337; phiên tự giới thiệu ở #119 khi lên |
-| Soạn gate (V200), cố vấn Opus phản biện độc lập (sửa các điểm "Nên sửa"), sửa tiếp theo Argon và PM | PR #528 đã gộp 09/11; chưa bắt buộc trong ruleset, chờ 3 PR chạy đúng (Bước B) |
+| Soạn gate (V200), cố vấn Opus phản biện độc lập (sửa các điểm "Nên sửa"), sửa tiếp theo Argon và PM | PR #528 đã gộp 09/11; `gate` đã bắt buộc trong ruleset `main-bao-ve` (đọc API ngày 01/01/2027) |
 | Soạn đặc tả V201 (phân biệt tác giả/người duyệt) | đặc tả trong PR #527, chưa có mã |
 
 **Việc còn dở, cần PM gốc nắm:**
