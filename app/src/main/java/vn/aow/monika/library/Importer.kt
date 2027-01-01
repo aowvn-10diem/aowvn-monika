@@ -18,6 +18,8 @@ data class ImportResult(
     val error: String? = null,
     /** File nén nhiều phần chưa đủ bộ → đang chờ phần tiếp theo (dir = thư mục chờ, không phải thư viện). */
     val pending: Boolean = false,
+    /** [error] là do máy hết chỗ trống: thêm tiếp tệp khác cũng sẽ hỏng (xem [ImportBatch]). */
+    val noSpace: Boolean = false,
 ) {
     /** Câu báo giải nén hỏng kèm việc cần làm; [error] đã nhắc nút "Giải nén" thì không nhắc lần hai. */
     fun extractFailureText(where: String): String =
@@ -106,8 +108,10 @@ object Importer {
             dir.deleteRecursively()
             throw error.apply { addSuppressed(e) }
         }
-        return ImportResult(dir, extractMessage(error))
+        return failed(dir, error)
     }
+
+    private fun failed(dir: File, e: Throwable) = ImportResult(dir, extractMessage(e), noSpace = ArchiveExtractor.isNoSpace(e))
 
     /** Câu người chơi đọc khi giải nén hỏng: câu viết sẵn giữ nguyên, lỗi kỹ thuật đổi sang lời thường. */
     private fun extractMessage(e: Throwable): String = UserErrorText.of(e, UserErrorText.Action.EXTRACT)
@@ -157,7 +161,7 @@ object Importer {
         }
         dir.deleteRecursively()
         // Hết chỗ: nói thẳng, đừng bảo người chơi "tải tiếp các phần còn lại".
-        if (ArchiveExtractor.isNoSpace(error)) return ImportResult(staging, UserErrorText.of(error, UserErrorText.Action.ADD_GAME), pending = true)
+        if (ArchiveExtractor.isNoSpace(error)) return ImportResult(staging, UserErrorText.of(error, UserErrorText.Action.ADD_GAME), pending = true, noSpace = true)
         if (error is ArchiveExtractor.PasswordException) return ImportResult(staging, error.message, pending = true)
         // Thiếu gói 7-Zip + không có mạng: báo đúng việc cần làm, không nói "thiếu phần" gây hiểu nhầm.
         if (error is ArchiveExtractor.NeedsExtractorPackException) return ImportResult(staging, error.message, pending = true)
@@ -213,20 +217,48 @@ object Importer {
     private fun extractInPlaceLocked(dir: File, passwords: List<String>, progress: ExtractProgress?, context: Context?): ImportResult {
         val archive = dir.listFiles().orEmpty().firstOrNull { it.isFile && ArchiveExtractor.isArchive(it) }
             ?: return ImportResult(dir, "Không tìm thấy file nén trong thư mục game.")
-        val work = File(dir, ".dang-giai-nen").apply { deleteRecursively(); mkdirs() }
-        val error = extractOp(context, archive.name) { stage -> ArchiveExtractor.extract(archive, work, passwords, progress, stage) }
+        val work = File(dir, ".dang-giai-nen").apply { deleteRecursively() }
+        val error = extractOp(context, archive.name) { stage ->
+            stage.at("tao-thu-muc-tam")
+            awaitWritable(work)
+            ArchiveExtractor.extract(archive, work, passwords, progress, stage)
+        }
         if (error != null) {
             work.deleteRecursively()
-            return ImportResult(dir, extractMessage(error))
+            return failed(dir, error)
         }
         // Chuyển ra thư mục game TRƯỚC khi xoá bất cứ thứ gì: `renameTo` hỏng (thiếu quyền, tên đích đã bị chiếm)
         // mà vẫn xoá thư mục tạm thì tệp vừa giải nén của người chơi mất luôn, không có đường lấy lại.
         val moveError = moveOut(context, work, dir, archive)
         if (moveError != null) {
-            return ImportResult(dir, extractMessage(moveError))
+            return failed(dir, moveError)
         }
         work.deleteRecursively()
         return ImportResult(dir)
+    }
+
+    /**
+     * Tạo [work] và chắc chắn tạo được tệp trong đó. Bộ nhớ dùng chung của Android vừa hết chỗ xong thì có lúc còn từ chối
+     * tạo tệp thêm một lát dù đã dọn chỗ trống; người chơi bấm "Giải nén" lại đúng lúc đó sẽ thấy "Không tìm thấy tệp".
+     * Chờ tối đa khoảng một giây; vẫn không được thì ném đúng lý do của hệ điều hành.
+     */
+    internal fun awaitWritable(
+        work: File,
+        pause: () -> Unit = { Thread.sleep(250) },
+        probe: (File) -> Unit = {
+            java.nio.file.Files.createDirectories(it.toPath())
+            java.nio.file.Files.delete(java.nio.file.Files.createTempFile(it.toPath(), "thu", null))
+        },
+    ) {
+        repeat(4) {
+            try {
+                return probe(work)
+            } catch (e: IOException) { // diag: bỏ qua — thử lại ngay dưới; lần cuối (sau vòng lặp) ném nguyên lỗi.
+                if (ArchiveExtractor.isNoSpace(e)) throw e
+                pause()
+            }
+        }
+        probe(work)
     }
 
     /**
@@ -275,7 +307,13 @@ object Importer {
         var dir = File(parent, base)
         var i = 2
         while (dir.exists()) dir = File(parent, "$base ($i)").also { i++ }
-        return dir.apply { mkdirs() }
+        // Không tạo được mà cứ chép tiếp thì lỗi hiện ra là "không tìm thấy tệp" ở bước sau, mất nguyên nhân thật (#731).
+        // `Files` thay cho `mkdirs()` vì nó nói rõ lý do của hệ điều hành (hết chỗ, thiếu quyền…).
+        vn.aow.monika.diag.Diagnostics.op(context, vn.aow.monika.diag.Diagnostics.Op.IMPORT, fileName) {
+            step("tao-thu-muc")
+            java.nio.file.Files.createDirectories(dir.toPath())
+        }.getOrThrow()
+        return dir
     }
 
     private fun displayName(context: Context, uri: Uri): String? =

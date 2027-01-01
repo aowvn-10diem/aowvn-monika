@@ -61,8 +61,13 @@ class ConfigRepository(
             return bundled
         }
         val remote = runCatching {
-            ConfigValidation.parse(String(bytes, Charsets.UTF_8), bundled.configVersion)
+            ConfigValidation.parse(String(bytes, Charsets.UTF_8), minimumVersion = 0)
         }.onFailure { reportInvalid(it) }.getOrNull() ?: return bundled
+        // Vừa cập nhật app: bản đã tải trước đó cũ hơn bản đóng trong APK. Bình thường, chỉ ghi vệt (#904).
+        if (remote.configVersion < bundled.configVersion) {
+            Diagnostics.crumb(context, "config", "Cache cấu hình ${remote.configVersion} cũ hơn bản trong APK ${bundled.configVersion}, bỏ qua")
+            return bundled
+        }
         _remoteApplied.value = true
         return remote
     }
