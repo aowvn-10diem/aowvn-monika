@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Chạy khi máy ảo đang bật (workflow choi-thu.yml): chơi thử một nhóm hệ máy; nhóm "con-lai" kèm vá Việt hóa và RPG Maker XP/VX/Ace.
-# Biến: NHOM (uu-tien | con-lai), HE (tùy chọn, danh sách hệ). Gói đầu vào ở goi/, kết quả ở out/.
+# Biến: NHOM (uu-tien | con-lai | 3d), HE (tùy chọn, danh sách hệ). Gói đầu vào ở goi/, kết quả ở out/.
 set -uo pipefail
 mkdir -p out
 fail=0
-python3 scripts/choi-thu-android.py --apk goi/app.apk --rom goi/rom --out out --nhom "$NHOM" --he "${HE:-}" --in-anh || fail=1
+python3 scripts/choi-thu-android.py --apk goi/app.apk --rom goi/rom --out out --nhom "$NHOM" --he "${HE:-}" --in-anh
+ma=$?
+[ $ma = 2 ] && exit 1  # máy ảo chết: thử tiếp chỉ treo cho tới hết giờ
+[ $ma = 0 ] || fail=1
 if [ "$NHOM" = con-lai ] && [ -z "${HE:-}" ]; then
   # RPG Maker XP/VX/Ace: gói trong config, game tối thiểu tự sinh; gồm cả bài "game sập thì app lập được báo cáo" (K10).
   CHI_RGSS=1 RGSS_PACK_ZIP=goi/rgss.zip bash scripts/ci-emulator-games.sh out || fail=1

@@ -13,7 +13,7 @@ from pathlib import Path
 
 CHE = ["Vào game", "Bấm phím", "Ô lưu", "Mở lại còn save", "Cheat", "Thoát", "Không sập"]
 MAY = {"30": "Android 11", "34": "Android 14"}
-NHOM = ("uu-tien", "con-lai")
+NHOM = ("uu-tien", "con-lai", "3d")
 # Không chạy được trên máy ảo x86_64: nói rõ để không ai tưởng đã thử.
 CHI_MAY_THAT = [
     ("Kirikiri", "engine ARM64 sập dưới lớp dịch ARM của máy ảo; thử bằng Firebase Test Lab hoặc điện thoại"),

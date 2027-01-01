@@ -2,7 +2,7 @@
 """Chơi thử từng hệ máy trên máy ảo Android đang bật (workflow choi-thu.yml), như người chơi: mở game, bấm phím trên màn,
 lưu, thoát bằng menu, mở lại, bật cheat. Đọc kết quả bằng màu trên ảnh chụp; ý nghĩa từng màu ở choi-thu-rom.py.
 
-    choi-thu-android.py --apk app.apk --rom <thư mục từ choi-thu-rom.py> --out <thư mục> [--he gba,nds | --nhom uu-tien|con-lai]
+    choi-thu-android.py --apk app.apk --rom <thư mục từ choi-thu-rom.py> --out <thư mục> [--he gba,nds | --nhom uu-tien|con-lai|3d]
 
 Cần quyền root của máy ảo (ảnh google_apis) để đặt game vào kho của app và mở thẳng màn chơi. App chỉ có mã ARM nên máy ảo
 x86_64 chạy qua lớp dịch ARM của Android: đúng APK, đúng lõi mà điện thoại tải, chỉ chậm hơn.
@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -61,9 +62,9 @@ HE = {
     "a7800": dict(nhom="con-lai", tep="a7800.a78"),
     "ws": dict(nhom="con-lai", tep="ws.wsc"),
     "ngp": dict(nhom="con-lai", tep="ngp.ngc"),
-    "dc": dict(nhom="con-lai", tep="dc/game.gdi"),
-    "n64": dict(nhom="con-lai", tep="n64.z64"),
-    "3ds": dict(nhom="con-lai", tep="3ds.3dsx"),
+    "n64": dict(nhom="3d", tep="n64.z64"),
+    "3ds": dict(nhom="3d", tep="3ds.3dsx"),
+    "dc": dict(nhom="3d", tep="dc/game.gdi"),
     "rpg2k": dict(nhom="con-lai", tep="rpg2k/RPG_RT.ldb", phim="A", hinh=True),
 }
 
@@ -402,6 +403,13 @@ def chuan_bi(apk: str) -> None:
     print("App chạy bằng:", sh(f"dumpsys package {PKG} | grep -m1 primaryCpuAbi").strip(), "· máy ảo:", sh("getprop ro.product.cpu.abilist").strip())
 
 
+def may_ao_song() -> bool:
+    try:
+        return "song" in adb("shell", "echo song", timeout=30)
+    except subprocess.TimeoutExpired:
+        return False
+
+
 def bao_cao_app() -> list[str]:
     """Mở app như lần sau: app tự lập báo cáo nếu tiến trình game trước đó chết bất thường."""
     sh(f"am start -W -n {PKG}/vn.aow.monika.ui.MainActivity")
@@ -447,6 +455,13 @@ def main() -> int:
         except Exception as e:
             kq["he"][ma] = {"ten": ma, "loi": "", "buoc": {"Vào game": {"dat": False, "ghi": f"bài thử lỗi: {type(e).__name__}: {e}"[:200]}}}
         (a.out / "ket-qua.json").write_text(json.dumps(kq, ensure_ascii=False, indent=1), encoding="utf-8")
+        if not may_ao_song():
+            # Máy ảo chết hẳn: in tình trạng máy chủ để biết vì sao, các hệ sau không thử được nữa.
+            subprocess.run("echo '--- máy ảo chết'; free -m; ps -eo pid,stat,rss,etime,args --sort=-rss | head -8 | cut -c1-200; sudo dmesg | tail -15", shell=True)
+            for sau in chon[chon.index(ma) + 1:]:
+                kq["he"][sau] = {"ten": sau, "loi": "", "buoc": {"Vào game": {"dat": False, "ghi": f"máy ảo đã chết khi thử {ma}"}}}
+            (a.out / "ket-qua.json").write_text(json.dumps(kq, ensure_ascii=False, indent=1), encoding="utf-8")
+            return 2
     kq["bao_cao"] = bao_cao_app()
     for b in kq["bao_cao"]:
         print("App tự ghi báo cáo lỗi:", b)
