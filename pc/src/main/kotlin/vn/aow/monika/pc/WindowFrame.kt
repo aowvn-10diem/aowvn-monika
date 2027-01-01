@@ -29,6 +29,9 @@ class WindowFrame private constructor(private val hwnd: Pointer) {
     /** Cửa sổ đang phóng to hoặc xếp sát mép: góc vuông, không chừa lề bóng, đúng như Windows. */
     var flat by mutableStateOf(false)
         private set
+    /** Riêng lúc phóng to: nút giữa đổi thành nút thu lại. Cửa sổ xếp sát mép thì vẫn là nút phóng to, như Windows. */
+    var zoomed by mutableStateOf(false)
+        private set
     var hovered by mutableStateOf<FrameButton?>(null)
         private set
     var pressed by mutableStateOf<FrameButton?>(null)
@@ -53,6 +56,7 @@ class WindowFrame private constructor(private val hwnd: Pointer) {
     var fullscreen by mutableStateOf(false)
         private set
     private val before = Memory(44)
+    private var looks = 0
 
     /** JNA không giữ hộ hàm gọi ngược: mất tham chiếu là Windows gọi vào chỗ trống. */
     private val procs = mutableListOf<WindowProc>()
@@ -83,11 +87,12 @@ class WindowFrame private constructor(private val hwnd: Pointer) {
             WM_WINDOWPOSCHANGED -> {
                 val done = U.CallWindowProcW(old, hwnd, msg, w, l)
                 updateFlat()
-                // Có lúc Windows xếp xong mới ghi nhận cửa sổ đang xếp sát mép: xem lại một lần nữa khi đã yên.
-                U.SetTimer(hwnd, SETTLED, 250, null)
+                // Windows xếp xong một lúc mới ghi nhận cửa sổ đang xếp sát mép mà không báo: xem lại vài lần cho tới khi đã yên.
+                looks = 15
+                U.SetTimer(hwnd, SETTLED, 200, null)
                 return done
             }
-            WM_TIMER -> if (w == SETTLED) { U.KillTimer(hwnd, SETTLED); updateFlat(); return 0 }
+            WM_TIMER -> if (w == SETTLED) { if (--looks <= 0) U.KillTimer(hwnd, SETTLED); updateFlat(); return 0 }
             WM_NCMOUSEMOVE -> {
                 hovered = button(w)
                 if (pressed != null && hovered != pressed) pressed = null
@@ -141,7 +146,9 @@ class WindowFrame private constructor(private val hwnd: Pointer) {
         if (U.IsIconic(hwnd)) return
         // IsWindowArranged có từ Windows 10 bản 1903; bản cũ hơn thì cửa sổ xếp sát mép vẫn giữ góc bo.
         if (fullscreen) return
-        val now = U.IsZoomed(hwnd) || runCatching { Arranged.IsWindowArranged(hwnd) }.getOrDefault(false)
+        val big = U.IsZoomed(hwnd)
+        if (big != zoomed) zoomed = big
+        val now = big || runCatching { Arranged.IsWindowArranged(hwnd) }.getOrDefault(false)
         if (now != flat) flat = now
     }
 

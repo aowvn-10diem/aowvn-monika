@@ -97,7 +97,7 @@ private fun CaptionButton(frame: WindowFrame, button: FrameButton, ink: Color) {
     val color = if (on && close) Color.White else ink
     val label = when (button) {
         FrameButton.MINIMIZE -> "Thu nhỏ"
-        FrameButton.MAXIMIZE -> if (frame.flat) "Thu lại" else "Phóng to"
+        FrameButton.MAXIMIZE -> if (frame.zoomed) "Thu lại" else "Phóng to"
         FrameButton.CLOSE -> "Đóng"
     }
     Box(
@@ -110,7 +110,7 @@ private fun CaptionButton(frame: WindowFrame, button: FrameButton, ink: Color) {
             val (w, h) = size
             when (button) {
                 FrameButton.MINIMIZE -> drawLine(color, Offset(0f, h / 2), Offset(w, h / 2), line.width, StrokeCap.Round)
-                FrameButton.MAXIMIZE -> if (frame.flat) {
+                FrameButton.MAXIMIZE -> if (frame.zoomed) {
                     drawRoundRect(color, Offset(0f, h * 0.22f), Size(w * 0.78f, h * 0.78f), CornerRadius(w * 0.15f), line)
                     drawLine(color, Offset(w * 0.28f, 0f), Offset(w * 0.85f, 0f), line.width, StrokeCap.Round)
                     drawLine(color, Offset(w, h * 0.15f), Offset(w, h * 0.72f), line.width, StrokeCap.Round)

@@ -150,9 +150,11 @@ Chuot ($x + 60) ($y + 50) 4; Start-Sleep 1
 $moi = Khung $p
 Kiem ([Math]::Abs($moi.Trai - $k.Trai - 60) -le 2 -and [Math]::Abs($moi.Tren - $k.Tren - 50) -le 2) "kéo thanh tiêu đề: từ $(Chu $k) sang $(Chu $moi)"
 PhimWin 0x25; Start-Sleep 2
-$xep = Khung $p; $anh = Chup 'xep-sat-mep'
+$dongHo = [System.Diagnostics.Stopwatch]::StartNew()
+do { $xep = Khung $p; $anh = Chup 'xep-sat-mep'; $gocXep = $anh.GetPixel($xep.Trai + 1, $xep.Tren + 1); Start-Sleep -Milliseconds 200 } while ((LaXanh $gocXep) -and $dongHo.ElapsedMilliseconds -lt 5000)
 Kiem ([CuaSo]::IsWindowArranged($p.MainWindowHandle) -and $xep.Trai -eq $dung.Left -and $xep.Tren -eq $dung.Top -and $xep.Duoi -eq $dung.Bottom) "phím Windows + trái: cửa sổ $(Chu $xep)"
-Kiem (-not (LaXanh $anh.GetPixel($xep.Trai + 1, $xep.Tren + 1))) 'xếp sát mép thì góc vuông, không có lề'
+Kiem (-not (LaXanh $gocXep)) "xếp sát mép thì góc vuông, không có lề: góc màu $($gocXep.Name) sau $($dongHo.ElapsedMilliseconds) ms"
+if (LaXanh $gocXep) { InAnh 'xep-sat-mep' }
 [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
 [void][CuaSo]::ShowWindow($p.MainWindowHandle, 9); [void][CuaSo]::SetForegroundWindow($p.MainWindowHandle); Start-Sleep 1
 $k = Khung $p
