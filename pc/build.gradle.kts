@@ -61,7 +61,11 @@ val taiNguyenChung = tasks.register<Sync>("taiNguyenChung") {
     from("$android/res/drawable-nodpi") { include("monika_wordmark_on_light.webp", "monika_wordmark_on_dark.webp", "monika_logo.webp", "monika_splash_icon.webp") }
     from("$android/res/drawable-nodpi") { include("fluent3d_*.webp"); into("emoji") }
     from("$android/res/drawable") {
-        include(listOf("home", "library", "keyboard", "settings", "chevron_right", "search", "dismiss", "play", "arrow_left").map { "ic_fluent_${it}_24_*.xml" })
+        include(listOf(
+            "home", "library", "keyboard", "settings", "chevron_right", "search", "dismiss", "play", "arrow_left",
+            // Khung chơi.
+            "save", "folder_open", "top_speed", "document", "door_arrow_left", "arrow_clockwise", "arrow_sync", "speaker_2", "eye", "navigation",
+        ).map { "ic_fluent_${it}_24_*.xml" })
         into("icon")
     }
     into(layout.buildDirectory.dir("tai-nguyen-chung"))
@@ -94,8 +98,8 @@ tasks.test {
 }
 
 /** Phiên bản của gói PC, riêng với app Android. Phát hành bản mới thì tăng cả hai và thêm mục trong dong-goi/co-gi-moi.md; mã là số mà `pcApp` trong config so với. */
-val tenPhienBan = "0.1.3"
-val maPhienBan = 4
+val tenPhienBan = "0.2.0"
+val maPhienBan = 5
 
 /** Ảnh hiện ngay lúc bấm mở, vẽ bằng chính mã của màn chào. Gradle dựng cho cả bốn tỉ lệ màn hình. */
 val anhChao = tasks.register<JavaExec>("anhChao") {

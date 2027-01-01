@@ -38,13 +38,14 @@ Không đổi `config/`. Cài đặt riêng của bản PC thêm "Khung cửa s�
 
 Trình chạy lõi là `pc/khung/khung.c`, dùng lại đúng lõi và `SDL2.dll` đang đóng kèm. RetroArch vẫn nằm trong gói, chọn lại được trong Cài đặt.
 
+**Game Java.** FreeJ2ME-Plus vẫn chạy trong tiến trình có rào như V216, chỉ khác là không mở cửa sổ: `JavaStage.kt` lấy hình từ bộ đệm màn hình của nó, gửi về bằng đúng giao thức của `monika-khung`. Không sửa thêm dòng nào của FreeJ2ME-Plus.
+
 ### 7. Chia PR
 | # | Phạm vi | Phụ thuộc | PR |
 |---|---|---|---|
 | 1 | Đặc tả này | — | #997 |
-| 2 | Màn chào, cửa sổ bo góc | 1 | |
-| 3 | Trình chạy lõi và khung chơi cho các hệ giả lập | 2 | |
-| 4 | Game Java trong khung, bản nháp để sếp thử | 3 | |
+| 2 | Màn chào, cửa sổ bo góc | 1 | #998 |
+| 3 | Trình chạy lõi, khung chơi cho các hệ giả lập và game Java, Monika PC 0.2.0 | 2 | |
 
 ### 8. Rủi ro
 - Save: trình chạy mới ghi đúng tệp `.srm` mà RetroArch đang dùng, ghi qua tệp tạm rồi mới thay. Save nhanh mới ghi cùng định dạng để RetroArch mở lại được.

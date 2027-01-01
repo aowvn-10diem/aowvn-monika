@@ -51,6 +51,24 @@ class PcData(val dir: File = defaultDir()) {
         get() = get("khungBoGoc") != "false"
         set(value) = set("khungBoGoc", if (value) null else "false")
 
+    /** Chơi ngay trong cửa sổ Monika; tắt thì mở bằng RetroArch như các bản trước. */
+    var playInside: Boolean
+        get() = get("choiTrongKhung") != "false"
+        set(value) = set("choiTrongKhung", if (value) null else "false")
+
+    var screenFit: ScreenFit
+        get() = ScreenFit.entries.firstOrNull { it.name == get("tiLeHinh") } ?: ScreenFit.ORIGINAL
+        set(value) = set("tiLeHinh", value.name)
+
+    /** Hình nét từng điểm ảnh; tắt thì làm mịn. */
+    var sharpPicture: Boolean
+        get() = get("hinhNet") != "false"
+        set(value) = set("hinhNet", value.toString())
+
+    var volume: Int
+        get() = get("amLuong")?.toIntOrNull()?.coerceIn(0, 100) ?: 100
+        set(value) = set("amLuong", value.toString())
+
     var window: WindowPlace?
         get() = get("cuaSo")?.let(WindowPlace::parse)
         set(value) = set("cuaSo", value?.toString())

@@ -1,6 +1,8 @@
 AowVN Monika PC dùng các phần mềm mã nguồn mở sau. Mỗi phần chạy riêng và giữ giấy phép gốc.
 
 - AowVN Monika: GPLv3. Mã nguồn: https://github.com/aowvn-10diem/aowvn-monika
+- monika-khung.exe (thư mục khung): một phần của AowVN Monika, GPLv3, mã nguồn ở pc/khung. Dùng tệp khai báo libretro.h của RetroArch
+  (giấy phép MIT, ghi ở đầu tệp đó), winpthreads của MinGW-w64 (MIT và BSD) và thư viện nền GCC (GPLv3 kèm ngoại lệ thư viện nền).
 - RetroArch 1.22.2: GPLv3. Mã nguồn: https://github.com/libretro/RetroArch/tree/v1.22.2
 - melonDS DS (lõi Nintendo DS): GPLv3. Mã nguồn: https://github.com/JesseTG/melonds-ds
 - mGBA (lõi Game Boy Advance): MPL 2.0. Mã nguồn: https://github.com/libretro/mgba

@@ -3,6 +3,7 @@ package vn.aow.monika.pc
 import vn.aow.monika.library.DiscSet
 import vn.aow.monika.library.NdsContent
 import vn.aow.monika.library.SaveTransferException
+import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -10,11 +11,14 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
 import kotlin.concurrent.withLock
 
-/** Chạy game như một chương trình riêng: bằng RetroArch đóng kèm, còn game Java thì qua [JavaPlayer]. */
+/** Chạy game ở một tiến trình riêng: trong khung Monika ([CoreSession]), hoặc bằng RetroArch đóng kèm; game Java thì qua [JavaPlayer]. */
 class RetroArch(
     private val home: File = File(System.getProperty("compose.application.resources.dir") ?: "build/kem-theo/windows", "retroarch"),
     private val data: PcData,
     private val java: JavaPlayer = JavaPlayer(data),
+    /** Trình chạy lõi của khung chơi (pc/khung); thiếu tệp này thì mọi game mở bằng RetroArch. */
+    private val host: File = File(home.parentFile ?: home, "khung/monika-khung.exe"),
+    private val onSession: (CoreSession?) -> Unit = {},
 ) {
     private val exe = File(home, "retroarch.exe")
 
@@ -31,8 +35,11 @@ class RetroArch(
         data class Failed(val message: String) : Result
     }
 
+    /** CI tự mở game: chạy [frames] khung hình rồi thoát, chụp khung cuối vào [shot]. */
+    class Trial(val frames: Int, val shot: File? = null)
+
     /** Chặn tới khi người chơi thoát game. [library] để biết game nào trùng tên tệp với [game]. */
-    fun play(game: PcGame, library: List<PcGame>, extraArgs: List<String> = emptyList()): Result = gate.withLock { start(game, library, extraArgs) }
+    fun play(game: PcGame, library: List<PcGame>, trial: Trial? = null, inFrame: Boolean = data.playInside): Result = gate.withLock { start(game, library, trial, inFrame) }
 
     /** Chỉ chạy [work] khi không có game nào đang mở, kể cả game mở từ một cửa sổ Monika khác. Trong lúc đó bấm Chơi thì phải chờ. */
     fun <T> whileIdle(work: () -> T): T {
@@ -46,11 +53,11 @@ class RetroArch(
     }
 
     private fun isRunning(): Boolean {
-        val mine = exe.canonicalFile
-        return ProcessHandle.allProcesses().anyMatch { p -> p.info().command().map { runCatching { File(it).canonicalFile == mine }.getOrDefault(false) }.orElse(false) }
+        val mine = listOf(exe.canonicalFile, host.canonicalFile)
+        return ProcessHandle.allProcesses().anyMatch { p -> p.info().command().map { runCatching { File(it).canonicalFile in mine }.getOrDefault(false) }.orElse(false) }
     }
 
-    private fun start(game: PcGame, library: List<PcGame>, extraArgs: List<String>): Result {
+    private fun start(game: PcGame, library: List<PcGame>, trial: Trial?, inFrame: Boolean): Result {
         val core = File(home, "cores/${game.system.core}_libretro.dll")
         if (if (game.system.isJava) !JavaPlayer.RUNNER.isFile else !exe.isFile || !core.isFile) return Result.Failed("Thiếu tệp của Monika PC. Hãy giải nén lại toàn bộ tệp .zip rồi mở lại.")
         if (!game.file.isFile) return Result.Failed("Không còn thấy tệp game: ${game.file.name}. Bấm Quét lại.")
@@ -65,10 +72,11 @@ class RetroArch(
         // Hỏng ở đây không ảnh hưởng ván đang chơi; lần mở sau tính lại.
         thread(isDaemon = true, name = "bam-game") { runCatching { slots.remember(game) } }
         val out = File(data.logs, "lan-choi-cuoi.txt")
-        if (game.system.isJava) return java.play(game, rom, runCatching { slots.javaDir(game, library).also { Files.createDirectories(it.toPath()) } }.getOrElse { return noSaves(it) }, out)
+        if (game.system.isJava) return java.play(game, rom, runCatching { slots.javaDir(game, library).also { Files.createDirectories(it.toPath()) } }.getOrElse { return noSaves(it) }, out, onSession.takeIf { inFrame })
         writeConfigs(slot)
+        if (inFrame && host.isFile) playInside(game, core, rom, slot, out, trial)?.let { return it }
         val code = runCatching {
-            ProcessBuilder(command(core, rom, extraArgs)).directory(home).redirectErrorStream(true).redirectOutput(out).start().waitFor()
+            ProcessBuilder(command(core, rom, trial)).directory(home).redirectErrorStream(true).redirectOutput(out).start().waitFor()
         }.getOrElse { return Result.Failed("Không mở được RetroArch: ${it.message}") }
         return if (code == 0) Result.Played else Result.Failed(failure(game, code, out))
     }
@@ -93,8 +101,46 @@ class RetroArch(
             // Tên không đọc được theo UTF-8 thì không chắc là thiếu: để lõi tự báo.
             .filterNot { '\uFFFD' in it || File(gdi.parentFile, it).isFile }
 
-    internal fun command(core: File, rom: File, extraArgs: List<String>) =
-        listOf(exe.path, "--config", userConfig.path, "--appendconfig", forcedConfig.path, "-L", core.path, "--verbose") + extraArgs + rom.path
+    internal fun command(core: File, rom: File, trial: Trial?) =
+        listOf(exe.path, "--config", userConfig.path, "--appendconfig", forcedConfig.path, "-L", core.path, "--verbose") +
+            (if (trial == null) emptyList() else listOf("--max-frames=${trial.frames}")) +
+            (if (trial?.shot == null) emptyList() else listOf("--max-frames-ss", "--max-frames-ss-path=${trial.shot.path}")) + rom.path
+
+    /** Chơi trong khung Monika. Null là máy này không chạy được lõi theo cách đó (card đồ họa lạ, thiếu tệp): mở bằng RetroArch thay. */
+    private fun playInside(game: PcGame, core: File, rom: File, slot: String, log: File, trial: Trial?): Result? {
+        val files = sessionFiles(game, rom, slot)
+        val process = runCatching { ProcessBuilder(host.path).directory(home).redirectError(log).start() }.getOrElse { return null }
+        val session = CoreSession(game, files, process, settings(core, rom, files) + if (trial == null) emptyMap() else mapOf("max_frames" to "${trial.frames}", "nhanh" to "1"))
+        onSession(session)
+        try {
+            val code = session.run()
+            if (trial?.shot != null) session.withPicture { it.image.encodeToData(EncodedImageFormat.PNG)?.bytes }?.let(trial.shot::writeBytes)
+            return when {
+                code == 0 -> Result.Played
+                trial == null && (code == CORE_MISSING || session.noGraphics) -> null
+                code == GAME_REFUSED || code == CORE_MISSING -> Result.Failed(failure(game, 1, log))
+                else -> Result.Failed(failure(game, code, log))
+            }
+        } finally {
+            onSession(null)
+            session.close()
+            process.destroy()
+        }
+    }
+
+    internal fun sessionFiles(game: PcGame, rom: File, slot: String): SessionFiles {
+        val folder = game.system.coreFolder
+        val name = rom.nameWithoutExtension
+        return SessionFiles(
+            save = File(File(File(data.saves, slot), folder).apply { mkdirs() }, "$name.srm"), states = File(File(data.states, slot), folder), name = name,
+            options = File(data.dir, "tuy-chon-loi/$folder/$folder.opt"), cheats = File(File(File(data.dir, "ma-cheat"), slot), "$folder/$name.txt"),
+        )
+    }
+
+    private fun settings(core: File, rom: File, files: SessionFiles) = mapOf(
+        "core" to core.path, "rom" to rom.path, "home" to home.path, "sdl" to File(home, "SDL2.dll").path, "system" to own("he-thong"),
+        "savedir" to files.save.parent, "save" to files.save.path, "rtc" to File(files.save.parentFile, "${files.name}.rtc").path,
+    ) + CoreSession.readOptions(files.options).mapKeys { "opt.${it.key}" }
 
     /**
      * Game trong .zip: giải nén ra thư mục tạm, đặt theo tên tệp .zip vì RetroArch đặt tên save theo tên ROM.
@@ -155,6 +201,9 @@ class RetroArch(
 
     internal companion object {
         private const val BUSY = "Đang có game chạy. Hãy thoát game rồi làm lại."
+        /** Mã thoát của monika-khung: không nạp được lõi, lõi không nhận game. */
+        private const val CORE_MISSING = 3
+        private const val GAME_REFUSED = 4
         private val DISC_LISTS = setOf("cue", "gdi", "m3u")
         private val TRACK = Regex("""^\s*\d+\s+\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(\S+(?: \S+)*?))(?:\s+-?\d+)?\s*$""")
 

@@ -1,5 +1,11 @@
 <!-- Mỗi bản một mục, viết cho người chơi. phat-hanh.py lấy mục của bản đang dựng vào ghi chú phát hành và lời báo bản mới. -->
 
+## 0.2.0
+- Chơi game ngay trong cửa sổ Monika, cả game giả lập lẫn game Java. Cửa sổ kéo to nhỏ thoải mái, hình vẫn đúng tỉ lệ. Muốn toàn màn hình thì bấm F11.
+- Bấm Esc hoặc Start + Select để mở menu trong game: lưu và tải theo ô có ảnh, chạy nhanh, mã cheat, tùy chọn giả lập, đổi đĩa, thoát về Thư viện.
+- Màn chào mới, hiện ngay khi vừa bấm mở. Cửa sổ bo tròn bốn góc.
+- Save và save nhanh cũ dùng tiếp được. Ai quen cách cũ thì vào Cài đặt, mục "Chơi game", chọn "Cửa sổ riêng"; khung cửa sổ cũng đổi lại được ở mục "Giao diện".
+
 ## 0.1.3
 - Chơi được game Java của điện thoại cũ: bỏ tệp .jar vào thư mục game rồi bấm "Quét lại". Bấm phím bằng bàn phím hoặc tay cầm, xem phím ở mục "Phím bấm". Bấm Esc hai lần để thoát.
 - Game Java được nhốt riêng: không đọc được tệp của bạn, không vào mạng, không mở được chương trình khác.

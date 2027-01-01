@@ -113,7 +113,7 @@ def in_nhat_ky(goc: Path) -> None:
     print("\n".join("  | " + d for d in dong))
 
 
-def pha(ten: str, goc: Path, runner: dict[str, Path] | None, co_rao: bool) -> None:
+def pha(ten: str, goc: Path, runner: dict[str, Path] | None, co_rao: bool, *them: str) -> None:
     print(f"== {ten}")
     ngoai = goc / "ngoài"
     kho = goc / "kho game"
@@ -132,7 +132,7 @@ def pha(ten: str, goc: Path, runner: dict[str, Path] | None, co_rao: bool) -> No
     if runner:
         dung.dong_jar(TRINH_CHAY, runner | {"dich.txt": dich}, "Main-Class: org.recompile.freej2me.FreeJ2ME")
     if co_rao:
-        kq = thoat_ma(mo(kho, goc), 90)
+        kq = thoat_ma(mo(kho, goc, *them), 90)
         shutil.copy(RUNNER, TRINH_CHAY)
         bao = [d[2] for d in ket_qua(goc)]
         if bao != ["Played"]:
@@ -243,6 +243,29 @@ def choi(goc: Path) -> None:
         sai("hai game trùng tên phải có hai chỗ lưu save")
 
 
+def trong_khung(goc: Path) -> None:
+    """Game Java trong khung Monika (V217): không có cửa sổ riêng, hình về đúng màu và cỡ, phím và chạm tới game, save còn giữa hai lần."""
+    from PIL import Image
+
+    kho = goc / "Trò chơi"
+    kho.mkdir(parents=True)
+    midlet(kho / "màu.jar", {k: v for k, v in LOP_PHA.items() if k.startswith("MauRms")}, "MauRms")
+    for lan, mau in enumerate(MAU, 1):
+        print(f"== Trong khung, lần {lan}")
+        kq = thoat_ma(mo(kho, goc, "khung"), 90)
+        bao = ket_qua(goc)
+        anh = goc / "ket-qua.tsv-Trò chơi.png"
+        thay = Image.open(anh).convert("RGB").getpixel((5, 5)) if anh.is_file() else None
+        co = Image.open(anh).size if thay else None
+        dong = nhat_ky(goc).splitlines()
+        nhan = {int(d.split()[1]) for d in dong if d.startswith("PHIM ")}
+        cham = [d for d in dong if d.startswith("CHAM ")]
+        print(f"  {kq}, {bao}, hình {co} màu {thay}, {len(nhan)} phím, {cham}")
+        if thay != mau or not set(PHIM.values()) <= nhan or [d[2] for d in bao] != ["Played"] or len(cham) != 1:
+            sai(f"trong khung, lần {lan}: màu {thay} cần {mau}, thiếu phím {sorted(set(PHIM.values()) - nhan)}")
+            in_nhat_ky(goc)
+
+
 def bao_loi(goc: Path) -> None:
     """Tệp hỏng, game lỗi, rào không dựng được: Monika phải báo rõ và tự về Thư viện, không để cửa sổ nào."""
     kho = goc / "kho"
@@ -289,10 +312,12 @@ GIA |= {p.relative_to(O_DAY.parent / "build/java/lop").as_posix(): p for p in (O
         if p.name != "FreeJ2ME.class"}
 
 
+trong_khung(tam / "trong-khung")
 choi(tam / "choi")
 bao_loi(tam / "bao-loi")
 pha("Đối chứng: không rào", tam / "doi-chung", None, False)
 pha("Game xấu, có rào", tam / "game-xau", None, True)
+pha("Game xấu trong khung, có rào", tam / "game-xau-khung", None, True, "khung")
 pha("Trình chạy bị chiếm, có rào", tam / "trinh-chay-xau", GIA, True)
 print("ĐẠT" if not loi else "LỖI: " + "; ".join(loi))
 sys.exit(bool(loi))

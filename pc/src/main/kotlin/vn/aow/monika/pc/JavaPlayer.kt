@@ -26,15 +26,24 @@ class JavaPlayer(
         }.getOrDefault(broken)
     }
 
-    /** Chặn tới khi người chơi thoát game. [home] là nơi duy nhất game được ghi. */
-    internal fun play(game: PcGame, jar: File, home: File, log: File): RetroArch.Result {
+    /**
+     * Chặn tới khi người chơi thoát game. [home] là nơi duy nhất game được ghi. [onSession] khác null thì game hiện trong khung Monika,
+     * null thì trình chạy mở cửa sổ riêng của nó.
+     */
+    internal fun play(game: PcGame, jar: File, home: File, log: File, onSession: ((CoreSession?) -> Unit)? = null): RetroArch.Result {
         val size = J2meScreenDetector.detect(jar, screen)
         val process = runCatching {
-            ProcessBuilder(monika() + listOf("--choi-java", RUNNER.absolutePath, jar.absolutePath, home.absolutePath, "${size.width}", "${size.height}"))
-                .directory(home).redirectErrorStream(true).redirectOutput(log)
+            ProcessBuilder(monika() + listOf("--choi-java", RUNNER.absolutePath, jar.absolutePath, home.absolutePath, "${size.width}", "${size.height}", if (onSession != null) "khung" else "cua-so"))
+                .directory(home).apply { if (onSession != null) redirectError(log) else redirectErrorStream(true).redirectOutput(log) }
                 // Trình chạy đòi bảng mã này của máy Java đời cũ, không đúng thì nó tự mở lại chính nó, mà rào cấm mở chương trình.
                 .apply { environment()["JAVA_TOOL_OPTIONS"] = "-Dfile.encoding=ISO_8859_1" }.start()
         }.getOrElse { return RetroArch.Result.Failed("Không mở được trình chạy game Java: ${it.message}") }
+        if (onSession != null) {
+            val nothing = File(home, "khong-dung") // game Java tự ghi save, không có ô lưu, mã cheat hay tùy chọn lõi
+            val session = CoreSession(game, SessionFiles(nothing, nothing, game.title, nothing, nothing), process, emptyMap())
+            onSession(session)
+            return try { result(game, session.run(), log) } finally { onSession(null); session.close() }
+        }
         thread(isDaemon = true, name = "tay-cam-java") { runCatching { JavaPad(process, pad).run() } }
         return result(game, process.waitFor(), log)
     }
@@ -93,7 +102,7 @@ class JavaPlayer(
  * Trình chạy cần một chương trình phụ để đọc tay cầm, mà rào cấm mở chương trình. Vì vậy Monika đọc tay cầm rồi bấm phím hộ, chỉ
  * khi cửa sổ game đang được chọn. Phần đọc tay cầm gọi thẳng mã máy nên không được nằm chung tiến trình với game.
  */
-private class JavaPad(private val game: Process, private val pad: (Int) -> PadState?) {
+internal class JavaPad(private val game: Process, private val pad: (Int) -> PadState?) {
     private val robot = Robot()
     private var held = emptySet<Int>()
     private var ports = emptyList<Int>()

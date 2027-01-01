@@ -21,6 +21,7 @@ fun SettingsScreen(
     folders: List<String>, appearance: Appearance, feedOn: Boolean, version: String,
     onPickFolder: () -> Unit, onRemoveFolder: (String) -> Unit, onAppearance: (Appearance) -> Unit, onFeed: (Boolean) -> Unit, onOpenSaves: () -> Unit,
     checksDaily: Boolean = true, update: PcAppInfo? = null, onUpdate: () -> Unit = {}, roundFrame: Boolean = true, onRoundFrame: (Boolean) -> Unit = {},
+    playInside: Boolean = true, onPlayInside: (Boolean) -> Unit = {},
 ) = ScrollPage("Cài đặt") {
     val c = Monika.colors
     if (update != null) MonikaCard {
@@ -39,6 +40,14 @@ fun SettingsScreen(
             ChoiceChip("Bo góc", roundFrame) { onRoundFrame(true) }
             ChoiceChip("Của Windows", !roundFrame) { onRoundFrame(false) }
         }
+    }
+    MonikaCard {
+        Text("Chơi game", style = Monika.type.cardTitle, color = c.text)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChoiceChip("Trong Monika", playInside) { onPlayInside(true) }
+            ChoiceChip("Cửa sổ riêng", !playInside) { onPlayInside(false) }
+        }
+        Text("Game chạy ngay trong cửa sổ này; muốn toàn màn hình thì bấm F11. Chọn \"Cửa sổ riêng\" thì mở bằng RetroArch như các bản trước, dùng khi máy bạn chơi trong khung không mượt. Save dùng chung nên đổi qua lại không mất.", style = Monika.type.caption, color = c.textSecondary)
     }
     MonikaCard {
         Text("Thư mục game", style = Monika.type.cardTitle, color = c.text)
@@ -75,9 +84,10 @@ private val IN_GAME = listOf(
     "Enter" to "Start",
     "Shift phải" to "Select",
     "Chuột" to "Bút cảm ứng của Nintendo DS",
-    "F1" to "Mở menu trong game",
+    "Esc, F1" to "Menu trong game: lưu, tải, cheat, thoát",
     "F2, F4" to "Lưu nhanh, mở bản lưu nhanh",
-    "Esc hai lần" to "Thoát game",
+    "Dấu cách" to "Chạy nhanh gấp đôi, bấm lần nữa để về thường",
+    "F11" to "Toàn màn hình",
 )
 
 private val IN_APP = listOf(
@@ -97,8 +107,8 @@ private val IN_JAVA_GAME = listOf(
     "E, R" to "Phím *, phím #",
     "Backspace" to "Phím C (xóa)",
     "Chuột" to "Chạm màn hình",
-    "+, -" to "Phóng to, thu nhỏ cửa sổ",
-    "Esc hai lần" to "Thoát game",
+    "Dấu cách" to "Chạy nhanh gấp đôi",
+    "Esc, F1" to "Menu trong game",
 )
 
 private val JAVA_PAD = listOf(
@@ -107,6 +117,7 @@ private val JAVA_PAD = listOf(
     "Back, Start" to "Phím mềm trái, phải",
     "LB, RB, X, Y, B" to "Phím 1, 3, 7, 9, 0",
     "LT, RT" to "Phím *, phím #",
+    "Back + Start" to "Menu trong game",
 )
 
 private val PAD = listOf(
