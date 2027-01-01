@@ -258,6 +258,9 @@ class MotHe:
         lau = self.mo(game, giay)
         if self.cf.get("hinh"):
             time.sleep(8)
+            print("\n".join(d for d in log().splitlines() if "TAM" in d or ("Libretro Core" in d and "system4" not in d)))
+            if not sh("getprop debug.tam").strip() and len(set(anh().resize((90, 200), 0).crop((8, 15, 82, 75)).getdata())) < 24:
+                self.chup("neon"); sh("setprop debug.tam arm-neon; am force-stop " + PKG); return self.vao(game, muon, giay)
             print(sh(f"ls -la {KHO}/choi/rpg2k {DATA}/files/cores; cat {DATA}/files/cores/easyrpg*  | strings | grep -aiE 'EasyRPG Player [0-9]|Clock|libpng|frame_time' | head"))
             self.bam(); time.sleep(2); self.chup("sau-phim")
             het = time.time() + 20
