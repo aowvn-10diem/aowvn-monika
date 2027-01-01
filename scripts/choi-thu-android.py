@@ -398,7 +398,9 @@ def chuan_bi(apk: str) -> None:
     adb("wait-for-device", timeout=300)
     # Cỡ màn như điện thoại phổ thông; nhỏ hơn máy thật để bộ vẽ phần mềm của máy ảo kịp.
     sh("wm size 720x1600; wm density 280; settings put system screen_off_timeout 1800000; settings put secure show_ime_with_hard_keyboard 0; "
-       "settings put secure immersive_mode_confirmations confirmed")
+       "settings put secure immersive_mode_confirmations confirmed; "
+       # Hộp "Pixel Launcher isn't responding" của máy ảo che mất tay cầm ảo. Game sập vẫn bắt được vì bài thử đọc logcat.
+       "settings put global hide_error_dialogs 1")
     adb("install", "-r", "-g", apk, check=True, timeout=300)
     UID = sh(f"stat -c %u {DATA}").strip()
     CO_MAN = (720, 1600)
@@ -407,6 +409,25 @@ def chuan_bi(apk: str) -> None:
        f"<boolean name=\"onboarding_done\" value=\"true\" /></map>' > {DATA}/shared_prefs/monika.xml")
     chu(f"{DATA}/shared_prefs")
     print("App chạy bằng:", sh(f"dumpsys package {PKG} | grep -m1 primaryCpuAbi").strip(), "· máy ảo:", sh("getprop ro.product.cpu.abilist").strip())
+
+
+def thu_mot_he(ma: str, a, kq: dict) -> dict:
+    """Máy ảo có lúc nghẽn làm hỏng một bước: thử lại đúng một lần từ app trắng và ghi rõ vào bảng. Game sập thì không thử lại."""
+    lan1 = MotHe(ma, a.rom, a.out).chay()
+    hong = [f"{c}: {b['ghi']}" for c, b in lan1["buoc"].items() if not b["dat"]]
+    if not hong or not lan1["buoc"]["Không sập"]["dat"] or not may_ao_song():
+        return lan1
+    bao = bao_cao_app()
+    kq["bao_cao"] += bao
+    if bao:
+        return lan1
+    print(f"== {ma}: thử lại lần 2 từ app trắng", flush=True)
+    sh(f"pm clear {PKG}")
+    chuan_bi(a.apk)
+    lan2 = MotHe(ma, a.rom, a.out).chay()
+    if all(b["dat"] for b in lan2["buoc"].values()):
+        lan2["lan_dau"] = "; ".join(hong)[:300]
+    return lan2
 
 
 def may_ao_song() -> bool:
@@ -460,7 +481,7 @@ def main() -> int:
             kq["he"][ma] = {"ten": ma, "loi": "", "buoc": {"Vào game": {"dat": False, "ghi": "thiếu game thử"}}}
             continue
         try:
-            kq["he"][ma] = MotHe(ma, a.rom, a.out).chay()
+            kq["he"][ma] = thu_mot_he(ma, a, kq)
         except Exception as e:
             kq["he"][ma] = {"ten": ma, "loi": "", "buoc": {"Vào game": {"dat": False, "ghi": f"bài thử lỗi: {type(e).__name__}: {e}"[:200]}}}
         (a.out / "ket-qua.json").write_text(json.dumps(kq, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -471,7 +492,7 @@ def main() -> int:
                 kq["he"][sau] = {"ten": sau, "loi": "", "buoc": {"Vào game": {"dat": False, "ghi": f"máy ảo đã chết khi thử {ma}"}}}
             (a.out / "ket-qua.json").write_text(json.dumps(kq, ensure_ascii=False, indent=1), encoding="utf-8")
             return 2
-    kq["bao_cao"] = bao_cao_app()
+    kq["bao_cao"] += bao_cao_app()
     for b in kq["bao_cao"]:
         print("App tự ghi báo cáo lỗi:", b)
     (a.out / "ket-qua.json").write_text(json.dumps(kq, ensure_ascii=False, indent=1), encoding="utf-8")

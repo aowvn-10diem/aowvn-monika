@@ -9,6 +9,7 @@ import struct
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 from unittest import mock
 
@@ -107,6 +108,27 @@ class BangKetQua(unittest.TestCase):
         self.assertIn("Hệ uu-tien không thử trên Android 14: lớp dịch ARM quá cũ", text)
         for ma_he, cf in may.HE.items():
             self.assertLess(len(cf.get("bo", {})), len(bang.MAY), f"{ma_he}: phải còn ít nhất một máy ảo thử")
+
+    def test_system_that_needed_a_second_try_is_green_but_said_out_loud(self):
+        def lan_hai(kq):
+            if he := kq["he"].get("uu-tien"):
+                he["lan_dau"] = "Ô lưu: menu không có mục"
+        ma, text = self.chay(lan_hai)
+        self.assertEqual(0, ma, text)
+        self.assertIn("Hệ uu-tien trên Android 14 đạt ở lần thử thứ hai. Lần đầu hỏng ở Ô lưu: menu không có mục.", text)
+
+    def test_a_crash_is_never_retried(self):
+        for sap, so_lan in ((False, 1), (True, 2)):
+            lan = []
+            class Gia:
+                def __init__(self, *_): pass
+                def chay(self):
+                    lan.append(1)
+                    return {"ten": "x", "buoc": {"Ô lưu": {"dat": len(lan) > 1, "ghi": "hỏng"}, "Không sập": {"dat": sap, "ghi": ""}}}
+            with unittest.mock.patch.multiple(may, MotHe=Gia, may_ao_song=lambda: True, bao_cao_app=lambda: [], chuan_bi=lambda _: None, sh=lambda *_: ""):
+                he = may.thu_mot_he("gba", unittest.mock.Mock(), {"bao_cao": []})
+            self.assertEqual(so_lan, len(lan))
+            self.assertEqual(sap, "lan_dau" in he)
 
     def test_any_failure_or_missing_machine_is_red(self):
         def hong(kq): kq["he"].get("uu-tien", {"buoc": {}})["buoc"]["Cheat"] = {"dat": False, "ghi": "cần màn vàng"}

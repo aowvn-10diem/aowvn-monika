@@ -30,6 +30,10 @@ def o(kq: dict | None, ten: str) -> str:
     return "–" if b is None else "✅" if b["dat"] else "❌"
 
 
+def sach(x: str) -> str:
+    return re.sub(r"[|<>`]", " ", x)
+
+
 def android(goc: Path, he_chon: str) -> tuple[list[str], list[str]]:
     dong, loi, kq, them, bo = [], [], {}, [], []
     for api, ten in MAY.items():
@@ -44,6 +48,8 @@ def android(goc: Path, he_chon: str) -> tuple[list[str], list[str]]:
                 kq.setdefault(ma, {})[api] = h
                 if h.get("bo"):
                     bo.append(f"- {h['ten']} không thử trên {ten}: {h['bo']}.")
+                if h.get("lan_dau"):
+                    bo.append(f"- {h['ten']} trên {ten} đạt ở lần thử thứ hai. Lần đầu hỏng ở {sach(h['lan_dau'])}.")
                 loi += [f"{ten} · {h['ten']} · {c}: {b['ghi']}" for c, b in h["buoc"].items() if not b["dat"]]
             loi += [f"{ten}: app tự ghi báo cáo lỗi {b}" for b in d.get("bao_cao", [])]
             if va := d.get("va_viet_hoa"):
@@ -113,7 +119,7 @@ def main(goc: Path) -> int:
             loi.append("Windows: xem log job “Windows”")
     dau = f"## Chơi thử {tag or 'từ nhánh ' + os.environ.get('GITHUB_REF_NAME', '')}: " + ("ĐẠT" if not loi else f"{len(loi)} LỖI")
     cuoi = ["", "Chỉ thử được trên máy thật: " + "; ".join(f"**{a}** ({b})" for a, b in CHI_MAY_THAT) + ". Xem docs/TEST-MAY-THAT.md."]
-    text = "\n".join([dau, "", *([f"- {re.sub(r'[|<>`]', ' ', x)}" for x in loi] + [""] if loi else []), *dong, *cuoi]) + "\n"
+    text = "\n".join([dau, "", *([f"- {sach(x)}" for x in loi] + [""] if loi else []), *dong, *cuoi]) + "\n"
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
