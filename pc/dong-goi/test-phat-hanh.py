@@ -18,8 +18,6 @@ class ReleaseTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.app = Path(temp.name, "MonikaPC")
         self.put("MonikaPC.exe")
-        for f in ("MonikaGame.exe", "app/MonikaGame.cfg", "app/resources/chao/chao.png"):
-            self.put(f)
         self.put("app/MonikaPC.cfg", "[JavaOptions]\njava-options=-Dmonika.maPhienBan=2\njava-options=-Dmonika.chinhChu=true\njava-options=-Djava.security.manager=allow\n")
         for f in ("retroarch/retroarch.exe", "retroarch/cores/mgba_libretro.dll", "giay-phep/DOC-TRUOC.txt", "giay-phep/AowVN-Monika-GPLv3.txt",
                   "java/freej2me.jar", "giay-phep/freej2me/SUA-DOI.txt"):

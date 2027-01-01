@@ -236,7 +236,7 @@ fun ShellFrame(shell: Shell, content: @Composable (Page) -> Unit) {
             val wide = maxWidth >= WIDE
             Row(Modifier.fillMaxSize()) {
                 NavPane(shell, wide)
-                Box(Modifier.weight(1f).fillMaxHeight().padding(top = LocalTitleBar.current).focusRequester(shell.content).focusGroup()) {
+                Box(Modifier.weight(1f).fillMaxHeight().focusRequester(shell.content).focusGroup()) {
                     Crossfade(shell.page, animationSpec = tween(Monika.motion.fast)) { content(it) }
                     if (shell.padConnected) PadHints(Modifier.align(Alignment.BottomCenter))
                 }

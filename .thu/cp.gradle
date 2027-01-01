@@ -1,1 +1,0 @@
-allprojects { afterEvaluate { tasks.register("inCp") { dependsOn "classes"; doLast { new File(rootDir, "../cp.txt").text = sourceSets.main.runtimeClasspath.asPath } } } }

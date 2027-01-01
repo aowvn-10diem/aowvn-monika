@@ -7,7 +7,7 @@
 Người chơi mở Monika trên máy tính Windows, chọn thư mục game và bấm là chơi. Bản PC dùng lại mã, cấu hình và giao diện của app Android nhiều nhất có thể.
 
 ### 2. Ngoài phạm vi
-macOS, Linux, Microsoft Store (cấm app giả lập), tự viết máy chơi riêng, game APK.
+macOS, Linux, Microsoft Store (cấm app giả lập), game APK. (Khung chơi tự làm nay thuộc [V217](V217-monika-pc-khung-choi.md).)
 
 ### 3. Tiêu chí đạt (bước 0)
 - [x] Giải nén là chạy, không cần cài Java hay RetroArch.

@@ -85,10 +85,6 @@ jobs:
           Set-ItemProperty $exe IsReadOnly $false
           & $mt.FullName -nologo -manifest pc\dong-goi\utf8.manifest "-updateresource:$exe;#1"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          # Game Java chạy bằng một tiến trình Java riêng: cùng tệp mở app, bỏ màn chào để không hiện thêm lần nữa.
-          $app = Split-Path $exe
-          Copy-Item $exe "$app\MonikaGame.exe"
-          Get-Content "$app\app\MonikaPC.cfg" | Where-Object { $_ -notmatch '-splash:' } | Set-Content "$app\app\MonikaGame.cfg"
       - name: Tự chạy thử bằng tệp .exe
         shell: pwsh
         run: |

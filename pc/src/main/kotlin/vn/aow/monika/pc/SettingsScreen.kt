@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 fun SettingsScreen(
     folders: List<String>, appearance: Appearance, feedOn: Boolean, version: String,
     onPickFolder: () -> Unit, onRemoveFolder: (String) -> Unit, onAppearance: (Appearance) -> Unit, onFeed: (Boolean) -> Unit, onOpenSaves: () -> Unit,
-    checksDaily: Boolean = true, update: PcAppInfo? = null, onUpdate: () -> Unit = {}, roundFrame: Boolean = true, onRoundFrame: (Boolean) -> Unit = {},
+    checksDaily: Boolean = true, update: PcAppInfo? = null, onUpdate: () -> Unit = {},
 ) = ScrollPage("Cài đặt") {
     val c = Monika.colors
     if (update != null) MonikaCard {
@@ -33,11 +33,6 @@ fun SettingsScreen(
         Text("Giao diện", style = Monika.type.cardTitle, color = c.text)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Appearance.entries.forEach { ChoiceChip(it.label, it == appearance) { onAppearance(it) } }
-        }
-        Text("Khung cửa sổ", style = Monika.type.bodyStrong, color = c.text)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChoiceChip("Bo góc", roundFrame) { onRoundFrame(true) }
-            ChoiceChip("Của Windows", !roundFrame) { onRoundFrame(false) }
         }
     }
     MonikaCard {

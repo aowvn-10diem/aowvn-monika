@@ -6,9 +6,6 @@ import java.awt.Toolkit
 
 /** Chỗ và cỡ cửa sổ lần trước, tính bằng đơn vị đã trừ tỉ lệ màn hình (dp). Khi phóng to thì vẫn giữ cỡ lúc thu lại. */
 data class WindowPlace(val x: Int, val y: Int, val width: Int, val height: Int, val maximized: Boolean) {
-    /** Cửa sổ tự vẽ to hơn phần nhìn thấy một lề bóng ở mỗi phía; chỗ đã nhớ luôn là phần nhìn thấy. */
-    fun grow(margin: Int) = copy(x = x - margin, y = y - margin, width = width + 2 * margin, height = height + 2 * margin)
-
     override fun toString() = "$x,$y,$width,$height,$maximized"
 
     companion object {

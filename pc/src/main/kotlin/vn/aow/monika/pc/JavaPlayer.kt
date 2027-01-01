@@ -54,8 +54,7 @@ class JavaPlayer(
     /** Lệnh mở lại chính Monika: tệp .exe của gói, hoặc `java` khi chạy từ Gradle. */
     private fun monika(): List<String> {
         val exe = ProcessHandle.current().info().command().get()
-        // MonikaGame.exe y hệt MonikaPC.exe, chỉ khác là không hiện màn chào (monika-pc.yml tạo lúc đóng gói).
-        if (File(exe).nameWithoutExtension.lowercase() !in setOf("java", "javaw")) return listOf(File(File(exe).parentFile, "MonikaGame.exe").takeIf { it.isFile }?.path ?: exe)
+        if (File(exe).nameWithoutExtension.lowercase() !in setOf("java", "javaw")) return listOf(exe)
         return listOf(exe, "-Djava.security.manager=allow", "-cp", System.getProperty("java.class.path"), "vn.aow.monika.pc.MainKt")
     }
 
