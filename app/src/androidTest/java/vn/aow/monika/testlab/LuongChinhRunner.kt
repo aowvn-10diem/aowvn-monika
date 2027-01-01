@@ -96,6 +96,7 @@ class LuongChinhRunner : Instrumentation() {
         "7z-mat-khau" to { ok(import(sample("pass.7z"))) },
         "7z-ma-hoa-ten-tep" to { ok(import(sample("pass-header.7z"))) },
         "7z-nhieu-phan" to ::sevenZipParts,
+        "java-bi-them-duoi-zip" to ::jarNamedZip,
         "tep-hong-bao-loi-thuong" to ::brokenArchives,
         "thieu-cho-biet-truoc" to ::noSpaceKnown,
         "het-cho-giua-chung" to ::noSpaceMidway,
@@ -200,6 +201,17 @@ class LuongChinhRunner : Instrumentation() {
     private fun sevenZipParts() {
         check(import(sample("split.7z.001")).pending)
         ok(import(sample("split.7z.002")))
+    }
+
+    /** #986: trình duyệt thêm đuôi `.zip` vào game Java; app phải giữ nguyên tệp .jar, không bung ra. */
+    private fun jarNamedZip() {
+        val jar = SaveSamples.jar()
+        val r = import(work("Mau.jar.zip").apply { writeBytes(jar) })
+        check(r.error == null && !r.pending) { "error=${r.error} pending=${r.pending}" }
+        val out = files(r.dir)
+        check(out.keys == setOf("Mau.jar")) { "tệp ra: ${out.keys}" }
+        check(out.getValue("Mau.jar").readBytes().contentEquals(jar)) { "nội dung .jar bị đổi" }
+        r.dir.deleteRecursively(); clean()
     }
 
     private fun brokenArchives() {

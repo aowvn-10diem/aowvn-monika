@@ -489,7 +489,7 @@ def psp() -> bytes:
     o_bang = len(ma)
     bang = b"".join(struct.pack("<IHHBBHII", dc("ten-" + t), 0, 0x4001, 5, 0, len(h), dc("nid-" + t), dc(next(iter(h)))) for t, h in HAM.items())
     o_module = o_bang + len(bang)
-    module = struct.pack("<HH28s5I", 0, 0x0101, b"MonikaThu", goc + 0x8000, 0, 0, goc + o_bang, goc + o_module)
+    module = struct.pack("<HH28s5I", 0, 0x0101, b"MonikaThu", goc + 0x8000, goc + o_bang, goc + o_bang, goc + o_bang, goc + o_module)
     than = ma + bang + module
     elf = struct.pack("<16s2H5I6H", b"\x7FELF\1\1\1", 2, 8, 1, goc, 52, 0, 0x10A23001, 52, 32, 1, 40, 0, 0)
     elf += struct.pack("<8I", 1, 0x1000, goc, 0x1000 + o_module, len(than), len(than), 7, 16)

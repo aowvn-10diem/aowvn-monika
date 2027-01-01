@@ -70,10 +70,16 @@ def windows(goc: Path, ket_qua: str) -> list[str]:
             he, ten, kq = (d.split("\t") + ["", ""])[:3]
             if not ten.startswith("Hỏng"):
                 dem.setdefault(he, []).append(kq == "Played")
-    ra += ["| Hệ máy | Mở game, lên hình, thoát sạch |", "| --- | :-: |"]
-    ra += [f"| {ten} | {'✅' if dem.get(he) and all(dem[he]) else '❌'} |" for he, ten in WIN.items()]
+    tep = next(iter(goc.glob("windows/**/bam-phim/bam-phim.json")), None)
+    bam = json.loads(tep.read_text(encoding="utf-8")) if tep else {}
+
+    def phim(he: str, khoa: str) -> str:
+        return "–" if he not in ("gba", "nds", "ps1") else "✅" if bam.get(he, {}).get(khoa) else "❌"
+
+    ra += ["| Hệ máy | Mở game, lên hình, thoát | Bấm phím | Mở lại còn save |", "| --- | :-: | :-: | :-: |"]
+    ra += [f"| {ten} | {'✅' if dem.get(he) and all(dem[he]) else '❌'} | {phim(he, 'bam')} | {phim(he, 'save')} |" for he, ten in WIN.items()]
     chung = "✅" if ket_qua == "success" else "❌"
-    ra += [f"| Java (J2ME): phím, tay cầm, save, rào an toàn | {chung} |", f"| Bộ cài: cài, nâng cấp, gỡ; đường dẫn có dấu | {chung} |"]
+    ra += [f"| Java (J2ME), gồm tay cầm và rào an toàn | {chung} | {chung} | {chung} |", "", f"{chung} Bộ cài: cài, nâng cấp, gỡ; đường dẫn có dấu; tệp game hỏng phải báo lỗi."]
     return ra
 
 
