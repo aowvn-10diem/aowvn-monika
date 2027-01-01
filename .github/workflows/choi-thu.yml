@@ -157,7 +157,7 @@ jobs:
           ram-size: 4096M
           disk-size: 6G
           disable-animations: true
-          emulator-options: -no-window -gpu ${{ matrix.nhom == '3d' && matrix.api == 34 && 'swangle_indirect' || 'swiftshader_indirect' }} -no-snapshot -no-boot-anim
+          emulator-options: -no-window -gpu ${{ matrix.nhom == '3d' && 'swangle_indirect' || 'swiftshader_indirect' }} -no-snapshot -no-boot-anim
           script: bash scripts/choi-thu-android.sh
       - uses: actions/upload-artifact@v7
         if: always()

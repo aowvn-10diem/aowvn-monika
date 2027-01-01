@@ -37,6 +37,7 @@ DATA = f"/data/data/{PKG}"
 KHO = f"{DATA}/files/choi-thu"
 CHE = ["Vào game", "Bấm phím", "Ô lưu", "Mở lại còn save", "Cheat", "Thoát", "Không sập"]
 
+# tuy_chon: tùy chọn lõi đặt sẵn (Citra cần OpenGL ES 3.2, máy ảo chỉ có 3.1 nên vẽ bằng CPU).
 # bo: {api: lý do} khi riêng máy ảo đó không chạy được hệ này, máy còn lại vẫn thử.
 # phim: nhãn nút trên tay cầm ảo · tuong_tac: game theo kịch bản màu · cheat: hai mã, mỗi mã ghi một ô nhớ
 HE = {
@@ -63,7 +64,7 @@ HE = {
     "ws": dict(nhom="con-lai", tep="ws.wsc"),
     "ngp": dict(nhom="con-lai", tep="ngp.ngc"),
     "n64": dict(nhom="3d", tep="n64.z64"),
-    "3ds": dict(nhom="3d", tep="3ds.3dsx"),
+    "3ds": dict(nhom="3d", tep="3ds.3dsx", tuy_chon={"citra_graphics_api": "Software"}),
     "dc": dict(nhom="3d", tep="dc/game.gdi"),
     "rpg2k": dict(nhom="con-lai", tep="rpg2k/RPG_RT.ldb", phim="A", hinh=True),
 }
@@ -152,8 +153,11 @@ def menu(muc: str) -> None:
     time.sleep(1.5)
 
 
+MOC = ""  # giờ máy ảo lúc mở game; `logcat -c` hay sót log cũ nên lần sập của hệ trước bị tính cho hệ sau
+
+
 def log() -> str:
-    return adb("logcat", "-d", "-b", "main,system,crash")
+    return adb("logcat", "-d", "-b", "main,system,crash", *(["-T", MOC] if MOC else []))
 
 
 def sap(text: str) -> str | None:
@@ -226,7 +230,9 @@ class MotHe:
         return f"{trong_may}/{nguon.name}"
 
     def mo(self, game: str, giay: int) -> float:
-        adb("logcat", "-b", "all", "-c")
+        global MOC
+        adb("logcat", "-c")
+        MOC = sh("date +'%m-%d %H:%M:%S.000'").strip()
         bat_dau = time.time()
         ten = "Thu-" + self.ma
         if self.kieu == "libretro":
@@ -346,6 +352,10 @@ class MotHe:
     def chay(self) -> dict:
         print(f"== {self.ma} ({self.sys['name']})", flush=True)
         sh(f"am force-stop {PKG}")
+        if tc := self.cf.get("tuy_chon"):
+            sh(f"echo '<?xml version=\"1.0\" encoding=\"utf-8\"?><map>" + "".join(f"<string name=\"{k}\">{v}</string>" for k, v in tc.items())
+               + f"</map>' > {DATA}/shared_prefs/core_options_{self.sys['core']}.xml")
+            chu(f"{DATA}/shared_prefs")
         game = self.dat_game("choi")
         tong = ""
         if self.buoc("Vào game", lambda: self.vao(game, "đỏ", 300), "vao-game"):

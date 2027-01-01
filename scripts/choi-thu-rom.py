@@ -707,7 +707,7 @@ def java() -> bytes:
                        "MIDlet-1: Monika Thu,,MonikaThu\r\nMicroEdition-Configuration: CLDC-1.1\r\nMicroEdition-Profile: MIDP-2.0\r\n\r\n")
             for lop in ("MonikaThu", "Man"):
                 data = bytearray((goc / "ra" / f"{lop}.class").read_bytes())
-                data[6:8] = struct.pack(">H", 49)  # máy Java đời cũ: lớp dạng Java 5, không cần bảng kiểm ngăn xếp
+                data[6:8] = struct.pack(">H", 50)  # lớp dạng Java 6: bộ chuyển sang dex của J2ME Loader bỏ qua lớp Java 5 có bảng kiểm ngăn xếp của javac mới
                 z.writestr(f"{lop}.class", bytes(data))
         return tep_jar.read_bytes()
 
