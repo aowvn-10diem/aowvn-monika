@@ -10,15 +10,28 @@ on:
         description: "Tag cần thăng cấp, dạng vX.Y.Z (release phải đang là prerelease)"
         required: true
         type: string
+      bo_qua_choi_thu:
+        description: "Bỏ qua chơi thử trên máy ảo (chỉ khi máy ảo của GitHub hỏng; ghi lý do vào #337)"
+        type: boolean
+        default: false
 
 concurrency:
   group: release-publication
   cancel-in-progress: false
 
 jobs:
+  choi-thu:
+    if: github.ref == 'refs/heads/main' && !inputs.bo_qua_choi_thu
+    permissions: {contents: read}
+    uses: ./.github/workflows/choi-thu.yml
+    with:
+      tag: ${{ inputs.tag }}
+
   promote:
+    needs: choi-thu
     # Chỉ main, chỉ chủ repo hoặc người có tên trong vars.RELEASE_PROMOTERS.
     if: >-
+      !cancelled() && (needs.choi-thu.result == 'success' || inputs.bo_qua_choi_thu) &&
       github.repository == 'aowvn-10diem/aowvn-monika' &&
       github.ref == 'refs/heads/main' &&
       (github.actor == github.repository_owner ||

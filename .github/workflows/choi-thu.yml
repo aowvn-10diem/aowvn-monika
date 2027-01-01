@@ -1,0 +1,206 @@
+name: Chơi thử trước khi ra bản
+
+# Chơi thử bản Monika như người chơi trên máy ảo của GitHub: Android 11 và 14 (mở từng hệ máy, bấm phím, lưu, thoát, mở lại, cheat, vá Việt hóa)
+# và Windows (monika-pc.yml). Game thử tự viết, không có game thật, không secret, chỉ quyền đọc. Kết quả: một bảng ở phần Summary.
+#   - release.yml gọi với APK vừa đăng ở bản thử; bảng có LỖI thì bản đó không được lên bản chính thức.
+#   - PR sửa chính bài thử thì chơi thử bản chính thức mới nhất, khỏi dựng lại; PR sửa cả app thì dựng bản debug của PR.
+#   - Chạy tay: bỏ trống `tag` là dựng APK từ nhánh đang chọn. Cách đọc bảng và phần máy ảo không thay được: docs/TEST-MAY-THAT.md.
+on:
+  workflow_call:
+    inputs:
+      tag: {required: false, type: string, default: ""}
+      sha256: {required: false, type: string, default: ""}
+      nen: {required: false, type: string, default: "android"}
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Bản đã đăng cần chơi thử (vX.Y.Z); trống = dựng từ nhánh đang chọn"
+        required: false
+      nen:
+        description: "Nền tảng"
+        type: choice
+        options: [ca-hai, android, windows]
+        default: ca-hai
+      he:
+        description: "Chỉ thử các hệ này, cách nhau bằng dấu phẩy (vd. gba,psp); trống = tất cả"
+        required: false
+  pull_request:
+    paths:
+      - .github/workflows/choi-thu.yml
+      - scripts/choi-thu-*.py
+      - scripts/ci-emulator-games.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: choi-thu-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  chuan-bi:
+    name: Chuẩn bị APK và game thử
+    if: inputs.nen != 'windows'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      tag: ${{ steps.chon.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 2}
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 17}
+      - name: Chọn APK
+        id: chon
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAG" ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            tep=$(git diff --name-only HEAD^1 HEAD)
+            if ! grep -qE '^(app/src/(main|github)|j2me|dexlib|libretrodroid|config|gradle)/' <<< "$tep"; then
+              TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            fi
+          fi
+          [[ -z "$TAG" || "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Tên tag không hợp lệ"; exit 1; }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Game thử tự viết, gói RGSS trong config và game mẫu EasyRPG (GPL-3.0, ghim commit)
+        run: |
+          set -euo pipefail
+          python3 scripts/choi-thu-rom.py goi/rom
+          git clone --quiet --filter=blob:none --no-checkout https://github.com/EasyRPG/TestGame.git "$RUNNER_TEMP/testgame"
+          git -C "$RUNNER_TEMP/testgame" checkout --quiet 4bbedb73492c80b79d8290e0b06ea86875b0bdc8 -- TestGame-PowerMode2003
+          mv "$RUNNER_TEMP/testgame/TestGame-PowerMode2003" goi/rom/rpg2k
+          rm -f goi/rom/rpg2k/*.exe
+          python3 - <<'PY'
+          import hashlib, json, pathlib, urllib.request
+          m = json.load(open("config/monika-config.json"))["modules"]["rgss"]
+          data = urllib.request.urlopen(m["url"], timeout=120).read()
+          assert hashlib.sha256(data).hexdigest() == m["sha256"], "gói RGSS sai SHA-256"
+          pathlib.Path("goi/rgss.zip").write_bytes(data)
+          PY
+      - name: Tải APK đã đăng, kiểm SHA-256 và chứng thư
+        if: steps.chon.outputs.tag != ''
+        env:
+          EXPECTED_SHA256: ${{ inputs.sha256 }}
+          TAG: ${{ steps.chon.outputs.tag }}
+        run: |
+          set -euo pipefail
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          for tep in "AowVN-Monika-$TAG.apk" "SHA256SUMS-$TAG.txt"; do
+            curl --disable --fail --silent --show-error --location --retry 3 --max-time 600 -o "$tep" "$base/$tep"
+          done
+          grep " AowVN-Monika-$TAG.apk\$" "SHA256SUMS-$TAG.txt" | sha256sum -c -
+          if [ -n "$EXPECTED_SHA256" ]; then echo "$EXPECTED_SHA256  AowVN-Monika-$TAG.apk" | sha256sum -c -; fi
+          python3 scripts/verify-apk-cert.py "AowVN-Monika-$TAG.apk"
+          mv "AowVN-Monika-$TAG.apk" goi/app.apk
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        if: steps.chon.outputs.tag == ''
+        with: {cache-provider: basic}
+      - name: Dựng APK từ nhánh (PR - debug, còn lại - R8 như bản phát hành), ký khóa debug
+        if: steps.chon.outputs.tag == ''
+        run: |
+          set -euo pipefail
+          bash scripts/ci-tai-gradle.sh
+          bash scripts/ci-install-j2me-ndk.sh
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then  # debug dựng nhanh hơn nửa; bản R8 được thử khi chạy tay và khi phát hành
+            ./gradlew :app:assembleGithubDebug --console=plain
+            cp app/build/outputs/apk/github/debug/app-github-universal-debug.apk goi/app.apk
+          else
+            ./gradlew :app:assembleGithubRelease --console=plain
+            cp app/build/outputs/apk/github/release/app-github-universal-release.apk goi/app.apk
+          fi
+      # Cùng APK, thêm gói Việt hóa giả; ký bằng khóa dùng một lần chỉ sống trong máy chạy này.
+      - name: APK Monika Pack để thử vá Việt hóa
+        run: |
+          set -euo pipefail
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          python3 scripts/ci-emulator-pack.py prepare --out "$RUNNER_TEMP/monika-pack.json" --patches "$RUNNER_TEMP/va"
+          python3 scripts/build-pack.py inject --apk goi/app.apk --pack "$RUNNER_TEMP/monika-pack.json" --patches "$RUNNER_TEMP/va" --out "$RUNNER_TEMP/chua-ky.apk"
+          "$BT/zipalign" -P 16 -f 4 "$RUNNER_TEMP/chua-ky.apk" "$RUNNER_TEMP/da-can.apk"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/mot-lan.jks" -storepass android -keypass android -alias thu -keyalg RSA -validity 2 -dname CN=thu 2> /dev/null
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/mot-lan.jks" --ks-key-alias thu --ks-pass pass:android --out goi/app-pack.apk "$RUNNER_TEMP/da-can.apk"
+      - uses: actions/upload-artifact@v7
+        with: {name: choi-thu-goi, path: goi/, retention-days: 1}
+
+  android:
+    name: Android ${{ matrix.api == 30 && '11' || '14' }} · ${{ matrix.nhom }}
+    needs: chuan-bi
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 34]
+        nhom: [uu-tien, con-lai, 3d]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v8
+        with: {name: choi-thu-goi, path: goi}
+      - name: Bật KVM và cài thư viện đọc ảnh
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          python3 -m pip install --quiet --break-system-packages pillow==11.3.0
+      - name: Chơi thử
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        env:
+          NHOM: ${{ matrix.nhom }}
+          HE: ${{ inputs.he }}
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 6G
+          disable-animations: true
+          emulator-options: -no-window -gpu ${{ matrix.nhom == '3d' && 'swangle_indirect' || 'swiftshader_indirect' }} -no-snapshot -no-boot-anim
+          script: bash scripts/choi-thu-android.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: choi-thu-android-${{ matrix.api }}-${{ matrix.nhom }}
+          # Chỉ ảnh, log, kết quả; không APK, không game.
+          path: |
+            out/*.png
+            out/*.json
+            out/*.log.txt
+            out/pack/*.png
+            out/games/*.png
+            out/games/summary.txt
+          retention-days: 7
+
+  nhap-game:
+    name: Nhập game, giữ save, cài đè
+    if: inputs.nen != 'windows' && inputs.he == ''
+    uses: ./.github/workflows/luong-chinh-may-ao.yml
+
+  windows:
+    name: Windows
+    if: inputs.nen == 'ca-hai' || inputs.nen == 'windows'
+    uses: ./.github/workflows/monika-pc.yml
+
+  bang:
+    name: Bảng kết quả
+    needs: [chuan-bi, android, nhap-game, windows]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v8
+        with: {pattern: choi-thu-android-*, path: kq}
+      - uses: actions/download-artifact@v8
+        if: needs.windows.result != 'skipped'
+        continue-on-error: true # Windows hỏng sớm thì không có ảnh; bảng vẫn phải in và báo lỗi.
+        with: {name: monika-pc-anh-kiem, path: kq/windows}
+      - name: Gộp bảng, có LỖI thì đỏ
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          TAG: ${{ needs.chuan-bi.outputs.tag }}
+          HE: ${{ inputs.he }}
+        run: python3 scripts/choi-thu-bang.py kq

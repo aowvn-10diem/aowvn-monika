@@ -9,8 +9,27 @@ RUNNER="$PKG.test/vn.aow.monika.testlab.LuongChinhRunner"
 fail=0
 note() { echo "$*"; [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- $*" >> "$GITHUB_STEP_SUMMARY"; }
 
-# run <nhóm>: đạt khi có dòng tổng và mọi ca đều DAT (tiến trình chết giữa chừng thì không có dòng tổng).
+he_thong() { adb shell pidof system_server | tr -d '\r'; }
+
+# run <nhóm>: như run_mot, nhưng khi chính Android của máy ảo sập giữa chừng (ca làm đầy bộ nhớ đôi lúc làm sập AppSearch của
+# Google) thì chờ nó dậy rồi thử lại từ app trắng. App hay ca thử hỏng thì không thử lại.
 run() {
+  local lan truoc
+  for lan in 1 2 3; do
+    truoc=$(he_thong)
+    run_mot "$1" && return 0
+    [ "$(he_thong)" != "$truoc" ] || return 1
+    note "Android của máy ảo tự sập khi chạy $1 (lần $lan)"
+    for _ in $(seq 1 60); do adb shell pm path "$PKG" 2>/dev/null | grep -q package: && break; sleep 3; done
+    sleep 20
+    [ "$1" != giai-nen ] || adb shell pm clear "$PKG" >/dev/null
+    access "$QUYEN"; sleep 10
+  done
+  return 1
+}
+
+# run_mot <nhóm>: đạt khi có dòng tổng và mọi ca đều DAT (tiến trình chết giữa chừng thì không có dòng tổng).
+run_mot() {
   adb logcat -c
   adb shell am instrument -w -e nhom "$1" -e mau /data/local/tmp/d2 "$RUNNER" | tr -d '\r' > run.txt 2>&1
   grep -E '^(INSTRUMENTATION_STATUS: stream=)?(D2|D2-[A-Z]+) |^\s|INSTRUMENTATION_(RESULT|FAILED|CODE)|Process crashed' run.txt | cut -c1-1200
@@ -24,6 +43,7 @@ run() {
 }
 
 access() { # access allow|deny: quyền "Truy cập mọi tệp"
+  QUYEN="$1"
   adb shell appops set --uid "$PKG" MANAGE_EXTERNAL_STORAGE "$1" >/dev/null 2>&1 || adb shell appops set "$PKG" MANAGE_EXTERNAL_STORAGE "$1"
 }
 

@@ -40,7 +40,9 @@ object SaveVaultFlow {
     fun javaData(context: Context): File? = runCatching {
         val dir = File(ru.playsoftware.j2meloader.config.Config.getDataDir())
         val shared = dir.path.startsWith(Environment.getExternalStorageDirectory().path + File.separator)
-        dir.takeIf { !shared || canUseSharedStorage(context) }
+        // Thư mục riêng của app cũng nằm trên bộ nhớ chung nhưng đọc ghi không cần quyền.
+        val own = context.getExternalFilesDir(null)?.let { dir.path.startsWith(it.path + File.separator) } == true
+        dir.takeIf { !shared || own || canUseSharedStorage(context) }
     }.onFailure { Diagnostics.recordHandled(context, COMPONENT, "tìm thư mục save Java", it) }.getOrNull()
 
     /**

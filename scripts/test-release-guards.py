@@ -377,11 +377,24 @@ class VerifyBeforePromote(unittest.TestCase):
     def test_published_as_prerelease_and_promoted_only_after_verify(self):
         self.assertIn('prerelease: true', job_block('create_tag'))
         self.assertIn('make_latest: false', job_block('create_tag'))
-        self.assertIn('needs: [preflight, create_tag, verify]', job_block('promote'))
+        self.assertIn('needs: [preflight, create_tag, verify, choi-thu]', job_block('promote'))
         self.assertIn('inputs.tat_tu_len != true', job_if('promote'))
-        for name in ('verify', 'promote'):
+        for name in ('verify', 'choi-thu', 'promote'):
             self.assertNotIn('always()', job_block(name))
             self.assertNotIn('continue-on-error', job_block(name))
+
+    def test_play_through_gates_both_promotion_paths_on_the_published_apk(self):
+        play = (ROOT / '.github/workflows/choi-thu.yml').read_text(encoding='utf-8')
+        manual = (ROOT / '.github/workflows/promote-release.yml').read_text(encoding='utf-8')
+        for text in (job_block('choi-thu'), manual):
+            self.assertIn('uses: ./.github/workflows/choi-thu.yml', text)
+            self.assertNotIn('secrets', text)
+        self.assertIn('sha256: ${{ needs.create_tag.outputs.apk_sha256 }}', job_block('choi-thu'))
+        self.assertIn("needs.choi-thu.result == 'success' || inputs.bo_qua_choi_thu", manual)
+        for part in ('sha256sum -c', 'verify-apk-cert.py', 'api: [30, 34]', 'python3 scripts/choi-thu-bang.py'):
+            self.assertIn(part, play)
+        self.assertNotIn('secrets', play)
+        self.assertNotIn(': write', play)
 
     def test_emulator_jobs_are_read_only_without_secrets(self):
         self.assertNotIn('secrets', self.verify)

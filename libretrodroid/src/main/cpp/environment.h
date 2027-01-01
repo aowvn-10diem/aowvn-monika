@@ -113,6 +113,11 @@ public:
     // Aow Monika: bản đồ bộ nhớ do lõi khai báo (RETRO_ENVIRONMENT_SET_MEMORY_MAPS), dùng cho RetroAchievements. nullptr nếu lõi không khai.
     const struct retro_memory_map* getMemoryMap() const;
 
+    // Aow Monika: gọi ngay trước và ngay sau mỗi retro_run(). EasyRPG (RPG Maker 2000/2003) lấy giờ và tiếng qua hai hàm này;
+    // không gọi thì đồng hồ của game đứng yên, màn hình đen và không có tiếng.
+    void beforeCoreFrame();
+    void afterCoreFrame();
+
 private:
     bool environment_handle_set_memory_maps(const struct retro_memory_map* received);
     bool environment_handle_set_variables(const struct retro_variable* received);
@@ -126,6 +131,9 @@ private:
     retro_hw_context_reset_t hw_context_reset = nullptr;
     retro_hw_context_reset_t hw_context_destroy = nullptr;
     struct retro_disk_control_callback *retro_disk_control_callback = nullptr;
+    struct retro_frame_time_callback frameTimeCallback {};
+    struct retro_audio_callback audioCallback {};
+    bool audioCallbackEnabled = false;
 
     std::string savesDirectory;
     std::string systemDirectory;

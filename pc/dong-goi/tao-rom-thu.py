@@ -36,7 +36,8 @@ def fill(display: int, control: int, vram: int, words: int, colour: int, setup=(
     return out + b"".join(struct.pack("<I", c) for c in consts)
 
 
-def gba() -> bytes:
+def gba(body: bytes | None = None) -> bytes:
+    """[body]: mã khác để chạy thay cho việc tô một màu (máy ảo Android dùng, xem scripts/choi-thu-rom.py)."""
     header = bytearray(0xC0)
     header[0:4] = struct.pack("<I", 0xEA00002E)  # nhảy qua phần đầu tới 0xC0
     header[0xA0:0xAC] = b"MONIKATHU\0\0\0"
@@ -44,7 +45,7 @@ def gba() -> bytes:
     header[0xBD] = (-(sum(header[0xA0:0xBD]) + 0x19)) & 0xFF
     # Ghi vào save: byte 1 = byte 0 + 1. Nhờ vậy phép tự chạy biết game thật sự đọc save vừa nhập và save xuất ra là của game.
     save = struct.pack("<4I", 0xE3A0040E, 0xE5D01000, 0xE2811001, 0xE5C01001)  # mov r0,#0x0E000000 ; ldrb ; add ; strb
-    body = save + fill(0x04000000, 0x0403, 0x06000000, 240 * 160 // 2, 0x001F)
+    body = body or save + fill(0x04000000, 0x0403, 0x06000000, 240 * 160 // 2, 0x001F)
     return (bytes(header) + body + b"SRAM_V113\0\0\0").ljust(0x8000, b"\0")
 
 
@@ -75,16 +76,17 @@ def nds_save() -> bytes:
     return struct.pack(f"<{len(code)}I", *code)
 
 
-def nds(save: bool = False) -> bytes:
-    """[save]: giả làm thẻ game bán ngoài tiệm, vì lõi không cấp chip save cho phần mềm tự viết (mã "####", mã máy nằm trước 0x4000)."""
-    arm9 = fill(0x04000000, 0x00020000, 0x06800000, 256 * 192 // 2, 0x03E0 | 0x8000,
+def nds(save: bool = False, arm9: bytes | None = None, arm7: bytes | None = None) -> bytes:
+    """[save]: giả làm thẻ game bán ngoài tiệm, vì lõi không cấp chip save cho phần mềm tự viết (mã "####", mã máy nằm trước 0x4000).
+    [arm9], [arm7]: mã khác để chạy thay."""
+    body = arm9 or fill(0x04000000, 0x00020000, 0x06800000, 256 * 192 // 2, 0x03E0 | 0x8000,
                 setup=[(0x04000304, 0x8203, 2), (0x04000240, 0x80, 1)])
     if save:
         # Mã máy phải mở đầu bằng dấu "vùng bảo vệ đã giải mã", thiếu thì lõi tưởng thẻ còn khóa và đòi BIOS của máy thật.
-        arm9 = (b"\xFF\xDE\xFF\xE7" * 2).ljust(0x20, b"\0") + nds_save() + arm9
-    arm7 = struct.pack("<I", 0xEAFFFFFE)
+        body = (b"\xFF\xDE\xFF\xE7" * 2).ljust(0x20, b"\0") + (b"" if arm9 else nds_save()) + body
+    arm9, arm7 = body, arm7 or struct.pack("<I", 0xEAFFFFFE)
     at9 = 0x8000 if save else 0x200
-    at7 = at9 + 0x400
+    at7 = at9 + max(0x400, -(-len(arm9) // 0x200) * 0x200)
     header = bytearray(0x200)
     header[0:10] = b"MONIKATHU\0"
     header[0x0C:0x10] = b"0000" if save else b"####"  # mã không thuộc game nào / mã dành cho phần mềm tự viết
@@ -236,15 +238,15 @@ def iso(files: dict[str, bytes], base: int = 0) -> bytes:
     return bytes(16 * 2048) + volume + end + table[0].ljust(2048, b"\0") + table[1].ljust(2048, b"\0") + folder.ljust(4096, b"\0") + blocks
 
 
-def ps1() -> bytes:
-    """Đĩa PS1 có một chương trình tô kín bộ nhớ hình 320x240 bằng một lệnh của chip hình."""
+def ps1(code: bytes | None = None) -> bytes:
+    """Đĩa PS1 có một chương trình tô kín bộ nhớ hình 320x240 bằng một lệnh của chip hình; [code]: chương trình khác."""
     draw, control = 0x1F801810, 0x1F801814
-    code = mips("<", [
+    code = code or mips("<", [
         (control, 0x00000000), (control, 0x08000001), (control, 0x05000000), (control, 0x06C60260), (control, 0x07040010), (control, 0x03000000),
         (draw, 0x020000FF), (draw, 0x00000000), (draw, 0x01000140),
     ], 0, 0, 0)
-    size = 2048
-    exe = place(4096, (0, b"PS-X EXE"), (0x10, struct.pack("<4I", 0x80010000, 0, 0x80010000, size)), (0x30, struct.pack("<I", 0x801FFFF0)), (2048, code))
+    size = -(-len(code) // 2048) * 2048
+    exe = place(2048 + size, (0, b"PS-X EXE"), (0x10, struct.pack("<4I", 0x80010000, 0, 0x80010000, size)), (0x30, struct.pack("<I", 0x801FFFF0)), (2048, code))
     data = iso({"MONIKA.EXE": exe, "SYSTEM.CNF": b"BOOT = cdrom:\\MONIKA.EXE;1\r\nTCB = 4\r\nEVENT = 10\r\nSTACK = 801FFFF0\r\n"})
     data = data.ljust(300 * 2048, b"\0")
     out = b""

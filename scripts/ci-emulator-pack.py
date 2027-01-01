@@ -92,6 +92,9 @@ def wait(out: Path, wanted: str, seconds: int = 90, helpers: tuple[str, ...] = (
                 tap(n)
                 break
             label = n.get("text") or n.get("content-desc") or ""
+            if label == "Để sau":  # hộp "Cho Monika quét cả máy?": bài này chọn ROM bằng tay
+                tap(n)
+                break
             if label in helpers and label not in pressed:
                 pressed.add(label)
                 tap(n)
@@ -154,14 +157,14 @@ def run(apk: str, out: Path) -> None:
     adb("logcat", "-c", check=False)
 
     launch()
-    wait(out, "Cần ROM gốc đúng bản")
+    wait(out, "Bạn cần tìm bản ROM đúng mã hash")
     shot(out, "1-mo-lan-dau")
     print("ĐẠT: cài mới, mở app là vào thẳng màn ghép")
 
     tap(wait(out, "Chọn tệp ROM"))
     wait(out, ROM_NAME, helpers=("Show roots", "Downloads"))
     pick_rom(out)
-    wait(out, "Đã thấy ROM đúng bản")
+    wait(out, "Đã tìm thấy ROM tương thích")
     shot(out, "2-thay-rom")
     tap(wait(out, "Ghép ngay"))
     wait(out, "Xong rồi")

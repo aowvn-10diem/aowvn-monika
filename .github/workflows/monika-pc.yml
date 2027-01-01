@@ -33,6 +33,7 @@ on:
       - 'app/src/test/resources/save/**'
       - 'app/src/main/java/vn/aow/monika/ui/theme/Theme.kt'
       - 'gradle/libs.versions.toml'
+      - 'scripts/choi-thu-rom.py'
   workflow_dispatch:
   workflow_call: # release-pc.yml dùng lại để chỉ phát hành bản đã tự chạy thử
 
@@ -123,6 +124,9 @@ jobs:
       - name: Chơi thử game Java (V216), kiểm phím, save, báo lỗi và rào an toàn
         run: |
           python pc/dong-goi/kiem-java.py pc/build/tu-kiem/java "D:\Máy tính\Monika thử\app\resources" "D:\Máy tính\Monika thử\MonikaPC.exe"
+      - name: Chơi thử bằng bàn phím, mở lại còn save (GBA, NDS, PS1)
+        run: |
+          python pc/dong-goi/kiem-bam-phim.py pc/build/tu-kiem/bam-phim pc/build/config-da-ky.json "D:\Máy tính\Monika thử\MonikaPC.exe"
       - name: Dựng bộ cài, cài, nâng cấp rồi gỡ như người dùng
         shell: pwsh
         run: |
