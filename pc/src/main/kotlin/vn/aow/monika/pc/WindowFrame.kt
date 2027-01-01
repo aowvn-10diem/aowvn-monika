@@ -57,6 +57,7 @@ class WindowFrame private constructor(private val hwnd: Pointer) {
         private set
     private val before = Memory(44)
     private var looks = 0
+    private var squaring = false
 
     /** JNA không giữ hộ hàm gọi ngược: mất tham chiếu là Windows gọi vào chỗ trống. */
     private val procs = mutableListOf<WindowProc>()
@@ -150,6 +151,18 @@ class WindowFrame private constructor(private val hwnd: Pointer) {
         if (big != zoomed) zoomed = big
         val now = big || runCatching { Arranged.IsWindowArranged(hwnd) }.getOrDefault(false)
         if (now != flat) flat = now
+        if (now) square()
+    }
+
+    /**
+     * Mỗi lần đổi cỡ, Windows tự cắt hai góc trên của cửa sổ thành góc bo nhỏ kiểu cũ (window region). Bình thường chỗ bị cắt nằm trong
+     * lề bóng nên không thấy, còn khi xếp sát mép thì hở ra hai lỗ thủng: bỏ phần cắt đó.
+     */
+    private fun square() {
+        if (squaring || U.GetWindowRgnBox(hwnd, IntArray(4)) == 0) return
+        squaring = true // SetWindowRgn lại báo cửa sổ vừa đổi
+        U.SetWindowRgn(hwnd, null, true)
+        squaring = false
     }
 
     private fun hit(l: Long): Int {
@@ -214,6 +227,8 @@ class WindowFrame private constructor(private val hwnd: Pointer) {
         fun SetTimer(h: Pointer, id: Long, ms: Int, proc: Pointer?): Pointer?
         fun KillTimer(h: Pointer, id: Long): Boolean
         fun IsIconic(h: Pointer): Boolean
+        fun GetWindowRgnBox(h: Pointer, box: IntArray): Int
+        fun SetWindowRgn(h: Pointer, region: Pointer?, redraw: Boolean): Int
         fun MonitorFromWindow(h: Pointer, flags: Int): Pointer?
         fun GetMonitorInfoW(monitor: Pointer, info: Pointer): Boolean
         fun TrackMouseEvent(track: TrackMouse): Boolean
