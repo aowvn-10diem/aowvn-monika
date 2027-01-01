@@ -84,6 +84,23 @@ class RomPatcherTest {
         try { RomPatcher.apply(src, patch); fail() } catch (e: PatchException) { assertTrue(e.message!!.contains("CRC")) }
     }
 
+    /** CRC bản vá đúng nhưng số tự khai quá lớn: phải báo lỗi đọc được, không văng vì tràn số. */
+    @Test fun hugeNumbersRejected() {
+        val bps = "BPS1".toByteArray() + varint(src.size.toLong())
+        val head = bps + varint(dst.size.toLong()) + varint(0)
+        val huge = Int.MAX_VALUE.toLong()
+        val bodies = listOf(
+            head + varint((huge shl 2) or 1) + "x".toByteArray(),                   // độ dài + 1 tràn Int
+            head + varint(1) + "h".toByteArray() + varint(((huge - 1) shl 2) or 0), // vị trí + độ dài tràn Int
+            head + varint(3) + varint(100L shl 1),                                  // TargetCopy từ chỗ chưa ghi
+            bps + varint(dst.size.toLong()) + varint(huge),                         // metadata dài hơn bản vá
+            "UPS1".toByteArray() + varint(src.size.toLong()) + varint(dst.size.toLong()) + varint(Long.MAX_VALUE shr 1) + byteArrayOf(1, 0),
+        )
+        for ((i, body) in bodies.withIndex()) {
+            try { RomPatcher.apply(src, withFooter(body, src, dst)); fail("bản vá $i") } catch (e: PatchException) { assertTrue(e.message!!.isNotBlank()) }
+        }
+    }
+
     @Test fun upsXor() {
         val s = byteArrayOf(1, 2, 3, 4); val t = byteArrayOf(1, 9, 3, 4, 7)
         // Khối 1: offset 1 (xor 2→9) kết thúc bằng byte 0 → pos=3. Khối 2: +1 → pos=4, ghi byte thứ 5 (xor với 0 = 7).

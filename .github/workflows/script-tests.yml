@@ -69,6 +69,8 @@ jobs:
         run: python3 scripts/test-telegram-tom-tat.py
       - name: Kiểm tạo Monika Pack bằng APK và gói giả (G4b, offline)
         run: python3 scripts/test-build-pack.py
+      - name: Kiểm dữ liệu trang ghép bằng gói giả (offline)
+        run: python3 scripts/test-tao-trang-ghep.py
       - name: Kiểm ký gói Việt hóa bằng khóa dùng một lần (offline)
         run: |
           python3 -m pip install --quiet --disable-pip-version-check \

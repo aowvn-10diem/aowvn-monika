@@ -172,25 +172,17 @@ fun LibraryScreen(onSettings: () -> Unit) {
         if (uris.isEmpty()) return
         busy = true
         scope.launch {
-            val messages = mutableListOf<String>()
-            var added: java.io.File? = null
-            for (uri in uris) {
+            val (messages, added) = vn.aow.monika.library.ImportBatch.run(uris) { uri ->
                 val taskId = "add:$uri"
                 val name = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: "Game mới"
                 GameTasks.put(GameTask(taskId, name, null, "Đang thêm vào Thư viện", null))
-                runCatching {
+                try {
                     withContext(Dispatchers.IO) {
                         Importer.importUri(context, uri, AppGraph.config.current.archivePasswords, ExtractProgress { p -> GameTasks.put(GameTask(taskId, name, null, "Đang giải nén", p)) })
                     }
-                }.also { GameTasks.remove(taskId) }
-                    .onSuccess { r ->
-                        when {
-                            r.pending -> messages += r.error.orEmpty()
-                            r.error == null -> { messages += "Đã thêm: ${r.dir.name}"; added = r.dir }
-                            else -> messages += "\"${r.dir.name}\" chưa giải nén được: " + r.extractFailureText("Bấm \"Giải nén\" ở game đó để thử lại.")
-                        }
-                    }
-                    .onFailure { messages += vn.aow.monika.ui.UserErrorText.of(it, vn.aow.monika.ui.UserErrorText.Action.ADD_GAME) }
+                } finally {
+                    GameTasks.remove(taskId)
+                }
             }
             busy = false
             reloadKey++

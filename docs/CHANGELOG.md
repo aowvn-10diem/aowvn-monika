@@ -2,6 +2,43 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
+## [v0.8.35](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.35) (Bản ổn định)
+<!-- bien-tap: v0.8.35 -->
+> Phát hành ngày 01/01/2027 (UTC) dạng bản thử; lên bản ổn định ngày 01/01/2027 (UTC).
+
+- **Sửa lỗi:** Đang thêm game mà máy hết chỗ trống thì app dừng ngay, nói rõ lý do và còn mấy tệp chưa thêm. ([#984](https://github.com/aowvn-10diem/aowvn-monika/pull/984))
+- **Sửa lỗi:** Tệp có đuôi .zip nhưng bên trong không phải file nén thì app báo đúng lý do. ([#984](https://github.com/aowvn-10diem/aowvn-monika/pull/984))
+- **Sửa lỗi:** Game PSP: bật nhiều mã cheat cùng lúc thì mã nào cũng có tác dụng, và bớt một trường hợp đứng hình khi danh sách mã quá dài. ([#984](https://github.com/aowvn-10diem/aowvn-monika/pull/984))
+- **Sửa lỗi:** Game 3DS không còn treo mãi nếu lỡ bật tùy chọn "GDB stub". ([#984](https://github.com/aowvn-10diem/aowvn-monika/pull/984))
+- **Sửa lỗi:** Game 3DS từng bị văng trên một số máy Samsung thì lần mở sau tự chuyển sang cách vẽ an toàn hơn (game có thể chậm hơn một chút). ([#984](https://github.com/aowvn-10diem/aowvn-monika/pull/984))
+- **Sửa lỗi:** Vuốt tắt app hoặc bấm dọn máy không còn bị tính là lỗi. ([#984](https://github.com/aowvn-10diem/aowvn-monika/pull/984))
+- Nội bộ: cập nhật cấu hình bản 0.8.34 ([#978](https://github.com/aowvn-10diem/aowvn-monika/pull/978)), công cụ tự tạo trang ghép game ([#982](https://github.com/aowvn-10diem/aowvn-monika/pull/982)), cập nhật app xong không còn đọc cấu hình cũ đã lưu ([#984](https://github.com/aowvn-10diem/aowvn-monika/pull/984)).
+
+## [v0.8.34](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.34) (Bản ổn định)
+<!-- bien-tap: v0.8.34 -->
+> Phát hành ngày 29/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 29/12/2026 (UTC).
+
+- **Sửa lỗi:** Lần giải nén trước bị dừng giữa chừng thì nay bấm "Giải nén" lại được, không còn hỏng mãi ở cùng một chỗ. ([#976](https://github.com/aowvn-10diem/aowvn-monika/pull/976))
+- **Sửa lỗi:** Bấm "Dọn ngay" không còn xóa game đã có save rồi được tải thêm tệp đè vào thư mục cũ. ([#976](https://github.com/aowvn-10diem/aowvn-monika/pull/976))
+- Nội bộ: cập nhật cấu hình bản 0.8.33 ([#974](https://github.com/aowvn-10diem/aowvn-monika/pull/974)), bổ sung bản vá cho phần chạy game Kirikiri ([#976](https://github.com/aowvn-10diem/aowvn-monika/pull/976)).
+
+## [v0.8.33](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.33) (Bản ổn định)
+<!-- bien-tap: v0.8.33 -->
+> Phát hành ngày 28/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 28/12/2026 (UTC).
+
+Bản này tập trung giữ save của bạn an toàn hơn.
+
+- **Mới:** Trên một số hệ máy như GBA, khi đang chơi thì save trong game được tự ghi xuống máy sau khoảng 5 đến 10 giây, nên lỡ app bị văng thì mất ít hơn. Máy chạy chậm thì app kiểm tra thưa hơn (cách nhau tối đa một phút) để game đỡ giật. ([#965](https://github.com/aowvn-10diem/aowvn-monika/pull/965), [#973](https://github.com/aowvn-10diem/aowvn-monika/pull/973))
+- **Sửa lỗi:** Nếu trình giả lập không đọc được tệp save cũ, app giữ lại một bản của tệp đó và báo cho bạn, không còn ghi đè mất. ([#973](https://github.com/aowvn-10diem/aowvn-monika/pull/973))
+- **Sửa lỗi:** Lưu nhanh (lưu vào ô) bị hỏng giữa chừng không còn đè lên ô lưu cũ. ([#973](https://github.com/aowvn-10diem/aowvn-monika/pull/973))
+- **Sửa lỗi:** Bấm "Dọn ngay" để lấy lại dung lượng không còn xóa những game bạn đã chơi mà save nằm ngay trong thư mục game (một số game RPG Maker, Kirikiri). Tệp nén nhiều phần vừa tải cũng không còn bị dọn nhầm. ([#961](https://github.com/aowvn-10diem/aowvn-monika/pull/961))
+- **Sửa lỗi:** Đang nhập kho save mà bạn rời màn Cài đặt thì app vẫn ghi cho xong, không để save dở dang. Xuất kho save đè lên tệp cũ không còn làm hỏng tệp. ([#962](https://github.com/aowvn-10diem/aowvn-monika/pull/962))
+- **Sửa lỗi:** Đổi cỡ chữ hoặc ngôn ngữ máy khi đang chơi, app chờ ghi xong save rồi mới mở lại màn chơi. ([#963](https://github.com/aowvn-10diem/aowvn-monika/pull/963))
+- **Sửa lỗi:** Game Java: app bị tắt đúng lúc đang lưu thì save cũ vẫn còn; tệp save bị hỏng không còn làm văng game. ([#964](https://github.com/aowvn-10diem/aowvn-monika/pull/964))
+- **Sửa lỗi:** Tệp bản vá hoặc tệp mã gian lận (cheat) bị hỏng nay báo lỗi thay vì làm văng app. ([#968](https://github.com/aowvn-10diem/aowvn-monika/pull/968))
+- **Sửa lỗi:** Phần chạy game Kirikiri, Ren'Py hoặc RPG Maker bị hỏng thì hiện thông báo thay vì văng app; thiết lập có sẵn của game RPG Maker không còn bị ghi đè mất. ([#969](https://github.com/aowvn-10diem/aowvn-monika/pull/969))
+- Nội bộ: cập nhật cấu hình bản 0.8.32 ([#940](https://github.com/aowvn-10diem/aowvn-monika/pull/940)), báo cáo lỗi văng không bỏ sót lỗi mới ([#970](https://github.com/aowvn-10diem/aowvn-monika/pull/970)), sửa bộ kiểm trên máy ảo ([#971](https://github.com/aowvn-10diem/aowvn-monika/pull/971)), bản PC ([#937](https://github.com/aowvn-10diem/aowvn-monika/pull/937), [#938](https://github.com/aowvn-10diem/aowvn-monika/pull/938), [#939](https://github.com/aowvn-10diem/aowvn-monika/pull/939), [#942](https://github.com/aowvn-10diem/aowvn-monika/pull/942), [#945](https://github.com/aowvn-10diem/aowvn-monika/pull/945), [#946](https://github.com/aowvn-10diem/aowvn-monika/pull/946), [#951](https://github.com/aowvn-10diem/aowvn-monika/pull/951), [#952](https://github.com/aowvn-10diem/aowvn-monika/pull/952), [#953](https://github.com/aowvn-10diem/aowvn-monika/pull/953), [#954](https://github.com/aowvn-10diem/aowvn-monika/pull/954)), hồ sơ Google Play ([#948](https://github.com/aowvn-10diem/aowvn-monika/pull/948), [#949](https://github.com/aowvn-10diem/aowvn-monika/pull/949)).
+
 ## [v0.8.32](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.32) (Bản ổn định)
 <!-- bien-tap: v0.8.32 -->
 > Phát hành ngày 24/12/2026 (UTC) dạng bản thử; lên bản ổn định ngày 24/12/2026 (UTC).

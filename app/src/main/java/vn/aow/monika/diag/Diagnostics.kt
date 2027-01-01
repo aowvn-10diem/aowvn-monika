@@ -358,9 +358,16 @@ object Diagnostics {
         val exit = exitInfo(c, s.pid)
         val reason = exit?.let { describeReason(it) }.orEmpty()
         val kind = collectKind(exit?.reason) ?: return null // người dùng vuốt tắt / tự thoát: không báo
+        if (isRoutineCleanup(kind, s.stage, exit)) {
+            // `noexit`: giữ ảnh chụp phiên và vệt, vì lượt quét sau có thể tìm ra lý do thật (vd. `resource`).
+            if (exit != null) { Breadcrumbs.drop(c, s.pid); deathSessionFile(c, s.pid).delete() }
+            return null
+        }
         val trace = exit?.let { traceStrings(it) }.orEmpty()
         val whenDied = exit?.timestamp ?: s.lastAlive.takeIf { it > 0 } ?: System.currentTimeMillis()
         val log = logcat(s.pid, nativeDeathAt = whenDied.takeIf { kind == "native" })
+        // #760: sập vì shader 3DS thì lần mở sau tự dùng cách vẽ an toàn. Ghi vào vệt để báo cáo sau còn thấy.
+        if (vn.aow.monika.runner.CitraShaderGuard.learn(c, s.core, log)) crumb(c, "citra-shader", "Tắt hardware shaders từ lần sau")
         val detail = scrub(c, trace.joinToString("\n"))
         val crumbs = Breadcrumbs.read(c, s.pid)
         val r = record(c, Report(
@@ -414,6 +421,31 @@ object Diagnostics {
         null -> "noexit" // API < 30 / Android không ghi lý do: máy không báo được lý do dừng
         else -> "killed"
     }
+
+    private fun isRoutineCleanup(kind: String, stage: String, exit: ApplicationExitInfo?): Boolean = when {
+        exit == null -> isRoutineCleanup(kind, stage, null, null, 0)
+        Build.VERSION.SDK_INT >= 30 -> isRoutineCleanup(kind, stage, exit.reason, exit.description, exit.importance)
+        else -> false
+    }
+
+    /**
+     * App bị dọn như thường lệ chứ không phải lỗi (#955 #777 #981, nhóm #549):
+     * - Người chơi vuốt tắt hoặc bấm nút dọn máy. Android gốc ghi `REASON_USER_REQUESTED`, còn nhiều hãng ghi
+     *   `REASON_OTHER` kèm mô tả riêng ([USER_CLEAN]) nên trước đây lọt vào `killed`.
+     * - Máy thu hồi tiến trình đã ở nền (`IMPORTANCE_CACHED`, game đã chuyển sang `paused`).
+     * - Không có lý do (`noexit`) mà game đang ở nền.
+     *
+     * Bị tắt khi **đang chơi** hoặc bị tín hiệu giết thì vẫn lập báo cáo. Hàm thuần để kiểm bằng unit test.
+     */
+    internal fun isRoutineCleanup(kind: String, stage: String, reason: Int?, description: String?, importance: Int): Boolean = when {
+        kind == "noexit" -> stage == "paused"
+        kind != "killed" || reason != ApplicationExitInfo.REASON_OTHER -> false
+        USER_CLEAN.containsMatchIn(description.orEmpty()) -> true
+        else -> stage == "paused" && importance >= ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED
+    }
+
+    /** Mô tả các hãng máy ghi khi chính người chơi dọn app: vuốt ở màn đa nhiệm, nút "Dọn dẹp" một chạm. */
+    private val USER_CLEAN = Regex("""swipe-?up ?clean|swipUpClean|OneKeyClean""", RegexOption.IGNORE_CASE)
 
     private fun title(kind: String, s: Session): String {
         val what = "${s.game.ifBlank { "game" }} (${s.system.ifBlank { s.kind }}, lõi ${s.core.ifBlank { "?" }})"
@@ -627,12 +659,13 @@ object Diagnostics {
      */
     fun opFail(c: Context, name: String, step: String, e: Throwable, target: String? = null, expected: (Throwable) -> Boolean = { false }): Report? = runCatching {
         val code = errorCode(e)
-        // Hủy (Activity rời màn, Worker bị dừng), lỗi mạng, lỗi tự khai là chuyện thường ([KnownFailure]) và lỗi đã
+        // Hủy (Activity rời màn, Worker bị dừng), lỗi mạng, máy hết chỗ trống (#740 #742), lỗi tự khai là chuyện thường ([KnownFailure]) và lỗi đã
         // khai báo [expected] là chuyện thường: chỉ ghi vệt, không lập báo cáo.
         val skipReason = when {
             isCancellation(e) -> "hủy"
             isOffline(step, e) -> "lỗi mạng"
             isKnownExpected(e) -> "chuyện thường"
+            vn.aow.monika.library.ArchiveExtractor.isNoSpace(e) -> "hết chỗ trống"
             expected(e) -> "mong đợi"
             else -> null
         }

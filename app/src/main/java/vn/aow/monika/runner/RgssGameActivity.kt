@@ -82,6 +82,10 @@ class RgssGameActivity : SDLActivity() {
         Diagnostics.begin(this, "rgss", "mkxp-z", manifest, intent.getStringExtra(EXTRA_TITLE).orEmpty(), "RPG Maker XP/VX/Ace")
         clock = PlayClock(intent.getStringExtra(PlayClock.EXTRA_KEY))
         super.onCreate(savedInstanceState)
+        if (SDLActivity.getContentView() == null) { // thư viện gói không nạp được: SDL đang hiện hộp báo lỗi, chưa có layout để gắn giao diện
+            Diagnostics.recordHandled(this, "engine:rgss", "không nạp được thư viện của gói", null)
+            return
+        }
         Diagnostics.stage(this, "created")
         engineWatch = vn.aow.monika.diag.EngineWatch(this, "rgss") { mSurface }
         ui.opacity = vn.aow.monika.AppGraph.prefs.padOpacity

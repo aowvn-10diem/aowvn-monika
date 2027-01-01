@@ -20,8 +20,9 @@ internal object EmulationCall {
         fallback: () -> T,
         block: () -> T,
     ): T {
-        val task = EmulationThreadTask<T>()
-        deliver { task.complete(block()) }
-        return if (task.await(timeoutMs)) task.result() else fallback()
+        // Lỗi của [block] (RetroException từ JNI) phải về thread gọi; để thoát ra GLThread là văng app.
+        val task = EmulationThreadTask<Result<T>>()
+        deliver { task.complete(runCatching(block)) }
+        return if (task.await(timeoutMs)) task.result().getOrThrow() else fallback()
     }
 }

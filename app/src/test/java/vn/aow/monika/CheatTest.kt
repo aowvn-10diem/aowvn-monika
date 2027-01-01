@@ -110,6 +110,50 @@ class CheatTest {
         assertEquals(1, tooLong)
     }
 
+    /** #956: mỗi lần gọi lõi PSP là một lượt đọc ghi cả tệp mã → cả danh sách chỉ được là một lần xóa và một lần gửi. */
+    @Test fun ppssppGetsAllEnabledCodesInOneCall() {
+        val sent = mutableListOf<String>()
+        val cheats = LibretroCheats(
+            post = { it.run() }, set = { i, on, code -> sent += "$i $on $code" }, ppsspp = true, reset = { sent += "reset" },
+        )
+        val off = List(1_000) { CheatEntry("tắt $it", "_L 0x20000000 0x00000001", enabled = false) }
+        cheats.apply(emptyList(), off)
+        assertEquals("không mã nào bật thì chỉ xóa", listOf("reset"), sent)
+
+        sent.clear()
+        cheats.apply(off, off + listOf(
+            CheatEntry("một", "_L 0x20111111 0x0000270F", enabled = true),
+            CheatEntry("thiếu nửa cặp", "_L 0x20222222 0x00000001 _L 0x20333333", enabled = true),
+            CheatEntry("nhiều dòng", "0x20444444+0x00000063+0x20555555+0x00000064", enabled = true),
+        ))
+        assertEquals(listOf("reset", "0 true 0x20111111+0x0000270F+0x20222222+0x00000001+" +
+            "0x20444444+0x00000063+0x20555555+0x00000064"), sent)
+    }
+
+    /** Lõi PSP chỉ chạy mã liên tục khi `ppsspp_cheats` bật; không có mã nào bật thì tùy chọn phải tắt. */
+    @Test fun ppssppKeepsCheatsRunningOnlyWhileOneIsEnabled() {
+        val options = mutableListOf<String>()
+        val cheats = LibretroCheats(
+            post = { it.run() }, set = { _, _, _ -> }, ppsspp = true, setOption = { k, v -> options += "$k=$v" },
+        )
+        val off = listOf(CheatEntry("a", "_L 0x20111111 0x00000001", enabled = false))
+        val on = off.map { it.copy(enabled = true) }
+        cheats.apply(emptyList(), off)
+        assertTrue("chưa bật mã nào thì không đụng tùy chọn lõi: $options", options.isEmpty())
+        cheats.apply(off, on)
+        cheats.apply(on, on + on)
+        assertEquals("đã bật rồi thì không gửi lại", listOf("ppsspp_cheats=enabled"), options)
+        cheats.apply(on + on, off)
+        assertEquals("ppsspp_cheats=disabled", options.last())
+    }
+
+    @Test fun otherCoresNeverTouchOptions() {
+        val options = mutableListOf<String>()
+        LibretroCheats(post = { it.run() }, set = { _, _, _ -> }, setOption = { k, v -> options += "$k=$v" })
+            .apply(emptyList(), listOf(CheatEntry("a", "C", enabled = true)))
+        assertTrue(options.isEmpty())
+    }
+
     @Test fun khongCoMaThiKhongLamPhienLoi() {
         val posted = mutableListOf<Runnable>()
         LibretroCheats(post = { posted += it }, set = { _, _, _ -> }).apply(emptyList(), emptyList())

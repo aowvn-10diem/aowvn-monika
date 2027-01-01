@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Environment
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import vn.aow.monika.diag.Diagnostics
 import java.io.File
@@ -57,7 +58,8 @@ object SaveVaultFlow {
         try {
             val hasWeb = attempt(context, "đọc save game web") { web.dump(dump) }
             if (!hasWeb) missing += WEB_LABEL
-            val count = (context.contentResolver.openOutputStream(out) ?: throw IOException("không mở được tệp để ghi"))
+            // "wt": chọn đè lên tệp cũ dài hơn mà không cắt thì đuôi tệp cũ còn lại, zip hỏng.
+            val count = (context.contentResolver.openOutputStream(out, "wt") ?: throw IOException("không mở được tệp để ghi"))
                 .use { SaveVault.write(context, it, javaData, dump.takeIf { hasWeb }) }
             VaultExport(count, missing)
         } finally {
@@ -79,7 +81,10 @@ object SaveVaultFlow {
             if (staged.names.isEmpty()) throw IOException("tệp không có save")
             if (staged.hasJava) requireJavaStopped(context)
 
-            GameSaveGate.acquire(context.filesDir).use { restore(context, staged, javaData, web, dump) }
+            // Đã bắt đầu ghi đè thì làm cho xong: rời màn Cài đặt giữa chừng không được để save game web nửa cũ nửa mới.
+            GameSaveGate.acquire(context.filesDir).use {
+                withContext(NonCancellable) { restore(context, staged, javaData, web, dump) }
+            }
         } finally {
             work.deleteRecursively()
         }

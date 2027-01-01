@@ -4,6 +4,8 @@ import android.app.Instrumentation
 import android.content.ContentValues
 import android.net.Uri
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.system.Os
 import net.lingala.zip4j.ZipFile
@@ -289,16 +291,46 @@ class LuongChinhRunner : Instrumentation() {
         check(filled) { "chưa kịp chiếm chỗ" }
         check("hết chỗ" in r.error.orEmpty()) { "câu báo: ${r.error}; $room; ra ${files(r.dir).mapValues { it.value.length() / MB }}" }
         check(files(r.dir).keys == setOf("to.zip")) { "phải còn đúng tệp nén: ${files(r.dir).keys}" }
-        check(Importer.extractInPlace(r.dir, passwords, context = c).error == null)
+        val again = Importer.extractInPlace(r.dir, passwords, context = c)
+        check(again.error == null) { "có chỗ rồi vẫn lỗi: ${again.error}; app thấy còn ${c.filesDir.usableSpace / MB} MB" }
         r.dir.deleteRecursively(); clean()
+    }
+
+    /** Dòng MediaStore nhìn bằng quyền shell, để báo lỗi nói được dòng mất hay chỉ mất chủ sở hữu. */
+    private fun row(uri: Uri): String {
+        val command = "content query --uri $uri --projection owner_package_name:_size:is_pending"
+        return ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand(command))
+            .use { it.readBytes().decodeToString().trim() }
+    }
+
+    /** MediaStore còn quét lại tệp ở luồng nền sau khi đóng: chờ nó ghi xong rồi mới được làm đầy ổ. */
+    private fun waitProvider(uri: Uri, size: Long) {
+        val deadline = SystemClock.elapsedRealtime() + 60_000
+        while (true) {
+            c.contentResolver.call(MediaStore.AUTHORITY, "wait_for_idle", null, null)
+            val seen = c.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.SIZE), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getLong(0) else null }
+            if (seen == size) return
+            check(SystemClock.elapsedRealtime() < deadline) { "MediaStore chưa ghi xong: cỡ $seen, cần $size; ${row(uri)}" }
+            SystemClock.sleep(200)
+        }
     }
 
     private fun noSpaceCopying() {
         val before = GameStorage.games(c).list().orEmpty().toSet()
         val uri = document(work("to.nds").apply { outputStream().use { o -> repeat(60) { o.write(ByteArray(MB.toInt()) { 1 }) } } })
-        val e = try { leaveReally(20); runCatching { Importer.importUri(c, uri, passwords) }.exceptionOrNull() } finally { freeAll(); c.contentResolver.delete(uri, null, null) }
+        waitProvider(uri, 60 * MB)
+        var seen = ""
+        val e = try {
+            leaveReally(20)
+            runCatching { Importer.importUri(c, uri, passwords) }.exceptionOrNull()
+        } finally {
+            freeAll()
+            seen = row(uri)
+            c.contentResolver.delete(uri, null, null)
+        }
         val text = UserErrorText.of(e, UserErrorText.Action.ADD_GAME)
-        check(e != null && ArchiveExtractor.isNoSpace(e) && "hết chỗ" in text) { "lỗi=$e câu=$text; $room" }
+        check(e != null && ArchiveExtractor.isNoSpace(e) && "hết chỗ" in text) { "lỗi=$e câu=$text; $room; $seen" }
         check(GameStorage.games(c).list().orEmpty().toSet() == before) { "còn game dở trong Thư viện" }
         clean()
     }

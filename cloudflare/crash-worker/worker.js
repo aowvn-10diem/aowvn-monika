@@ -1,7 +1,8 @@
 // Nhận báo lỗi game/lõi từ Aow Monika (ẩn danh), lưu 30 ngày. Xem lại bằng /reports (cần mã quản trị).
 export const MAX_BODY = 60000; // byte UTF-8, cả request và giá trị KV.
 export const LIST_PAGE = 1000; // KV list: tối đa 1000 khoá mỗi trang
-export const LIST_MAX = 5000;  // chặn trên số khoá đọc mỗi lần (giữ nguyên mức cũ)
+export const LIST_MAX = 5000;  // chặn trên số khoá giữ lại mỗi lần (giữ nguyên mức cũ)
+export const LIST_MAX_PAGES = 40; // chặn trên số trang đọc: 1000 ghi/ngày × 30 ngày = 30 trang, dưới 50 subrequest
 const bytes = (text) => new TextEncoder().encode(text).length;
 const number = (v, fallback = 0) => Number.isSafeInteger(v) && v >= 0 ? v : fallback;
 const lines = (v, count, width) => Array.isArray(v) ? v.slice(0, count).map((l) => s(l, width)) : [];
@@ -766,6 +767,7 @@ async function reportsRoute(env, url) {
   let cursor;
   let previousCursor;
   let skippedInvalid = 0;
+  let pages = 0;
   try {
     do {
       const page = await env.REPORTS.list({ prefix: "r:", cursor, limit: LIST_PAGE });
@@ -775,6 +777,9 @@ async function reportsRoute(env, url) {
       if (page.keys.length > 0 && keys.length === 0) return json({ ok: false, error: "malformed_keys" }, 400);
       skippedInvalid += page.keys.length - keys.length;
       all.push(...keys);
+      // KV liệt kê khoá tăng dần theo thời gian (cũ trước) → vượt trần thì bỏ khoá CŨ, không bỏ báo cáo mới nhất.
+      if (all.length > LIST_MAX) all.splice(0, all.length - LIST_MAX);
+      pages++;
       previousCursor = cursor;
       cursor = page.list_complete ? undefined : page.cursor;
       // V190c: KV trả lại CÙNG cursor (hoặc trang rỗng mà vẫn "chưa xong") → dừng, tránh lặp vô hạn.
@@ -782,7 +787,7 @@ async function reportsRoute(env, url) {
         console.warn("[V190] /reports: KV trả cursor lặp hoặc trang rỗng, dừng vòng đọc");
         break;
       }
-    } while (cursor && all.length < LIST_MAX);
+    } while (cursor && pages < LIST_MAX_PAGES);
   } catch (error) {
     // V190c: trước đây `catch {}` nuốt mọi lỗi thành 503 nên bug TypeError trong mã cũng bị gán nhãn KV.
     // Ghi mã lỗi (không ghi token/khoá/nội dung báo cáo) để còn thấy nguyên nhân gốc trong log Worker.

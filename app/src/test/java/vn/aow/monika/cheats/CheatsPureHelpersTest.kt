@@ -42,6 +42,11 @@ class CheatsPureHelpersTest {
         assertEquals(listOf(CheatEntry("Mã 1", "AAAA BBBB", false, "user")), ChtFormat.parse(txt))
     }
 
+    @Test fun parseSkipsIndexTooLargeForInt() {
+        val txt = "cheat99999999999_code = \"FFFF\"\ncheat0_code = \"AAAA\""
+        assertEquals(listOf(CheatEntry("Mã 1", "AAAA", false, "user")), ChtFormat.parse(txt))
+    }
+
     @Test fun serializeEscapesQuotesAndRoundTrips() {
         val txt = ChtFormat.serialize(listOf(CheatEntry("Say \"hi\"", "01 02", true)))
         assertTrue(txt, txt.startsWith("cheats = 1\n"))
