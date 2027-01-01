@@ -46,6 +46,11 @@ class PcData(val dir: File = defaultDir()) {
     fun feedOn(configDefault: Boolean, official: Boolean = System.getProperty("monika.chinhChu") == "true"): Boolean =
         feedChoice ?: (official || configDefault)
 
+    /** Cửa sổ bo góc do Monika tự vẽ; tắt thì dùng khung gốc của Windows. */
+    var roundFrame: Boolean
+        get() = get("khungBoGoc") != "false"
+        set(value) = set("khungBoGoc", if (value) null else "false")
+
     var window: WindowPlace?
         get() = get("cuaSo")?.let(WindowPlace::parse)
         set(value) = set("cuaSo", value?.toString())

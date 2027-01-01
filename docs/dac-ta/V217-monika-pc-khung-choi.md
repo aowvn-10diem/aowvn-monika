@@ -41,7 +41,7 @@ Trình chạy lõi là `pc/khung/khung.c`, dùng lại đúng lõi và `SDL2.dll
 ### 7. Chia PR
 | # | Phạm vi | Phụ thuộc | PR |
 |---|---|---|---|
-| 1 | Đặc tả này | — | |
+| 1 | Đặc tả này | — | #997 |
 | 2 | Màn chào, cửa sổ bo góc | 1 | |
 | 3 | Trình chạy lõi và khung chơi cho các hệ giả lập | 2 | |
 | 4 | Game Java trong khung, bản nháp để sếp thử | 3 | |

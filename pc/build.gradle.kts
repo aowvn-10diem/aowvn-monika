@@ -58,7 +58,7 @@ val maChung = tasks.register<Sync>("maChung") {
 val taiNguyenChung = tasks.register<Sync>("taiNguyenChung") {
     from("../config") { include("monika-config.json") }
     from("$android/res/font") { include("manrope.ttf") }
-    from("$android/res/drawable-nodpi") { include("monika_wordmark_on_light.webp", "monika_wordmark_on_dark.webp", "monika_logo.webp") }
+    from("$android/res/drawable-nodpi") { include("monika_wordmark_on_light.webp", "monika_wordmark_on_dark.webp", "monika_logo.webp", "monika_splash_icon.webp") }
     from("$android/res/drawable-nodpi") { include("fluent3d_*.webp"); into("emoji") }
     from("$android/res/drawable") {
         include(listOf("home", "library", "keyboard", "settings", "chevron_right", "search", "dismiss", "play", "arrow_left").map { "ic_fluent_${it}_24_*.xml" })
@@ -97,9 +97,20 @@ tasks.test {
 val tenPhienBan = "0.1.3"
 val maPhienBan = 4
 
+/** Ảnh hiện ngay lúc bấm mở, vẽ bằng chính mã của màn chào. Gradle dựng cho cả bốn tỉ lệ màn hình. */
+val anhChao = tasks.register<JavaExec>("anhChao") {
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass = "vn.aow.monika.pc.MainKt"
+    val ra = layout.buildDirectory.dir("kem-theo/windows/chao")
+    args("--ve-chao", ra.get().asFile.path)
+    outputs.dir(ra)
+}
+tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(anhChao) }
+
 compose.desktop.application {
     mainClass = "vn.aow.monika.pc.MainKt"
     jvmArgs("-Dmonika.maPhienBan=$maPhienBan")
+    jvmArgs("-splash:\$APPDIR/resources/chao/chao.png")
     jvmArgs("-Djava.security.manager=allow") // chỉ là cho phép dựng rào khi chạy game Java (JavaGame.kt), app thường không bật
     // CI của kho chính đặt biến này; bản tự dựng thì không (V193: bài viết tắt mặc định).
     if (System.getenv("MONIKA_CHINH_CHU") == "true") jvmArgs("-Dmonika.chinhChu=true")
