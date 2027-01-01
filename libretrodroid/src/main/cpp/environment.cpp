@@ -221,7 +221,7 @@ void Environment::callback_retro_log(enum retro_log_level level, const char *fmt
     va_start(argptr, fmt);
 
     switch (level) {
-#if VERBOSE_LOGGING
+#if 1
         case RETRO_LOG_DEBUG:
             __android_log_vprint(ANDROID_LOG_DEBUG, MODULE_NAME_CORE, fmt, argptr);
             break;
@@ -397,6 +397,8 @@ bool Environment::handle_callback_environment(unsigned cmd, void *data) {
 }
 
 void Environment::beforeCoreFrame() {
+    static int dem = 0;
+    if (dem++ % 300 == 0) LOGI("TAM khung %d gio=%p ref=%lld tieng=%p", dem, (void*) frameTimeCallback.callback, (long long) frameTimeCallback.reference, (void*) audioCallback.callback);
     if (frameTimeCallback.callback) {
         frameTimeCallback.callback(frameTimeCallback.reference);
     }

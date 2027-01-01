@@ -257,7 +257,10 @@ class MotHe:
     def vao(self, game: str, muon: str, giay: int) -> str:
         lau = self.mo(game, giay)
         if self.cf.get("hinh"):
-            het = time.time() + 40
+            time.sleep(8)
+            print(sh(f"ls -la {KHO}/choi/rpg2k {DATA}/files/cores; cat {DATA}/files/cores/easyrpg*  | strings | grep -aiE 'EasyRPG Player [0-9]|Clock|libpng|frame_time' | head"))
+            self.bam(); time.sleep(2); self.chup("sau-phim")
+            het = time.time() + 20
             while len(set(anh().resize((90, 200), 0).crop((8, 15, 82, 75)).getdata())) < 24:
                 if time.time() > het:
                     raise Hong("game không vẽ hình")
