@@ -2,9 +2,9 @@
 
 Các thay đổi chính người dùng thấy được, từ v0.6.0 đến bản mới nhất. Mỗi mục liên kết tới tag phát hành; từng gạch đầu dòng dẫn tới commit làm thay đổi đó.
 
-## [v0.8.36](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.36) (Bản thử)
+## [v0.8.36](https://github.com/aowvn-10diem/aowvn-monika/releases/tag/v0.8.36) (Bản ổn định)
 <!-- bien-tap: v0.8.36 -->
-> Phát hành ngày 01/01/2027 (UTC) dạng bản thử.
+> Phát hành ngày 01/01/2027 (UTC) dạng bản thử; lên bản ổn định ngày 01/01/2027 (UTC).
 
 - **Sửa lỗi:** Game PSP: mã cheat đang bật có tác dụng liên tục trong lúc chơi, không chỉ một lần lúc bật. ([#986](https://github.com/aowvn-10diem/aowvn-monika/pull/986))
 - **Sửa lỗi:** Game Java tải về bị thêm đuôi thành ".jar.zip" vẫn thêm vào Thư viện và mở được như tệp .jar bình thường. ([#986](https://github.com/aowvn-10diem/aowvn-monika/pull/986))
