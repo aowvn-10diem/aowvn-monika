@@ -237,8 +237,14 @@ class GLRetroView(
      */
     fun serializeSRAMOrNull(timeoutMs: Long = 400L, useEmulationThread: Boolean = true): ByteArray? =
         runOnEmulationThreadOrNull(useEmulationThread, timeoutMs) {
-            LibretroDroid.serializeSRAM()
+            val start = System.nanoTime()
+            LibretroDroid.serializeSRAM().also { sramCaptureNanos = System.nanoTime() - start }
         }
+
+    /** Aow Monika: thời gian lượt [serializeSRAMOrNull] gần nhất chiếm GLThread, để nơi gọi giãn nhịp khi chụp chậm. */
+    @Volatile
+    var sramCaptureNanos = 0L
+        private set
 
     fun unserializeSRAM(data: ByteArray, useEmulationThread: Boolean = true): Boolean {
         return runOnEmulationThread(useEmulationThread, { false }) {
@@ -426,7 +432,8 @@ class GLRetroView(
             data.gameVirtualFiles.isNotEmpty() -> loadGameFromVirtualFiles(data.gameVirtualFiles)
         }
         data.saveRAMState?.let {
-            LibretroDroid.unserializeSRAM(data.saveRAMState)
+            // Aow Monika: lõi chạy với save trống mà không ai biết thì lượt lưu sau ghi đè mất save cũ.
+            if (!LibretroDroid.unserializeSRAM(it) && it.isNotEmpty()) data.onSaveRamRejected?.invoke()
             data.saveRAMState = null
         }
         data.startupListener?.onStage("core-video")

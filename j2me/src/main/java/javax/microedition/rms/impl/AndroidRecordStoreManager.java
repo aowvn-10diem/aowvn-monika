@@ -28,11 +28,13 @@ package javax.microedition.rms.impl;
 
 import android.util.Log;
 
+import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -96,8 +98,7 @@ public class AndroidRecordStoreManager implements RecordStoreManager {
 		String[] files = dataDir.list();
 		if (files != null) {
 			for (String name : files) {
-				int dot = name.indexOf('.', prefix.length() + 1);
-				if ((dot == -1 || dot == name.lastIndexOf('.')) && name.startsWith(prefix)) {
+				if (name.equals(getHeaderFileName(recordStoreName)) || isRecordFile(name, prefix)) {
 					//noinspection ResultOfMethodCallIgnored
 					new File(dataDir, name).delete();
 				}
@@ -148,7 +149,7 @@ public class AndroidRecordStoreManager implements RecordStoreManager {
 			String[] files = dataDir.list();
 			if (files != null) {
 				for (String name : files) {
-					if (name.startsWith(prefix) && name.endsWith(RECORD_STORE_RECORD_SUFFIX)) {
+					if (isRecordFile(name, prefix)) {
 						File file = new File(dataDir, name);
 						try (DataInputStream dis = new DataInputStream(new FileInputStream(file))) {
 							recordStoreImpl.readRecord(dis);
@@ -217,8 +218,8 @@ public class AndroidRecordStoreManager implements RecordStoreManager {
 	private synchronized void deleteFromDisk(RecordStoreImpl recordStore, int recordId)
 			throws RecordStoreException {
 		String headerName = getHeaderFileName(recordStore.getName());
-		try (DataOutputStream dos = new DataOutputStream(ContextHolder.openFileOutput(headerName))) {
-			recordStore.writeHeader(dos);
+		try {
+			writeAtomically(headerName, recordStore::writeHeader);
 		} catch (IOException e) {
 			Log.e(TAG, "RecordStore.saveToDisk: ERROR writing object to " + headerName, e);
 			throw new RecordStoreException(e.getMessage());
@@ -233,8 +234,8 @@ public class AndroidRecordStoreManager implements RecordStoreManager {
 	private synchronized void saveToDisk(RecordStoreImpl recordStore, int recordId)
 			throws RecordStoreException {
 		String headerName = getHeaderFileName(recordStore.getName());
-		try (DataOutputStream dos = new DataOutputStream(ContextHolder.openFileOutput(headerName))) {
-			recordStore.writeHeader(dos);
+		try {
+			writeAtomically(headerName, recordStore::writeHeader);
 		} catch (IOException e) {
 			Log.e(TAG, "RecordStore.saveToDisk: ERROR writing object to " + headerName, e);
 			throw new RecordStoreException(e.getMessage());
@@ -242,8 +243,8 @@ public class AndroidRecordStoreManager implements RecordStoreManager {
 
 		if (recordId != -1) {
 			String recordName = getRecordFileName(recordStore.getName(), recordId);
-			try (DataOutputStream dos = new DataOutputStream(ContextHolder.openFileOutput(recordName))) {
-				recordStore.writeRecord(dos, recordId);
+			try {
+				writeAtomically(recordName, dos -> recordStore.writeRecord(dos, recordId));
 			} catch (IOException e) {
 				Log.e(TAG, "RecordStore.saveToDisk: ERROR writing object to " + recordName, e);
 				throw new RecordStoreException(e.getMessage());
@@ -251,10 +252,49 @@ public class AndroidRecordStoreManager implements RecordStoreManager {
 		}
 	}
 
+	private interface StoreWriter {
+		void write(DataOutputStream dos) throws IOException;
+	}
+
+	/**
+	 * Aow Monika: dựng nội dung trong bộ nhớ, ghi ra file tạm rồi đổi tên. Tiến trình bị giết giữa chừng thì
+	 * bản lưu cũ còn nguyên. File tạm nằm ở thư mục cache (cùng ổ) để không lẫn vào thư mục save.
+	 */
+	private static void writeAtomically(String name, StoreWriter writer) throws IOException {
+		ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+		writer.write(new DataOutputStream(buffer));
+		File target = ContextHolder.getFileByName(name);
+		File dir = target.getParentFile();
+		if (dir != null && !dir.isDirectory() && !dir.mkdirs()) {
+			throw new FileNotFoundException("Can't create directory: " + dir);
+		}
+		File temp = File.createTempFile("rms", ".tmp", ContextHolder.getCacheDir());
+		try {
+			try (FileOutputStream out = new FileOutputStream(temp)) {
+				buffer.writeTo(out);
+			}
+			if (!temp.renameTo(target)) {
+				try (FileOutputStream out = new FileOutputStream(target)) {
+					buffer.writeTo(out);
+				}
+			}
+		} finally {
+			//noinspection ResultOfMethodCallIgnored
+			temp.delete();
+		}
+	}
+
 	@Override
 	public int getSizeAvailable(RecordStoreImpl recordStoreImpl) {
 		// TODO should return free space on device
 		return 1024 * 1024;
+	}
+
+	/** Aow Monika: chỉ nhận đúng "kho.số.rsr", để kho "save" không đụng file của kho "save.bak". */
+	private static boolean isRecordFile(String name, String prefix) {
+		int end = name.length() - RECORD_STORE_RECORD_SUFFIX.length();
+		return name.startsWith(prefix) && name.endsWith(RECORD_STORE_RECORD_SUFFIX) && end > prefix.length()
+				&& name.substring(prefix.length(), end).matches("\\d+");
 	}
 
 	private String getHeaderFileName(String recordStoreName) {

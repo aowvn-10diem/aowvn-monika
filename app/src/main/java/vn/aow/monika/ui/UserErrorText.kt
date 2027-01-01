@@ -128,6 +128,8 @@ object UserErrorText {
             when {
                 t is OutOfMemoryError -> return Kind.OUT_OF_MEMORY to null
                 io && noSpaceErrno.any { msg.contains(it) } -> return Kind.NO_SPACE to null
+                // Kho tệp của Android (MediaProvider) hết chỗ thì ném lỗi cơ sở dữ liệu thay cho ENOSPC (#742).
+                t.javaClass.name == "android.database.sqlite.SQLiteFullException" -> return Kind.NO_SPACE to null
                 t is SecurityException || t is AccessDeniedException -> return Kind.NO_PERMISSION to null
                 io && deniedErrno.any { msg.contains(it) } -> return Kind.NO_PERMISSION to null
                 t is UnknownHostException || t is ConnectException || t is NoRouteToHostException ||

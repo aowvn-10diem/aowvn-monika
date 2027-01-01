@@ -138,4 +138,18 @@ class EmulationThreadTaskTest {
         queued.single()()
         assertTrue("GLThread xử lý muộn thì việc vẫn chạy", ran)
     }
+
+    /** JNI ném RetroException trong hàng đợi: lỗi về thread gọi, không thoát ra GLThread (văng app). */
+    @Test
+    fun runBoundedRethrowsOnCallerNotOnGlThread() {
+        var escaped: Throwable? = null
+        val deliver: (() -> Unit) -> Unit = { body -> runCatching(body).onFailure { escaped = it } }
+
+        val result = runCatching {
+            EmulationCall.runBounded<String>(deliver, 500L, { "dự phòng" }) { throw IllegalStateException("lõi lỗi") }
+        }
+
+        assertEquals("GLThread không được nhận lỗi", null, escaped)
+        assertEquals("lõi lỗi", result.exceptionOrNull()?.message)
+    }
 }

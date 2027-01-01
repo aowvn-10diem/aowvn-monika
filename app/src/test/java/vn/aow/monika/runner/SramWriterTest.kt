@@ -33,6 +33,23 @@ class SramWriterTest {
     private fun save(dir: String) = File(tmp.newFolder(dir), "game.srm").apply { writeBytes(old) }
     private fun names(file: File) = file.parentFile!!.listFiles()!!.map { it.name }.sorted()
 
+    /** Lõi từ chối tệp đọc được (dài hơn SRAM của lõi): ghi định kỳ nội dung mới không được làm mất tệp cũ. */
+    @Test fun saveBiLoiTuChoiThiGhiDinhKyVanGiuTepCu() {
+        val file = save("tu-choi")
+        // Đúng thứ tự của RetroActivity: đọc được tệp, rồi lõi báo không nhận.
+        val sink = SramFile(file).apply { loaded(old); unread = true }
+
+        repeat(2) { assertTrue(sink.autoSave(ByteArray(8))) }
+        assertEquals("save trống không được đè", old.toList(), file.readBytes().toList())
+
+        val fresh = byteArrayOf(9, 8, 7)
+        repeat(2) { assertTrue(sink.autoSave(fresh)) }
+
+        assertEquals(fresh.toList(), file.readBytes().toList())
+        assertEquals(listOf("game.srm", "game.srm.giu-lai"), names(file))
+        assertEquals(old.toList(), File(file.parentFile, "game.srm.giu-lai").readBytes().toList())
+    }
+
     /** Mở game mà không đọc được `.srm`: lõi chạy với save trống, thoát ra từng ghi đè mất save thật. */
     @Test fun khongDocDuocSaveCuThiSaveTrongKhongGhiDe() {
         val file = save("trong")
@@ -69,6 +86,53 @@ class SramWriterTest {
         val file = save("thuong")
         assertTrue(SramFile(file).write(ByteArray(3)))
         assertEquals(listOf<Byte>(0, 0, 0), file.readBytes().toList())
+    }
+
+    @Test fun ghiDinhKyChoNoiDungDungYenRoiMoiGhi() {
+        val file = save("dinh-ky")
+        val sink = SramFile(file).apply { loaded(old) }
+
+        sink.autoSave(byteArrayOf(8, 6, 7)) // game đang ghi dở
+        sink.autoSave(byteArrayOf(8, 9, 7))
+        assertEquals(old.toList(), file.readBytes().toList())
+        assertTrue(sink.autoSave(byteArrayOf(8, 9, 7)))
+        assertEquals(listOf<Byte>(8, 9, 7), file.readBytes().toList())
+    }
+
+    @Test fun ghiDinhKyKhongDungDiaKhiKhongDoiHoacSaveTrong() {
+        val file = save("khong-doi")
+        val sink = SramFile(file).apply { loaded(old) }
+        file.setLastModified(1_000_000L)
+
+        repeat(3) { assertTrue(sink.autoSave(old.copyOf())) }
+        repeat(3) { assertTrue(sink.autoSave(ByteArray(3) { -1 })) }
+        assertTrue(sink.autoSave(ByteArray(0)))
+
+        assertEquals(1_000_000L, file.lastModified())
+        assertEquals(old.toList(), file.readBytes().toList())
+    }
+
+    @Test fun banChupCuToiMuonKhongDeBanMoi() {
+        val file = save("thu-tu")
+        val sink = SramFile(file)
+        val first = sink.ticket()
+        val late = sink.ticket()
+        sink.autoSave(byteArrayOf(1, 2), first)
+
+        assertTrue(sink.write(byteArrayOf(3, 4))) // lượt lưu lúc rời game
+        assertTrue(sink.autoSave(byteArrayOf(1, 2), late))
+        assertTrue(sink.write(byteArrayOf(1, 2), late))
+
+        assertEquals(listOf<Byte>(3, 4), file.readBytes().toList())
+    }
+
+    @Test fun ghiDinhKyHongThiBaoVaGiuSaveCu() {
+        val file = save("hong")
+        File(file.path + ".tmp").mkdirs()
+        val sink = SramFile(file)
+        assertTrue(sink.autoSave(byteArrayOf(1, 2)))
+        assertFalse(sink.autoSave(byteArrayOf(1, 2)))
+        assertEquals(old.toList(), file.readBytes().toList())
     }
 
     @Test fun oStateHongKhiGhiThiGiuOCuVaNoiDungNguyenNhan() {

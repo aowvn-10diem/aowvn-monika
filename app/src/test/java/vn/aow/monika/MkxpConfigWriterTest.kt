@@ -76,4 +76,19 @@ class MkxpConfigWriterTest {
         val f = MkxpConfigWriter.write(d, listOf("/rtp"))
         assertTrue(f.readText().contains("\"rgssVersion\": 3"))
     }
+
+    @Test fun chuThichCuoiDongVaKhoiKhongLamMatKhoa() {
+        val old = "{\n  \"customScript\": \"va.rb\", // bản vá\n  /* khối */\n  \"site\": \"https://aow.vn\"\n}"
+        val o = obj(MkxpConfigWriter.build(old, 3, emptyList()))
+        assertEquals("va.rb", o["customScript"]!!.jsonPrimitive.content)
+        assertEquals("https://aow.vn", o["site"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun cauHinhKhongDocDuocThiCatBanGoc() {
+        val dir = tmp.newFolder()
+        File(dir, "mkxp.json").writeText("{ hỏng")
+        MkxpConfigWriter.write(dir, emptyList())
+        assertEquals("{ hỏng", File(dir, "mkxp.json.goc").readText())
+        obj(File(dir, "mkxp.json").readText())
+    }
 }

@@ -1,0 +1,168 @@
+name: Tạo trang ghép
+run-name: "Trang ghép: ${{ inputs.thu_muc }} (${{ inputs.commit }})"
+
+# Trang monika.aow.vn/ghep/tao-trang.html gọi lượt này bằng khóa GitHub của chủ dự án. Từ một gói .monikapatch đã gửi lên
+# nhánh tạm goi/<commit>: dựng APK và bản Windows (build-pack.yml), đẩy cả hai lên Pixeldrain, rồi đăng
+# ghep/va/<tên>/ lên nhánh trang-web để có trang ghep/tai.html?goi=<tên>.
+# Không nhận ROM. Khóa ký chỉ đi vào build-pack.yml; khóa Pixeldrain chỉ ở bước đẩy tệp.
+on:
+  workflow_dispatch:
+    inputs:
+      goi:
+        description: "Nội dung Monika Pack (trang tạo tự điền)"
+        required: true
+      thu_muc:
+        description: "Tên trang: chữ thường không dấu, số, gạch ngang"
+        required: true
+      commit:
+        description: "Mã commit chứa gói đã gửi lên"
+        required: true
+      ghi_de:
+        description: "Cập nhật trang đã có"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tao-trang-ghep-${{ inputs.thu_muc }}
+  cancel-in-progress: false
+
+jobs:
+  kiem:
+    name: Kiểm gói
+    if: github.repository == 'aowvn-10diem/aowvn-monika' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      thu_muc: ${{ steps.kiem.outputs.thu_muc }}
+      commit: ${{ steps.kiem.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: trang-web
+          path: web
+          sparse-checkout: ghep
+          persist-credentials: false
+      - id: kiem
+        name: Kiểm gói và soạn dữ liệu trang
+        run: python3 scripts/tao-trang-ghep.py kiem --event "$GITHUB_EVENT_PATH" --web web --out "$RUNNER_TEMP/trang"
+      - name: Mở thử gói bằng mã của trang ghép
+        run: |
+          cat > "$RUNNER_TEMP/mo.mjs" <<'JS'
+          import { readFile } from 'node:fs/promises';
+          const { openPackage } = await import(process.argv[2]);
+          await openPackage(new Uint8Array(await readFile(process.argv[3])));
+          JS
+          node "$RUNNER_TEMP/mo.mjs" "$PWD/web/ghep/ghep-core.mjs" "$RUNNER_TEMP/trang/ban-va.monikapatch"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: trang-ghep
+          path: ${{ runner.temp }}/trang/
+          if-no-files-found: error
+          retention-days: 14
+  dung:
+    name: Dựng app
+    needs: kiem
+    uses: ./.github/workflows/build-pack.yml
+    secrets:
+      MONIKA_KEYSTORE_BASE64: ${{ secrets.MONIKA_KEYSTORE_BASE64 }}
+      MONIKA_KEYSTORE_PASSWORD: ${{ secrets.MONIKA_KEYSTORE_PASSWORD }}
+      MONIKA_KEY_ALIAS: ${{ secrets.MONIKA_KEY_ALIAS }}
+      MONIKA_KEY_PASSWORD: ${{ secrets.MONIKA_KEY_PASSWORD }}
+  dang:
+    name: Đẩy Pixeldrain và đăng trang
+    needs: [kiem, dung]
+    if: github.repository == 'aowvn-10diem/aowvn-monika' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      THU_MUC: ${{ needs.kiem.outputs.thu_muc }}
+      COMMIT: ${{ needs.kiem.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: trang-ghep
+          path: ${{ runner.temp }}/trang
+      - uses: actions/download-artifact@v8
+        with:
+          name: monika-pack
+          path: ${{ runner.temp }}/apk
+      - uses: actions/download-artifact@v8
+        with:
+          name: monika-pack-pc
+          path: ${{ runner.temp }}/pc
+      - id: goi
+        name: Kiểm chứng thư APK, đặt tên và nén bản Windows
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/apk"
+          sha256sum --check --strict SHA256SUMS.txt
+          APK=$(ls AowVN-Monika-v*-pack.apk)
+          python3 "$GITHUB_WORKSPACE/scripts/verify-apk-cert.py" "$APK"
+          BAN=${APK#AowVN-Monika-v}; BAN=${BAN%-pack.apk}
+          mkdir "$RUNNER_TEMP/len"
+          mv "$APK" "$RUNNER_TEMP/len/$THU_MUC-Monika-$BAN.apk"
+          cd "$RUNNER_TEMP/pc"
+          test -f MonikaPC/monika-pack.json
+          zip -q -r "$RUNNER_TEMP/len/$THU_MUC-MonikaPC.zip" MonikaPC
+          echo "ban=$BAN" >> "$GITHUB_OUTPUT"
+      - id: len
+        name: Đẩy lên Pixeldrain
+        env:
+          PIXELDRAIN_API_KEY: ${{ secrets.PIXELDRAIN_API_KEY }}
+          BAN: ${{ steps.goi.outputs.ban }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PIXELDRAIN_API_KEY" ]; then echo "::error::Thiếu secret PIXELDRAIN_API_KEY"; exit 1; fi
+          day() {
+            for lan in 1 2 3; do
+              if scripts/pixeldrain-upload.sh "$1"; then return 0; fi
+              echo "Đẩy lỗi, thử lại (lần $lan)" >&2; sleep 10
+            done
+            return 1
+          }
+          APK=$(day "$RUNNER_TEMP/len/$THU_MUC-Monika-$BAN.apk")
+          PC=$(day "$RUNNER_TEMP/len/$THU_MUC-MonikaPC.zip")
+          { echo "apk=$APK"; echo "pc=$PC"; } >> "$GITHUB_OUTPUT"
+      - name: Đăng lên nhánh trang-web
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK: ${{ steps.len.outputs.apk }}
+          PC: ${{ steps.len.outputs.pc }}
+          BAN: ${{ steps.goi.outputs.ban }}
+        run: |
+          set -euo pipefail
+          python3 scripts/tao-trang-ghep.py link --trang "$RUNNER_TEMP/trang" --apk "$APK" --pc "$PC" --ban "$BAN" --luot "$GITHUB_RUN_ID"
+          export GIT_AUTHOR_NAME="github-actions[bot]" GIT_AUTHOR_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
+          export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          pages_git() { git -c "http.extraheader=AUTHORIZATION: basic $auth" "$@"; }
+          pages="$RUNNER_TEMP/web"
+          for lan in 1 2 3; do
+            pages_git fetch --depth=1 origin "trang-web:refs/remotes/origin/trang-web"
+            [ -d "$pages" ] || git worktree add --detach "$pages" origin/trang-web
+            git -C "$pages" reset --hard origin/trang-web
+            mkdir -p "$pages/ghep/va/$THU_MUC"
+            cp "$RUNNER_TEMP/trang/goi.json" "$RUNNER_TEMP/trang/ban-va.monikapatch" "$pages/ghep/va/$THU_MUC/"
+            git -C "$pages" add "ghep/va/$THU_MUC"
+            git -C "$pages" commit -m "Trang ghép $THU_MUC [skip ci]"
+            if pages_git -C "$pages" push origin "HEAD:trang-web"; then
+              echo "Trang: https://monika.aow.vn/ghep/tai.html?goi=$THU_MUC" >> "$GITHUB_STEP_SUMMARY"
+              # Nhánh tạm đã xong việc; không xóa được thì cũng không hỏng gì.
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/goi/$COMMIT" || true
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::Không đăng được lên trang-web sau 3 lần"
+          exit 1

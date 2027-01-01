@@ -30,7 +30,18 @@ data class GameMeta(
         fun fromJson(text: String?): GameMeta? = text?.let { runCatching { json.decodeFromString(serializer(), it) }.getOrNull() }
         /** Không đọc được (file do bản cài trước tạo, Android 11+ chặn) → null, không bao giờ ném lỗi. */
         fun read(dir: File): GameMeta? = runCatching { File(dir, FILE).takeIf { it.isFile }?.let { fromJson(it.readText()) } }.getOrNull()
-        fun write(dir: File, meta: GameMeta) = runCatching { File(dir, FILE).writeText(meta.toJson()) }
+
+        /**
+         * Giờ sửa của tệp này là mốc "lúc nhập" mà [StorageCleaner] dựa vào để nhận ra save, nên ghi lại nội dung
+         * (tải lại bài vào thư mục đã có) không được đẩy mốc: save ghi trước đó sẽ bị coi là tệp của game và bị dọn.
+         */
+        // diag: bỏ qua không ghi được thông tin bài thì game vẫn chơi được, chỉ thiếu ảnh bìa
+        fun write(dir: File, meta: GameMeta) = runCatching {
+            val file = File(dir, FILE)
+            val imported = file.lastModified()
+            file.writeText(meta.toJson())
+            if (imported > 0) file.setLastModified(imported)
+        }
 
         /** "[MỚI] Game Pokemon Fire Red Việt Hóa | GBA Android PC - ..." → "Pokemon Fire Red". */
         fun cleanTitle(title: String): String = java.text.Normalizer.normalize(title, java.text.Normalizer.Form.NFC)
