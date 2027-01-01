@@ -160,7 +160,7 @@ jobs:
           sha256sum "$APK" "$MAPPING" > "SHA256SUMS-${TAG}.txt"
           echo "apk_sha256=$(sha256sum "$APK" | cut -d' ' -f1)" >> "${GITHUB_OUTPUT:-/dev/null}"
           { echo 'SHA-256 (APK và mapping):'; echo '```text'; cat "SHA256SUMS-${TAG}.txt"; echo '```'; } > "release-notes-${TAG}.md"
-      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+      - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           files: |
             AowVN-Monika-*.apk
