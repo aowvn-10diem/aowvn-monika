@@ -44,7 +44,7 @@ MAX_TEXT = 256
 ALLOWED_HOSTS = {
     "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com",
     "raw.githubusercontent.com", "codeload.github.com", "buildbot.libretro.com", "cdn.jsdelivr.net",
-    "monika.aow.vn", "aow.vn", "www.aow.vn",
+    "monika.aow.vn", "api.monika.aow.vn", "aow.vn", "www.aow.vn",
 }
 REDIRECT_ONLY_HOSTS = {"objects.githubusercontent.com", "release-assets.githubusercontent.com"}
 PATH_PREFIXES = {
@@ -52,6 +52,7 @@ PATH_PREFIXES = {
     "raw.githubusercontent.com": "/aowvn-10diem/",
     "codeload.github.com": "/aowvn-10diem/",
     "cdn.jsdelivr.net": "/npm/@ruffle-rs/ruffle",
+    "api.monika.aow.vn": "/pack/",
 }
 
 ENTRY_KEYS = {"id", "title", "system", "romCrc32", "romSha1", "romSize", "patchUrl", "patchSha256", "version", "note", "romRegion"}
