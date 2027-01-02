@@ -49,11 +49,11 @@ def cuoi(d):
 J = lambda jar: [java, "--choi-java", trinh, jar, "NHA", "240", "320", "khung"]
 N = lambda jar: [chu, loi, jar, "NHA"]
 to = Image.new("RGB", (4 * 250, 320), "#333")
-for i, (t, l, c) in enumerate((("java", J(jar_chu), ""), ("nano-tu", N(jar_chu), ""), ("nano-san", N(jar_chu), "nano_j2me_font=builtin"), ("nano-vi", N(jar_chu), "nano_j2me_font=auto"))):
+for i, (t, l, c) in enumerate((("java", J(jar_chu), ""), ("nano-vi", N(jar_chu), "nano_j2me_heap=16"), ("nano-32", N(jar_chu), "nano_j2me_heap=32"))):
     so, d = mo(l, c, 1, "chu-" + t); to.paste(cuoi(d), (i * 250, 0)); print("chữ", t, so, flush=True)
 b = io.BytesIO(); to.save(b, "WEBP", quality=70); s = base64.b64encode(b.getvalue()).decode()
 for i in range(0, len(s), 3000): print(f"ANH|chu|{s[i:i + 3000]}")
-for t, l, c in (("máy Java", J, ""), ("nano tự chọn", N, ""), ("nano 32 MB", N, "nano_j2me_heap=32"), ("nano 16 MB", N, "nano_j2me_heap=16"), ("nano 16 MB, phông sẵn", N, "nano_j2me_heap=16;")):
+for t, l, c in (("nano 32 MB, phông Việt", N, "nano_j2me_heap=32"), ("nano 16 MB, phông Việt", N, "nano_j2me_heap=16")):
     so = []
     for g in ("BlockFall", "MotoRush", "zz-VoxelVerse-3D", "zz-nmania", "zz-mobapp-game"):
         o = c.rstrip(";")

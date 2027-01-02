@@ -39,7 +39,7 @@ static void RETRO_CALLCONV ghi(enum retro_log_level muc, const char *f, ...) { v
 
 static bool RETRO_CALLCONV moi_truong(unsigned lenh, void *d) {
     switch (lenh) {
-    case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
+    case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY: if (getenv("MAY_CHU_HE")) { *(const char **)d = getenv("MAY_CHU_HE"); return true; }
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY: *(const char **)d = noi_luu; return true;
     case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT: dang = *(enum retro_pixel_format *)d; return true;
     case RETRO_ENVIRONMENT_GET_LOG_INTERFACE: ((struct retro_log_callback *)d)->log = ghi; return true;
