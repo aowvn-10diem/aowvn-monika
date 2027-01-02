@@ -39,6 +39,10 @@ MAX_ENTRIES = 16
 MAX_ROMS = 16  # số bản ROM của một mục dạng 2, kể cả bản chính
 MAX_PLAIN_PATCH = 8 * 1024 * 1024
 MAX_TEXT = 256
+# Tệp bắt buộc của bản Windows. Tệp tải về đã khớp SHA-256 của bản phát hành; danh sách này chặn trường hợp bản phát hành tự nó thiếu.
+PC_NEEDED = ("MonikaPC.exe", "retroarch.exe", "freej2me.jar", "melondsds_libretro.dll", "mgba_libretro.dll", "pcsx_rearmed_libretro.dll")
+PC_CODE_020 = 5  # Monika PC 0.2.0: chơi trong khung, game Java chạy bằng MonikaGame.exe, có màn chào
+PC_NEEDED_020 = ("monika-khung.exe", "MonikaGame.exe", "MonikaGame.cfg", "chao.png")
 
 # Bản sao của MonikaConfig.kt; test-build-pack.py báo đỏ khi hai bên lệch nhau.
 ALLOWED_HOSTS = {
@@ -276,6 +280,23 @@ def resolve(value: str, config: dict, fetcher=fetch) -> dict:
         raise PackError("nội dung không phải JSON hợp lệ") from None
 
 
+def fetch_from_pack(pack: Path):
+    """Thay cho [fetch_patch] khi đã có sẵn gói .monikapatch: lấy tệp vá trong gói. SHA-256 vẫn được [prepare] kiểm như tệp tải về."""
+    def read(url: str, limit: int, sink) -> None:
+        with zipfile.ZipFile(pack) as z:
+            names = [n for n in z.namelist() if n != "manifest.json"]
+            if len(names) != 1:
+                raise PackError("gói .monikapatch phải có đúng một tệp vá")
+            total = 0
+            with z.open(names[0]) as f:
+                while block := f.read(1 << 20):
+                    total += len(block)
+                    if total > limit:
+                        raise PackError(f"tệp vá quá lớn (tối đa {limit // (1024 * 1024)} MB)")
+                    sink(block)
+    return read
+
+
 def prepare(value: str, config: dict, fetcher=fetch, patch_fetcher=fetch_patch, patches: Path | None = None,
             mask=lambda url: None) -> bytes:
     """Kiểm gói và tải từng tệp vá. Kết quả chỉ giữ patchUrl là link công khai app tải được; link khác bị bỏ."""
@@ -356,10 +377,32 @@ def copy_patches(entries: list[dict], patches: Path, folder: Path) -> list[str]:
     return names
 
 
-def add_to_pc(pack: Path, patches: Path, app: Path) -> None:
-    """Đặt gói cạnh MonikaPC.exe: monika-pack.json và monika-patch/<sha256>."""
+def newest_pc(tags: str) -> str:
+    """Bản Monika PC mới nhất trong danh sách tag ĐÃ phát hành (mỗi dòng một tag, nơi gọi đã bỏ bản nháp)."""
+    found = [t for t in tags.split() if re.fullmatch(r"pc-v\d+\.\d+\.\d+", t)]
+    if not found:
+        raise PackError("chưa có bản Monika PC nào được phát hành")
+    return max(found, key=lambda t: [int(n) for n in t[len("pc-v"):].split(".")])
+
+
+def check_pc_app(app: Path) -> None:
+    """Bản Windows phải đủ thành phần: thiếu freej2me.jar thì game Java không mở, thiếu khung thì không chơi được trong Monika."""
     if not app.is_dir():
         raise PackError(f"không thấy thư mục app {app.name}")
+    config = app / "app/MonikaPC.cfg"
+    code = re.search(r"^java-options=-Dmonika\.maPhienBan=(\d+)\s*$", config.read_text(encoding="utf-8") if config.is_file() else "", re.MULTILINE)
+    if not code:
+        raise PackError("bản Windows không có số phiên bản trong app/MonikaPC.cfg")
+    needed = {*PC_NEEDED, *(PC_NEEDED_020 if int(code[1]) >= PC_CODE_020 else ())}
+    names = {f.name for f in app.rglob("*") if f.is_file()}
+    missing = sorted(needed - names)
+    if missing:
+        raise PackError("bản Windows thiếu: " + ", ".join(missing))
+
+
+def add_to_pc(pack: Path, patches: Path, app: Path) -> None:
+    """Đặt gói cạnh MonikaPC.exe: monika-pack.json và monika-patch/<sha256>."""
+    check_pc_app(app)
     content = json.loads(pack.read_bytes())
     entries = content["patches"]
     copy_patches(entries, patches, app)
@@ -413,6 +456,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("prepare")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--patches", type=Path)
+    p.add_argument("--goi-san", type=Path, help="gói .monikapatch đã kiểm: lấy tệp vá ở đây, không tải từ patchUrl")
     p.add_argument("--event", type=Path, help="tệp sự kiện workflow_dispatch, đọc inputs.goi")
     i = sub.add_parser("inject")
     i.add_argument("--apk", type=Path, required=True)
@@ -420,6 +464,7 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("--out", type=Path, required=True)
     i.add_argument("--patches", type=Path)
     i.add_argument("--pack-out", type=Path, help="ghi lại monika-pack.json đúng như trong APK")
+    sub.add_parser("ban-pc", help="đọc danh sách tag từ stdin, in tag Monika PC mới nhất")
     c = sub.add_parser("pc")
     c.add_argument("--pack", type=Path, required=True)
     c.add_argument("--patches", type=Path, required=True)
@@ -431,11 +476,14 @@ def main(argv: list[str] | None = None) -> int:
             value = os.environ.get("GOI", "")
             if args.event:
                 value = json.loads(args.event.read_text(encoding="utf-8"))["inputs"]["goi"]
-            data = prepare(value, config, patches=args.patches, mask=mask_in_log)
+            patch_fetcher = fetch_from_pack(args.goi_san) if args.goi_san else fetch_patch
+            data = prepare(value, config, patch_fetcher=patch_fetcher, patches=args.patches, mask=mask_in_log)
             args.out.parent.mkdir(parents=True, exist_ok=True)
             args.out.write_bytes(data)
             ids = [e["id"] for e in json.loads(data)["patches"]]
             print("Gói hợp lệ: " + ", ".join(ids))
+        elif args.command == "ban-pc":
+            print(newest_pc(sys.stdin.read()))
         elif args.command == "pc":
             add_to_pc(args.pack, args.patches, args.app)
         else:

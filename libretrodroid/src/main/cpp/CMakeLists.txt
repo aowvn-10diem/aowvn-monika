@@ -86,6 +86,7 @@ add_library(libretrodroid SHARED
         errorcodes.h
         errorcodes.cpp
         diag.h
+        perfstats.h
         diag.cpp
         vfs/vfs.h
         vfs/vfs.cpp

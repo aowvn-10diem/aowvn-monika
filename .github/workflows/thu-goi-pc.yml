@@ -1,0 +1,44 @@
+name: Thử gói Việt hóa Windows
+
+# Lấy đúng bản Monika PC mà trang ghép gửi người chơi (bản đã phát hành mới nhất), đặt một gói thử cạnh app rồi mở, ghép, chơi
+# trên Windows thật. build-pack.yml chỉ chạy được từ main nên lỗi ở bước này từng không ai thấy. Không secret, không đăng gì.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/thu-goi-pc.yml
+      - scripts/build-pack.py
+      - scripts/lay-monika-pc.sh
+      - pc/dong-goi/kiem-goi-viet-hoa.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: thu-goi-pc-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false}
+      - name: Lấy Monika PC đã phát hành, đặt gói thử
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          scripts/lay-monika-pc.sh thu/app
+          python pc/dong-goi/kiem-goi-viet-hoa.py tao thu
+          python scripts/build-pack.py pc --pack thu/monika-pack.json --patches thu/va --app thu/app/MonikaPC
+      - name: Mở, tự tìm game, ghép, chơi
+        run: |
+          python -m pip install --quiet pillow==11.3.0
+          python pc/dong-goi/kiem-goi-viet-hoa.py chay thu thu/app/MonikaPC

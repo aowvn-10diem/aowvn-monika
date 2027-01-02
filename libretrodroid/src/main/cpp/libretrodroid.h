@@ -47,6 +47,7 @@
 #include "renderers/es3/imagerendereres3.h"
 #include "utils/rect.h"
 #include "achievements.h"
+#include "perfstats.h"
 
 namespace libretrodroid {
 
@@ -195,6 +196,8 @@ private:
     std::optional<Achievements::Config> achievementsConfig;
     std::unique_ptr<Achievements> achievements;
     std::string currentGamePath;
+
+    PerfStats perfStats; // Aow Monika: số đo lúc chơi, chỉ GLThread đụng tới.
 };
 
 } //namespace libretrodroid

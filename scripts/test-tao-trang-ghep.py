@@ -81,6 +81,38 @@ class Case(unittest.TestCase):
                 self.assertRaisesRegex(tool.PackError, "không khớp", self.run_check)
                 self.manifest = saved
 
+    def test_large_pack_is_joined_from_parts(self):
+        path = self.dir / "goi.zip"
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("manifest.json", json.dumps(self.manifest))
+            z.writestr("patch.bps", PATCH)
+        whole = path.read_bytes()
+        files = {f"{BASE}ban-va.monikapatch.{n + 1:03d}": whole[n * 200:(n + 1) * 200] for n in range(-(-len(whole) // 200))}
+        fail = [f"{BASE}ban-va.monikapatch.002"]
+
+        def fetch(url, limit, sink):
+            if url in fail:  # rớt giữa chừng: phần dở phải bị bỏ đi trước khi tải lại
+                fail.remove(url)
+                sink(b"do dang")
+                raise tool.PackError("rớt mạng")
+            sink(files[url])
+
+        self.entry["patchUrl"] = BASE + "ban-va.monikapatch"
+        self.inputs |= {"so_phan": str(len(files)), "goi": json.dumps({"formatVersion": 1, "patches": [self.entry]})}
+        self.assertGreater(len(files), 2)
+        tool.check({"inputs": self.inputs}, CONFIG, self.web, self.out, fetch)
+        self.assertEqual((self.out / "ban-va.monikapatch").read_bytes(), whole)
+        for bad in ("0", "99", "-1", "2; ls", "1\n"):
+            self.inputs["so_phan"] = bad
+            with self.subTest(bad=bad), self.assertRaisesRegex(tool.PackError, "số phần"):
+                tool.check({"inputs": self.inputs}, CONFIG, self.web, self.out, fetch)
+
+    def test_large_pack_link_replaces_the_page_file(self):
+        self.run_check()
+        pix = "https://pixeldrain.com/u/"
+        self.assertEqual(tool.add_links(self.out, pix + "a", pix + "b", "0.8.34", "1", pix + "c")["pack"], pix + "c")
+        self.assertRaises(tool.PackError, tool.add_links, self.out, pix + "a", pix + "b", "0.8.34", "1", "https://example.com/c")
+
     def test_links_must_be_pixeldrain(self):
         self.run_check()
         for apk in ("", "https://example.com/u/a", "https://pixeldrain.com/u/a b"):

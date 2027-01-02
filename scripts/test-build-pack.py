@@ -35,7 +35,50 @@ def fake(url, limit, sink):
     sink(PATCH)
 
 
+def pc_app(app: Path, code=4, without=()):
+    """Thư mục MonikaPC giả, đủ thành phần của bản mang mã [code]."""
+    names = {"MonikaPC.exe", "app/resources/java/freej2me.jar", "app/resources/retroarch/retroarch.exe"}
+    names |= {f"app/resources/retroarch/cores/{c}_libretro.dll" for c in ("melondsds", "mgba", "pcsx_rearmed")}
+    if code >= 5:
+        names |= {"MonikaGame.exe", "app/MonikaGame.cfg", "app/resources/chao/chao.png", "app/resources/khung/monika-khung.exe"}
+    for name in names:
+        if name.rsplit("/", 1)[-1] not in without:
+            (app / name).parent.mkdir(parents=True, exist_ok=True)
+            (app / name).write_bytes(b"x")
+    (app / "app").mkdir(parents=True, exist_ok=True)
+    (app / "app/MonikaPC.cfg").write_text(f"[JavaOptions]\njava-options=-Dmonika.maPhienBan={code}\n", encoding="utf-8")
+
+
 class BuildPackTest(unittest.TestCase):
+    def test_pc_app_missing_a_part_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            pack, patches = tmp / "p.json", tmp / "va"
+            pack.write_bytes(bp.prepare(text(entry()), CONFIG, patch_fetcher=fake, patches=patches))
+            for n, (code, without) in enumerate(((4, "freej2me.jar"), (4, "retroarch.exe"), (5, "freej2me.jar"),
+                                                 (5, "monika-khung.exe"), (5, "MonikaGame.exe"), (5, "chao.png"))):
+                app = tmp / f"app{n}"
+                pc_app(app, code, (without,))
+                with self.assertRaisesRegex(bp.PackError, "thiếu: " + without, msg=(code, without)):
+                    bp.add_to_pc(pack, patches, app)
+                self.assertFalse((app / "monika-pack.json").exists())
+            for code in (4, 5):
+                pc_app(tmp / f"du{code}", code)
+                bp.add_to_pc(pack, patches, tmp / f"du{code}")
+
+    def test_pc_pack_uses_the_newest_published_app(self):
+        self.assertEqual(bp.newest_pc("v0.8.37\npc-v0.1.3\npc-v0.1.10\npc-v0.1.9\nengine-1\n"), "pc-v0.1.10")
+        for none in ("", "v0.8.37\npc-v0.2\npc-v0.2.0-thu"):
+            with self.assertRaises(bp.PackError):
+                bp.newest_pc(none)
+        workflow = (ROOT / ".github/workflows/build-pack.yml").read_text(encoding="utf-8")
+        job = workflow[workflow.index("\n  pc:"):]
+        self.assertIn("scripts/lay-monika-pc.sh", job)
+        fetch = (ROOT / "scripts/lay-monika-pc.sh").read_text(encoding="utf-8")
+        self.assertIn("select(.draft | not)", fetch)  # bản nháp là bản chưa được duyệt
+        self.assertIn("sha256sum --check --strict", fetch)
+        self.assertNotIn("gradlew", job)  # dựng lại từ main là đưa bản chưa phát hành tới người chơi
+
     def test_pack_with_several_roms(self):
         europe = b"PATCHEUROPE"
         multi = entry(outputSha1="c" * 40, outputSize=16,
@@ -53,7 +96,7 @@ class BuildPackTest(unittest.TestCase):
             self.assertEqual(len(list((tmp / "va").iterdir())), 2)
             (tmp / "p.json").write_bytes(data)
             app = tmp / "app"
-            app.mkdir()
+            pc_app(app)
             bp.add_to_pc(tmp / "p.json", tmp / "va", app)
             written = json.loads((app / "monika-pack.json").read_text(encoding="utf-8"))
             self.assertEqual(written["formatVersion"], 2)
@@ -137,6 +180,22 @@ class BuildPackTest(unittest.TestCase):
             self.assertEqual((tmp / hashlib.sha256(PATCH).hexdigest()).read_bytes(), PATCH)
         self.assertIn(URL.encode(), bp.prepare(text(entry()), CONFIG, patch_fetcher=fake))
 
+    def test_patch_can_come_from_the_pack_already_checked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+
+            def pack(*names, data=PATCH):
+                with zipfile.ZipFile(tmp / "g.monikapatch", "w", zipfile.ZIP_DEFLATED) as z:
+                    for name in ("manifest.json", *names):
+                        z.writestr(name, b"{}" if name == "manifest.json" else data)
+                return bp.fetch_from_pack(tmp / "g.monikapatch")
+
+            bp.prepare(text(entry()), CONFIG, patch_fetcher=pack("patch.ips"), patches=tmp / "va")
+            self.assertEqual((tmp / "va" / hashlib.sha256(PATCH).hexdigest()).read_bytes(), PATCH)
+            for names, data, message in ((("patch.ips",), b"PATCHkhac", "không khớp patchSha256"), (("a", "b"), PATCH, "đúng một tệp vá")):
+                with self.assertRaisesRegex(bp.PackError, message):
+                    bp.prepare(text(entry()), CONFIG, patch_fetcher=pack(*names, data=data))
+
     def test_only_https_patch_files(self):
         self.fails(text(entry(patchUrl="http://aow.vn/a.ips")), "https")
         self.fails(text(entry(patchUrl="https://u@aow.vn/a.ips")), "https")
@@ -175,7 +234,7 @@ class BuildPackTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             app, patches, pack = tmp / "MonikaPC", tmp / "va", tmp / "p.json"
-            app.mkdir()
+            pc_app(app)
             pack.write_bytes(bp.prepare(text(entry()), CONFIG, patch_fetcher=fake, patches=patches))
             bp.add_to_pc(pack, patches, app)
             written = (app / "monika-pack.json").read_bytes()

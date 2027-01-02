@@ -19,6 +19,7 @@
 #define LIBRETRODROID_AUDIO_H
 
 #include <array>
+#include <atomic>
 #include <unistd.h>
 #include <oboe/Oboe.h>
 #include <oboe/FifoBuffer.h>
@@ -55,6 +56,7 @@ public:
 public:
     void write(const int16_t *data, size_t frames);
     void setPlaybackSpeed(const double newPlaybackSpeed);
+    unsigned long long getMissingSamples() const { return missingSamples; }
 
 private:
     static int32_t roundToEven(int32_t x);
@@ -78,6 +80,7 @@ private:
     std::unique_ptr<oboe::LatencyTuner> latencyTuner = nullptr;
 
     bool startRequested = false;
+    std::atomic<unsigned long long> missingSamples { 0 }; // Aow Monika: mẫu âm thanh thiếu lúc loa cần (tiếng rè).
     int32_t inputSampleRate;
     double contentRefreshRate = 60.0;
 

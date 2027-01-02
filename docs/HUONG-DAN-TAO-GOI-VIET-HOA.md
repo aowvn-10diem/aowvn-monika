@@ -2,7 +2,7 @@
 
 Cần có: tệp bản vá (nên dùng **BPS**, vì tự kiểm được đúng game) và tệp game gốc chưa vá. Gói không chứa game.
 
-**Cách nhanh nhất (dành cho chủ dự án):** mở `https://monika.aow.vn/ghep/tao-trang.html`, chọn game gốc và bản vá (hoặc game đã Việt hóa), bấm **Tạo trang**. Lượt chạy **Tạo trang ghép** tự dựng APK và bản Windows, đẩy lên Pixeldrain rồi đăng trang `ghep/tai.html?goi=<tên>`. Lần đầu trang hỏi khóa GitHub (kho `aowvn-monika`, quyền Contents và Actions: Read and write). Tệp game không rời máy; chỉ có game đã Việt hóa mà thiếu game gốc thì không tách được bản vá. Các mục dưới là cách làm tay.
+**Cách nhanh nhất (dành cho chủ dự án):** mở `https://monika.aow.vn/ghep/tao-trang.html`, chọn game gốc và bản vá (hoặc game đã Việt hóa), bấm **Tạo trang**. Lượt chạy **Tạo trang ghép** tự dựng APK và bản Windows, đẩy lên Pixeldrain rồi đăng trang `ghep/tai.html?goi=<tên>`. Lần đầu trang hỏi khóa GitHub (kho `aowvn-monika`, quyền Contents và Actions: Read and write). Tệp game không rời máy; chỉ có game đã Việt hóa mà thiếu game gốc thì không tách được bản vá. Trang nhận game tới 20 GB và bản vá tới 256 MB (trần của app). Game hơn 256 MB được tách thành bản vá **xdelta**, app Monika và Monika PC bản hiện có đều ghép được; bản vá BPS, IPS, UPS cho game cỡ này thì không, hãy chọn game đã Việt hóa thay cho bản vá. Gói hơn 40 MB nằm trên Pixeldrain thay vì trên trang, nên người chơi ghép bằng app chứ không ghép trên trình duyệt. Các mục dưới là cách làm tay.
 
 Có hai loại gói:
 
@@ -43,10 +43,11 @@ Làm cho mỗi bản game gốc một tệp vá, **tất cả phải ra cùng m�
 Cài APK (kể cả chưa từng có Monika), mở app là vào màn **Ghép bản Việt hóa** của game và bấm **Ghép ngay**. Cần có sẵn game gốc trong máy: bấm **Tự động tìm game** để app tự tìm, game để nguyên tệp `.zip`, `.rar`, `.7z` cũng được, hoặc chọn thẳng tệp. Chưa ghép xong thì lần mở sau app lại vào màn này.
 
 ## Người chơi trên Windows
-Giải nén tệp `.zip`, chạy `MonikaPC.exe` là vào màn ghép: **Tự động tìm game** (tìm trong Downloads, Desktop, Documents) hoặc **Chọn tệp ROM**. Bản ghép là tệp mới, game gốc giữ nguyên. Bản PC mới kèm lõi NDS và GBA nên chỉ hai hệ này có nút **Chơi ngay**; hệ khác vẫn ghép được, mở bằng trình chơi của họ. Game gốc trong tệp `.zip` được, `.rar` và `.7z` thì phải giải nén trước. Windows có thể hỏi trước khi chạy vì tệp chưa ký số.
+Giải nén tệp `.zip`, chạy `MonikaPC.exe` là vào màn ghép: **Tự động tìm game** (tìm trong Downloads, Desktop, Documents) hoặc **Chọn tệp ROM**. Bản ghép là tệp mới, game gốc giữ nguyên. Hệ máy mà Monika PC chơi được thì có nút **Chơi ngay**; hệ khác vẫn ghép được, mở bằng trình chơi của họ. Game gốc trong tệp `.zip` được, `.rar` và `.7z` thì phải giải nén trước. Windows có thể hỏi trước khi chạy vì tệp chưa ký số.
 
 ## Lưu ý
 - APK trong Pack là **bản chính thức mới nhất**, ký cùng khóa, nên cài đè được lên app đang có.
+- Bản Windows là **Monika PC đã phát hành mới nhất** (`pc-v…`), không phải bản nháp. Lượt chạy đỏ nếu bản đó thiếu trình chơi game Java, khung chơi hay lõi.
 - Khi app tự cập nhật, người chơi nhận bản thường (không còn Pack). Game đã ghép vẫn còn trong Thư viện.
 - Kho là công khai: ai đăng nhập GitHub cũng tải được tệp của lượt chạy trong 14 ngày, gồm APK có sẵn tệp bản vá.
 - Đừng đăng game hay link game ở bất cứ bước nào.

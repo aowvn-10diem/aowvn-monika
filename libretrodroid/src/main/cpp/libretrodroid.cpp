@@ -546,6 +546,7 @@ void LibretroDroid::resume() {
     }
 
     input = std::make_unique<Input>();
+    perfStats.reset();
 
     if (fpsSync) {
         fpsSync->reset();
@@ -581,6 +582,8 @@ void LibretroDroid::step() {
 
     LOGD("Stepping into retro_run()");
 
+    auto stepBegin = PerfStats::Clock::now();
+
     unsigned frames = 1;
     if (fpsSync) {
         unsigned requestedFrames = fpsSync->advanceFrames();
@@ -599,6 +602,16 @@ void LibretroDroid::step() {
     if (video && !video->rendersInVideoCallback()) {
         video->renderFrame();
     }
+
+    // Aow Monika: đo trước khi chờ nhịp, để biết lõi cần bao lâu cho một lượt.
+    auto perfLine = perfStats.onStep(
+        stepBegin,
+        PerfStats::Clock::now(),
+        frames * frameSpeed,
+        fpsSync ? fpsSync->getFrameMicros() : 16667,
+        audio ? audio->getMissingSamples() : 0
+    );
+    if (!perfLine.empty()) LOGI("%s", perfLine.c_str());
 
     if (fpsSync) {
         fpsSync->wait();

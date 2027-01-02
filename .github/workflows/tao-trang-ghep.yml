@@ -17,6 +17,9 @@ on:
       commit:
         description: "Mã commit chứa gói đã gửi lên"
         required: true
+      so_phan:
+        description: "Số phần của gói (gói lớn được gửi thành nhiều phần)"
+        default: '1'
       ghi_de:
         description: "Cập nhật trang đã có"
         type: boolean
@@ -38,6 +41,7 @@ jobs:
     outputs:
       thu_muc: ${{ steps.kiem.outputs.thu_muc }}
       commit: ${{ steps.kiem.outputs.commit }}
+      goi_lon: ${{ steps.kiem.outputs.goi_lon }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,6 +73,8 @@ jobs:
     name: Dựng app
     needs: kiem
     uses: ./.github/workflows/build-pack.yml
+    with:
+      goi_san: true
     secrets:
       MONIKA_KEYSTORE_BASE64: ${{ secrets.MONIKA_KEYSTORE_BASE64 }}
       MONIKA_KEYSTORE_PASSWORD: ${{ secrets.MONIKA_KEYSTORE_PASSWORD }}
@@ -85,6 +91,7 @@ jobs:
     env:
       THU_MUC: ${{ needs.kiem.outputs.thu_muc }}
       COMMIT: ${{ needs.kiem.outputs.commit }}
+      GOI_LON: ${{ needs.kiem.outputs.goi_lon }} # gói quá lớn để nằm trên GitHub Pages: đẩy cả gói lên Pixeldrain
     steps:
       - uses: actions/checkout@v4
         with:
@@ -133,16 +140,23 @@ jobs:
           }
           APK=$(day "$RUNNER_TEMP/len/$THU_MUC-Monika-$BAN.apk")
           PC=$(day "$RUNNER_TEMP/len/$THU_MUC-MonikaPC.zip")
-          { echo "apk=$APK"; echo "pc=$PC"; } >> "$GITHUB_OUTPUT"
+          GOI=""
+          if [ "$GOI_LON" = true ]; then
+            cp "$RUNNER_TEMP/trang/ban-va.monikapatch" "$RUNNER_TEMP/len/$THU_MUC.monikapatch"
+            GOI=$(day "$RUNNER_TEMP/len/$THU_MUC.monikapatch")
+          fi
+          { echo "apk=$APK"; echo "pc=$PC"; echo "goi=$GOI"; } >> "$GITHUB_OUTPUT"
       - name: Đăng lên nhánh trang-web
         env:
           GH_TOKEN: ${{ github.token }}
           APK: ${{ steps.len.outputs.apk }}
           PC: ${{ steps.len.outputs.pc }}
+          GOI: ${{ steps.len.outputs.goi }}
           BAN: ${{ steps.goi.outputs.ban }}
         run: |
           set -euo pipefail
-          python3 scripts/tao-trang-ghep.py link --trang "$RUNNER_TEMP/trang" --apk "$APK" --pc "$PC" --ban "$BAN" --luot "$GITHUB_RUN_ID"
+          python3 scripts/tao-trang-ghep.py link --trang "$RUNNER_TEMP/trang" --apk "$APK" --pc "$PC" --ban "$BAN" --luot "$GITHUB_RUN_ID" --goi "$GOI"
+          if [ "$GOI_LON" = true ]; then rm "$RUNNER_TEMP/trang/ban-va.monikapatch"; fi
           export GIT_AUTHOR_NAME="github-actions[bot]" GIT_AUTHOR_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
           export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
@@ -153,8 +167,9 @@ jobs:
             [ -d "$pages" ] || git worktree add --detach "$pages" origin/trang-web
             git -C "$pages" reset --hard origin/trang-web
             mkdir -p "$pages/ghep/va/$THU_MUC"
-            cp "$RUNNER_TEMP/trang/goi.json" "$RUNNER_TEMP/trang/ban-va.monikapatch" "$pages/ghep/va/$THU_MUC/"
-            git -C "$pages" add "ghep/va/$THU_MUC"
+            rm -f "$pages/ghep/va/$THU_MUC/ban-va.monikapatch" # gói mới có thể đã chuyển lên Pixeldrain
+            cp "$RUNNER_TEMP"/trang/* "$pages/ghep/va/$THU_MUC/"
+            git -C "$pages" add -A "ghep/va/$THU_MUC"
             git -C "$pages" commit -m "Trang ghép $THU_MUC [skip ci]"
             if pages_git -C "$pages" push origin "HEAD:trang-web"; then
               echo "Trang: https://monika.aow.vn/ghep/tai.html?goi=$THU_MUC" >> "$GITHUB_STEP_SUMMARY"
