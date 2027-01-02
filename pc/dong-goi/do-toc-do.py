@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Đo tốc độ khung chơi bằng tệp .exe thật, trên Windows:
 
-    do-toc-do.py <thư mục ra> <tên bản>=<thư mục app> [<tên bản>=<thư mục app> ...] [--vong 2]
+    do-toc-do.py <thư mục ra> <tên bản>=<thư mục app>[?<tùy chọn java>] [...] [--vong 2] [--kieu "640x480"]
 
 Đưa hai bản vào thì đo xen kẽ trên cùng một máy, nên số so được với nhau. Dùng lõi đo tự viết (pc/khung/loi-do.c) thay lõi GBA trong một
 bản chép của app, không cần game. Mỗi kiểu hình đo: thời gian mở game, bấm phím tới lúc màn hình đổi, CPU của hai tiến trình, RAM, và hai
 dòng số đo trong nhật ký lần chơi (khoảng cách giữa hai hình, hình nằm chờ, tiếng). Loa là loa giả (pc/khung/loa-gia.c): lấy tiếng đúng nhịp
-như loa thật, đếm số lần bị ngắt. Số CPU gồm cả phần vẽ bằng phần mềm khi máy không có card đồ họa. Cần psutil, Pillow và gcc.
+như loa thật, đếm số lần bị ngắt. Số CPU gồm cả phần vẽ bằng phần mềm khi máy không có card đồ họa. Cần psutil, Pillow, gcc và javac.
 """
 import ctypes
+import importlib.util
 import json
 import os
 import random
@@ -29,8 +30,9 @@ KIEU = {
     "Hình đứng yên": "240 160 16 59.7275 tinh",
     "640x480": "640 480 32 60 dong",
     "1280x960": "1280 960 32 60 dong",
+    "Game Java": "",
 }
-X, ENTER, CTRL, SO_2, ESC = 0x58, 0x0D, 0x11, 0x32, 0x1B
+X, SO_5, ENTER, CTRL, SO_2, ESC = 0x58, 0x35, 0x0D, 0x11, 0x32, 0x1B
 TRAI, TREN, RONG, CAO, THANH = 40, 20, 900, 640, 36  # vừa màn 1024 x 768 của máy CI; cửa sổ 900 thì thanh trái thu gọn
 GIAY = 10
 
@@ -78,14 +80,19 @@ def cho(x: int, y: int, can: str, giay: float) -> float:
     return 0
 
 
-def do(app: Path, kieu: str, ra: Path) -> dict:
+def do(app: Path, java: str, kieu: str, ra: Path, anh: Path | None) -> dict:
     shutil.rmtree(ra, ignore_errors=True)
     kho, du_lieu = ra / "kho", ra / "AowVN Monika PC"
     kho.mkdir(parents=True)
     du_lieu.mkdir()
-    (kho / "Đo.gba").write_text(KIEU[kieu] + "\n")
+    la_java = not KIEU[kieu]
+    if la_java:
+        shutil.copy(ra.parent / "do.jar", kho)
+    else:
+        (kho / "Đo.gba").write_text(KIEU[kieu] + "\n")
+    tep_game = "monikagame.exe" if la_java else "monika-khung.exe"
     (du_lieu / "cai-dat.properties").write_text(f"thuMucGame={kho.as_posix()}\ngiaoDien=DARK\nbaiViet=false\ncuaSo={TRAI},{TREN},{RONG},{CAO},false\n", encoding="utf-8")
-    p = subprocess.Popen([app / "MonikaPC.exe"], env=os.environ | {"LOCALAPPDATA": str(ra), "MONIKA_LOA_LECH": "300"})
+    p = subprocess.Popen([app / "MonikaPC.exe"], env=os.environ | {"LOCALAPPDATA": str(ra), "MONIKA_LOA_LECH": "300", "JAVA_TOOL_OPTIONS": java})
     so: dict = {}
     try:
         het = time.time() + 40
@@ -118,15 +125,18 @@ def do(app: Path, kieu: str, ra: Path) -> dict:
         t = time.perf_counter()
         time.sleep(GIAY)
         dai = time.perf_counter() - t
-        for ten, tep in (("Monika", "monikapc.exe"), ("khung", "monika-khung.exe")):
+        for ten, tep in (("Monika", "monikapc.exe"), ("khung", tep_game)):
             so[f"CPU {ten} (% một nhân)"] = (sum(ho[tep].cpu_times()[:2]) - truoc[tep]) / dai * 100
             so[f"RAM {ten} (MB)"] = ho[tep].memory_info().private / 2**20
+        if anh:
+            ImageGrab.grab().convert("RGB").save(anh)
+            subprocess.run([sys.executable, str(GOC / "pc/dong-goi/in-anh.py"), str(anh), anh.stem], check=True)
         # Bấm phím tới lúc điểm giữa màn đổi màu.
         tre, lo = [], 0
         for i in range(40):
             time.sleep(0.12 + random.random() * 0.05)
             t = time.perf_counter()
-            phim(X, i % 2 == 1)
+            phim(SO_5 if la_java else X, i % 2 == 1)
             thay = cho(*giua, "đỏ" if i % 2 else "xanh", 1)
             if thay:
                 tre.append((thay - t) * 1000)
@@ -141,7 +151,7 @@ def do(app: Path, kieu: str, ra: Path) -> dict:
         time.sleep(1.5)
         truoc = {n: sum(c.cpu_times()[:2]) for n, c in ho.items()}
         time.sleep(3)
-        for ten, tep in (("Monika", "monikapc.exe"), ("khung", "monika-khung.exe")):
+        for ten, tep in (("Monika", "monikapc.exe"), ("khung", tep_game)):
             so[f"CPU {ten} lúc dừng (%)"] = (sum(ho[tep].cpu_times()[:2]) - truoc[tep]) / 3 * 100
     finally:
         h = u.FindWindowW(None, "AowVN Monika")
@@ -151,6 +161,8 @@ def do(app: Path, kieu: str, ra: Path) -> dict:
             p.wait(15)
         except subprocess.TimeoutExpired:
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
+        cach = du_lieu / "nhat-ky" / "cua-so.txt"
+        print("    " + (cach.read_text(encoding="utf-8").strip() if cach.is_file() else "không rõ cách vẽ"), flush=True)
         nhat_ky = du_lieu / "nhat-ky" / "lan-choi-cuoi.txt"
         chu = nhat_ky.read_text(encoding="utf-8", errors="replace") if nhat_ky.is_file() else ""
         for dong in chu.splitlines():
@@ -172,25 +184,37 @@ def main() -> None:
     if "--vong" in sys.argv:
         vong = int(sys.argv[sys.argv.index("--vong") + 1])
         chu.remove(str(vong))
+    kieu_do = list(KIEU)
+    if "--kieu" in sys.argv:
+        kieu_do = sys.argv[sys.argv.index("--kieu") + 1].split(",")
+        chu.remove(",".join(kieu_do))
     ra = Path(chu[0]).resolve()
     shutil.rmtree(ra, ignore_errors=True)
     ra.mkdir(parents=True)
     for ten in ("loi-do", "loa-gia"):
         subprocess.run(["gcc", "-O2", "-s", "-static", "-shared", f"-I{GOC / 'libretrodroid/src/main/cpp/libretro/libretro-common/include'}", str(GOC / f"pc/khung/{ten}.c"), "-o", str(ra / f"{ten}.dll")], check=True)
+    spec = importlib.util.spec_from_file_location("dung", GOC / "pc/dong-goi/dung-freej2me.py")
+    dung = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(dung)
+    trinh_chay = next(Path(chu[1].partition("=")[2].partition("?")[0]).rglob("freej2me.jar"))
+    dung.dong_jar(ra / "do.jar", dung.bien_dich([GOC / "pc/dong-goi/thu-java/do/DoToc.java"], ra / "lop", "-cp", str(trinh_chay)),
+                  "MIDlet-1: Do,,DoToc\nMIDlet-Name: Do\nMIDlet-Vendor: Monika\nMIDlet-Version: 1.0\nMicroEdition-Configuration: CLDC-1.1\nMicroEdition-Profile: MIDP-2.0")
     ban = {}
     for a in chu[1:]:
         ten, _, app = a.partition("=")
-        ban[ten] = ra / "app" / ten
-        shutil.copytree(app, ban[ten])
-        subprocess.run(["attrib", "-R", str(ban[ten] / "*"), "/S"], check=True)
-        shutil.copy(ra / "loi-do.dll", ban[ten] / "app/resources/retroarch/cores/mgba_libretro.dll")
-        shutil.copy(ra / "loa-gia.dll", ban[ten] / "app/resources/retroarch/SDL2.dll")
+        app, _, java = app.partition("?")
+        ban[ten] = ra / "app" / ten, java
+        o = ban[ten][0]
+        shutil.copytree(app, o)
+        subprocess.run(["attrib", "-R", str(o / "*"), "/S"], check=True)
+        shutil.copy(ra / "loi-do.dll", o / "app/resources/retroarch/cores/mgba_libretro.dll")
+        shutil.copy(ra / "loa-gia.dll", o / "app/resources/retroarch/SDL2.dll")
     ket: dict = {}
     for v in range(vong):
-        for kieu in KIEU:
-            for ten, app in ban.items() if v % 2 == 0 else reversed(ban.items()):
+        for kieu in kieu_do:
+            for ten, (app, java) in ban.items() if v % 2 == 0 else reversed(ban.items()):
                 print(f"== vòng {v + 1}, {kieu}, bản {ten}", flush=True)
-                so = do(app, kieu, ra / "du-lieu")
+                so = do(app, java, kieu, ra / "du-lieu", ra / f"{kieu}-{ten}.png" if v == 0 else None)
                 print("    " + json.dumps({k: round(x, 1) if isinstance(x, float) else x for k, x in so.items()}, ensure_ascii=False), flush=True)
                 if "lỗi" in so:
                     sys.exit(f"LỖI: {so['lỗi']}")

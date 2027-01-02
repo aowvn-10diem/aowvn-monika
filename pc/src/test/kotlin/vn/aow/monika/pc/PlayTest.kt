@@ -107,17 +107,17 @@ class PlayTest {
         assertEquals(Size(1120f, 720f), at(1120, 720, 160, 1.5f, ScreenFit.STRETCH).size)
     }
 
-    private fun picture(turns: Int = 0): Picture {
+    private fun picture(turns: Int = 0, alpha: Byte = 0): Picture {
         // 2 x 1: trái đỏ, phải xanh dương. BGRA.
-        val image = Image.makeRaster(ImageInfo(2, 1, ColorType.BGRA_8888, ColorAlphaType.OPAQUE), byteArrayOf(0, 0, -1, 0, -1, 0, 0, 0), 8)
+        val image = Image.makeRaster(ImageInfo(2, 1, ColorType.BGRA_8888, ColorAlphaType.OPAQUE), byteArrayOf(0, 0, -1, alpha, -1, 0, 0, alpha), 8)
         return Picture(image, turns, 2f)
     }
 
     @Test fun pixelsAreSharpAndRotationMatchesLibretro() {
-        fun draw(turns: Int, w: Int, h: Int, sharp: Boolean): Bitmap {
+        fun draw(turns: Int, w: Int, h: Int, sharp: Boolean, soft: Enlarger? = null): Bitmap {
             val surface = Surface.makeRasterN32Premul(w, h)
-            val p = picture(turns)
-            drawPicture(surface.canvas, p, fitPicture(Size(w.toFloat(), h.toFloat()), if (turns % 2 == 1) 2 else 1, p.shape, ScreenFit.ORIGINAL), sharp)
+            val p = picture(turns, if (soft == null) 0 else -1)
+            drawPicture(surface.canvas, p, fitPicture(Size(w.toFloat(), h.toFloat()), if (turns % 2 == 1) 2 else 1, p.shape, ScreenFit.ORIGINAL), sharp, soft)
             return Bitmap.makeFromImage(surface.makeImageSnapshot())
         }
         val red = 0xFFFF0000.toInt()
@@ -125,6 +125,12 @@ class PlayTest {
         val sharp = draw(0, 200, 100, sharp = true)
         for (x in listOf(0, 40, 98)) assertEquals("x=$x", red, sharp.getColor(x, 50))
         for (x in listOf(101, 160, 199)) assertEquals("x=$x", blue, sharp.getColor(x, 50))
+        // Máy vẽ bằng CPU đi đường khác nhưng phải ra hình nét như vậy, kể cả khi phóng chưa tới 3 lần.
+        Enlarger().use { soft ->
+            for (w in listOf(200, 5)) draw(0, w, w / 2, sharp = true, soft).let { assertEquals("rộng $w", red to blue, it.getColor(1, w / 4) to it.getColor(w - 2, w / 4)) }
+            assertEquals(blue, draw(1, 100, 200, sharp = true, soft).getColor(50, 20))
+        }
+        assertEquals(listOf(true, true, false), listOf("GraphicsApi: SOFTWARE_FAST", "Video card: Microsoft Basic Render Driver", "Video card: Intel(R) UHD Graphics 620").map(::isSlow))
         val smooth = draw(0, 200, 100, sharp = false).getColor(90, 50)
         assertTrue("làm mịn thì hai màu hòa vào nhau", smooth != red && smooth != blue)
         // Xoay 90° ngược chiều kim đồng hồ: bên phải của hình lên trên.
