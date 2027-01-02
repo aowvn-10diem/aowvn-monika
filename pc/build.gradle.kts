@@ -98,8 +98,8 @@ tasks.test {
 }
 
 /** Phiên bản của gói PC, riêng với app Android. Phát hành bản mới thì tăng cả hai và thêm mục trong dong-goi/co-gi-moi.md; mã là số mà `pcApp` trong config so với. */
-val tenPhienBan = "0.2.0"
-val maPhienBan = 5
+val tenPhienBan = "0.2.1"
+val maPhienBan = 6
 
 /** Ảnh hiện ngay lúc bấm mở, vẽ bằng chính mã của màn chào. Gradle dựng cho cả bốn tỉ lệ màn hình. */
 val anhChao = tasks.register<JavaExec>("anhChao") {
@@ -115,6 +115,8 @@ compose.desktop.application {
     mainClass = "vn.aow.monika.pc.MainKt"
     jvmArgs("-Dmonika.maPhienBan=$maPhienBan")
     jvmArgs("-splash:\$APPDIR/resources/chao/chao.png")
+    // Máy Java tự để dành bộ nhớ theo cỡ RAM của máy; app này không cần. Đo trên Windows lúc chơi: 316 MB còn 172 MB, hình vẫn đều như cũ.
+    jvmArgs("-XX:+UseSerialGC", "-Xms48m")
     jvmArgs("-Djava.security.manager=allow") // chỉ là cho phép dựng rào khi chạy game Java (JavaGame.kt), app thường không bật
     // CI của kho chính đặt biến này; bản tự dựng thì không (V193: bài viết tắt mặc định).
     if (System.getenv("MONIKA_CHINH_CHU") == "true") jvmArgs("-Dmonika.chinhChu=true")

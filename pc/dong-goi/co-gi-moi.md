@@ -1,5 +1,12 @@
 <!-- Mỗi bản một mục, viết cho người chơi. phat-hanh.py lấy mục của bản đang dựng vào ghi chú phát hành và lời báo bản mới. -->
 
+## 0.2.1
+- Chơi game trong cửa sổ Monika mượt hơn, bấm phím thấy hình đổi nhanh hơn. Rõ nhất là ở máy yếu hoặc máy chưa cài trình điều khiển card đồ họa.
+- Tốn ít bộ nhớ và ít CPU hơn, cả lúc đang chơi lẫn lúc mở menu. Cảnh đứng yên gần như không tốn gì.
+- Hình chạy theo nhịp của màn hình để cảnh cuộn đều, tiếng tự chỉnh theo.
+- Cắm hay rút tay cầm giữa ván không làm game khựng.
+- Game Java mở nhanh hơn và nhẹ máy hơn.
+
 ## 0.2.0
 - Chơi game ngay trong cửa sổ Monika, cả game giả lập lẫn game Java. Cửa sổ kéo to nhỏ thoải mái, hình vẫn đúng tỉ lệ. Muốn toàn màn hình thì bấm F11.
 - Bấm Esc hoặc Start + Select để mở menu trong game: lưu và tải theo ô có ảnh, chạy nhanh, mã cheat, tùy chọn giả lập, đổi đĩa, thoát về Thư viện.

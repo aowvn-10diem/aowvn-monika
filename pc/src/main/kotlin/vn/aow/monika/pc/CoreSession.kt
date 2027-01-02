@@ -4,11 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import org.jetbrains.skia.ColorAlphaType
-import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
-import org.jetbrains.skia.ImageInfo
 import java.io.BufferedInputStream
 import java.io.DataInputStream
 import java.io.File
@@ -25,7 +22,7 @@ data class CoreOption(val key: String, val label: String, val value: String, val
 }
 
 /** Một hình của game. [turns] là số lần xoay 90° ngược chiều kim đồng hồ, [aspect] là tỉ lệ rộng trên cao mà máy thật hiện ra (chưa xoay). */
-class Picture(val image: Image, val turns: Int, aspect: Float) {
+class Picture(val image: Image, val turns: Int, aspect: Float, val stamp: Int = 0) {
     /** Tỉ lệ sau khi xoay. Có lõi báo sẵn tỉ lệ đã xoay, có lõi không. */
     val shape: Float = if (turns % 2 == 1 && (aspect > 1) == (image.width > image.height)) 1 / aspect else aspect
 }
@@ -43,6 +40,9 @@ class SessionFiles(val save: File, val states: File, val name: String, val optio
 class CoreSession(val game: PcGame, val files: SessionFiles, private val process: Process, settings: Map<String, String>) {
     /** Tăng lên mỗi khi có hình mới; đọc ở phần vẽ để chỉ vẽ lại hình, không dựng lại màn. */
     var frame by mutableIntStateOf(0)
+        private set
+    /** Đã có hình đầu tiên. Tách khỏi [frame] để phần chữ của màn chơi không phải dựng lại theo từng hình. */
+    var shown by mutableStateOf(false)
         private set
     var started by mutableStateOf(false)
         private set
@@ -70,8 +70,11 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
     @Volatile var noGraphics = false
         private set
 
+    val stats = PlayStats()
+    private var shared: SharedFrames? = null
     private val lock = Any()
     private var picture: Picture? = null
+    private var drawn: Picture? = null
     private val outbox = LinkedBlockingQueue<Pair<Char, ByteArray>>()
     private val saving = ConcurrentLinkedQueue<Int>()
 
@@ -95,6 +98,7 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
     /** Đọc tới khi game thoát; trả về mã thoát. */
     fun run(): Int {
         try { process.inputStream.use { read(DataInputStream(BufferedInputStream(it, 1 shl 16))) } } catch (_: java.io.IOException) { /* tiến trình đã đóng ống */ }
+        finally { shared?.close(); shared = null }
         val code = process.waitFor()
         outbox.add(QUIT to ByteArray(0)) // cho luồng gửi dừng
         return code
@@ -103,7 +107,10 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
     /** Dùng hình mới nhất trong lúc không ai thay nó. */
     fun <T> withPicture(block: (Picture) -> T): T? = synchronized(lock) { picture?.let(block) }
 
-    fun close() = synchronized(lock) { picture?.image?.close(); picture = null }
+    /** Như [withPicture], gọi từ chỗ vẽ ra màn hình: tính cả vào [stats]. */
+    fun drawPicture(block: (Picture) -> Unit) = withPicture { if (it !== drawn) { drawn = it; stats.drawn(it.stamp) }; block(it) }
+
+    fun close() = synchronized(lock) { picture?.image?.close(); picture = null; drawn = null }
 
     fun input(buttons: Int, focused: Boolean, touch: Pair<Float, Float>?) {
         // Toạ độ chạm từ 0 tới 1 trên hình, đổi sang -32767 tới 32767 của libretro.
@@ -115,7 +122,7 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
     /** Phím điện thoại của game Java, số thứ tự ở [PhoneKey]. */
     fun phoneKey(key: PhoneKey, down: Boolean) = send('K', byteArrayOf(key.ordinal.toByte(), if (down) 1 else 0))
 
-    fun pause(on: Boolean) = send('P', byteArrayOf(if (on) 1 else 0))
+    fun pause(on: Boolean) { stats.rest(); send('P', byteArrayOf(if (on) 1 else 0)) }
     fun speed(times: Int) = send('S', byteArrayOf(times.toByte()))
     fun volume(percent: Int) = send('V', byteArrayOf(percent.toByte()))
     fun reset() = send('r')
@@ -164,22 +171,20 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
     }
 
     private fun show(data: ByteArray) {
-        val head = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
-        val width = head.getShort(0).toInt() and 0xFFFF
-        val height = head.getShort(2).toInt() and 0xFFFF
-        val (color, bytes) = when (data[4].toInt()) {
-            1 -> ColorType.BGRA_8888 to 4
-            3 -> ColorType.RGBA_8888 to 4
-            else -> ColorType.RGB_565 to 2
-        }
-        val pixels = if (data.size == FRAME_HEAD + width * height * bytes) data.copyOfRange(FRAME_HEAD, data.size) else return
-        val image = Image.makeRaster(ImageInfo(width, height, color, ColorAlphaType.OPAQUE), pixels, width * bytes)
-        val aspect = head.getFloat(8).takeIf { it.isFinite() && it > 0.1f && it < 10f } ?: (width.toFloat() / height)
+        if (data.size < FrameHead.SIZE) return
+        val head = FrameHead(ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN))
+        if (head.size == 0 || data.size != FrameHead.SIZE + head.size) return
+        show(Picture(Image.makeRaster(head.info, data.copyOfRange(FrameHead.SIZE, data.size), head.width * head.bytes), head.turns, head.aspect, head.stamp))
+    }
+
+    private fun show(next: Picture) {
         synchronized(lock) {
             picture?.image?.close()
-            picture = Picture(image, data[5].toInt() and 3, aspect)
+            picture = next
         }
+        stats.arrived()
         frame++
+        shown = true
     }
 
     private fun onPacket(type: Char, data: ByteArray) {
@@ -191,6 +196,12 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
                 canSave = told["state"] == "1"
                 started = true
             }
+            'M' -> {
+                shared?.close()
+                // Máy không cho dùng vùng nhớ chung thì bảo tiến trình kia gửi hình qua ống.
+                shared = runCatching { SharedFrames(data.decodeToString()) }.onFailure { send('h') }.getOrNull()
+            }
+            'H' -> shared?.take()?.let(::show)
             'O' -> options = parseOptions(data.decodeToString())
             'S' -> store(saving.poll() ?: return, data)
             'E' -> onEvent(data.decodeToString())
@@ -225,7 +236,6 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
 
     companion object {
         private const val QUIT = 'q'
-        private const val FRAME_HEAD = 12
         private const val MAX_PACKET = 1 shl 28
 
         fun slotName(slot: Int) = if (slot == 0) "ô nhanh" else "ô $slot"

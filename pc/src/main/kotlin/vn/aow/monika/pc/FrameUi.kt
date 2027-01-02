@@ -23,7 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -32,6 +32,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -42,6 +44,17 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.jetbrains.skia.ClipMode
+import org.jetbrains.skia.FilterBlurMode
+import org.jetbrains.skia.FilterMode
+import org.jetbrains.skia.IRect
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.MaskFilter
+import org.jetbrains.skia.Paint
+import org.jetbrains.skia.RRect
+import org.jetbrains.skia.Surface
+import kotlin.math.ceil
+import org.jetbrains.skia.Rect as SkRect
 
 /** Lề trong suốt quanh cửa sổ để vẽ bóng đổ; cũng là mép kéo giãn. */
 internal const val FRAME_MARGIN = 14
@@ -63,13 +76,51 @@ fun MonikaFrame(frame: WindowFrame?, onArt: Boolean = false, content: @Composabl
         frame.edge = with(density) { (FRAME_MARGIN + 3).dp.toPx() }
     }
     CompositionLocalProvider(LocalTitleBar provides if (fullscreen) 0.dp else TITLE_BAR) {
-        Box(Modifier.fillMaxSize().then(if (flat) Modifier else Modifier.padding(FRAME_MARGIN.dp).shadow(if (frame.active) 11.dp else 6.dp, shape, clip = false))) {
+        Box(Modifier.fillMaxSize().then(if (flat) Modifier else Modifier.padding(FRAME_MARGIN.dp).windowShadow(frame.active))) {
             Box(Modifier.fillMaxSize().clip(shape).background(Monika.colors.bg)) {
                 content()
                 if (!fullscreen) TitleBar(frame, onArt)
             }
             if (!flat) Box(Modifier.fillMaxSize().border(1.dp, if (onArt) Color(0x33FFFFFF) else Monika.colors.track, shape))
         }
+    }
+}
+
+/**
+ * Bóng đổ quanh cửa sổ, vẽ sẵn một lần thành mảnh nhỏ rồi kéo giãn theo cạnh. `Modifier.shadow` tính lại chỗ mờ mỗi khi cửa sổ vẽ, mà lúc chơi là
+ * 60 lần mỗi giây: máy Windows không có card đồ họa mất 13 ms cho mỗi hình, riêng phần bóng.
+ */
+private fun Modifier.windowShadow(active: Boolean) = drawWithCache {
+    val corner = CORNER.toPx()
+    val margin = FRAME_MARGIN.dp.roundToPx()
+    val patch = shadowPatch(corner, margin, density, active)
+    val keep = margin + ceil(corner).toInt() + margin // góc giữ nguyên cỡ, phần giữa mới giãn
+    onDrawBehind {
+        drawIntoCanvas {
+            val canvas = it.nativeCanvas
+            canvas.save()
+            // Phần nằm dưới cửa sổ không ai thấy nên khỏi vẽ.
+            canvas.clipRect(SkRect.makeLTRB(corner, corner, size.width - corner, size.height - corner), ClipMode.DIFFERENCE)
+            canvas.drawImageNine(patch, IRect.makeLTRB(keep, keep, keep + 1, keep + 1), SkRect.makeLTRB(-margin.toFloat(), -margin.toFloat(), size.width + margin, size.height + margin), FilterMode.LINEAR, null)
+            canvas.restore()
+        }
+    }
+}
+
+/** Ô vuông có bóng của một cửa sổ bo góc nhỏ xíu: một lớp mờ rộng lệch xuống dưới và một lớp hẹp sát mép. */
+internal fun shadowPatch(corner: Float, margin: Int, density: Float, active: Boolean): Image {
+    val side = 2 * (2 * margin + ceil(corner).toInt()) + 1
+    val box = RRect.makeLTRB(margin.toFloat(), margin.toFloat(), (side - margin).toFloat(), (side - margin).toFloat(), corner)
+    return Surface.makeRasterN32Premul(side, side).use { surface ->
+        fun layer(blur: Float, down: Float, alpha: Int) = MaskFilter.makeBlur(FilterBlurMode.NORMAL, blur * density).use { mask ->
+            Paint().use { paint ->
+                paint.color = alpha shl 24
+                paint.maskFilter = mask
+                surface.canvas.drawRRect(RRect.makeLTRB(box.left, box.top + down * density, box.right, box.bottom + down * density, corner), paint)
+            }
+        }
+        if (active) { layer(4.5f, 3f, 0x50); layer(1.5f, 0.5f, 0x18) } else { layer(3f, 1.5f, 0x34); layer(1f, 0.5f, 0x12) }
+        surface.makeImageSnapshot()
     }
 }
 

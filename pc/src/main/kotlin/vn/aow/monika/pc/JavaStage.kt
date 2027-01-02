@@ -62,26 +62,38 @@ internal class JavaStage {
         check(running() || ended()) { "Trình chạy không nạp được game" }
     }
 
-    /** Gửi hình mỗi khi đổi, nhiều nhất 60 lần mỗi giây. */
+    /** Gửi hình ngay khi đổi, nhiều nhất khoảng 60 lần mỗi giây. So hình rẻ hơn nhiều so với gửi, nên xem thường xuyên để hình không nằm chờ. */
     private fun pump(phone: Any, platform: Class<*>, ended: () -> Boolean) {
         val front = platform.getMethod("getLcdFrontbuffer")
-        var last = IntArray(0)
-        var size = 0L
+        val type = front.returnType
+        val (pixelsOf, widthOf, heightOf) = listOf("getDataBuffer", "getWidth", "getHeight").map(type::getMethod)
+        var sent = IntArray(0) // hình vừa gửi, đúng như trong game
+        var solid = IntArray(0) // thêm độ đặc cho bên vẽ
+        var size = 0 to 0
+        var bytes = ByteBuffer.allocate(0)
         while (!ended()) {
-            val next = System.nanoTime() + 16_000_000
             val picture = front.invoke(phone)
-            val type = picture.javaClass
-            val now = synchronized(picture) { (type.getMethod("getDataBuffer").invoke(picture) as IntArray).clone() }
-            val w = type.getMethod("getWidth").invoke(picture) as Int
-            val h = type.getMethod("getHeight").invoke(picture) as Int
-            if ((!now.contentEquals(last) || size != w * 10_000L + h) && now.size == w * h) {
-                last = now
-                size = w * 10_000L + h
-                val bytes = ByteBuffer.allocate(12 + 4 * now.size).order(ByteOrder.LITTLE_ENDIAN).putShort(w.toShort()).putShort(h.toShort()).put(1).put(0).putShort(0).putFloat(w.toFloat() / h)
-                for (pixel in now) bytes.putInt(pixel or (0xFF shl 24))
-                packet('F', bytes.array())
+            val w = widthOf.invoke(picture) as Int
+            val h = heightOf.invoke(picture) as Int
+            val changed = synchronized(picture) {
+                val now = pixelsOf.invoke(picture) as IntArray
+                if (now.size != w * h || size == w to h && now.contentEquals(sent)) false
+                else { if (sent.size == now.size) now.copyInto(sent) else sent = now.clone(); true }
             }
-            Thread.sleep(maxOf(1L, (next - System.nanoTime()) / 1_000_000))
+            if (changed) {
+                if (size != w to h) {
+                    size = w to h
+                    solid = IntArray(sent.size)
+                    bytes = ByteBuffer.allocate(5 + FrameHead.SIZE + 4 * sent.size).order(ByteOrder.LITTLE_ENDIAN)
+                }
+                for (i in sent.indices) solid[i] = sent[i] or (0xFF shl 24)
+                bytes.clear()
+                bytes.put('F'.code.toByte()).putInt(FrameHead.SIZE + 4 * sent.size)
+                    .putShort(w.toShort()).putShort(h.toShort()).put(1).put(0).putShort(PlayStats.stampOf(System.nanoTime()).toShort()).putFloat(w.toFloat() / h)
+                bytes.asIntBuffer().put(solid)
+                synchronized(this) { out.write(bytes.array()) }
+                Thread.sleep(13)
+            } else Thread.sleep(3)
         }
         // Người chơi chọn Thoát trong game: đóng luôn để về Thư viện, chờ một chút vì game có thể còn đang ghi save.
         Thread.sleep(500)

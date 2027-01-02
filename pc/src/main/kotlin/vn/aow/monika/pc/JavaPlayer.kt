@@ -36,13 +36,13 @@ class JavaPlayer(
             ProcessBuilder(monika() + listOf("--choi-java", RUNNER.absolutePath, jar.absolutePath, home.absolutePath, "${size.width}", "${size.height}", if (onSession != null) "khung" else "cua-so"))
                 .directory(home).apply { if (onSession != null) redirectError(log) else redirectErrorStream(true).redirectOutput(log) }
                 // Trình chạy đòi bảng mã này của máy Java đời cũ, không đúng thì nó tự mở lại chính nó, mà rào cấm mở chương trình.
-                .apply { environment()["JAVA_TOOL_OPTIONS"] = "-Dfile.encoding=ISO_8859_1" }.start()
+                .apply { environment()["JAVA_TOOL_OPTIONS"] = "-Dfile.encoding=ISO_8859_1 $SMALL_HEAP" }.start()
         }.getOrElse { return RetroArch.Result.Failed("Không mở được trình chạy game Java: ${it.message}") }
         if (onSession != null) {
             val nothing = File(home, "khong-dung") // game Java tự ghi save, không có ô lưu, mã cheat hay tùy chọn lõi
             val session = CoreSession(game, SessionFiles(nothing, nothing, game.title, nothing, nothing), process, emptyMap())
             onSession(session)
-            return try { result(game, session.run(), log) } finally { onSession(null); session.close() }
+            return try { result(game, session.run().also { runCatching { log.appendText("[khung] ${session.stats}\n") } }, log) } finally { onSession(null); session.close() }
         }
         thread(isDaemon = true, name = "tay-cam-java") { runCatching { JavaPad(process, pad).run() } }
         return result(game, process.waitFor(), log)
@@ -71,6 +71,9 @@ class JavaPlayer(
     companion object {
         /** Trình chạy FreeJ2ME-Plus đóng kèm; gói không có tệp này thì Monika không nhận game Java. */
         internal val RUNNER = File(System.getProperty("compose.application.resources.dir") ?: "build/kem-theo/windows", "java/freej2me.jar")
+
+        /** Game điện thoại cần vài MB, còn máy Java tự để dành theo cỡ RAM của máy tính. */
+        private const val SMALL_HEAP = "-XX:+UseSerialGC -Xms16m -Xmx512m"
 
         /** Thư mục save của game Java, ngang hàng với thư mục của từng lõi. */
         internal const val FOLDER = "Java"

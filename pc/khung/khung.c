@@ -3,8 +3,9 @@
  *
  * Monika mở tiến trình này rồi nói chuyện qua stdin và stdout. Mỗi gói: 1 byte loại, 4 byte độ dài (little-endian), rồi dữ liệu.
  *   Monika gửi: O mở game (các dòng khóa=giá trị), I phím và chuột, P dừng, S tốc độ, V âm lượng, s lưu, l tải, r chơi lại,
- *               c mã cheat, n đổi tùy chọn lõi, d đổi đĩa, q thoát.
+ *               c mã cheat, n đổi tùy chọn lõi, d đổi đĩa, h không đọc được vùng nhớ chung, q thoát.
  *   Trả về:     R đã mở, F khung hình, S dữ liệu save nhanh, O các tùy chọn lõi, E việc xảy ra (chữ).
+ * Mở game với "chung=1" thì hình không đi qua ống: M cho tên vùng nhớ chung, rồi H báo có hình mới trong đó (xem phần "Vùng nhớ chung").
  * Lõi hỏng thì chỉ tiến trình này chết, Monika vẫn còn. Monika tắt thì stdin đóng, ở đây ghi save rồi thoát.
  *
  * Âm thanh và tay cầm dùng SDL2 (tệp SDL2.dll đi cùng gói RetroArch), nạp lúc chạy: thiếu thì vẫn chơi được bằng bàn phím, không có tiếng.
@@ -28,11 +29,14 @@
 #include <windows.h>
 #include <d3d11.h>
 #include <d3dcompiler.h>
+#include <dwmapi.h>
 #include <fcntl.h>
 #include <io.h>
 #include <mmsystem.h>
 #else
 #include <dlfcn.h>
+#include <fcntl.h>
+#include <sys/mman.h>
 #include <unistd.h>
 #endif
 
@@ -75,23 +79,21 @@ static double now(void) {
   QueryPerformanceCounter(&t);
   return (double)t.QuadPart / f.QuadPart;
 }
-static void sleep_until(double when) {
-  static HANDLE timer;
-  static bool tried;
+static void nap(double left) {
+  static __thread HANDLE timer;
+  static __thread bool tried;
   if (!tried) {
     tried = true;
     timer = CreateWaitableTimerExW(NULL, NULL, 2 /* HIGH_RESOLUTION, Windows 10 1803 */, TIMER_ALL_ACCESS);
     if (!timer) timeBeginPeriod(1);
   }
-  double left = when - now();
-  if (left > 0.0015) {
-    if (timer) {
-      LARGE_INTEGER due = {.QuadPart = -(LONGLONG)((left - 0.0008) * 1e7)};
-      SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE);
-      WaitForSingleObject(timer, 1000);
-    } else Sleep((DWORD)((left - 0.0010) * 1000));
-  }
-  while (now() < when) YieldProcessor();
+  /* Không quay vòng chờ cho đúng từng phần nghìn giây: hình đằng nào cũng đợi nhịp của màn, mà quay thì tốn CPU suốt ván. */
+  if (left <= 0) return;
+  if (timer) {
+    LARGE_INTEGER due = {.QuadPart = -(LONGLONG)(left * 1e7)};
+    SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE);
+    WaitForSingleObject(timer, 1000);
+  } else Sleep((DWORD)(left * 1000 + 0.5));
 }
 #else
 static FILE *open_file(const char *path, const char *mode) { return fopen(path, mode); }
@@ -103,9 +105,37 @@ static void *open_lib(const char *path) {
 }
 static void *symbol(void *lib, const char *name) { return dlsym(lib, name); }
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec / 1e9; }
-static void sleep_until(double when) {
-  double left = when - now();
+static void nap(double left) {
   if (left > 0) { struct timespec t = {(time_t)left, (long)((left - (time_t)left) * 1e9)}; nanosleep(&t, NULL); }
+}
+#endif
+
+/* ---- Nhịp của màn hình ----
+ * Game 59,73 hình mỗi giây trên màn 60 Hz mà chạy theo đồng hồ riêng thì cứ vài giây lại có một quãng hình lặp, hình rơi. Nên khi hai nhịp gần bằng
+ * nhau (hoặc màn nhanh gấp chẵn lần), game chạy đúng nhịp màn, và mỗi lượt bắt đầu ở cùng một chỗ trong nhịp; tiếng thì đổi nhịp lấy mẫu theo.
+ */
+#ifdef _WIN32
+/** Lần màn vẽ gần đây và độ dài một nhịp, theo giây của now(). Nhiều màn hình thì không biết cửa sổ ở màn nào nên thôi. */
+static bool screen_beat(double *at, double *period) {
+  static HRESULT (WINAPI *timing)(HWND, DWM_TIMING_INFO *);
+  static bool tried;
+  if (!tried) { tried = true; HMODULE d = LoadLibraryExW(L"dwmapi.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32); void *f = d ? (void *)GetProcAddress(d, "DwmGetCompositionTimingInfo") : NULL; memcpy(&timing, &f, sizeof f); }
+  DWM_TIMING_INFO t = {.cbSize = sizeof t};
+  LARGE_INTEGER f;
+  if (!timing || GetSystemMetrics(SM_CMONITORS) != 1 || FAILED(timing(NULL, &t)) || !t.qpcRefreshPeriod || !t.qpcVBlank) return false;
+  QueryPerformanceFrequency(&f);
+  *at = (double)t.qpcVBlank / f.QuadPart;
+  *period = (double)t.qpcRefreshPeriod / f.QuadPart;
+  return *period > 0.002 && *period < 0.05;
+}
+#else
+/** Chỉ để thử: biến môi trường đóng giả một màn hình. */
+static bool screen_beat(double *at, double *period) {
+  const char *hz = getenv("MONIKA_MAN_GIA");
+  if (!hz) return false;
+  *period = 1 / atof(hz);
+  *at = floor(now() / *period) * *period;
+  return true;
 }
 #endif
 
@@ -209,6 +239,7 @@ static void event(const char *fmt, ...) {
 
 typedef struct Command { struct Command *next; uint32_t size; uint8_t type; uint8_t data[]; } Command;
 static pthread_mutex_t in_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t in_wake = PTHREAD_COND_INITIALIZER;
 static Command *in_first, *in_last;
 static bool in_closed;
 static uint16_t keys;
@@ -242,13 +273,25 @@ static void *reader(void *unused) {
     } else {
       if (in_last) in_last->next = c; else in_first = c;
       in_last = c;
+      pthread_cond_signal(&in_wake);
     }
     pthread_mutex_unlock(&in_lock);
   }
   pthread_mutex_lock(&in_lock);
   in_closed = true;
+  pthread_cond_signal(&in_wake);
   pthread_mutex_unlock(&in_lock);
   return NULL;
+}
+
+/** Lúc game dừng: nghỉ tới khi có lệnh, hoặc 16 ms để đọc tay cầm cho menu. */
+static void idle(void) {
+  struct timespec until;
+  clock_gettime(CLOCK_REALTIME, &until);
+  if ((until.tv_nsec += 16000000) >= 1000000000) { until.tv_nsec -= 1000000000; until.tv_sec++; }
+  pthread_mutex_lock(&in_lock);
+  if (!in_first && !in_closed) pthread_cond_timedwait(&in_wake, &in_lock, &until);
+  pthread_mutex_unlock(&in_lock);
 }
 
 /* ---- Lựa chọn lúc mở và tùy chọn của lõi ---- */
@@ -387,29 +430,111 @@ static bool has_hw;
 static bool analog_asked;
 static long frames;
 
-static void send_frame(const void *data, unsigned w, unsigned h, size_t pitch, int format, int bytes) {
-  size_t size = 12 + (size_t)w * h * bytes;
-  pthread_mutex_lock(&out_lock);
-  if (frame_wait_cap < size) { free(frame_wait); frame_wait = malloc(frame_wait_cap = size); }
-  uint8_t *p = frame_wait;
+/* ---- Vùng nhớ chung chứa hình ----
+ * Đẩy hình qua ống thì mỗi hình bị chép bốn lần và hai tiến trình phải chờ nhau. Ở đây lõi ghi thẳng vào một trong ba ô, Monika đọc ô khác.
+ * Byte 0 tới 3 là số của ô GIỮA, cộng SHARED_NEW khi ô đó chưa ai đọc. Bên ghi xong thì đổi ô của mình lấy ô giữa, bên đọc cũng đổi như vậy,
+ * nên không ai chờ ai, không ai đọc ô đang ghi dở, và bên đọc luôn gặp hình mới nhất. Lúc đầu: ghi ô 0, giữa ô 1, đọc ô 2.
+ * Mỗi ô: SHARED_HEAD byte (đầu giống gói F) rồi tới điểm ảnh. Các ô bắt đầu từ byte SHARED_HEAD.
+ */
+#define SHARED_HEAD 64
+#define FORMAT_RGBA 3 /* riêng của khung này, tiếp theo ba kiểu của libretro */
+#define SHARED_NEW 4
+static struct { uint8_t *base; size_t slot, size; uint32_t back, last; bool filled, broken; int made; } shared;
+#ifdef _WIN32
+static HANDLE shared_map;
+#else
+static char shared_path[128];
+#endif
+
+static void shared_close(void) {
+  if (!shared.base) return;
+#ifdef _WIN32
+  UnmapViewOfFile(shared.base);
+  CloseHandle(shared_map);
+#else
+  munmap(shared.base, shared.size);
+  unlink(shared_path);
+#endif
+  shared.base = NULL;
+}
+/** Mở vùng mới khi hình lớn hơn vùng đang có. Hỏng thì hình lại đi qua ống như trước. */
+static bool shared_ready(size_t pixels_size) {
+  if (shared.broken || !option("chung")) return false;
+  size_t slot = (SHARED_HEAD + pixels_size + 4095) & ~(size_t)4095;
+  if (shared.base && shared.slot >= slot) return true;
+  shared_close();
+  char name[128];
+  size_t size = SHARED_HEAD + 3 * slot;
+#ifdef _WIN32
+  snprintf(name, sizeof name, "Local\\monika-khung-%lu-%d", GetCurrentProcessId(), ++shared.made);
+  wchar_t *w = wide(name);
+  shared_map = CreateFileMappingW(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, (DWORD)((uint64_t)size >> 32), (DWORD)size, w);
+  bool old = GetLastError() == ERROR_ALREADY_EXISTS;
+  free(w);
+  if (shared_map && !old) shared.base = MapViewOfFile(shared_map, FILE_MAP_ALL_ACCESS, 0, 0, size);
+  if (!shared.base && shared_map) CloseHandle(shared_map);
+#else
+  snprintf(name, sizeof name, "/dev/shm/monika-khung-%d-%d", getpid(), ++shared.made);
+  int f = open(name, O_RDWR | O_CREAT | O_EXCL, 0600);
+  if (f >= 0 && !ftruncate(f, (off_t)size)) { void *m = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, f, 0); shared.base = m == MAP_FAILED ? NULL : m; }
+  if (f >= 0) close(f);
+  strcpy(shared_path, name);
+#endif
+  if (!shared.base) { shared.broken = true; fprintf(stderr, "[khung] không có vùng nhớ chung, hình đi qua ống\n"); return false; }
+  shared.slot = slot; shared.size = size; shared.back = 0; shared.filled = false;
+  __atomic_store_n((uint32_t *)shared.base, 1, __ATOMIC_SEQ_CST);
+  char text[256];
+  send_data('M', text, snprintf(text, sizeof text, "%s\n%zu\n%zu", name, size, slot));
+  return true;
+}
+static uint8_t *shared_slot(uint32_t i) { return shared.base + SHARED_HEAD + i * shared.slot; }
+
+/**
+ * Chép hình của lõi vào [p]: 12 byte đầu rồi tới điểm ảnh ở [to], luôn 4 byte một điểm. Hình 16 bit đổi sang 32 bit ngay ở đây, gần
+ * như không tốn gì, còn để Skia tự đổi lúc vẽ bằng CPU thì chậm gấp hơn 20 lần (đo 240x160 phóng 3,6 lần: 4,7 ms so với 0,17 ms).
+ */
+static void fill_frame(uint8_t *p, uint8_t *to, const void *data, unsigned w, unsigned h, size_t pitch, int format) {
   float aspect = av.geometry.aspect_ratio > 0 ? av.geometry.aspect_ratio : (float)av.geometry.base_width / av.geometry.base_height;
   p[0] = w & 255; p[1] = w >> 8; p[2] = h & 255; p[3] = h >> 8;
-  p[4] = format == RETRO_PIXEL_FORMAT_0RGB1555 ? RETRO_PIXEL_FORMAT_RGB565 : format;
-  p[5] = rotation; p[6] = p[7] = 0;
+  p[4] = format == FORMAT_RGBA ? FORMAT_RGBA : RETRO_PIXEL_FORMAT_XRGB8888;
+  uint16_t stamp = (uint16_t)(uint64_t)(now() * 62500); /* 16 bit giờ của máy, nấc 16 micro giây: PlayStats.kt tính hình nằm chờ bao lâu */
+  p[5] = rotation; p[6] = stamp & 255; p[7] = stamp >> 8;
   memcpy(p + 8, &aspect, 4);
-  for (unsigned y = 0; y < h; y++) {
-    const uint8_t *from = (const uint8_t *)data + y * pitch;
-    uint8_t *to = p + 12 + (size_t)y * w * bytes;
-    if (format == RETRO_PIXEL_FORMAT_0RGB1555) {
-      const uint16_t *a = (const uint16_t *)from;
-      uint16_t *b = (uint16_t *)to;
-      for (unsigned x = 0; x < w; x++) b[x] = (a[x] & 0x7FE0) << 1 | (a[x] & 0x0200) >> 4 | (a[x] & 0x1F);
-    } else if (bytes == 4) { /* lõi để trống byte thứ tư, mà bên vẽ coi đó là độ trong suốt */
-      const uint32_t *a = (const uint32_t *)from;
-      uint32_t *b = (uint32_t *)to;
-      for (unsigned x = 0; x < w; x++) b[x] = a[x] | 0xFF000000u;
-    } else memcpy(to, from, (size_t)w * bytes);
+  uint32_t *b = (uint32_t *)to;
+  for (unsigned y = 0; y < h; y++, b += w) {
+    const void *from = (const uint8_t *)data + y * pitch;
+    const uint32_t *a4 = from;
+    const uint16_t *a2 = from;
+    if (format == RETRO_PIXEL_FORMAT_RGB565) for (unsigned x = 0; x < w; x++) {
+      uint32_t v = a2[x], r = v >> 11, g = v >> 5 & 63, l = v & 31;
+      b[x] = 0xFF000000u | (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (l << 3 | l >> 2);
+    } else if (format == RETRO_PIXEL_FORMAT_0RGB1555) for (unsigned x = 0; x < w; x++) {
+      uint32_t v = a2[x], r = v >> 10 & 31, g = v >> 5 & 31, l = v & 31;
+      b[x] = 0xFF000000u | (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (l << 3 | l >> 2);
+    } else for (unsigned x = 0; x < w; x++) b[x] = a4[x] | 0xFF000000u; /* lõi để trống byte thứ tư, mà bên vẽ coi đó là độ trong suốt */
   }
+}
+
+static long same_frames; /* hình giống hệt hình trước: không gửi, Monika khỏi vẽ lại */
+static void send_frame(const void *data, unsigned w, unsigned h, size_t pitch, int format) {
+  size_t pixels_size = (size_t)w * h * 4;
+  if (shared_ready(pixels_size)) {
+    uint8_t *p = shared_slot(shared.back);
+    fill_frame(p, p + SHARED_HEAD, data, w, h, pitch, format);
+    /* Ô vừa gửi lần trước không bao giờ là ô đang ghi, nên còn nguyên để so. */
+    const uint8_t *q = shared_slot(shared.last);
+    if (shared.filled && !memcmp(p, q, 6) && !memcmp(p + 8, q + 8, 4) && !memcmp(p + SHARED_HEAD, q + SHARED_HEAD, pixels_size)) { same_frames++; return; }
+    shared.last = shared.back;
+    shared.filled = true;
+    uint32_t before = __atomic_exchange_n((uint32_t *)shared.base, shared.back | SHARED_NEW, __ATOMIC_ACQ_REL);
+    shared.back = before & 3;
+    if (!(before & SHARED_NEW)) send_data('H', NULL, 0); /* hình trước chưa ai đọc thì lời báo cũ vẫn còn đó */
+    return;
+  }
+  size_t size = 12 + pixels_size;
+  pthread_mutex_lock(&out_lock);
+  if (frame_wait_cap < size) { free(frame_wait); frame_wait = malloc(frame_wait_cap = size); }
+  fill_frame(frame_wait, frame_wait + 12, data, w, h, pitch, format);
   frame_wait_size = size;
   pthread_cond_signal(&out_wake);
   pthread_mutex_unlock(&out_lock);
@@ -465,7 +590,7 @@ static void gpu_frame(unsigned w, unsigned h) {
     ID3D11DeviceContext_CopySubresourceRegion(gpu.context, (ID3D11Resource *)staging, 0, 0, 0, 0, image, 0, &box);
     if (SUCCEEDED(ID3D11DeviceContext_Map(gpu.context, (ID3D11Resource *)staging, 0, D3D11_MAP_READ, 0, &m))) {
       bool rgba = d.Format == DXGI_FORMAT_R8G8B8A8_UNORM || d.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS || d.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
-      send_frame(m.pData, w, h, m.RowPitch, rgba ? 3 : RETRO_PIXEL_FORMAT_XRGB8888, 4); /* 3 = RGBA, riêng của khung này */
+      send_frame(m.pData, w, h, m.RowPitch, rgba ? FORMAT_RGBA : RETRO_PIXEL_FORMAT_XRGB8888);
       ID3D11DeviceContext_Unmap(gpu.context, (ID3D11Resource *)staging, 0);
     }
   }
@@ -481,7 +606,7 @@ static void video(const void *data, unsigned w, unsigned h, size_t pitch) {
 #else
   if (data == RETRO_HW_FRAME_BUFFER_VALID) return;
 #endif
-  send_frame(data, w, h, pitch, pixels, pixels == RETRO_PIXEL_FORMAT_XRGB8888 ? 4 : 2);
+  send_frame(data, w, h, pitch, pixels);
 }
 
 /* ---- SDL2: âm thanh và tay cầm ---- */
@@ -512,7 +637,9 @@ static bool has_sdl;
 static uint32_t speaker;
 static int speaker_rate;
 static double speaker_retry;
+static bool sound_going; /* đã đưa tiếng ra loa từ lúc mở loa */
 
+static void *pads_loop(void *unused);
 static void sdl_open(const char *path) {
   void *lib = path ? open_lib(path) : NULL;
   if (!lib) return;
@@ -535,7 +662,8 @@ static void sdl_open(const char *path) {
   sdl.SetHint("SDL_NO_SIGNAL_HANDLERS", "1");
   has_sdl = true;
   if (sdl.Init(0x10)) fprintf(stderr, "[khung] không mở được âm thanh: %s\n", sdl.GetError());
-  if (sdl.Init(0x2000)) fprintf(stderr, "[khung] không mở được tay cầm: %s\n", sdl.GetError());
+  pthread_t pads_thread; /* sau phần âm thanh: SDL không cho hai luồng cùng mở một lúc */
+  pthread_create(&pads_thread, NULL, pads_loop, NULL);
 }
 
 static int16_t *sound;
@@ -548,7 +676,10 @@ static void sound_add(const int16_t *data, size_t count) {
 static void audio_one(int16_t l, int16_t r) { int16_t s[2] = {l, r}; sound_add(s, 1); }
 static size_t audio_batch(const int16_t *data, size_t count) { sound_add(data, count); return count; }
 
+static void resample_start(void);
 static void speaker_open(void) {
+  sound_going = false;
+  resample_start();
   if (speaker) { sdl.CloseAudioDevice(speaker); speaker = 0; }
   if (!has_sdl || av.timing.sample_rate < 4000) return;
   speaker_rate = (int)(av.timing.sample_rate + 0.5);
@@ -557,7 +688,60 @@ static void speaker_open(void) {
   if (!speaker) { fprintf(stderr, "[khung] không có loa: %s\n", sdl.GetError()); speaker_retry = now() + 3; return; }
   sdl.PauseAudioDevice(speaker, 0);
 }
+static long dry; /* số lần loa cạn tiếng giữa chừng */
+static double queue_sum, queue_low = 1;
+static long queue_count;
 static double queued(void) { return speaker ? sdl.GetQueuedAudioSize(speaker) / 4.0 / speaker_rate : 0; }
+
+/* Đổi nhịp lấy mẫu chút xíu để tiếng luôn vừa khớp với hình: hình chạy theo màn, loa chạy theo đồng hồ của nó, không bao giờ bằng nhau tuyệt đối.
+ * RetroArch cũng làm vậy (docs.libretro.com, "Dynamic Rate Control"), cùng mức tối đa 0,5%. Lệch nửa phần trăm tai không nhận ra, còn thiếu hay thừa mẫu thì nghe rè ngay. Bộ lọc sinc 16 điểm nên không mất tiếng cao. */
+#define TAPS 16
+#define PHASES 256
+static float sinc[PHASES + 1][TAPS];
+static int16_t *line, *ready_sound;
+static size_t line_count, line_cap, ready_cap;
+static double line_at;
+static double beat_ratio = 1; /* hình đang chạy nhanh hơn nhịp gốc của game bao nhiêu lần, do khớp nhịp màn */
+
+static void resample_start(void) {
+  for (int p = 0; p <= PHASES; p++) {
+    double sum = 0, x[TAPS];
+    for (int t = 0; t < TAPS; t++) {
+      double d = t - (TAPS / 2 - 1) - (double)p / PHASES, a = M_PI * d, k = (d + TAPS / 2.0) / TAPS;
+      x[t] = (fabs(d) < 1e-9 ? 1 : sin(a) / a) * (0.42 - 0.5 * cos(2 * M_PI * k) + 0.08 * cos(4 * M_PI * k));
+      sum += x[t];
+    }
+    for (int t = 0; t < TAPS; t++) sinc[p][t] = (float)(x[t] / sum);
+  }
+  line_count = 0; line_at = 0;
+}
+/** Trả về số mẫu ra ở ready_sound; mỗi mẫu ra đi [step] mẫu vào. */
+static size_t resample(const int16_t *in, size_t n, double step) {
+  if (line_count + n > line_cap) line = realloc(line, (line_cap = (line_count + n) * 2) * 4);
+  memcpy(line + line_count * 2, in, n * 4);
+  line_count += n;
+  size_t out = 0, most = (size_t)(line_count / step) + 2;
+  if (most > ready_cap) ready_sound = realloc(ready_sound, (ready_cap = most * 2) * 4);
+  for (; (size_t)line_at + TAPS <= line_count; line_at += step) {
+    size_t i = (size_t)line_at;
+    double f = (line_at - i) * PHASES;
+    int p = (int)f;
+    float mix = (float)(f - p), l = 0, r = 0;
+    for (int t = 0; t < TAPS; t++) {
+      float c = sinc[p][t] + (sinc[p + 1][t] - sinc[p][t]) * mix;
+      l += c * line[(i + t) * 2]; r += c * line[(i + t) * 2 + 1];
+    }
+    ready_sound[out * 2] = (int16_t)(l > 32767 ? 32767 : l < -32768 ? -32768 : lrintf(l));
+    ready_sound[out++ * 2 + 1] = (int16_t)(r > 32767 ? 32767 : r < -32768 ? -32768 : lrintf(r));
+  }
+  size_t used = (size_t)line_at < line_count ? (size_t)line_at : line_count;
+  memmove(line, line + used * 2, (line_count - used) * 4);
+  line_count -= used; line_at -= used;
+  return out;
+}
+
+/** Chừng tiếng giữ sẵn. Máy chạy đều thì 35 ms là đủ; cứ cạn một lần thì giữ thêm, để máy yếu không rè mãi. */
+static double queue_goal = 0.035, queue_mean = 0.035;
 
 /** Đưa tiếng của lượt vừa chạy ra loa. Chơi nhanh thì gộp mẫu lại, như bản Android. */
 static void sound_flush(void) {
@@ -571,21 +755,30 @@ static void sound_flush(void) {
       sound[i * 2 + c] = (int16_t)(sum / speed * volume / 100);
     }
     double q = queued();
-    if (q <= 0.001) { /* vừa cạn: đệm một chút cho khỏi rè */
-      static const int16_t silence[2 * 4096];
-      size_t pad = (size_t)(speaker_rate * 0.035);
-      sdl.QueueAudio(speaker, silence, (uint32_t)(pad > 4096 ? 4096 : pad) * 4);
+    if (sound_going) { queue_sum += q; queue_count++; if (q < queue_low) queue_low = q; if (q <= 0.001) { dry++; if (queue_goal < 0.09) queue_goal += 0.01; } }
+    if (q <= 0.001) { /* vừa mở hoặc vừa cạn: đệm một chút cho khỏi rè */
+      static const int16_t silence[2 * 8192];
+      size_t pad = (size_t)(speaker_rate * queue_goal);
+      sdl.QueueAudio(speaker, silence, (uint32_t)(pad > 8192 ? 8192 : pad) * 4);
+      q = queue_mean = queue_goal;
     }
-    if (q < 0.20) sdl.QueueAudio(speaker, sound, (uint32_t)n * 4);
+    sound_going = true;
+    queue_mean += (q - queue_mean) * 0.06;
+    double pull = (queue_mean - queue_goal) * 0.12;
+    n = resample(sound, n, beat_ratio * (1 + (pull > 0.005 ? 0.005 : pull < -0.005 ? -0.005 : pull)));
+    if (q < 0.20) sdl.QueueAudio(speaker, ready_sound, (uint32_t)n * 4);
   }
   sound_count = 0;
 }
 
+/* Tay cầm có luồng riêng: dò tay cầm mới cắm có khi mất hàng trăm phần nghìn giây, nằm trong luồng của lõi thì game khựng và mở chậm. */
 #define PADS 4
-static struct { void *handle; int id; } pads[PADS];
+typedef struct { bool here; uint32_t buttons; int16_t axes[6]; } PadNow;
+static pthread_mutex_t pad_lock = PTHREAD_MUTEX_INITIALIZER;
+static PadNow pad_now[PADS];
+static struct { uint16_t strong, weak; bool set; } pad_rumble[PADS];
 static uint16_t pad_keys[PADS];
 static int16_t pad_axes[PADS][6];
-static double pad_look;
 static bool pad_wait_release;
 static uint16_t pad_told;
 /** Thứ tự nút của SDL (tên theo vị trí nút Xbox) sang nút libretro: nút dưới là B, nút phải là A. */
@@ -595,40 +788,63 @@ static const int8_t PAD_MAP[15] = {RETRO_DEVICE_ID_JOYPAD_B, RETRO_DEVICE_ID_JOY
 #define BIT(id) (1u << (id))
 #define MENU_KEYS (BIT(RETRO_DEVICE_ID_JOYPAD_SELECT) | BIT(RETRO_DEVICE_ID_JOYPAD_START))
 
-static void pads_scan(void) {
-  int count = 0;
-  for (int p = 0; p < PADS; p++) {
-    if (pads[p].handle && !sdl.GameControllerGetAttached(pads[p].handle)) { sdl.GameControllerClose(pads[p].handle); pads[p].handle = NULL; pad_keys[p] = 0; memset(pad_axes[p], 0, sizeof pad_axes[p]); event("rut-tay-cam %d", p + 1); }
+static void *pads_loop(void *unused) {
+  (void)unused;
+  static struct { void *handle; int id; } pads[PADS];
+  double began = now();
+  if (sdl.Init(0x2000)) { fprintf(stderr, "[khung] không mở được tay cầm: %s\n", sdl.GetError()); return NULL; }
+  fprintf(stderr, "[khung] tìm tay cầm mất %.0f ms\n", (now() - began) * 1000);
+  for (double look = 0;;) {
+    sdl.PumpEvents();
+    sdl.GameControllerUpdate();
+    bool any = false;
+    if (now() > look) {
+      look = now() + 1;
+      for (int p = 0; p < PADS; p++) if (pads[p].handle && !sdl.GameControllerGetAttached(pads[p].handle)) { sdl.GameControllerClose(pads[p].handle); pads[p].handle = NULL; event("rut-tay-cam %d", p + 1); }
+      for (int i = 0, n = sdl.NumJoysticks(); i < n; i++) {
+        if (!sdl.IsGameController(i)) continue;
+        int id = sdl.JoystickGetDeviceInstanceID(i), slot = -1;
+        bool open = false;
+        for (int p = PADS; p-- > 0;) { if (!pads[p].handle) slot = p; else if (pads[p].id == id) open = true; }
+        void *h = open || slot < 0 ? NULL : sdl.GameControllerOpen(i);
+        if (!h) continue;
+        pads[slot].handle = h;
+        pads[slot].id = sdl.JoystickInstanceID(sdl.GameControllerGetJoystick(h));
+        const char *name = sdl.GameControllerName(h);
+        event("tay-cam %d %s", slot + 1, name ? name : "");
+      }
+    }
+    for (int p = 0; p < PADS; p++) {
+      PadNow s = {.here = pads[p].handle != NULL};
+      if (s.here) {
+        any = true;
+        for (int b = 0; b < 15; b++) if (sdl.GameControllerGetButton(pads[p].handle, b)) s.buttons |= 1u << b;
+        for (int a = 0; a < 6; a++) s.axes[a] = sdl.GameControllerGetAxis(pads[p].handle, a);
+      }
+      pthread_mutex_lock(&pad_lock);
+      pad_now[p] = s;
+      bool shake = pad_rumble[p].set && s.here;
+      uint16_t strong = pad_rumble[p].strong, weak = pad_rumble[p].weak;
+      pad_rumble[p].set = false;
+      pthread_mutex_unlock(&pad_lock);
+      if (shake) sdl.GameControllerRumble(pads[p].handle, strong, weak, 2000);
+    }
+    nap(any ? 0.002 : 0.1);
   }
-  for (int i = 0, n = sdl.NumJoysticks(); i < n; i++) {
-    if (!sdl.IsGameController(i)) continue;
-    int id = sdl.JoystickGetDeviceInstanceID(i), slot = -1;
-    bool open = false;
-    for (int p = PADS; p-- > 0;) { if (!pads[p].handle) slot = p; else if (pads[p].id == id) open = true; }
-    if (open || slot < 0) continue;
-    void *h = sdl.GameControllerOpen(i);
-    if (!h) continue;
-    pads[slot].handle = h;
-    pads[slot].id = sdl.JoystickInstanceID(sdl.GameControllerGetJoystick(h));
-    const char *name = sdl.GameControllerName(h);
-    event("tay-cam %d %s", slot + 1, name ? name : "");
-  }
-  for (int p = 0; p < PADS; p++) count += pads[p].handle != NULL;
-  (void)count;
 }
 static void pads_read(bool paused) {
   if (!has_sdl) return;
-  sdl.PumpEvents();
-  sdl.GameControllerUpdate();
-  if (now() > pad_look) { pad_look = now() + 1; pads_scan(); }
+  PadNow pads[PADS];
+  pthread_mutex_lock(&pad_lock);
+  memcpy(pads, pad_now, sizeof pads);
+  pthread_mutex_unlock(&pad_lock);
   uint16_t all = 0;
   for (int p = 0; p < PADS; p++) {
-    void *h = pads[p].handle;
     uint16_t k = 0;
-    if (h && focused) {
-      for (int b = 0; b < 15; b++) if (PAD_MAP[b] >= 0 && sdl.GameControllerGetButton(h, b)) k |= BIT(PAD_MAP[b]);
-      if (sdl.GameControllerGetButton(h, 5)) k |= MENU_KEYS; /* nút Home */
-      for (int a = 0; a < 6; a++) pad_axes[p][a] = sdl.GameControllerGetAxis(h, a);
+    if (pads[p].here && focused) {
+      for (int b = 0; b < 15; b++) if (PAD_MAP[b] >= 0 && pads[p].buttons & BIT(b)) k |= BIT(PAD_MAP[b]);
+      if (pads[p].buttons & BIT(5)) k |= MENU_KEYS; /* nút Home */
+      memcpy(pad_axes[p], pads[p].axes, sizeof pad_axes[p]);
       if (pad_axes[p][4] > 9000) k |= BIT(RETRO_DEVICE_ID_JOYPAD_L2);
       if (pad_axes[p][5] > 9000) k |= BIT(RETRO_DEVICE_ID_JOYPAD_R2);
       if (!analog_asked || paused) { /* máy đời cũ không có cần: cần trái thay nút hướng */
@@ -650,10 +866,13 @@ static void pads_read(bool paused) {
 }
 
 static bool rumble(unsigned port, enum retro_rumble_effect effect, uint16_t strength) {
-  static uint16_t power[PADS][2];
-  if (port >= PADS || !pads[port].handle) return false;
-  power[port][effect == RETRO_RUMBLE_STRONG ? 0 : 1] = strength;
-  return sdl.GameControllerRumble(pads[port].handle, power[port][0], power[port][1], 2000) == 0;
+  if (port >= PADS) return false;
+  pthread_mutex_lock(&pad_lock);
+  bool here = pad_now[port].here;
+  if (effect == RETRO_RUMBLE_STRONG) pad_rumble[port].strong = strength; else pad_rumble[port].weak = strength;
+  pad_rumble[port].set = true;
+  pthread_mutex_unlock(&pad_lock);
+  return here;
 }
 
 static void input_poll(void) {}
@@ -913,6 +1132,7 @@ static void do_command(Command *c, bool *paused) {
         event("dia %u %d", disks.get_image_index(), ok);
       }
       break;
+    case 'h': shared_close(); shared.broken = true; break;
     case 'q': quitting = true; break;
   }
   free(c);
@@ -986,7 +1206,9 @@ int main(void) {
 #ifdef _WIN32
   if (option("home")) { wchar_t *home = wide(option("home")); SetDllDirectoryW(home); free(home); }
 #endif
+  double t0 = now();
   sdl_open(option("sdl"));
+  double t1 = now(), t2 = t1;
 
   int code = 0;
   if (!load_core(option("core"))) code = 3;
@@ -998,12 +1220,15 @@ int main(void) {
     core.set_input_poll(input_poll);
     core.set_input_state(input_state);
     core.init();
+    t2 = now();
     if (!load_game()) code = 4;
   }
   if (!code) {
     long limit = option("max_frames") ? atol(option("max_frames")) : 0;
     saves_load();
+    double t3 = now();
     speaker_open();
+    fprintf(stderr, "[khung] mở game: thư viện âm thanh %.0f ms, lõi %.0f ms, game %.0f ms, loa %.0f ms\n", (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000, (now() - t3) * 1000);
     if (has_disks_ext && disks.get_num_images) has_disks = true;
     char ready[256];
     send_data('R', ready, snprintf(ready, sizeof ready, "fps=%f\nrate=%f\ndisks=%u\ndisk=%u\nstate=%d", av.timing.fps, av.timing.sample_rate,
@@ -1012,6 +1237,9 @@ int main(void) {
     double next = now(), save_at = next + 10;
     bool paused = false;
     long turns = 0, late = 0;
+    double busy = 0, longest = 0, usual = 0.002;
+    double beat = 0, beat_at = 0, beat_look = 0; /* độ dài nhịp màn; 0 là không khớp được */
+    long locked = 0;
     while (!quitting) {
       Command *c;
       for (;;) {
@@ -1024,30 +1252,53 @@ int main(void) {
         do_command(c, &paused);
       }
       pads_read(paused);
-      if (paused) { sleep_until(now() + 0.008); next = now(); continue; }
+      if (paused) { idle(); next = now(); continue; }
       if (timing_changed) { timing_changed = false; speaker_open(); }
-      double period = 1.0 / (av.timing.fps > 10 && av.timing.fps < 400 ? av.timing.fps : 60);
+      double period = 1.0 / (av.timing.fps > 10 && av.timing.fps < 400 ? av.timing.fps : 60), own = period;
+      if (now() > beat_look) { beat_look = now() + 0.25; if (!screen_beat(&beat_at, &beat)) beat = 0; }
+      bool lock = false;
+      if (beat > 0) {
+        double times = round(period / beat);
+        lock = times >= 1 && fabs(times * beat / period - 1) < 0.012;
+        if (lock) { period = times * beat; locked++; }
+      }
+      beat_ratio = own / period;
+      double began = now();
       for (int i = 0; i < speed && !quitting; i++) {
         last_of_batch = i == speed - 1;
-        if (frame_time.callback) frame_time.callback(speed > 1 ? frame_time.reference : (retro_usec_t)(period * 1e6));
+        if (frame_time.callback) frame_time.callback(speed > 1 ? frame_time.reference : (retro_usec_t)(own * 1e6));
         if (audio_status.callback) { double q = queued(); audio_status.callback(speaker != 0, q > 0.1 ? 100 : (unsigned)(q * 1000), q < 0.01); }
         core.run();
         frames++;
       }
       sound_flush();
+      double spent = now() - began;
+      busy += spent; if (spent > longest) longest = spent;
+      usual += (spent - usual) * 0.05;
       if (now() > save_at) { save_at = now() + 10; saves_write(false); }
       if (limit && frames >= limit) quitting = true;
       if (limit && option("nhanh")) continue;
-      /* Giữ nhịp theo đồng hồ; loa lệch nhịp vài phần nghìn thì nới hay rút nhịp đúng chừng đó, tai và mắt đều không nhận ra. */
-      double pull = speaker ? (queued() - 0.055) * 0.10 : 0;
-      next += period * (1 + (pull > 0.006 ? 0.006 : pull < -0.006 ? -0.006 : pull));
+      next += period;
+      if (lock) {
+        /* Bắt đầu càng trễ trong nhịp thì nút bấm càng mới, nhưng phải còn đủ giờ cho lõi tính và Monika vẽ trước lần màn vẽ kế. Nhích dần, mỗi lượt tối đa 0,4 ms. */
+        double place = beat - usual * 1.5 - 0.008, off;
+        if (place < 0.001) place = 0.001;
+        off = fmod(next - beat_at - place, beat);
+        if (off < 0) off += beat;
+        if (off > beat / 2) off -= beat;
+        next -= off > 0.0004 ? 0.0004 : off < -0.0004 ? -0.0004 : off;
+      }
       if (now() > next + period) late++; /* máy không kịp: hình này ra trễ hơn một nhịp */
       if (next < now() - 0.1) next = now();
-      sleep_until(next);
+      nap(next - now());
       turns++;
     }
     saves_write(true);
-    fprintf(stderr, "[khung] %ld lượt hình, trễ %ld, loa %s\n", turns, late, speaker ? "có" : "không");
+    fprintf(stderr, "[khung] %ld lượt hình, trễ %ld, mỗi lượt tính %.2f ms, lâu nhất %.1f ms, loa %s\n", turns, late, turns ? busy / turns * 1000 : 0, longest * 1000, speaker ? "có" : "không");
+    if (queue_count) fprintf(stderr, "[khung] tiếng: đệm trung bình %.0f ms, thấp nhất %.0f ms, cạn %ld lần\n", queue_sum / queue_count * 1000, queue_low * 1000, dry);
+    if (locked) fprintf(stderr, "[khung] khớp nhịp màn %.2f Hz trong %ld lượt, game gốc %.2f hình mỗi giây\n", beat > 0 ? 1 / beat : 0, locked, av.timing.fps);
+    else if (beat > 0) fprintf(stderr, "[khung] màn %.2f Hz, game %.2f hình mỗi giây: chạy theo đồng hồ riêng\n", 1 / beat, av.timing.fps);
+    if (same_frames) fprintf(stderr, "[khung] %ld hình giống hệt hình trước, không gửi\n", same_frames);
     if (speaker) sdl.CloseAudioDevice(speaker);
 #ifdef _WIN32
     if (has_hw && hw.context_destroy) hw.context_destroy();
@@ -1060,6 +1311,7 @@ int main(void) {
   pthread_cond_signal(&out_wake);
   pthread_mutex_unlock(&out_lock);
   pthread_join(out, NULL);
+  shared_close();
   fprintf(stderr, "[khung] thoát mã %d sau %ld khung hình\n", code, frames);
   fflush(stderr); /* không fflush(NULL): luồng đọc đang giữ stdin */
 #ifdef _WIN32

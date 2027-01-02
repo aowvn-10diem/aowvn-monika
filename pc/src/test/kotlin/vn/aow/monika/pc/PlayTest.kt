@@ -107,17 +107,17 @@ class PlayTest {
         assertEquals(Size(1120f, 720f), at(1120, 720, 160, 1.5f, ScreenFit.STRETCH).size)
     }
 
-    private fun picture(turns: Int = 0): Picture {
+    private fun picture(turns: Int = 0, alpha: Byte = 0): Picture {
         // 2 x 1: trái đỏ, phải xanh dương. BGRA.
-        val image = Image.makeRaster(ImageInfo(2, 1, ColorType.BGRA_8888, ColorAlphaType.OPAQUE), byteArrayOf(0, 0, -1, 0, -1, 0, 0, 0), 8)
+        val image = Image.makeRaster(ImageInfo(2, 1, ColorType.BGRA_8888, ColorAlphaType.OPAQUE), byteArrayOf(0, 0, -1, alpha, -1, 0, 0, alpha), 8)
         return Picture(image, turns, 2f)
     }
 
     @Test fun pixelsAreSharpAndRotationMatchesLibretro() {
-        fun draw(turns: Int, w: Int, h: Int, sharp: Boolean): Bitmap {
+        fun draw(turns: Int, w: Int, h: Int, sharp: Boolean, soft: Enlarger? = null): Bitmap {
             val surface = Surface.makeRasterN32Premul(w, h)
-            val p = picture(turns)
-            drawPicture(surface.canvas, p, fitPicture(Size(w.toFloat(), h.toFloat()), if (turns % 2 == 1) 2 else 1, p.shape, ScreenFit.ORIGINAL), sharp)
+            val p = picture(turns, if (soft == null) 0 else -1)
+            drawPicture(surface.canvas, p, fitPicture(Size(w.toFloat(), h.toFloat()), if (turns % 2 == 1) 2 else 1, p.shape, ScreenFit.ORIGINAL), sharp, soft)
             return Bitmap.makeFromImage(surface.makeImageSnapshot())
         }
         val red = 0xFFFF0000.toInt()
@@ -125,6 +125,12 @@ class PlayTest {
         val sharp = draw(0, 200, 100, sharp = true)
         for (x in listOf(0, 40, 98)) assertEquals("x=$x", red, sharp.getColor(x, 50))
         for (x in listOf(101, 160, 199)) assertEquals("x=$x", blue, sharp.getColor(x, 50))
+        // Máy vẽ bằng CPU đi đường khác nhưng phải ra hình nét như vậy, kể cả khi phóng chưa tới 3 lần.
+        Enlarger().use { soft ->
+            for (w in listOf(200, 5)) draw(0, w, w / 2, sharp = true, soft).let { assertEquals("rộng $w", red to blue, it.getColor(1, w / 4) to it.getColor(w - 2, w / 4)) }
+            assertEquals(blue, draw(1, 100, 200, sharp = true, soft).getColor(50, 20))
+        }
+        assertEquals(listOf(true, true, false), listOf("GraphicsApi: SOFTWARE_FAST", "Video card: Microsoft Basic Render Driver", "Video card: Intel(R) UHD Graphics 620").map(::isSlow))
         val smooth = draw(0, 200, 100, sharp = false).getColor(90, 50)
         assertTrue("làm mịn thì hai màu hòa vào nhau", smooth != red && smooth != blue)
         // Xoay 90° ngược chiều kim đồng hồ: bên phải của hình lên trên.
@@ -280,6 +286,66 @@ class PlayTest {
         control.tapKey(Key.F2); control.press(Key.Enter); key(PhoneKey.FIRE, true)
         assertFalse("game Java không có ô lưu", log.readLines().any { it == "s " })
         scene(control) { shot("choi-java"); control.open(PlayControl.Sheet.MAIN); repeat(6) { settle() }; shot("menu-java") }
+    }
+
+    /** Bên ghi đóng giả khung.c; vùng nhớ chung ngoài Windows là một tệp, trên Windows thì kiem-khung-choi.py thử bằng game thật. */
+    @Test fun newestPictureComesThroughSharedMemory() {
+        org.junit.Assume.assumeFalse(System.getProperty("os.name").startsWith("Windows"))
+        val slot = 4096
+        val file = tmp.newFile().apply { writeBytes(ByteArray(64 + 3 * slot)) }
+        java.io.RandomAccessFile(file, "rw").use { raw ->
+            val b = raw.channel.map(java.nio.channels.FileChannel.MapMode.READ_WRITE, 0, file.length()).order(ByteOrder.LITTLE_ENDIAN)
+            var back = 0
+            b.putInt(0, 1)
+            fun write(color: Int) {
+                val at = 64 + back * slot
+                b.putShort(at, 4).putShort(at + 2, 2).put(at + 4, 1).putFloat(at + 8, 2f)
+                repeat(8) { b.putInt(at + 64 + 4 * it, color) }
+                b.getInt(0).let { old -> b.putInt(0, back or 4); back = old and 3 }
+            }
+            SharedFrames("${file.path}\n${file.length()}\n$slot").use { shared ->
+                fun color() = shared.take()?.let { Bitmap.makeFromImage(it.image).getColor(1, 1) }
+                assertNull("chưa ghi gì", color())
+                write(0xFF112233.toInt()); assertEquals(0xFF112233.toInt(), color())
+                assertNull("đọc rồi", color())
+                for (c in 1..5) write(0xFF000000.toInt() + c)
+                assertEquals("bỏ hình cũ", 0xFF000005.toInt(), color())
+                for (c in 6..9) { write(0xFF000000.toInt() + c); assertEquals(0xFF000000.toInt() + c, color()) }
+                // Hình đã lấy ra phải là bản riêng: màn hình còn vẽ nó sau khi ô bị ghi đè hoặc vùng nhớ đã đóng (Windows thì Monika treo luôn).
+                write(0xFF445566.toInt())
+                val kept = shared.take()!!.image
+                for (i in 64 until b.capacity()) b.put(i, 0)
+                assertEquals("hình trỏ thẳng vào vùng nhớ chung", 0xFF445566.toInt(), Bitmap.makeFromImage(kept).getColor(1, 1))
+            }
+            assertTrue("vùng nhỏ hơn đã hẹn", runCatching { SharedFrames("${file.path}\n${file.length()}\n${2 * slot}") }.isFailure)
+        }
+    }
+
+    @Test fun fallsBackToThePipeWhenSharedMemoryIsRefused() {
+        val s = start()
+        s.cheats("VÙNG NHỚ HỎNG"); sent("h ")
+        s.cheats("còn sống"); sent("c còn sống")
+    }
+
+    @Test fun windowShadowFadesOutBeforeTheEdge() {
+        for (active in listOf(true, false)) for (density in listOf(1f, 1.5f, 2f)) {
+            val margin = (14 * density).toInt()
+            val patch = Bitmap.makeFromImage(shadowPatch(14 * density, margin, density, active))
+            fun alpha(x: Int, y: Int) = patch.getColor(x, y) ushr 24
+            val middle = patch.width / 2
+            val down = (0..margin).map { alpha(middle, patch.height - 1 - it) }
+            assertEquals("càng xa cửa sổ càng nhạt", down.sorted(), down)
+            assertTrue("hết bóng ở mép: $down", down.first() <= 3 && down.last() > 20)
+            assertTrue("bóng đổ xuống dưới", alpha(middle, margin / 2) < alpha(middle, patch.height - 1 - margin / 2))
+        }
+    }
+
+    /** waitForScreen sửa thẳng hai ô này; nâng bản Compose mà chúng đổi tên thì phải biết ngay. */
+    @Test fun skikoStillHasTheVsyncSwitch() {
+        val settings = org.jetbrains.skiko.SkiaLayer::class.java.getDeclaredField("properties").type
+        assertEquals(Boolean::class.javaPrimitiveType, settings.getDeclaredField("isVsyncEnabled").type)
+        assertFalse("không có cửa sổ thì thôi, không hỏng", waitForScreen(java.awt.Panel(), true))
+        if (!System.getProperty("os.name").startsWith("Windows")) assertTrue("không hỏi được thì coi như có card", Windows.hasGraphicsCard())
     }
 
     @Test fun crashOfTheCoreOnlyEndsTheGame() {

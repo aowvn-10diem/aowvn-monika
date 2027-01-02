@@ -22,12 +22,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,14 +52,18 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.FilterMipmap
 import org.jetbrains.skia.FilterMode
 import org.jetbrains.skia.FilterTileMode
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.ImageInfo
 import org.jetbrains.skia.MipmapMode
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.RuntimeEffect
 import org.jetbrains.skia.RuntimeShaderBuilder
 import org.jetbrains.skia.SamplingMode
+import org.jetbrains.skia.Surface
 
 /**
  * Màn chơi nằm ngay trong cửa sổ Monika: thanh nhỏ phía trên, hình game ở giữa, menu trượt lên từ dưới như bản Android.
@@ -114,9 +120,15 @@ private val BAR = TITLE_BAR
 private const val BAR_STAYS = 2_500L
 private val STAGE = Color(0xFF0B0A0C)
 
+/** Máy không có card đồ họa dùng được, Windows vẽ bằng CPU. */
+val LocalSlowGraphics = staticCompositionLocalOf { false }
+
 @Composable
 private fun Stage(control: PlayControl) {
     val session = control.session
+    val slow = LocalSlowGraphics.current
+    val soft = remember(slow) { if (slow) Enlarger() else null }
+    DisposableEffect(soft) { onDispose { soft?.close() } }
     Box(
         Modifier.fillMaxSize().clipToBounds().pointerInput(control) {
             awaitPointerEventScope {
@@ -130,11 +142,11 @@ private fun Stage(control: PlayControl) {
     ) {
         Canvas(Modifier.fillMaxSize()) {
             session.frame // có hình mới thì vẽ lại đúng phần này
-            session.withPicture { picture ->
+            session.drawPicture { picture ->
                 val turned = picture.turns % 2 == 1
                 val at = fitPicture(size, if (turned) picture.image.width else picture.image.height, picture.shape, control.fit)
                 control.shown = at
-                drawIntoCanvas { drawPicture(it.nativeCanvas, picture, at, control.sharp) }
+                drawIntoCanvas { drawPicture(it.nativeCanvas, picture, at, control.sharp, soft) }
             }
         }
     }
@@ -156,9 +168,29 @@ private val SHARP = RuntimeEffect.makeForShader(
     }
     """.trimIndent(),
 )
+private val NEAREST = FilterMipmap(FilterMode.NEAREST, MipmapMode.NONE)
 private val SMOOTH = FilterMipmap(FilterMode.LINEAR, MipmapMode.NONE)
 
-internal fun drawPicture(canvas: org.jetbrains.skia.Canvas, picture: Picture, at: Rect, sharp: Boolean) {
+/**
+ * Hình nét cho máy không có card đồ họa: ở đó [SHARP] phải tính bằng CPU cho từng điểm của cửa sổ, chậm hơn cả nhịp của game.
+ * Phóng chẵn số lần kiểu điểm gần nhất rồi mới giãn nốt phần lẻ: nhìn gần như nhau mà nhẹ hơn nhiều lần.
+ */
+internal class Enlarger : AutoCloseable {
+    private var surface: Surface? = null
+
+    fun <T> use(image: Image, times: Int, block: (Image) -> T): T {
+        if (times < 2) return block(image)
+        val (w, h) = image.width * times to image.height * times
+        val to = surface?.takeIf { it.width == w && it.height == h } ?: Surface.makeRaster(ImageInfo(w, h, image.colorType, ColorAlphaType.OPAQUE)).also { surface?.close(); surface = it }
+        to.canvas.drawImageRect(image, org.jetbrains.skia.Rect.makeWH(image.width.toFloat(), image.height.toFloat()), org.jetbrains.skia.Rect.makeWH(w.toFloat(), h.toFloat()), NEAREST, null, true)
+        return to.makeImageSnapshot().use(block)
+    }
+
+    override fun close() { surface?.close(); surface = null }
+}
+
+/** [soft] khác null là máy vẽ bằng CPU. */
+internal fun drawPicture(canvas: org.jetbrains.skia.Canvas, picture: Picture, at: Rect, sharp: Boolean, soft: Enlarger? = null) {
     val image = picture.image
     val (w, h) = if (picture.turns % 2 == 1) at.height to at.width else at.width to at.height
     val x = w / image.width
@@ -169,7 +201,9 @@ internal fun drawPicture(canvas: org.jetbrains.skia.Canvas, picture: Picture, at
     canvas.translate(-w / 2, -h / 2)
     val area = org.jetbrains.skia.Rect.makeWH(w, h)
     Paint().use { paint ->
-        if (sharp && x >= 1 && y >= 1) {
+        // Từ 3 lần trở lên, ô to ô nhỏ chỉ lệch nhau một phần ba là cùng: phóng thẳng một bước cho nhẹ.
+        if (sharp && soft != null) soft.use(image, minOf(x, y).toInt().takeIf { it < 3 } ?: 1) { canvas.drawImageRect(it, org.jetbrains.skia.Rect.makeWH(it.width.toFloat(), it.height.toFloat()), area, if (minOf(x, y) >= 3) NEAREST else SMOOTH, paint, true) }
+        else if (sharp && x >= 1 && y >= 1) {
             RuntimeShaderBuilder(SHARP).use { build ->
                 build.uniform("times", x, y)
                 image.makeShader(FilterTileMode.CLAMP, FilterTileMode.CLAMP, SamplingMode.LINEAR).use { source ->
@@ -221,11 +255,11 @@ private fun BoxScope.Messages(control: PlayControl) {
     val session = control.session
     val middle = when {
         control.leaving -> "Đang lưu và thoát"
-        !session.started || session.frame == 0 -> "Đang mở ${session.game.title}"
+        !session.started || !session.shown -> "Đang mở ${session.game.title}"
         !control.focused && control.sheet == null -> "Đang tạm dừng, bấm vào đây để chơi tiếp"
         else -> null
     }
-    if (middle != null) Box(Modifier.matchParentSize().padding(top = BAR).background(Color(if (session.frame == 0) 0x00000000 else 0x80000000)), contentAlignment = Alignment.Center) { Pill(middle) }
+    if (middle != null) Box(Modifier.matchParentSize().padding(top = BAR).background(Color(if (!session.shown) 0x00000000 else 0x80000000)), contentAlignment = Alignment.Center) { Pill(middle) }
     var shown by remember { mutableStateOf<String?>(null) }
     val notice = session.notice
     LaunchedEffect(notice) { if (notice != null) { shown = notice.second; delay(2_200); shown = null } }
