@@ -311,6 +311,11 @@ class PlayTest {
                 for (c in 1..5) write(0xFF000000.toInt() + c)
                 assertEquals("bỏ hình cũ", 0xFF000005.toInt(), color())
                 for (c in 6..9) { write(0xFF000000.toInt() + c); assertEquals(0xFF000000.toInt() + c, color()) }
+                // Hình đã lấy ra phải là bản riêng: màn hình còn vẽ nó sau khi ô bị ghi đè hoặc vùng nhớ đã đóng (Windows thì Monika treo luôn).
+                write(0xFF445566.toInt())
+                val kept = shared.take()!!.image
+                for (i in 64 until b.capacity()) b.put(i, 0)
+                assertEquals("hình trỏ thẳng vào vùng nhớ chung", 0xFF445566.toInt(), Bitmap.makeFromImage(kept).getColor(1, 1))
             }
             assertTrue("vùng nhỏ hơn đã hẹn", runCatching { SharedFrames("${file.path}\n${file.length()}\n${2 * slot}") }.isFailure)
         }

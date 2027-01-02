@@ -5,6 +5,7 @@ import com.sun.jna.Native
 import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
 import com.sun.jna.WString
+import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.Image
@@ -58,8 +59,15 @@ internal class SharedFrames(told: String) : AutoCloseable {
         val at = HEAD + mine * slot
         val head = FrameHead(buffer, at)
         if (head.size == 0 || HEAD + head.size > slot) return null
-        // Chép một lần thẳng sang bộ nhớ của Skia, không qua mảng của Java: 60 hình mỗi giây mà không sinh rác.
-        val image = Pixmap.make(head.info, Pointer.nativeValue(view) + at + HEAD, head.width * head.bytes).use { Image.makeFromPixmap(it) }
+        // Chép một lần thẳng sang bộ nhớ của Skia, không qua mảng của Java: 60 hình mỗi giây mà không sinh rác. Phải chép: Image.makeFromPixmap chỉ
+        // trỏ vào vùng nhớ chung, mà màn hình còn vẽ hình này sau khi ô bị ghi đè, hoặc sau khi vùng nhớ đã đóng.
+        val image = Bitmap().use { own ->
+            check(own.allocPixels(head.info))
+            val copied = Pixmap.make(head.info, Pointer.nativeValue(view) + at + HEAD, head.width * head.bytes).use { from -> checkNotNull(own.peekPixels()).use(from::readPixels) }
+            check(copied)
+            own.setImmutable() // đã là bản riêng nên makeFromBitmap khỏi chép thêm lần nữa
+            Image.makeFromBitmap(own)
+        }
         return Picture(image, head.turns, head.aspect, head.stamp)
     }
 
