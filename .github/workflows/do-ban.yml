@@ -8,7 +8,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix: {viec: ['--kieu "Game Java" --vong 3', '--kieu "Mở game" --vong 2 --game "java;gba"', '--kieu "Mở app,GBA 240x160" --vong 2']}
+      matrix: {viec: ['--kieu "Game Java" --vong 2']}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false, ref: claude/pc-nano-j2me-1798897737}
