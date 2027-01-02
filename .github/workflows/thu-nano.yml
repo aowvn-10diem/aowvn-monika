@@ -1,5 +1,5 @@
 name: Thử nano_j2me (máy ảo riêng)
-on: {push: {branches: [claude/toi-uu-pc-8qoc7l], paths: ['.github/workflows/thu-nano.yml', 'pc/thu-nano/**']}}
+on: {push: {branches: [claude/toi-uu-pc-8qoc7l], paths: ['.github/workflows/thu-nano.yml']}}
 permissions: {}
 env: {PYTHONUTF8: '1'}
 jobs:
