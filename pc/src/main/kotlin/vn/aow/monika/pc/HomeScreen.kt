@@ -27,17 +27,13 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +56,7 @@ class HomeActions(
     /** Mở Thư viện, vào thẳng trang của game nếu có. */
     val openLibrary: (PcGame?) -> Unit,
     val play: (PcGame) -> Unit,
+    val pickFolder: () -> Unit = {},
 )
 
 class HomeUi(
@@ -74,7 +71,12 @@ class HomeUi(
     val labels: List<String>,
     val channels: List<PcChannel>,
     val playing: Boolean = false,
+    /** Chưa chọn thư mục game nào: mời chọn ngay ở đầu trang. */
+    val newcomer: Boolean = false,
 )
+
+/** Mục lấy từ máy của người chơi, không cần mạng. */
+private val OWN = setOf("continue", "unplayed")
 
 /** Mục chưa có trên PC (điểm danh, thông báo, ủng hộ) bị bỏ qua, như app Android bỏ qua loại mục chưa biết. */
 @Composable
@@ -84,10 +86,17 @@ fun HomeScreen(ui: HomeUi, actions: HomeActions) {
     val shelves = ui.sections.filter { it.type == "shelf" && it.label.isNotBlank() }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(top = 24.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
+            if (ui.newcomer) item(key = "newcomer") {
+                Notice("fluent3d_video_game", "Chơi game có sẵn trong máy", "Chọn thư mục chứa game, Monika tự nhận ra từng hệ máy. Game vẫn nằm nguyên chỗ cũ.", "Chọn thư mục", actions.pickFolder)
+            }
+            // Không có bài viết để xem thì game của người chơi lên đầu, lời báo mất mạng xuống dưới.
+            val noPosts = !ui.feedOn || latest.failed || latest.posts?.isEmpty() == true
+            val (own, rest) = ui.sections.partition { noPosts && it.type in OWN }
+            own.forEach { section -> section(section, ui, latest, shelves, actions) }
             if (!ui.feedOn) item(key = "feed-off") {
                 Notice("fluent3d_newspaper", "Xem game Việt hóa mới từ aow.vn", "Monika tải danh sách bài và ảnh từ aow.vn. Tắt lại được trong Cài đặt.", "Bật bài viết", actions.turnOnFeed)
             }
-            ui.sections.forEach { section -> section(section, ui, latest, shelves, actions) }
+            rest.forEach { section -> section(section, ui, latest, shelves, actions) }
         }
         MonikaScrollbar(rememberScrollbarAdapter(state))
     }
@@ -223,8 +232,8 @@ private fun Shelf(title: String, action: String, onAction: () -> Unit, content: 
                 Text(action, style = Monika.type.bodyStrong, color = c.textSecondary, maxLines = 1)
             }
             if (state.canScrollForward || state.canScrollBackward) {
-                Arrow("Cuộn sang trái", 180f, state.canScrollBackward) { turn(-1) }
-                Arrow("Cuộn sang phải", 0f, state.canScrollForward) { turn(1) }
+                ArrowButton("Cuộn sang trái", 180f, state.canScrollBackward) { turn(-1) }
+                ArrowButton("Cuộn sang phải", 0f, state.canScrollForward) { turn(1) }
             }
         }
         // Thẻ có viền trống 6 dp để hiện nền khi rê chuột, nên lề ngoài bớt đi chừng đó cho thẳng hàng với tiêu đề.
@@ -233,15 +242,6 @@ private fun Shelf(title: String, action: String, onAction: () -> Unit, content: 
 }
 
 private val CARD_PAD = 6.dp
-
-@Composable
-private fun Arrow(label: String, angle: Float, enabled: Boolean, onClick: () -> Unit) {
-    val c = Monika.colors
-    Box(
-        Modifier.focusProperties { canFocus = false }.size(32.dp).background(c.chip, Radius.pill).tap(Radius.pill, label = label, enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(picture("icon/ic_fluent_chevron_right_24_regular.xml"), label, Modifier.size(18.dp).rotate(angle), tint = if (enabled) c.chipText else c.textSecondary.copy(alpha = 0.4f)) }
-}
 
 /** @param posts null là đang tải: giữ chỗ đúng chiều cao để các kệ dưới chưa bị tính là sắp hiện. */
 @Composable
@@ -295,10 +295,7 @@ private fun Tile(post: Post, width: Dp, onClick: () -> Unit) {
 
 @Composable
 private fun GameCover(game: PcGame, onClick: () -> Unit) = CardFrame(156.dp, 0.8f, game.title, game.system.name, 2, onClick) {
-    Box(Modifier.fillMaxSize().background(systemGradient(game.system.id)), contentAlignment = Alignment.Center) {
-        Emoji("fluent3d_video_game", 72.dp)
-        RemoteImage(LocalCovers.current?.get(game), Modifier.fillMaxSize())
-    }
+    SystemArt(game, Modifier.fillMaxSize())
 }
 
 @Composable
@@ -310,10 +307,7 @@ private fun ContinueCard(title: String, game: PcGame, enabled: Boolean, onPlay: 
             Modifier.fillMaxWidth().background(c.surface, Radius.medium).border(1.dp, c.track, Radius.medium).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Box(Modifier.size(64.dp).clip(Radius.thumb).background(systemGradient(game.system.id)), contentAlignment = Alignment.Center) {
-                Emoji("fluent3d_video_game", 40.dp)
-                RemoteImage(LocalCovers.current?.get(game), Modifier.fillMaxSize())
-            }
+            SystemArt(game, Modifier.size(64.dp), small = true)
             Column(Modifier.weight(1f)) {
                 Text(game.title, style = Monika.type.cardTitle, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(game.system.name, style = Monika.type.caption, color = c.textSecondary, maxLines = 1)

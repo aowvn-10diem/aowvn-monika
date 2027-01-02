@@ -1,6 +1,7 @@
 package vn.aow.monika.runner
 
 import vn.aow.monika.config.CoreOptionText
+import java.text.Normalizer
 
 /**
  * Bảng dịch tên và giá trị tùy chọn của các lõi giả lập, tra theo *khoá* (không theo tên tiếng Anh, vì tên đổi
@@ -10,6 +11,8 @@ import vn.aow.monika.config.CoreOptionText
  * - Config luôn thắng: `coreOptionText.labels` nhận tên gốc hoặc khoá; `coreOptionText.values` nhận giá trị gốc,
  *   hoặc "khoá=giá trị" khi cùng một giá trị mang nghĩa khác nhau ở hai tùy chọn.
  * - Khoá hay giá trị không có trong bảng → giữ nguyên chữ của lõi, không đoán nghĩa.
+ *
+ * Bản PC (pc/) dùng thẳng tệp này, nên ở đây không được gọi tới Android.
  *
  * Mỗi dòng của bảng: `khoá | tên tiếng Việt | giá trị=chữ hiện; giá trị=chữ hiện`. Dấu `#` trong khoá là một con số
  * (đưa vào tên ở chỗ `#`); giá trị `*` là mọi con số còn lại, vd. `*=*%` hiện 50 thành "50%".
@@ -55,11 +58,17 @@ object CoreOptionVi {
     }
 
     /** Xếp theo bảng chữ cái tiếng Việt (Đ sau D), số theo độ lớn ("thứ 2" trước "thứ 10"). */
-    fun sorted(options: List<CoreOption>): List<CoreOption> {
-        val vi = java.text.Collator.getInstance(java.util.Locale.forLanguageTag("vi"))
-        val run = Regex("""\d+""")
-        return options.sortedWith(compareBy(vi) { o -> run.replace(o.label) { it.value.padStart(4, '0') } })
+    fun <T> sorted(options: List<T>, label: (T) -> String): List<T> = options.sortedWith(compareBy({ sortKey(label(it)) }, { label(it) }))
+
+    /** Không dùng Collator của Java: bản PC dịch thẳng ra .exe không mang theo bảng chữ tiếng Việt của nó. Dấu thanh không tính khi xếp. */
+    private fun sortKey(text: String): String {
+        val bare = Normalizer.normalize(Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD).replace(TONES, ""), Normalizer.Form.NFC)
+        return DIGITS.replace(bare) { it.value.padStart(4, '0') }.map { c -> ALPHABET.indexOf(c).let { i -> if (i < 0) c else 'a' + i } }.joinToString("")
     }
+
+    private const val ALPHABET = "aăâbcdđeêfghijklmnoôơpqrstuưvwxyz"
+    private val TONES = Regex("[\u0300\u0301\u0303\u0309\u0323]")
+    private val DIGITS = Regex("""\d+""")
 
     /** Giá trị hay gặp ở nhiều lõi mà config chưa có. */
     private val COMMON: Map<String, String> = buildMap {
@@ -162,6 +171,7 @@ private val MELONDS = """
     melonds_mic_input_active | Cách bật micro | hold=Giữ nút; toggle=Bấm để bật, tắt; always=Luôn bật
     melonds_audio_bitdepth | Độ sâu âm thanh | 10bit=10 bit; 16bit=16 bit
     melonds_audio_interpolation | Nội suy âm thanh | cosine=Cosin; cubic=Bậc ba; gaussian=Gauss
+    melonds_jit_enable | Bật JIT – tăng tốc (mở lại game)
     melonds_jit_block_size | JIT: Cỡ khối
     melonds_jit_branch_optimisations | JIT: Tối ưu rẽ nhánh
     melonds_jit_literal_optimisations | JIT: Tối ưu hằng số
@@ -199,6 +209,8 @@ private val MELONDS = """
     melonds_screen_gap | Khoảng cách giữa 2 màn hình | *=* px
     melonds_secondary_screen_scale | Cỡ màn hình phụ | *=*%
     melonds_secondary_screen_filtering | Lọc màn hình phụ
+    melonds_number_of_screen_layouts | Số bố cục màn hình đang dùng
+    melonds_threaded_renderer | Vẽ 3D đa luồng (mượt hơn)
     melonds_screen_layout# | Bố cục màn hình # | top-bottom=Trên / Dưới; bottom-top=Dưới / Trên; left-right=Trái / Phải; right-left=Phải / Trái; top=Chỉ màn trên; bottom=Chỉ màn dưới; largescreen-top=Màn trên lớn; largescreen-bottom=Màn dưới lớn; flipped-largescreen-top=Màn trên lớn, đảo bên; flipped-largescreen-bottom=Màn dưới lớn, đảo bên; hybrid-top=Lai (màn trên lớn); hybrid-bottom=Lai (màn dưới lớn); flipped-hybrid-top=Lai đảo bên (trên lớn); flipped-hybrid-bottom=Lai đảo bên (dưới lớn); rotate-left=Xoay trái; rotate-right=Xoay phải; rotate-180=Lộn ngược
     melonds_console_mode | Loại máy (DS / DSi) | ds=DS; dsi=DSi (thử nghiệm)
     melonds_sysfile_mode | Nguồn BIOS/Firmware của máy | native=Tệp của máy thật; builtin=Có sẵn trong lõi

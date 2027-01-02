@@ -35,6 +35,9 @@ val maChung = tasks.register<Sync>("maChung") {
             "vn/aow/monika/ui/ghep/GhepText.kt",
             "vn/aow/monika/ui/ghep/RomRegion.kt",
             "vn/aow/monika/config/HomeConfig.kt",
+            // Tên tiếng Việt của tùy chọn giả lập.
+            "vn/aow/monika/config/CoreOptionText.kt",
+            "vn/aow/monika/runner/CoreOptionVi.kt",
             // Ảnh bìa game.
             "vn/aow/monika/config/BoxArtConfig.kt",
             "vn/aow/monika/library/BoxArts.kt",

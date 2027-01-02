@@ -3,6 +3,7 @@ package vn.aow.monika.pc
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import vn.aow.monika.config.BoxArtConfig
+import vn.aow.monika.config.CoreOptionText
 import vn.aow.monika.config.HomeConfig
 import vn.aow.monika.config.J2meScreenConfig
 import vn.aow.monika.config.SaveTransferConfig
@@ -48,6 +49,7 @@ data class PcConfig(
     val official: OfficialConfig = OfficialConfig(),
     val saveTransfer: SaveTransferConfig = SaveTransferConfig(),
     val j2meScreen: J2meScreenConfig = J2meScreenConfig(),
+    val coreOptionText: CoreOptionText = CoreOptionText(),
 )
 
 object PcCatalog {

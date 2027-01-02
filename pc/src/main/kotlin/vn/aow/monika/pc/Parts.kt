@@ -10,21 +10,26 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.v2.ScrollbarAdapter
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -49,6 +54,38 @@ fun SoftButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     }
 }
 
+/** Nút tròn chỉ có hình, cùng bề cao với [SoftButton]. */
+@Composable
+fun RoundButton(icon: String, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val c = Monika.colors
+    Box(Modifier.size(40.dp).background(c.chip, Radius.pill).tap(Radius.pill, label = label, enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(picture("icon/ic_fluent_${icon}_24_regular.xml"), label, Modifier.size(20.dp), tint = if (enabled) c.chipText else c.textSecondary.copy(alpha = 0.4f))
+    }
+}
+
+/** Mũi tên cuộn ngang cho chuột; phím và tay cầm đi thẳng vào từng ô nên bỏ qua nút này. */
+@Composable
+internal fun ArrowButton(label: String, angle: Float, enabled: Boolean, onClick: () -> Unit) {
+    val c = Monika.colors
+    Box(
+        Modifier.focusProperties { canFocus = false }.size(32.dp).background(c.chip, Radius.pill).tap(Radius.pill, label = label, enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(picture("icon/ic_fluent_chevron_right_24_regular.xml"), label, Modifier.size(18.dp).rotate(angle), tint = if (enabled) c.chipText else c.textSecondary.copy(alpha = 0.4f)) }
+}
+
+/** Mũi tên và tên trang để quay về, nằm trên cùng như các app khác. */
+@Composable
+internal fun BackButton(to: String, onClick: () -> Unit) {
+    val c = Monika.colors
+    Row(
+        Modifier.background(c.chip, Radius.pill).tap(Radius.pill, label = "Về $to", onClick = onClick).padding(start = 12.dp, end = 18.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(picture("icon/ic_fluent_arrow_left_24_regular.xml"), null, Modifier.size(20.dp), tint = c.chipText)
+        Text(to, style = Monika.type.bodyStrong, color = c.chipText, maxLines = 1)
+    }
+}
+
 /** Nút chọn một trong vài mục. */
 @Composable
 fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
@@ -69,9 +106,9 @@ fun MonikaCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.(
     )
 }
 
-/** Trang cuộn dọc có tiêu đề. Nội dung không giãn quá rộng để dòng chữ còn dễ đọc. */
+/** Trang cuộn dọc có tiêu đề; [title] null là trang tự vẽ tiêu đề. Nội dung không giãn quá rộng để dòng chữ còn dễ đọc. */
 @Composable
-fun ScrollPage(title: String, content: @Composable ColumnScope.() -> Unit) {
+fun ScrollPage(title: String?, content: @Composable ColumnScope.() -> Unit) {
     val scroll = rememberScrollState()
     val shell = LocalShell.current
     val scope = rememberCoroutineScope()
@@ -86,7 +123,7 @@ fun ScrollPage(title: String, content: @Composable ColumnScope.() -> Unit) {
             Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 28.dp, vertical = 24.dp).widthIn(max = 760.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(title, style = Monika.type.pageTitle, color = Monika.colors.text)
+            if (title != null) Text(title, style = Monika.type.pageTitle, color = Monika.colors.text)
             content()
         }
         MonikaScrollbar(rememberScrollbarAdapter(scroll))

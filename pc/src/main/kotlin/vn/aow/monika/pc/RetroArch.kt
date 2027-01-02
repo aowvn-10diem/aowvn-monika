@@ -63,7 +63,7 @@ class RetroArch(
         val rom = runCatching { romFile(game) }.getOrElse { return Result.Failed("Không giải nén được game: ${it.message}") }
         if (game.system.isJava) java.problem(rom)?.let { return Result.Failed(it) }
         missingDiscFiles(rom)?.let { return Result.Failed(it) }
-        if (game.system.core == NdsContent.CORE) NdsContent.inspect(rom)?.let { return Result.Failed(it.message) }
+        if (game.system.core == NdsContent.CORE) NdsContent.inspect(rom)?.let { return Result.Failed(forPc(it.message)) }
 
         // Không ghi được sổ save thì dừng, không mở game rồi ghi đè save của game khác.
         val noSaves = { e: Throwable -> Result.Failed("Không chuẩn bị được chỗ lưu save: ${e.message}") }
@@ -79,6 +79,10 @@ class RetroArch(
         }.getOrElse { return Result.Failed("Không mở được RetroArch: ${it.message}") }
         return if (code == 0) Result.Played else Result.Failed(failure(game, code, out))
     }
+
+    /** Lời báo dùng chung với Android: máy tính không có nút Quay lại của điện thoại, và game nằm trong thư mục chứ không "nhập" vào app. */
+    internal fun forPc(message: String): String = message.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("Bấm Quay lại") }
+        .joinToString("\n").replace("nhập lại game rồi mở lại", "chép lại tệp game rồi bấm Chơi")
 
     /** RetroArch tự thoát với mã 1 khi không nạp được game hay không mở được đồ họa; mã khác là hỏng giữa chừng. */
     internal fun failure(game: PcGame, code: Int, log: File): String =

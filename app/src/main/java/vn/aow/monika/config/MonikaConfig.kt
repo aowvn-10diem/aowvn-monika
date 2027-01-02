@@ -228,12 +228,6 @@ data class SecurityConfig(
 }
 
 @Serializable
-data class CoreOptionText(
-    val labels: Map<String, String> = emptyMap(),
-    val values: Map<String, String> = emptyMap(),
-)
-
-@Serializable
 data class AdBlockConfig(
     val enabled: Boolean = true,
     /** Bộ lọc: tên miền / hosts / ||domain^ và luật Adblock Plus (đường dẫn, tùy chọn, ẩn phần tử). */

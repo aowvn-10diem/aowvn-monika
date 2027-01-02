@@ -1,6 +1,6 @@
 package vn.aow.monika.pc
 
-import vn.aow.monika.library.GameMeta
+import vn.aow.monika.runner.CoreOptionVi
 import java.io.File
 import java.util.zip.ZipFile
 
@@ -30,7 +30,7 @@ object GameScanner {
             .distinctBy { it.absolutePath }
             .mapNotNull { gameOf(it, systems) }
             .toList().let { games -> discsOf(games).let { discs -> games.filterNot { (it.system.id to it.file.absoluteFile) in discs } } }
-            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+            .let(::tellApart).let { all -> CoreOptionVi.sorted(all) { it.title } }
 
     /** Đĩa đã nằm trong `.m3u` của cùng máy thì không hiện riêng: người chơi mở `.m3u` để đổi đĩa giữa chừng. */
     private fun discsOf(games: List<PcGame>): Set<Pair<String, File>> = games.filter { it.file.extension.equals("m3u", ignoreCase = true) }
@@ -64,5 +64,25 @@ object GameScanner {
         return PcGame(title(file.nameWithoutExtension), system, file, entry)
     }
 
-    private fun title(name: String): String = GameMeta.cleanTitle(name.replace('_', ' '))
+    /**
+     * "1234 - Zelda_Phantom Hourglass (USA) [!]" thành "Zelda Phantom Hourglass": bỏ số thứ tự, chú thích trong ngoặc và chữ "Việt hóa".
+     * Giữ số đĩa và phần sau dấu gạch, vì đó là tên: "Pokemon - HeartGold".
+     */
+    internal fun title(name: String): String {
+        val plain = name.replace('_', ' ').replace(NUMBER, "").replace(NOTE) { if (DISC.containsMatchIn(it.value)) it.value else " " }
+        return plain.split(" - ").map { it.replace(VIET_HOA, " ").replace(SPACES, " ").trim() to VIET_HOA.containsMatchIn(it) }
+            .filterIndexed { i, (text, translated) -> text.isNotEmpty() && (i == 0 || !translated) }.joinToString(" - ") { it.first }.ifBlank { name }
+    }
+
+    /** Hai tệp khác nhau mà rút gọn ra cùng tên (bản Mỹ, bản Nhật): hiện cả tên tệp để phân biệt. */
+    private fun tellApart(games: List<PcGame>): List<PcGame> {
+        val twice = games.groupingBy { it.title.lowercase() to it.system.id }.eachCount().filterValues { it > 1 }.keys
+        return games.map { if (it.title.lowercase() to it.system.id in twice) it.copy(title = it.file.nameWithoutExtension.replace('_', ' ')) else it }
+    }
+
+    private val NUMBER = Regex("""^\s*\d{3,5}\s*[-–]\s*""")
+    private val NOTE = Regex("""\s*(\[[^\]]*]|\([^)]*\))""")
+    private val DISC = Regex("""(?i)(disc|disk|cd|đĩa)\s*\d""")
+    private val VIET_HOA = Regex("""(?i)(bản\s+)?việt\s*(hóa|hoá)""")
+    private val SPACES = Regex("""\s+""")
 }
