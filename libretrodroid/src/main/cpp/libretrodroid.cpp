@@ -42,6 +42,7 @@
 #include "renderers/es2/imagerendereres2.h"
 #include "renderers/es3/imagerendereres3.h"
 #include "utils/utils.h"
+#include "romshare.h"
 #include "utils/rect.h"
 #include "errorcodes.h"
 #include "vfs/vfs.h"
@@ -410,6 +411,8 @@ void LibretroDroid::loadGameFromPath(const std::string& gamePath, const std::fun
     }
 
     currentGamePath = gamePath; // Aow Monika: RetroAchievements cần đường dẫn để băm game
+    romShared = !system_info.need_fullpath;
+    shareRom();
     if (progress) progress("core-after-load");
     afterGameLoad();
 }
@@ -515,6 +518,7 @@ void LibretroDroid::destroy() {
     achievements = nullptr;
     achievementsConfig.reset();
     currentGamePath.clear();
+    romShared = false;
 
     // Aow Monika: destroy() có thể tới sau khi lõi đã lỗi/đã gỡ — không được gọi vào con trỏ rỗng.
     if (core) {
@@ -616,12 +620,8 @@ void LibretroDroid::step() {
 
     applyTimingUpdates();
 
-    if (video && !video->rendersInVideoCallback()) {
-        video->renderFrame();
-    } else if (video && hasSkippedFrame) {
-        // Aow Monika: hình mới nằm ở khung bị bỏ, còn khung cuối lõi báo "giống khung trước": vẫn phải đưa hình đó lên màn.
-        video->renderFrame();
-    }
+    // Aow Monika: hasSkippedFrame = hình mới nằm ở khung bị bỏ, còn khung cuối lõi báo "giống khung trước": vẫn phải đưa hình đó lên màn.
+    if (video && (!video->rendersInVideoCallback() || hasSkippedFrame)) video->renderFrame();
     hasSkippedFrame = false;
 
     // Aow Monika: đo trước khi chờ nhịp, để biết lõi cần bao lâu cho một lượt.
@@ -815,6 +815,17 @@ void LibretroDroid::reset() {
     }
 
     core->retro_reset();
+    shareRom(); // melonDS DS chép lại ROM mỗi lần chơi lại
+}
+
+void LibretroDroid::shareRom() {
+    if (!romShared) return;
+    auto begin = std::chrono::steady_clock::now();
+    size_t freed = RomShare::share(currentGamePath);
+    romShared = freed > 0;
+    if (!romShared) return;
+    auto took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begin).count();
+    LOGI("rom-share freed_mb=%zu took_ms=%lld", freed >> 20, (long long) took);
 }
 
 std::pair<int8_t*, size_t> LibretroDroid::serializeState() {

@@ -178,7 +178,8 @@ oboe::DataCallbackResult Audio::onAudioReady(oboe::AudioStream *oboeStream, void
     }
 
     // Aow Monika: tua nhanh, tần số lõi cao hay loa bluetooth xin cụm lớn đều có thể cần nhiều hơn cỡ bộ đệm.
-    if (temporaryAudioBuffer.size() < (size_t) currentFramesToSubmit * 2) temporaryAudioBuffer.resize(currentFramesToSubmit * 2);
+    size_t samplesToSubmit = (size_t) currentFramesToSubmit * 2;
+    if (temporaryAudioBuffer.size() < samplesToSubmit) temporaryAudioBuffer.resize(samplesToSubmit);
 
     int32_t samplesRead = fifoBuffer->readNow(temporaryAudioBuffer.data(), currentFramesToSubmit * 2);
     if (samplesRead < currentFramesToSubmit * 2) missingSamples += currentFramesToSubmit * 2 - samplesRead;

@@ -15,6 +15,7 @@
  *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <cmath>
 #include "videolayout.h"
 #include "log.h"
 
@@ -36,8 +37,8 @@ void VideoLayout::updateBuffers() {
 }
 
 void VideoLayout::updateForegroundVertices() {
-    float cosTheta = cos(-rotation);
-    float sinTheta = sin(-rotation);
+    float cosTheta = std::cos(-rotation);
+    float sinTheta = std::sin(-rotation);
 
     LOGD(
         "Computing foreground vertices from screen (%d x %d), aspect ratio (%f) with rotation (%f radians)",
@@ -72,12 +73,12 @@ void VideoLayout::updateForegroundVertices() {
             viewportYOffset += emptyVerticalSpace;
             break;
         case V_ALIGN_CENTER:
-            // do nothing
+        default:
             break;
     }
 
-    float factorX = scaleX / (scaleX * fabs(cosTheta) + scaleY * fabs(sinTheta));
-    float factorY = scaleY / (scaleX * fabs(sinTheta) + scaleY * fabs(cosTheta));
+    float factorX = scaleX / (scaleX * std::fabs(cosTheta) + scaleY * std::fabs(sinTheta));
+    float factorY = scaleY / (scaleX * std::fabs(sinTheta) + scaleY * std::fabs(cosTheta));
 
     float uv[4][2] = {
         { -1.0F, bottomLeftOrigin ? -1.0F : +1.0F },
@@ -124,8 +125,8 @@ void VideoLayout::updateForegroundVertices() {
 }
 
 void VideoLayout::updateBackgroundVertices() {
-    float cosTheta = cos(-rotation);
-    float sinTheta = sin(-rotation);
+    float cosTheta = std::cos(-rotation);
+    float sinTheta = std::sin(-rotation);
 
     float uv[4][2] = {
         { -1.0F, bottomLeftOrigin ? -1.0F : +1.0F },

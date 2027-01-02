@@ -50,7 +50,7 @@ void ImageRendererES2::onNewFrame(const void *data, unsigned width, unsigned hei
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, glFormat, glType, data);
     } else {
         // Here we are forced to take the long and slow way to upload the padded texture.
-        for (int i = 0; i < height; i++) {
+        for (unsigned int i = 0; i < height; i++) {
             auto row = (char*) data + (pitch) * i;
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, i, width, 1, glFormat, glType, row);
         }
@@ -64,7 +64,7 @@ void ImageRendererES2::onNewFrame(const void *data, unsigned width, unsigned hei
 void ImageRendererES2::convertDataFromRGB8888(const void *data, size_t size) {
     char* pixelData = (char*) data;
 
-    for (int i = 0; i < size - 4; i += 4) {
+    for (size_t i = 0; i + 4 <= size; i += 4) {
         auto currentRed = pixelData[i + 0];
         auto currentBlue = pixelData[i + 2];
         pixelData[i + 0] = currentBlue;
@@ -105,7 +105,7 @@ void ImageRendererES2::setPixelFormat(int pixelFormat) {
 void ImageRendererES2::convertDataFrom0RGB1555(const void *data, unsigned int width, unsigned int height, size_t pitch) const {
     auto castData = (uint16_t*) data;
 
-    for (int i = 0; i < height * pitch / bytesPerPixel; ++i) {
+    for (size_t i = 0; i < height * pitch / bytesPerPixel; ++i) {
          castData[i] = ((0x1Fu) & castData[i])
             | (((0x1Fu << 5) & castData[i]) << 1)
             | (((0x1Fu << 10) & castData[i]) << 1);

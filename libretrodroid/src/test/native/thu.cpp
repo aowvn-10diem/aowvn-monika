@@ -308,6 +308,37 @@ static void nap_rom_khong_nhan_doi_ram() {
     DUNG(lan < 1.3, "lúc nạp ROM 96 MB, RAM riêng tăng %.1f lần cỡ ROM (lõi chỉ cần 1 lần)", lan);
 }
 
+/** Lõi giữ hai bản ROM: sau khi nạp và sau khi chơi lại, RAM riêng không được còn bản nào, mà nội dung lõi đọc được phải y nguyên. */
+static void nap_rom_loi_giu_ban_sao_khong_ton_ram() {
+    const size_t size = 96u << 20;
+    loi().keepRomCopies = true;
+    may().create(3, soPath, "/tmp", "/tmp", {}, ShaderManager::Config { ShaderManager::Type::SHADER_DEFAULT }, 60, false, false, false, true, std::nullopt, "vi");
+    std::string rom = tepRom(size);
+    long truoc = anonKb();
+    may().loadGameFromPath(rom);
+    for (int lan = 0; lan < 2; lan++) {
+        double con = (anonKb() - truoc) / 1024.0 / 96;
+        DUNG(con < 0.1, "lần %d: lõi còn giữ %.2f lần cỡ ROM trong RAM riêng", lan, con);
+        std::ifstream f(rom, std::ios::binary);
+        std::vector<char> goc(1 << 20);
+        bool giong = true;
+        for (size_t at = 0; f.read(goc.data(), goc.size()); at += goc.size()) {
+            giong &= memcmp(loi().kept[0] + at, goc.data(), goc.size()) == 0;
+            if (at == 0) memset(goc.data() + 0x4000, 0xAB, 0x800);
+            giong &= memcmp(loi().kept[1] + at, goc.data(), goc.size()) == 0;
+        }
+        DUNG(giong, "lần %d: nội dung ROM lõi đọc được đã đổi", lan);
+        DUNG(loi().kept[1][size] == 0 && loi().kept[1][size * 2 - 1] == 0, "phần đệm sau ROM phải còn là số 0");
+        loi().kept[0][50u << 20] ^= 0xFF; // lõi sửa ROM của nó: tệp người chơi không được đổi
+        f.clear(); f.seekg(50u << 20);
+        DUNG((uint8_t) f.get() == (uint8_t) ~loi().kept[0][50u << 20], "ghi vào bản của lõi làm đổi tệp game");
+        loi().kept[0][50u << 20] ^= 0xFF;
+        may().reset();
+    }
+    unlink(rom.c_str());
+    may().destroy();
+}
+
 static void rom_rong_va_rom_mat() {
     mo(60, 0);
     DUNG(loi().loadedSize == 0, "ROM rỗng");
@@ -327,7 +358,7 @@ int main(int argc, char** argv) {
         CA(may_120hz_qua_cham_khong_mat_nua_so_hinh), CA(man_60hz_lech_nhe_khong_thua_khung), CA(man_tu_len_120hz_khong_lam_game_chay_gap_doi),
         CA(khung_khung_thi_duoi_kip),
         CA(man_len_hinh_cham_ma_loi_nhe_thi_giu_toc_do),
-        CA(may_qua_cham_thi_khong_chay_gap_doi), CA(nap_rom_khong_nhan_doi_ram), CA(rom_rong_va_rom_mat),
+        CA(may_qua_cham_thi_khong_chay_gap_doi), CA(nap_rom_khong_nhan_doi_ram), CA(nap_rom_loi_giu_ban_sao_khong_ton_ram), CA(rom_rong_va_rom_mat),
     };
     if (argc < 3) { for (auto& [ten, _] : ca) puts(ten.c_str()); return 0; }
     soPath = argv[1];

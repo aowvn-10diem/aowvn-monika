@@ -28,3 +28,8 @@ Module `:libretrodroid` lấy source làm nền từ Swordfish90/LibretroDroid t
 
 ## Kế hoạch tiếp
 Xem `docs/plan-retroachievements.md` giai đoạn 2 (mục 2.2 rcheevos → 2.7). Bước 2.1 ghi trạng thái lúc nhập module ban đầu. Main hiện tại đã có thay đổi native/JNI cho V89 (#204), liệt kê ở mục sửa đổi bên trên; nội dung này không phải bước kế tiếp của kế hoạch rcheevos.
+
+## Bỏ bản sao ROM trong RAM (`romshare.h`)
+Lõi có `need_fullpath=false` chép nguyên ROM vào bộ nhớ riêng rồi giữ tới hết ván (melonDS DS giữ hai bản). Ngay sau `retro_load_game` và sau mỗi lần chơi lại, LibretroDroid dò các vùng nhớ lớn, tìm bản sao khớp tệp ROM và thay từng đoạn giống hệt bằng ánh xạ riêng của tệp. Lõi không biết gì: địa chỉ giữ nguyên, ghi vào vẫn được và chỉ sửa bản trong RAM. Log: `rom-share freed_mb=… took_ms=…`.
+
+Không làm khi: ROM dưới 8 MB; game nằm trên thẻ nhớ hay USB (rút ra giữa ván là sập); Android 10 trở xuống với vùng do jemalloc cấp (jemalloc giữ lại vùng đã trả và coi là toàn số 0). Test: `nap_rom_loi_giu_ban_sao_khong_ton_ram`.

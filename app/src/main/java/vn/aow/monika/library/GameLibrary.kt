@@ -6,6 +6,13 @@ import vn.aow.monika.config.MonikaConfig
 import vn.aow.monika.config.SystemDef
 import vn.aow.monika.diag.Diagnostics
 import java.io.File
+import java.io.IOException
+import java.nio.file.FileVisitOption
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 
 data class Game(
     val dir: File,
@@ -105,11 +112,17 @@ class GameLibrary(
         // Cả thư mục riêng khi đang dùng Tải xuống (Android 10 trở xuống, cấp quyền ghi sau khi đã thêm game).
         GameStorage.gameDirs(context).flatMap { it.listFiles().orEmpty().asList() }
             .filter { it.isDirectory }
-            .sortedByDescending { it.lastModified() }
-            // 1 thư mục lỗi không được làm hỏng cả thư viện (và không bao giờ làm app crash).
-            .mapNotNull { dir -> runCatching { GameDetector.detect(dir, configRepo.current) }.getOrElse { Game(dir, dir.name, null, null, locked = true) } },
+            .map { it to it.lastModified() }
+            .sortedByDescending { it.second }
+            .let { dirs -> detectAll(dirs.map { it.first }, configRepo.current) },
         configRepo.current,
     )
+
+    /** Mỗi thư mục là một việc riêng, phần lớn thời gian là chờ đọc đĩa, nên chạy song song; thứ tự giữ nguyên. */
+    private fun detectAll(dirs: List<File>, cfg: MonikaConfig): List<Game> = dirs.parallelStream()
+        // 1 thư mục lỗi không được làm hỏng cả thư viện (và không bao giờ làm app crash).
+        .map { dir -> runCatching { GameDetector.detect(dir, cfg) }.getOrElse { Game(dir, dir.name, null, null, locked = true) } }
+        .collect(java.util.stream.Collectors.toList())
 
     /** Chỉ xóa đúng tệp tài liệu; không xóa thư mục có thể chứa game hay tài liệu khác. */
     fun deleteDocument(document: LibraryDocument): Boolean {
@@ -202,21 +215,42 @@ object GameDetector {
         if (meta != null && dir.listFiles().orEmpty().all { it.name == ".monika.json" }) {
             return Game(dir, meta.title.ifBlank { dir.name }, null, null, meta = meta, evicted = true)
         }
-        val game = detectFiles(dir, cfg).copy(name = meta?.title?.ifBlank { null } ?: dir.name, meta = meta)
-        return if (isLocked(dir)) game.copy(locked = true) else game
+        val files = filesIn(dir)
+        val game = detectFiles(dir, files, cfg).copy(name = meta?.title?.ifBlank { null } ?: dir.name, meta = meta)
+        return if (isLocked(files)) game.copy(locked = true) else game
     }
 
     /** Có file thấy được nhưng không mở được (của bản cài trước) → cần quyền "Truy cập mọi tệp". */
-    fun isLocked(dir: File): Boolean =
-        dir.walkTopDown().maxDepth(MAX_DEPTH).filter { it.isFile }.take(8).any { !it.canRead() || runCatching { it.inputStream().use { s -> s.read() } }.isFailure }
+    fun isLocked(dir: File): Boolean = isLocked(filesIn(dir))
 
-    private fun detectFiles(dir: File, cfg: MonikaConfig): Game {
-        val files = dir.walkTopDown().maxDepth(MAX_DEPTH).filter { it.isFile }.toList()
+    private fun isLocked(files: List<File>): Boolean =
+        files.take(8).any { !it.canRead() || runCatching { it.inputStream().use { s -> s.read() } }.isFailure }
+
+    /** Mọi tệp trong [dir], sâu tối đa [MAX_DEPTH]. Hỏi hệ thống đúng một lần mỗi tệp: bộ nhớ chung của Android trả lời chậm. */
+    private fun filesIn(dir: File): List<File> {
+        val found = ArrayList<File>()
+        Files.walkFileTree(dir.toPath(), setOf(FileVisitOption.FOLLOW_LINKS), MAX_DEPTH, object : SimpleFileVisitor<Path>() {
+            override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                if (attrs.isRegularFile) found.add(file.toFile())
+                return FileVisitResult.CONTINUE
+            }
+            // Thư mục hay tệp không đọc được thì bỏ qua, phần còn lại vẫn nhận diện.
+            override fun visitFileFailed(file: Path, e: IOException) = FileVisitResult.CONTINUE
+            override fun postVisitDirectory(d: Path, e: IOException?) = FileVisitResult.CONTINUE
+        })
+        return found
+    }
+
+    private fun detectFiles(dir: File, files: List<File>, cfg: MonikaConfig): Game {
         val paths = files.map { it to it.path.replace('\\', '/') }
+        // Hầu hết quy tắc và hệ máy không liên quan tới thư mục này: loại bằng tên tệp, đuôi tệp trước khi so từng đường dẫn.
+        val names = files.mapTo(HashSet()) { it.name.lowercase() }
+        val extensions = files.mapTo(HashSet()) { it.extension.lowercase() }
 
         for (rule in cfg.engines) {
             val system = cfg.system(rule.system) ?: continue
             for (marker in rule.markers) {
+                if (marker.substringAfterLast('/').lowercase() !in names) continue
                 val hit = paths.firstOrNull { (_, p) -> p.endsWith("/$marker", ignoreCase = true) } ?: continue
                 val base = File(hit.second.dropLast(marker.length))
                 val entry = rule.entry.map { File(base, it) }.firstOrNull { it.exists() } ?: base
@@ -226,7 +260,7 @@ object GameDetector {
         for (system in cfg.systems) {
             // Gom mọi file hợp đuôi (kể cả đuôi cần kiểm loại thật) rồi chọn theo quy tắc của hệ máy, không lấy bừa file đầu tiên.
             val exts = system.extensions + system.extensionsSniffed
-            if (exts.isEmpty()) continue
+            if (exts.none { it.lowercase() in extensions }) continue
             val cands = files.filter { f -> exts.any { it.equals(f.extension, true) } && EntryPick.acceptable(f, system) }
             // Đuôi khai trong "extensions" giữ thứ tự ưu tiên cũ khi không có quy tắc chọn riêng.
             val ordered = if (system.entryPick.equals("first", true)) system.extensions.flatMap { e -> cands.filter { it.extension.equals(e, true) } } + cands.filter { c -> system.extensions.none { it.equals(c.extension, true) } } else cands

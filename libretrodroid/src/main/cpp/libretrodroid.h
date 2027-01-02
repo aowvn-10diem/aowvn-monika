@@ -203,6 +203,9 @@ private:
     std::optional<Achievements::Config> achievementsConfig;
     std::unique_ptr<Achievements> achievements;
     std::string currentGamePath;
+    /** Aow Monika: lõi giữ bản sao ROM dùng chung được với tệp (xem romshare.h). */
+    bool romShared = false;
+    void shareRom();
 
     // Aow Monika: tua nhanh và đuổi kịp giờ thật chạy nhiều khung trong một lượt vẽ.
     bool drawCurrentFrame = true;

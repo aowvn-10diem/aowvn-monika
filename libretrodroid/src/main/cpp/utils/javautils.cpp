@@ -37,7 +37,7 @@ Variable JavaUtils::variableFromJava(JNIEnv *env, jobject obj) {
     auto key = JniString(env, (jstring) env->GetObjectField(obj, jKeyField));
     auto value = JniString(env, (jstring) env->GetObjectField(obj, jValueField));
 
-    return Variable { key.stdString(), value.stdString() };
+    return Variable { key.stdString(), value.stdString(), {} };
 }
 
 void JavaUtils::forEachOnJavaIterable(
