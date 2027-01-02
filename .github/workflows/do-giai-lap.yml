@@ -86,7 +86,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [30, 34]
+        api: [34]
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
@@ -138,7 +138,7 @@ jobs:
           # Mỗi dòng chạy trong một shell riêng; dòng đầu hỏng thì dòng sau không chạy, nên phần app đi trước và không chặn phần game.
           script: |
             if [ "$PHAN" = app ] || [ "$PHAN" = "tất cả" ]; then python3 scripts/do-app.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --vong "$VONG" || echo "::warning::Phần app đo chưa trọn"; fi
-            if [ "$PHAN" = "mở game" ] || [ "$PHAN" = "tất cả" ]; then python3 scripts/do-mo-game.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --vong 2 $([ -d goi/loi ] && echo "--loi-moi goi/loi") || echo "::warning::Phần mở game đo chưa trọn"; fi
+            if [ "$PHAN" = "mở game" ] || [ "$PHAN" = "tất cả" ]; then python3 scripts/do-mo-game.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --he "$HE" --vong 1 $([ -d goi/loi ] && echo "--loi-moi goi/loi") || echo "::warning::Phần mở game đo chưa trọn"; fi
             if [ "$PHAN" = game ] || [ "$PHAN" = "tất cả" ]; then python3 scripts/do-giai-lap.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --he "$HE" --vong "$VONG" --quay 12 --rom-to --nang goi/nang $([ -d goi/loi ] && echo "--loi-moi goi/loi"); fi
       - uses: actions/upload-artifact@v7
         if: always()

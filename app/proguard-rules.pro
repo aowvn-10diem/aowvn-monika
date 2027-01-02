@@ -68,3 +68,5 @@
 
 # Cầu nối WebView (xuất/nhập save game web): JS gọi các hàm này theo tên.
 -keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
+
+-dontobfuscate

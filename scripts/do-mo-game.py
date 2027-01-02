@@ -130,8 +130,11 @@ def mo(he, game: str) -> dict[str, float]:
     tu = float(sh("date +%s.%N").strip()[:17]) - 1
     if he.kieu == "libretro":
         ms = do.mo(he, game, 120)
-        time.sleep(1)
+        time.sleep(3)
         text = do.doc_log()
+        for d in text.splitlines():
+            if "SoiChinh" in d:
+                print("SOI", he.ma, d.split("SoiChinh", 1)[1][:200], flush=True)
         bat = do.lay_gio(text, "START u0", "RetroActivity", tu)
         thay = len_man("RetroActivity")
         return moc_libretro(text, ms, bat) | ({"sf": round((thay - bat) * 1000)} if thay else {})

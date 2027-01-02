@@ -530,7 +530,13 @@ class RetroActivity : ComponentActivity() {
         root.invalidate()
         frames.postFrameCallback { frames.postFrameCallback {
             android.util.Log.i(LOG_TAG, "picture-visible") // scripts/do-mo-game.py
+            val t0 = SystemClock.uptimeMillis(); val c0 = SystemClock.currentThreadTimeMillis()
+            SoiChinh.start()
             addOverlay(run)
+            val t1 = SystemClock.uptimeMillis()
+            frames.postFrameCallback { frames.postFrameCallback {
+                SoiChinh.stop("them=${t1 - t0} tong=${SystemClock.uptimeMillis() - t0} cpu=${SystemClock.currentThreadTimeMillis() - c0}")
+            } }
             clock?.opened()
             frames.postFrameCallback { frames.postFrameCallback { android.util.Log.i(LOG_TAG, "pad-ready overlay-warmup=${OverlayWarmup.lastResult}") } }
         } }
