@@ -61,13 +61,15 @@ def dung_thu(p: subprocess.Popen) -> None:
 
 
 def ghi(tho: Path, ra: Path) -> None:
-    """Bỏ các lớp máy Java tự sinh theo từng lần chạy, chúng không có trong tệp .jar nào."""
-    dong = [d for d in tho.read_text(encoding="utf-8").splitlines() if "$Proxy" not in d or d.startswith("@")]
+    """Viết lại đường dẫn của trình chạy game Java theo chỗ của danh sách, vì máy người dùng cài ở nơi khác; bỏ lớp của game thử."""
+    goc = ra.parent.as_posix() + "/"
+    dong = [d.replace(f" source: {goc}", " source: ") for d in tho.read_text(encoding="utf-8").splitlines()]
+    dong = [d for d in dong if " source: " not in d or " source: resources/" in d]
     ra.write_text("\n".join(dong) + "\n", encoding="utf-8", newline="\n")
     tho.unlink()
-    print(f"{ra.name}: {len(dong)} dòng")
-    if not any(d.startswith("vn/aow/monika/pc/MainKt") for d in dong):
-        sys.exit(f"LỖI: {ra.name} thiếu lớp của Monika")
+    print(f"{ra.name}: {len(dong)} dòng, trong đó {sum(' source: ' in d for d in dong)} lớp của trình chạy game Java")
+    if not any(d.startswith("vn/aow/monika/pc/MainKt") for d in dong) or any(":/" in d or ":\\" in d for d in dong):
+        sys.exit(f"LỖI: {ra.name} thiếu lớp của Monika hoặc còn đường dẫn của máy dựng")
 
 
 def lop_app(app: Path, game: Path) -> None:
