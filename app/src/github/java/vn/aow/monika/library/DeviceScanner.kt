@@ -71,7 +71,7 @@ class DeviceScanner(private val context: Context) {
                     val path = runCatching { f.canonicalPath }.getOrNull() ?: continue
                     if (path == own || path.startsWith("$own/") || SKIP.any { path.endsWith(it) }) continue
                     walk(f, depth + 1)
-                } else if (f.extension.lowercase() in exts && f.length() >= MIN_SIZE && RomSniff.accepts(f) && (f.extension.lowercase() !in sniffedExts || EntryPick.isXp3Exe(f))) {
+                } else if (f.extension.lowercase() in exts && (f.length() >= MIN_SIZE || DiscSet.isDiscList(f)) && RomSniff.accepts(f) && (f.extension.lowercase() !in sniffedExts || EntryPick.isXp3Exe(f))) {
                     hits += f.absolutePath
                 }
             }

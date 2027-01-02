@@ -766,7 +766,7 @@ class RetroActivity : ComponentActivity() {
         val list = runCatching { view.getVariables().mapNotNull { CoreOptions.parse(it.key ?: return@mapNotNull null, it.description, it.value, AppGraph.config.current.coreOptionText) } }
             .getOrElse { error -> Diagnostics.recordHandled(this, "app:core", "không đọc được tùy chọn lõi", error); emptyList() }
             .filterNot { it.key in CoreOptions.locked(coreId) }
-            .sortedWith(compareBy(java.text.Collator.getInstance(java.util.Locale.forLanguageTag("vi"))) { it.label }) // đúng bảng chữ cái tiếng Việt (Đ sau D)
+            .let(CoreOptionVi::sorted)
         ui.coreId = coreId // V188: bảng tùy chọn chia 3 nhóm cho lõi NDS
         ui.options = list
     }

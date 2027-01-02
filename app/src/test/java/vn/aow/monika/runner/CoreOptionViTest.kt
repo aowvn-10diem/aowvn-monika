@@ -67,6 +67,12 @@ class CoreOptionViTest {
         assertEquals(listOf("Có dùng", "Tắt"), o.values.map { o.display(it) })
     }
 
+    @Test fun sortsNumbersBySizeAndVietnameseLettersInOrder() {
+        fun named(label: String) = CoreOption(label, label, listOf("a", "b"), "a")
+        val sorted = CoreOptionVi.sorted(listOf("Vùng", "Ký tự thứ 10", "Đệm", "Ký tự thứ 2", "Dời", "Cách").map(::named))
+        assertEquals(listOf("Cách", "Dời", "Đệm", "Ký tự thứ 2", "Ký tự thứ 10", "Vùng"), sorted.map { it.label })
+    }
+
     /** Bảng viết tay dài: mọi dòng phải đọc được, không trùng khoá, không sót dấu ngăn cách. */
     @Test fun everyRowIsWellFormed() {
         val rows = CoreOptionVi.rows

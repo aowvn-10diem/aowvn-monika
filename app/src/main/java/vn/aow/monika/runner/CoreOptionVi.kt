@@ -54,6 +54,13 @@ object CoreOptionVi {
         return shown
     }
 
+    /** Xếp theo bảng chữ cái tiếng Việt (Đ sau D), số theo độ lớn ("thứ 2" trước "thứ 10"). */
+    fun sorted(options: List<CoreOption>): List<CoreOption> {
+        val vi = java.text.Collator.getInstance(java.util.Locale.forLanguageTag("vi"))
+        val run = Regex("""\d+""")
+        return options.sortedWith(compareBy(vi) { o -> run.replace(o.label) { it.value.padStart(4, '0') } })
+    }
+
     /** Giá trị hay gặp ở nhiều lõi mà config chưa có. */
     private val COMMON: Map<String, String> = buildMap {
         listOf("on", "ON", "yes").forEach { put(it, "Bật") }
@@ -161,7 +168,7 @@ private val MELONDS = """
     melonds_jit_fast_memory | JIT: Truy cập bộ nhớ nhanh
     melonds_firmware_wfc_dns | Máy chủ chơi mạng (DNS) | 178.62.43.212=Kaeru WFC; 172.104.88.237=AltWFC; 95.217.77.181=Wiimmfi; 0.0.0.0=DNS mặc định; default=Giữ nguyên
     melonds_firmware_language | Ngôn ngữ máy NDS | auto=Theo máy; en=Tiếng Anh; ja=Tiếng Nhật; fr=Tiếng Pháp; de=Tiếng Đức; it=Tiếng Ý; es=Tiếng Tây Ban Nha; default=Giữ nguyên
-    melonds_firmware_username | Tên người chơi trong máy NDS | guess_username=Tự chọn; existing_username=Giữ nguyên
+    melonds_firmware_username | Tên người chơi trong máy NDS | guess_username=Tự đoán; existing_username=Giữ nguyên
     melonds_firmware_favorite_color | Màu yêu thích trong máy NDS | 0=Xám; 1=Nâu; 2=Đỏ; 3=Hồng nhạt; 4=Cam; 5=Vàng; 6=Vàng chanh; 7=Lục nhạt; 8=Lục đậm; 9=Ngọc lam; 10=Lam nhạt; 11=Lam; 12=Lam đậm; 13=Tím đậm; 14=Tím nhạt; 15=Hồng đậm; default=Giữ nguyên
     melonds_firmware_birth_month | Sinh nhật trong máy NDS: tháng | default=Giữ nguyên; *=Tháng *
     melonds_firmware_birth_day | Sinh nhật trong máy NDS: ngày | default=Giữ nguyên
