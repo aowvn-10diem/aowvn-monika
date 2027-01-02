@@ -43,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -287,7 +286,7 @@ private fun GameRow(g: Game, onPlay: () -> Unit) {
         Box(Modifier.size(56.dp).clip(Radius.thumb).background(vn.aow.monika.ui.theme.primaryGradient()), contentAlignment = Alignment.Center) {
             val cover = g.meta?.cover
             if (cover != null) AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            else MonikaIcon(R.drawable.ic_fluent_games_24_regular, null, Modifier.size(26.dp), tint = Color.White)
+            else MonikaIcon(R.drawable.ic_fluent_games_24_regular, null, Modifier.size(26.dp), tint = c.onGradient)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -296,7 +295,7 @@ private fun GameRow(g: Game, onPlay: () -> Unit) {
             Text(g.system?.name ?: "Trong Thư viện", style = Monika.type.caption, color = c.textSecondary)
         }
         Box(Modifier.size(40.dp).clip(Radius.pill).background(vn.aow.monika.ui.theme.primaryGradient()), contentAlignment = Alignment.Center) {
-            MonikaIcon(R.drawable.ic_fluent_play_24_filled, "Chơi", Modifier.size(20.dp), tint = Color.White)
+            MonikaIcon(R.drawable.ic_fluent_play_24_filled, "Chơi", Modifier.size(20.dp), tint = c.onGradient)
         }
     }
 }

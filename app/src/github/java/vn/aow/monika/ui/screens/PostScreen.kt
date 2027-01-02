@@ -234,7 +234,7 @@ private fun BarCircle(@androidx.annotation.DrawableRes icon: Int, desc: String, 
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = desc, onClick = onClick)
             .semantics { contentDescription = desc },
         contentAlignment = Alignment.Center,
-    ) { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(icon), desc, Modifier.size(24.dp), tint = Color.White) }
+    ) { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(icon), desc, Modifier.size(24.dp), tint = if (active) Monika.colors.onGradient else Color.White) }
 }
 
 /** Tiến trình tải ngay trong bài: % + tốc độ; tải xong báo đang giải nén vào thư viện. */
@@ -308,7 +308,7 @@ private fun renderHtml(post: Post, c: MonikaColors): String {
   .hero{position:relative;height:62vw;max-height:420px;background:#1E1D1F center/cover no-repeat;${if (hero != null) "background-image:url('$hero');" else ""}}
   .hero:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.25),rgba(0,0,0,0) 35%,${c.bg.css()} 100%)}
   .wrap{padding:0 16px 140px;margin-top:-40px;position:relative}
-  .badges span{display:inline-block;font-size:12px;font-weight:600;color:#fff;padding:4px 12px;border-radius:999px;margin:0 6px 6px 0;
+  .badges span{display:inline-block;font-size:12px;font-weight:600;color:${c.onGradient.css()};padding:4px 12px;border-radius:999px;margin:0 6px 6px 0;
        background:linear-gradient(110deg,#FFB052,#FF7F78 50%,#E95CC8)}
   h1{font-size:26px;line-height:1.25;font-weight:700;margin:6px 0 6px}
   .meta{color:${c.textSecondary.css()};font-size:13px;margin-bottom:18px}
@@ -323,9 +323,9 @@ private fun renderHtml(post: Post, c: MonikaColors): String {
   td,th{border:1px solid ${c.track.css()};padding:6px}
   details{background:${c.surface.css()};border-radius:16px;padding:10px 14px;margin:10px 0}
   ul.button{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
-  ul.button li a{display:inline-block;padding:12px 20px;border-radius:999px;font-weight:600;font-size:14px;color:#fff;
+  ul.button li a{display:inline-block;padding:12px 20px;border-radius:999px;font-weight:600;font-size:14px;color:${c.onGradient.css()};
        background:linear-gradient(110deg,#FFB052,#FF7F78 50%,#E95CC8)}
-  ul.button li a.demo{background:#1E1D1F}
+  ul.button li a.demo{background:#1E1D1F;color:#fff}
 </style></head><body>
 <div class="hero"></div>
 <div class="wrap">

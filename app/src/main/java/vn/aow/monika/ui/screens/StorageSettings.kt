@@ -186,7 +186,7 @@ private fun AutoDeleteRow(@DrawableRes icon: Int, brush: Brush, label: String, d
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(40.dp).clip(Radius.thumb).background(brush), contentAlignment = Alignment.Center) {
-                MonikaIcon(icon, null, Modifier.size(22.dp), tint = Color.White)
+                MonikaIcon(icon, null, Modifier.size(22.dp), tint = c.onGradient)
             }
             Text(label, style = Monika.type.body, color = c.text, modifier = Modifier.weight(1f).padding(start = 12.dp))
             Text(DAY_OPTIONS.firstOrNull { it.first == days }?.second ?: "$days ngày", style = Monika.type.bodyStrong, color = c.accentCoral)

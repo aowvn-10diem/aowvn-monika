@@ -151,7 +151,7 @@ fun NavRail(items: List<DockItem>, selected: Int, onSelect: (Int) -> Unit, width
         ) {
             items.forEachIndexed { i, item ->
                 val on = i == selected
-                val tint = if (on) Color.White else c.textSecondary
+                val tint = if (on) c.onGradient else c.textSecondary
                 Box {
                     Column(
                         Modifier.width(width - 8.dp).heightIn(min = 52.dp).clip(Radius.small)

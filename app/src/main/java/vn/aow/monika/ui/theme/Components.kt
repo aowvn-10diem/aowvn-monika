@@ -165,13 +165,13 @@ fun GradientButton(
         horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) {
-            MonikaIcon(icon, null, Modifier.size(22.dp), tint = Color.White)
+            MonikaIcon(icon, null, Modifier.size(22.dp), tint = if (enabled) c.onGradient else c.textSecondary)
             Spacer(Modifier.width(10.dp))
         }
         Column {
-            // Tắt: chữ trắng trên nền xám nhạt không đọc được.
-            Text(text, style = Monika.type.button, color = if (enabled) Color.White else c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, style = Monika.type.caption, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
+            // Tắt: nền xám nhạt nên dùng màu chữ phụ.
+            Text(text, style = Monika.type.button, color = if (enabled) c.onGradient else c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, style = Monika.type.caption, color = if (enabled) c.onGradient else c.textSecondary, maxLines = 1)
         }
     }
 }
@@ -245,7 +245,7 @@ fun <T> ChipBar(
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label(item), style = Monika.type.caption.copy(fontWeight = Monika.type.bodyStrong.fontWeight), color = if (on) Color.White else c.chipText, maxLines = 1)
+                Text(label(item), style = Monika.type.caption.copy(fontWeight = Monika.type.bodyStrong.fontWeight), color = if (!on) c.chipText else if (accent) c.onGradient else Color.White, maxLines = 1)
             }
         }
     }
@@ -273,7 +273,7 @@ fun SectionTabs(items: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
                 label = "tab-fade-$index",
             )
             val ink by animateColorAsState(
-                if (on) Color.White else c.chipText,
+                if (on) c.onGradient else c.chipText,
                 animationSpec = tween(motion.normal, easing = motion.easing),
                 label = "tab-ink-$index",
             )
@@ -304,7 +304,7 @@ fun Tag(text: String, onDark: Boolean = false, accent: Boolean = false) {
     }
     Text(
         text, style = Monika.type.caption, maxLines = 1,
-        color = if (onDark || accent) Color.White else c.chipText,
+        color = if (accent) c.onGradient else if (onDark) Color.White else c.chipText,
         modifier = Modifier.clip(Radius.pill).background(bg)
             .then(if (onDark) Modifier.border(1.dp, Color(0x40FFFFFF), Radius.pill) else Modifier)
             .padding(horizontal = 10.dp, vertical = 4.dp),

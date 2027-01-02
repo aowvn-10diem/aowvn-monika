@@ -252,7 +252,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                         cfg.feedLabels().forEach { label ->
                             val on = label in subscribed
                             Text(
-                                shortLabel(label), style = Monika.type.caption, color = if (on) Color.White else c.chipText,
+                                shortLabel(label), style = Monika.type.caption, color = if (on) c.onGradient else c.chipText,
                                 modifier = Modifier.clip(Radius.pill)
                                     .background(if (on) primaryGradient() else Brush.linearGradient(listOf(c.chip, c.chip)))
                                     .clickable {
@@ -370,7 +370,7 @@ private fun SettingGroup(
     MonikaCard(Modifier.fillMaxWidth().bringIntoViewRequester(intoView), shape = Radius.medium, padding = PaddingValues(14.dp), onClick = { onToggle(if (expanded) null else id) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(Radius.pill).background(iconBrush), contentAlignment = Alignment.Center) {
-                MonikaIcon(icon, null, Modifier.size(24.dp), tint = Color.White)
+                MonikaIcon(icon, null, Modifier.size(24.dp), tint = c.onGradient)
             }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text(title, style = Monika.type.cardTitle, color = c.text)
