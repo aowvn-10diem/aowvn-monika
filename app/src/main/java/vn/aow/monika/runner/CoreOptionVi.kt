@@ -99,7 +99,7 @@ private val PPSSPP = """
     ppsspp_fast_memory | Truy cập bộ nhớ nhanh
     ppsspp_ignore_bad_memory_access | Bỏ qua lỗi truy cập bộ nhớ
     ppsspp_io_timing_method | Cách tính giờ đọc đĩa | Fast=Nhanh; Host=Theo máy; Simulate UMD delays=Giả độ trễ đĩa UMD
-    ppsspp_force_lag_sync | Căn giờ CPU ít trễ
+    ppsspp_force_lag_sync | Ép khớp theo giờ thật (ít trễ)
     ppsspp_locked_cpu_speed | Khóa tốc độ CPU của PSP
     ppsspp_memstick_inserted | Gắn thẻ nhớ Memory Stick
     ppsspp_cache_iso | Nạp cả đĩa ISO vào RAM
@@ -135,7 +135,7 @@ private val PPSSPP = """
     ppsspp_texture_filtering | Lọc vân bề mặt | Auto max quality=Tự động, đẹp nhất
     ppsspp_smart_2d_texture_filtering | Lọc thông minh cho hình 2D
     ppsspp_texture_replacement | Thay vân bề mặt bằng gói riêng
-    ppsspp_vr_mode | Chế độ VR (Vulkan) | Stereoscopic=Nổi 3D
+    ppsspp_vr_mode | Chế độ VR | Stereoscopic=Nổi 3D
     ppsspp_enable_wlan | Bật mạng WLAN (thử nghiệm, có thể lỗi game)
     ppsspp_change_mac_address# | Địa chỉ MAC: ký tự thứ #
     ppsspp_wlan_channel | Kênh WLAN

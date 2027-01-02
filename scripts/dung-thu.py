@@ -399,6 +399,7 @@ def tuy_chon(p: NguoiChoi, tim: str, ten: str) -> None:
         if not hits:
             raise Ket("không có nút Chơi")
         x, y = max(hits, key=lambda n: n.box[1]).center
+        adb("logcat", "-c")  # dòng báo vào game của hệ trước còn đó thì bài thử bấm lui lúc game đang nạp
         sh(f"input tap {x} {y}")
         time.sleep(1.5)
         if ui.find(ui.dump(), "thử nghiệm|Thử nghiệm"):
