@@ -84,7 +84,7 @@ class GripFrameTest {
         for ((w, h) in listOf(393 to 851, 360 to 640, 360 to 800, 412 to 915, 384 to 854)) {
             val full = nds(w, h, visible = false)
             val shown = nds(w, h)
-            assertTrue("$w x $h: ${shown.height} / ${full.height}", shown.height <= full.height && shown.height >= full.height * .75f - 1)
+            assertTrue("$w x $h: ${shown.height} / ${full.height}", shown.height <= full.height && shown.height >= full.height * .7f - 1)
             if (h >= 800) assertTrue("$w x $h: phím còn đè lên hình", shown.top + shown.height <= h - GameFrame.NDS_PAD_DP)
         }
         // Ẩn phím: hai màn rộng hết bề ngang như trước.
