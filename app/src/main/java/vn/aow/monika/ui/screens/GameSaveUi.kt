@@ -22,15 +22,17 @@ import vn.aow.monika.library.*
 import vn.aow.monika.ui.theme.*
 import java.io.File
 
-/** Hai thao tác của game, cùng bộ thành phần Monika; không xin quyền bộ nhớ. */
+/** Xuất và nhập save trong menu ⋯ của game; không xin quyền bộ nhớ. Hai nút ngang hàng, nhẹ hơn nút Chơi. */
 @Composable
 internal fun GameSaveButtons(enabled: Boolean, busy: Boolean, onExport: () -> Unit, onImport: () -> Unit) {
     if (!enabled) return
-    Column {
-        GradientButton("Xuất save", onExport, Modifier.fillMaxWidth(), enabled = !busy)
-        DarkButton("Nhập save", onImport, Modifier.fillMaxWidth(), enabled = !busy)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SheetChip("Xuất save", false, Modifier.weight(1f), enabled = !busy, onClick = onExport)
+            SheetChip("Nhập save", false, Modifier.weight(1f), enabled = !busy, onClick = onImport)
+        }
         Text(if (busy) "Đang chuyển save…" else "Thoát màn chơi trước khi chuyển save. Nhập luôn sao lưu bản cũ.",
-            style = Monika.type.caption, color = Monika.colors.textSecondary)
+            style = Monika.type.caption, color = SheetColors.textSecondary)
     }
 }
 

@@ -285,12 +285,12 @@ fun SheetRow(
 
 /** Nút chọn dạng viên thuốc trong menu (ô lưu 1/2/3, cỡ phím…). */
 @Composable
-fun SheetChip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun SheetChip(text: String, on: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     Box(
-        modifier.clip(Radius.pill)
+        modifier.heightIn(min = 48.dp).alpha(if (enabled) 1f else 0.4f).clip(Radius.pill)
             .background(if (on) primaryGradient() else Brush.linearGradient(listOf(SheetColors.tile, SheetColors.tile)))
             .focusRing(Radius.pill)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, style = Monika.type.bodyStrong, color = Color.White, maxLines = 1) }
