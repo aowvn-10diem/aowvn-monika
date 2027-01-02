@@ -11,6 +11,6 @@ tag=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.
 zip="MonikaPC-${tag#pc-v}.zip"
 gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$zip" --pattern "SHA256SUMS-$tag.txt"
 grep -F "  $zip" "SHA256SUMS-$tag.txt" | sha256sum --check --strict
-unzip -q "$zip"
+"$py" -m zipfile -e "$zip" .  # máy Windows của CI không có lệnh unzip
 rm "$zip" "SHA256SUMS-$tag.txt"
 echo "$tag"
