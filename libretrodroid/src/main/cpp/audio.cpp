@@ -115,7 +115,8 @@ oboe::DataCallbackResult Audio::onAudioReady(oboe::AudioStream *oboeStream, void
     int32_t currentFramesToSubmit = std::round(framesToSubmit);
     framesToSubmit -= currentFramesToSubmit;
 
-    fifoBuffer->readNow(temporaryAudioBuffer.get(), currentFramesToSubmit * 2);
+    int32_t samplesRead = fifoBuffer->readNow(temporaryAudioBuffer.get(), currentFramesToSubmit * 2);
+    if (samplesRead < currentFramesToSubmit * 2) missingSamples += currentFramesToSubmit * 2 - samplesRead;
 
     auto outputArray = reinterpret_cast<int16_t *>(audioData);
     resampler.resample(temporaryAudioBuffer.get(), currentFramesToSubmit, outputArray, numFrames);
