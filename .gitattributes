@@ -2,3 +2,5 @@
 # Không để git đổi CRLF/LF khi checkout: Linux CI từng đọc bản 796 B (LF) trong khi
 # Windows đọc 816 B (CRLF) làm hỏng khoá SHA. `-text` giữ nguyên byte đã lưu.
 app/src/test/resources/app-report.json -text
+# Chạy cả trên máy Windows của CI (thu-goi-pc.yml): bash không đọc được CRLF.
+scripts/lay-monika-pc.sh text eol=lf

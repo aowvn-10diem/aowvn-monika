@@ -39,6 +39,10 @@ MAX_ENTRIES = 16
 MAX_ROMS = 16  # số bản ROM của một mục dạng 2, kể cả bản chính
 MAX_PLAIN_PATCH = 8 * 1024 * 1024
 MAX_TEXT = 256
+# Tệp bắt buộc của bản Windows. Tệp tải về đã khớp SHA-256 của bản phát hành; danh sách này chặn trường hợp bản phát hành tự nó thiếu.
+PC_NEEDED = ("MonikaPC.exe", "retroarch.exe", "freej2me.jar", "melondsds_libretro.dll", "mgba_libretro.dll", "pcsx_rearmed_libretro.dll")
+PC_CODE_020 = 5  # Monika PC 0.2.0: chơi trong khung, game Java chạy bằng MonikaGame.exe, có màn chào
+PC_NEEDED_020 = ("monika-khung.exe", "MonikaGame.exe", "MonikaGame.cfg", "chao.png")
 
 # Bản sao của MonikaConfig.kt; test-build-pack.py báo đỏ khi hai bên lệch nhau.
 ALLOWED_HOSTS = {
@@ -356,10 +360,32 @@ def copy_patches(entries: list[dict], patches: Path, folder: Path) -> list[str]:
     return names
 
 
-def add_to_pc(pack: Path, patches: Path, app: Path) -> None:
-    """Đặt gói cạnh MonikaPC.exe: monika-pack.json và monika-patch/<sha256>."""
+def newest_pc(tags: str) -> str:
+    """Bản Monika PC mới nhất trong danh sách tag ĐÃ phát hành (mỗi dòng một tag, nơi gọi đã bỏ bản nháp)."""
+    found = [t for t in tags.split() if re.fullmatch(r"pc-v\d+\.\d+\.\d+", t)]
+    if not found:
+        raise PackError("chưa có bản Monika PC nào được phát hành")
+    return max(found, key=lambda t: [int(n) for n in t[len("pc-v"):].split(".")])
+
+
+def check_pc_app(app: Path) -> None:
+    """Bản Windows phải đủ thành phần: thiếu freej2me.jar thì game Java không mở, thiếu khung thì không chơi được trong Monika."""
     if not app.is_dir():
         raise PackError(f"không thấy thư mục app {app.name}")
+    config = app / "app/MonikaPC.cfg"
+    code = re.search(r"^java-options=-Dmonika\.maPhienBan=(\d+)\s*$", config.read_text(encoding="utf-8") if config.is_file() else "", re.MULTILINE)
+    if not code:
+        raise PackError("bản Windows không có số phiên bản trong app/MonikaPC.cfg")
+    needed = {*PC_NEEDED, *(PC_NEEDED_020 if int(code[1]) >= PC_CODE_020 else ())}
+    names = {f.name for f in app.rglob("*") if f.is_file()}
+    missing = sorted(needed - names)
+    if missing:
+        raise PackError("bản Windows thiếu: " + ", ".join(missing))
+
+
+def add_to_pc(pack: Path, patches: Path, app: Path) -> None:
+    """Đặt gói cạnh MonikaPC.exe: monika-pack.json và monika-patch/<sha256>."""
+    check_pc_app(app)
     content = json.loads(pack.read_bytes())
     entries = content["patches"]
     copy_patches(entries, patches, app)
@@ -420,6 +446,7 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("--out", type=Path, required=True)
     i.add_argument("--patches", type=Path)
     i.add_argument("--pack-out", type=Path, help="ghi lại monika-pack.json đúng như trong APK")
+    sub.add_parser("ban-pc", help="đọc danh sách tag từ stdin, in tag Monika PC mới nhất")
     c = sub.add_parser("pc")
     c.add_argument("--pack", type=Path, required=True)
     c.add_argument("--patches", type=Path, required=True)
@@ -436,6 +463,8 @@ def main(argv: list[str] | None = None) -> int:
             args.out.write_bytes(data)
             ids = [e["id"] for e in json.loads(data)["patches"]]
             print("Gói hợp lệ: " + ", ".join(ids))
+        elif args.command == "ban-pc":
+            print(newest_pc(sys.stdin.read()))
         elif args.command == "pc":
             add_to_pc(args.pack, args.patches, args.app)
         else:
