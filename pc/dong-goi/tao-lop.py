@@ -40,7 +40,7 @@ def dung_thu(p: subprocess.Popen) -> None:
             time.sleep(0.04)
 
     het = time.time() + 60
-    while not (h := u.FindWindowW(None, "AowVN Monika")):
+    while not (h := u.FindWindowW(None, "AowVN Monika")) or not u.IsWindowVisible(ctypes.c_void_p(h)):  # cửa sổ được tạo trước lúc hiện khá lâu
         if time.time() > het or p.poll() is not None:
             sys.exit("LỖI: app không mở được cửa sổ")
         time.sleep(0.2)
@@ -82,6 +82,15 @@ def lop_app(app: Path, game: Path) -> None:
 
 
 def mot_luot(app: Path, game: Path, ve: str) -> list[str]:
+    """Bấm chuột và phím thật nên máy dựng bận là có khi trượt: game chưa mở thì làm lại từ đầu."""
+    if not any(di_mot_vong(app, game, ve) for _ in range(3)):
+        sys.exit("LỖI: game thử không mở, danh sách sẽ thiếu lớp của màn chơi")
+    # Số thứ tự của lớp chỉ cần cho lớp do trình nạp riêng đưa vào, app không có; để lại thì hai lượt trùng số.
+    return [re.sub(r" id: \d+$", "", d) for d in (app / "lop-tho.txt").read_text(encoding="utf-8").splitlines()]
+
+
+def di_mot_vong(app: Path, game: Path, ve: str) -> bool:
+    """Trả về game thử có mở không."""
     tho = app / "lop-tho.txt"
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tam:
         du_lieu = Path(tam) / "AowVN Monika PC"
@@ -89,11 +98,9 @@ def mot_luot(app: Path, game: Path, ve: str) -> list[str]:
         (du_lieu / "cai-dat.properties").write_text(f"thuMucGame={game.as_posix()}\nbaiViet=false\ncuaSo={TRAI},{TREN},{RONG},{CAO},false\n", encoding="utf-8")
         p = mo(app / "MonikaPC.exe", Path(tam), f"{ve} -XX:DumpLoadedClassList={tho}")
         dung_thu(p)
-        print(f"app, {ve}: mã thoát {p.wait(120)}")
-        if not (du_lieu / "nhat-ky/lan-choi-cuoi.txt").is_file():
-            sys.exit("LỖI: game thử không mở, danh sách sẽ thiếu lớp của màn chơi")
-    # Số thứ tự của lớp chỉ cần cho lớp do trình nạp riêng đưa vào, app không có; để lại thì hai lượt trùng số.
-    return [re.sub(r" id: \d+$", "", d) for d in tho.read_text(encoding="utf-8").splitlines()]
+        ma, mo_duoc = p.wait(120), (du_lieu / "nhat-ky/lan-choi-cuoi.txt").is_file()
+        print(f"app, {ve}: mã thoát {ma}, game {'đã' if mo_duoc else 'không'} mở", flush=True)
+        return mo_duoc
 
 
 def lop_java(app: Path) -> None:
