@@ -42,12 +42,22 @@
 
 #include "libretro.h"
 
+/** Hết bộ nhớ thì thoát ngay, có ghi lý do: chạy tiếp chỉ hỏng ở chỗ khó tìm hơn. */
+static void *have(void *memory) {
+  if (memory) return memory;
+  fputs("[khung] máy hết bộ nhớ\n", stderr);
+  exit(5);
+}
+static char *copy_text(const char *s) { return have(strdup(s)); }
+/** [v] nhưng không vượt [most] về cả hai phía. */
+static double within(double v, double most) { return v > most ? most : v < -most ? -most : v; }
+
 /* ---- Hệ điều hành ---- */
 
 #ifdef _WIN32
 static wchar_t *wide(const char *s) {
   int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, NULL, 0);
-  wchar_t *w = malloc(n * sizeof(wchar_t));
+  wchar_t *w = have(malloc(n * sizeof(wchar_t)));
   MultiByteToWideChar(CP_UTF8, 0, s, -1, w, n);
   return w;
 }
@@ -217,7 +227,7 @@ static void *writer(void *unused) {
   return NULL;
 }
 static void send_data(uint8_t type, const void *data, size_t size) {
-  Packet *p = malloc(sizeof *p + size);
+  Packet *p = have(malloc(sizeof *p + size));
   p->next = NULL; p->type = type; p->size = (uint32_t)size;
   if (size) memcpy(p->data, data, size);
   pthread_mutex_lock(&out_lock);
@@ -252,7 +262,7 @@ static Command *read_command(void) {
   if (!get(head, 5)) return NULL;
   uint32_t size = head[1] | head[2] << 8 | head[3] << 16 | (uint32_t)head[4] << 24;
   if (size > 1u << 30) return NULL;
-  Command *c = malloc(sizeof *c + size + 1);
+  Command *c = have(malloc(sizeof *c + size + 1));
   c->next = NULL; c->type = head[0]; c->size = size;
   c->data[size] = 0;
   if (size && !get(c->data, size)) { free(c); return NULL; }
@@ -307,9 +317,9 @@ static void want(char *line) {
   char *eq = strchr(line, '=');
   if (!eq) return;
   *eq = 0;
-  wanted = realloc(wanted, (wanted_count + 1) * sizeof *wanted);
-  wanted[wanted_count].key = strdup(line);
-  wanted[wanted_count++].value = strdup(eq + 1);
+  wanted = have(realloc(wanted, (wanted_count + 1) * sizeof *wanted));
+  wanted[wanted_count].key = copy_text(line);
+  wanted[wanted_count++].value = copy_text(eq + 1);
 }
 
 /** label và các giá trị để Monika hiện thành danh sách; values là các đoạn "giá trị\x1fchữ hiện" cách nhau bằng \x1e. */
@@ -337,31 +347,31 @@ static Setting *setting(const char *key) {
 static void add_setting(const char *key, const char *label, char *values, const char *fallback) {
   Setting *s = setting(key);
   if (!s) {
-    settings = realloc(settings, (setting_count + 1) * sizeof *settings);
+    settings = have(realloc(settings, (setting_count + 1) * sizeof *settings));
     s = &settings[setting_count++];
     memset(s, 0, sizeof *s);
-    s->key = strdup(key);
+    s->key = copy_text(key);
   } else { free(s->label); free(s->values); }
-  s->label = strdup(label ? label : key);
+  s->label = copy_text(label ? label : key);
   s->values = values;
   char name[512];
   snprintf(name, sizeof name, "opt.%s", key);
   const char *mine = s->value ? s->value : option(name);
-  char *value = strdup(mine && has_value(s, mine) ? mine : fallback ? fallback : "");
+  char *value = copy_text(mine && has_value(s, mine) ? mine : fallback ? fallback : "");
   free(s->value);
   s->value = value;
 }
 static char *join_value(char *all, const char *value, const char *label) {
   size_t old = all ? strlen(all) : 0;
   size_t more = strlen(value) + strlen(label ? label : value) + 3;
-  all = realloc(all, old + more);
+  all = have(realloc(all, old + more));
   snprintf(all + old, more, "%s%s\x1f%s", old ? "\x1e" : "", value, label ? label : value);
   return all;
 }
 static void send_settings(void) {
   size_t size = 0;
   for (int i = 0; i < setting_count; i++) size += strlen(settings[i].key) + strlen(settings[i].label) + strlen(settings[i].value) + strlen(settings[i].values) + 4;
-  char *text = malloc(size + 1), *p = text;
+  char *text = have(malloc(size + 1)), *p = text;
   for (int i = 0; i < setting_count; i++) p += sprintf(p, "%s\x1d%s\x1d%s\x1d%s\x1c", settings[i].key, settings[i].label, settings[i].value, settings[i].values);
   send_data('O', text, p - text);
   free(text);
@@ -371,7 +381,7 @@ static void set_variables(const struct retro_variable *v) {
   for (; v && v->key; v++) {
     const char *semi = v->value ? strchr(v->value, ';') : NULL;
     if (!semi) continue;
-    char *label = strdup(v->value), *list = strdup(semi + 1 + strspn(semi + 1, " ")), *values = NULL, *first = NULL;
+    char *label = copy_text(v->value), *list = copy_text(semi + 1 + strspn(semi + 1, " ")), *values = NULL, *first = NULL;
     label[semi - v->value] = 0;
     for (char *t = strtok(list, "|"); t; t = strtok(NULL, "|")) { if (!first) first = t; values = join_value(values, t, NULL); }
     if (values) add_setting(v->key, label, values, first);
@@ -381,7 +391,7 @@ static void set_variables(const struct retro_variable *v) {
 static char *values_of(const struct retro_core_option_value *v) {
   char *all = NULL;
   for (int i = 0; i < RETRO_NUM_CORE_OPTION_VALUES_MAX && v[i].value; i++) all = join_value(all, v[i].value, v[i].label);
-  return all ? all : strdup("");
+  return all ? all : copy_text("");
 }
 static void set_options1(const struct retro_core_option_definition *d) {
   for (; d && d->key; d++) add_setting(d->key, d->desc, values_of(d->values), d->default_value ? d->default_value : d->values[0].value);
@@ -533,7 +543,7 @@ static void send_frame(const void *data, unsigned w, unsigned h, size_t pitch, i
   }
   size_t size = 12 + pixels_size;
   pthread_mutex_lock(&out_lock);
-  if (frame_wait_cap < size) { free(frame_wait); frame_wait = malloc(frame_wait_cap = size); }
+  if (frame_wait_cap < size) { free(frame_wait); frame_wait = have(malloc(frame_wait_cap = size)); }
   fill_frame(frame_wait, frame_wait + 12, data, w, h, pitch, format);
   frame_wait_size = size;
   pthread_cond_signal(&out_wake);
@@ -669,7 +679,7 @@ static void sdl_open(const char *path) {
 static int16_t *sound;
 static size_t sound_count, sound_cap; /* số mẫu, mỗi mẫu hai kênh */
 static void sound_add(const int16_t *data, size_t count) {
-  if (sound_count + count > sound_cap) sound = realloc(sound, (sound_cap = (sound_count + count) * 2) * 4);
+  if (sound_count + count > sound_cap) sound = have(realloc(sound, (sound_cap = (sound_count + count) * 2) * 4));
   memcpy(sound + sound_count * 2, data, count * 4);
   sound_count += count;
 }
@@ -683,8 +693,8 @@ static void speaker_open(void) {
   if (speaker) { sdl.CloseAudioDevice(speaker); speaker = 0; }
   if (!has_sdl || av.timing.sample_rate < 4000) return;
   speaker_rate = (int)(av.timing.sample_rate + 0.5);
-  AudioSpec want = {.freq = speaker_rate, .format = 0x8010, .channels = 2, .samples = 512}, have;
-  speaker = sdl.OpenAudioDevice(NULL, 0, &want, &have, 0); /* SDL tự đổi sang tần số của loa */
+  AudioSpec want = {.freq = speaker_rate, .format = 0x8010, .channels = 2, .samples = 512}, given;
+  speaker = sdl.OpenAudioDevice(NULL, 0, &want, &given, 0); /* SDL tự đổi sang tần số của loa */
   if (!speaker) { fprintf(stderr, "[khung] không có loa: %s\n", sdl.GetError()); speaker_retry = now() + 3; return; }
   sdl.PauseAudioDevice(speaker, 0);
 }
@@ -717,11 +727,11 @@ static void resample_start(void) {
 }
 /** Trả về số mẫu ra ở ready_sound; mỗi mẫu ra đi [step] mẫu vào. */
 static size_t resample(const int16_t *in, size_t n, double step) {
-  if (line_count + n > line_cap) line = realloc(line, (line_cap = (line_count + n) * 2) * 4);
+  if (line_count + n > line_cap) line = have(realloc(line, (line_cap = (line_count + n) * 2) * 4));
   memcpy(line + line_count * 2, in, n * 4);
   line_count += n;
   size_t out = 0, most = (size_t)(line_count / step) + 2;
-  if (most > ready_cap) ready_sound = realloc(ready_sound, (ready_cap = most * 2) * 4);
+  if (most > ready_cap) ready_sound = have(realloc(ready_sound, (ready_cap = most * 2) * 4));
   for (; (size_t)line_at + TAPS <= line_count; line_at += step) {
     size_t i = (size_t)line_at;
     double f = (line_at - i) * PHASES;
@@ -743,19 +753,33 @@ static size_t resample(const int16_t *in, size_t n, double step) {
 /** Chừng tiếng giữ sẵn. Máy chạy đều thì 35 ms là đủ; cứ cạn một lần thì giữ thêm, để máy yếu không rè mãi. */
 static double queue_goal = 0.035, queue_mean = 0.035;
 
-/** Đưa tiếng của lượt vừa chạy ra loa. Chơi nhanh thì gộp mẫu lại, như bản Android. */
-static void sound_flush(void) {
+/** Loa vừa cắm thì mở, vừa bị rút thì đóng; thử lại mỗi vài giây. */
+static void speaker_keep(void) {
   if (has_sdl && !speaker && now() > speaker_retry) { speaker_retry = now() + 3; speaker_open(); }
-  if (speaker && sdl.GetAudioDeviceStatus(speaker) == 0 /* loa vừa bị rút */) { sdl.CloseAudioDevice(speaker); speaker = 0; speaker_retry = now() + 1; }
+  if (speaker && sdl.GetAudioDeviceStatus(speaker) == 0) { sdl.CloseAudioDevice(speaker); speaker = 0; speaker_retry = now() + 1; }
+}
+/** Chơi nhanh thì gộp mẫu lại, như bản Android, rồi chỉnh âm lượng. Trả về số mẫu còn lại. */
+static size_t sound_mix(void) {
+  size_t n = sound_count / speed;
+  for (size_t i = 0; i < n; i++) for (int c = 0; c < 2; c++) {
+    int sum = 0;
+    for (int k = 0; k < speed; k++) sum += sound[(i * speed + k) * 2 + c];
+    sound[i * 2 + c] = (int16_t)(sum / speed * volume / 100);
+  }
+  return n;
+}
+static void queue_watch(double q) {
+  queue_sum += q; queue_count++;
+  if (q < queue_low) queue_low = q;
+  if (q <= 0.001) { dry++; if (queue_goal < 0.09) queue_goal += 0.01; }
+}
+/** Đưa tiếng của lượt vừa chạy ra loa. */
+static void sound_flush(void) {
+  speaker_keep();
   if (speaker && sound_count) {
-    size_t n = sound_count / speed;
-    for (size_t i = 0; i < n; i++) for (int c = 0; c < 2; c++) {
-      int sum = 0;
-      for (int k = 0; k < speed; k++) sum += sound[(i * speed + k) * 2 + c];
-      sound[i * 2 + c] = (int16_t)(sum / speed * volume / 100);
-    }
+    size_t n = sound_mix();
     double q = queued();
-    if (sound_going) { queue_sum += q; queue_count++; if (q < queue_low) queue_low = q; if (q <= 0.001) { dry++; if (queue_goal < 0.09) queue_goal += 0.01; } }
+    if (sound_going) queue_watch(q);
     if (q <= 0.001) { /* vừa mở hoặc vừa cạn: đệm một chút cho khỏi rè */
       static const int16_t silence[2 * 8192];
       size_t pad = (size_t)(speaker_rate * queue_goal);
@@ -764,8 +788,7 @@ static void sound_flush(void) {
     }
     sound_going = true;
     queue_mean += (q - queue_mean) * 0.06;
-    double pull = (queue_mean - queue_goal) * 0.12;
-    n = resample(sound, n, beat_ratio * (1 + (pull > 0.005 ? 0.005 : pull < -0.005 ? -0.005 : pull)));
+    n = resample(sound, n, beat_ratio * (1 + within((queue_mean - queue_goal) * 0.12, 0.005)));
     if (q < 0.20) sdl.QueueAudio(speaker, ready_sound, (uint32_t)n * 4);
   }
   sound_count = 0;
@@ -788,74 +811,81 @@ static const int8_t PAD_MAP[15] = {RETRO_DEVICE_ID_JOYPAD_B, RETRO_DEVICE_ID_JOY
 #define BIT(id) (1u << (id))
 #define MENU_KEYS (BIT(RETRO_DEVICE_ID_JOYPAD_SELECT) | BIT(RETRO_DEVICE_ID_JOYPAD_START))
 
+static struct { void *handle; int id; } pads[PADS]; /* chỉ luồng tay cầm đụng vào */
+/** Chỗ trống đầu tiên; -1 là hết chỗ hoặc tay cầm [id] đã mở rồi. */
+static int pad_slot(int id) {
+  int slot = -1;
+  for (int p = PADS; p-- > 0;) { if (!pads[p].handle) slot = p; else if (pads[p].id == id) return -1; }
+  return slot;
+}
+static void pads_plugged(void) {
+  for (int p = 0; p < PADS; p++) {
+    if (!pads[p].handle || sdl.GameControllerGetAttached(pads[p].handle)) continue;
+    sdl.GameControllerClose(pads[p].handle);
+    pads[p].handle = NULL;
+    event("rut-tay-cam %d", p + 1);
+  }
+  for (int i = 0, n = sdl.NumJoysticks(); i < n; i++) {
+    int slot = sdl.IsGameController(i) ? pad_slot(sdl.JoystickGetDeviceInstanceID(i)) : -1;
+    void *h = slot < 0 ? NULL : sdl.GameControllerOpen(i);
+    if (!h) continue;
+    pads[slot].handle = h;
+    pads[slot].id = sdl.JoystickInstanceID(sdl.GameControllerGetJoystick(h));
+    const char *name = sdl.GameControllerName(h);
+    event("tay-cam %d %s", slot + 1, name ? name : "");
+  }
+}
+/** Đọc một tay cầm cho luồng của lõi, và rung theo lời lõi dặn. */
+static void pad_share(int p) {
+  PadNow s = {.here = pads[p].handle != NULL};
+  for (int b = 0; s.here && b < 15; b++) if (sdl.GameControllerGetButton(pads[p].handle, b)) s.buttons |= BIT(b);
+  for (int a = 0; s.here && a < 6; a++) s.axes[a] = sdl.GameControllerGetAxis(pads[p].handle, a);
+  pthread_mutex_lock(&pad_lock);
+  pad_now[p] = s;
+  bool shake = pad_rumble[p].set && s.here;
+  uint16_t strong = pad_rumble[p].strong, weak = pad_rumble[p].weak;
+  pad_rumble[p].set = false;
+  pthread_mutex_unlock(&pad_lock);
+  if (shake) sdl.GameControllerRumble(pads[p].handle, strong, weak, 2000);
+}
 static void *pads_loop(void *unused) {
   (void)unused;
-  static struct { void *handle; int id; } pads[PADS];
   double began = now();
   if (sdl.Init(0x2000)) { fprintf(stderr, "[khung] không mở được tay cầm: %s\n", sdl.GetError()); return NULL; }
   fprintf(stderr, "[khung] tìm tay cầm mất %.0f ms\n", (now() - began) * 1000);
   for (double look = 0;;) {
     sdl.PumpEvents();
     sdl.GameControllerUpdate();
+    if (now() > look) { look = now() + 1; pads_plugged(); }
     bool any = false;
-    if (now() > look) {
-      look = now() + 1;
-      for (int p = 0; p < PADS; p++) if (pads[p].handle && !sdl.GameControllerGetAttached(pads[p].handle)) { sdl.GameControllerClose(pads[p].handle); pads[p].handle = NULL; event("rut-tay-cam %d", p + 1); }
-      for (int i = 0, n = sdl.NumJoysticks(); i < n; i++) {
-        if (!sdl.IsGameController(i)) continue;
-        int id = sdl.JoystickGetDeviceInstanceID(i), slot = -1;
-        bool open = false;
-        for (int p = PADS; p-- > 0;) { if (!pads[p].handle) slot = p; else if (pads[p].id == id) open = true; }
-        void *h = open || slot < 0 ? NULL : sdl.GameControllerOpen(i);
-        if (!h) continue;
-        pads[slot].handle = h;
-        pads[slot].id = sdl.JoystickInstanceID(sdl.GameControllerGetJoystick(h));
-        const char *name = sdl.GameControllerName(h);
-        event("tay-cam %d %s", slot + 1, name ? name : "");
-      }
-    }
-    for (int p = 0; p < PADS; p++) {
-      PadNow s = {.here = pads[p].handle != NULL};
-      if (s.here) {
-        any = true;
-        for (int b = 0; b < 15; b++) if (sdl.GameControllerGetButton(pads[p].handle, b)) s.buttons |= 1u << b;
-        for (int a = 0; a < 6; a++) s.axes[a] = sdl.GameControllerGetAxis(pads[p].handle, a);
-      }
-      pthread_mutex_lock(&pad_lock);
-      pad_now[p] = s;
-      bool shake = pad_rumble[p].set && s.here;
-      uint16_t strong = pad_rumble[p].strong, weak = pad_rumble[p].weak;
-      pad_rumble[p].set = false;
-      pthread_mutex_unlock(&pad_lock);
-      if (shake) sdl.GameControllerRumble(pads[p].handle, strong, weak, 2000);
-    }
+    for (int p = 0; p < PADS; p++) { pad_share(p); any |= pads[p].handle != NULL; }
     nap(any ? 0.002 : 0.1);
   }
 }
+/** Nút libretro đang giữ của một tay cầm. [stick]: cần trái thay cho nút hướng. */
+static uint16_t pad_held(const PadNow *s, bool stick) {
+  uint16_t k = 0;
+  for (int b = 0; b < 15; b++) if (PAD_MAP[b] >= 0 && s->buttons & BIT(b)) k |= BIT(PAD_MAP[b]);
+  if (s->buttons & BIT(5)) k |= MENU_KEYS; /* nút Home */
+  if (s->axes[4] > 9000) k |= BIT(RETRO_DEVICE_ID_JOYPAD_L2);
+  if (s->axes[5] > 9000) k |= BIT(RETRO_DEVICE_ID_JOYPAD_R2);
+  if (!stick) return k;
+  static const struct { int axis, sign, id; } WAYS[4] = {{0, -1, RETRO_DEVICE_ID_JOYPAD_LEFT}, {0, 1, RETRO_DEVICE_ID_JOYPAD_RIGHT}, {1, -1, RETRO_DEVICE_ID_JOYPAD_UP}, {1, 1, RETRO_DEVICE_ID_JOYPAD_DOWN}};
+  for (int i = 0; i < 4; i++) if (s->axes[WAYS[i].axis] * WAYS[i].sign > 16000) k |= BIT(WAYS[i].id);
+  return k;
+}
 static void pads_read(bool paused) {
   if (!has_sdl) return;
-  PadNow pads[PADS];
+  PadNow seen[PADS];
   pthread_mutex_lock(&pad_lock);
-  memcpy(pads, pad_now, sizeof pads);
+  memcpy(seen, pad_now, sizeof seen);
   pthread_mutex_unlock(&pad_lock);
   uint16_t all = 0;
   for (int p = 0; p < PADS; p++) {
-    uint16_t k = 0;
-    if (pads[p].here && focused) {
-      for (int b = 0; b < 15; b++) if (PAD_MAP[b] >= 0 && pads[p].buttons & BIT(b)) k |= BIT(PAD_MAP[b]);
-      if (pads[p].buttons & BIT(5)) k |= MENU_KEYS; /* nút Home */
-      memcpy(pad_axes[p], pads[p].axes, sizeof pad_axes[p]);
-      if (pad_axes[p][4] > 9000) k |= BIT(RETRO_DEVICE_ID_JOYPAD_L2);
-      if (pad_axes[p][5] > 9000) k |= BIT(RETRO_DEVICE_ID_JOYPAD_R2);
-      if (!analog_asked || paused) { /* máy đời cũ không có cần: cần trái thay nút hướng */
-        if (pad_axes[p][0] < -16000) k |= BIT(RETRO_DEVICE_ID_JOYPAD_LEFT);
-        if (pad_axes[p][0] > 16000) k |= BIT(RETRO_DEVICE_ID_JOYPAD_RIGHT);
-        if (pad_axes[p][1] < -16000) k |= BIT(RETRO_DEVICE_ID_JOYPAD_UP);
-        if (pad_axes[p][1] > 16000) k |= BIT(RETRO_DEVICE_ID_JOYPAD_DOWN);
-      }
-    } else memset(pad_axes[p], 0, sizeof pad_axes[p]);
-    pad_keys[p] = k;
-    all |= k;
+    if (!focused) memset(&seen[p], 0, sizeof seen[p]);
+    memcpy(pad_axes[p], seen[p].axes, sizeof pad_axes[p]);
+    pad_keys[p] = pad_held(&seen[p], !analog_asked || paused); /* máy đời cũ không có cần */
+    all |= pad_keys[p];
   }
   /* Menu đang mở thì nút đi vào menu. Nút còn giữ lúc mở hay đóng menu không tính là bấm mới. */
   if (!all) pad_wait_release = false;
@@ -876,31 +906,32 @@ static bool rumble(unsigned port, enum retro_rumble_effect effect, uint16_t stre
 }
 
 static void input_poll(void) {}
+static int16_t stick_state(unsigned port, unsigned index, unsigned id, uint16_t held) {
+  const int16_t *axes = pad_axes[port];
+  if (index <= RETRO_DEVICE_INDEX_ANALOG_RIGHT) {
+    if (index == RETRO_DEVICE_INDEX_ANALOG_LEFT) analog_asked = true;
+    int v = axes[index * 2 + (id == RETRO_DEVICE_ID_ANALOG_Y)];
+    return v > -4000 && v < 4000 ? 0 : (int16_t)v;
+  }
+  if (id == RETRO_DEVICE_ID_JOYPAD_L2 && axes[4]) return axes[4];
+  if (id == RETRO_DEVICE_ID_JOYPAD_R2 && axes[5]) return axes[5];
+  return id < 16 && held & BIT(id) ? 0x7FFF : 0;
+}
+static int16_t touch_state(unsigned id) {
+  switch (id) {
+    case RETRO_DEVICE_ID_POINTER_X: return touch_x;
+    case RETRO_DEVICE_ID_POINTER_Y: return touch_y;
+    case RETRO_DEVICE_ID_POINTER_PRESSED: case RETRO_DEVICE_ID_POINTER_COUNT: return touching;
+  }
+  return 0;
+}
 static int16_t input_state(unsigned port, unsigned device, unsigned index, unsigned id) {
   if (port >= PADS) return 0;
+  uint16_t held = pad_keys[port] | (port ? 0 : keys);
   switch (device & RETRO_DEVICE_MASK) {
-    case RETRO_DEVICE_JOYPAD: {
-      uint16_t k = pad_keys[port] | (port ? 0 : keys);
-      if (id == RETRO_DEVICE_ID_JOYPAD_MASK) return (int16_t)k;
-      return id < 16 && k & BIT(id) ? 1 : 0;
-    }
-    case RETRO_DEVICE_ANALOG:
-      if (index <= RETRO_DEVICE_INDEX_ANALOG_RIGHT) {
-        if (index == RETRO_DEVICE_INDEX_ANALOG_LEFT) analog_asked = true;
-        int v = pad_axes[port][index * 2 + (id == RETRO_DEVICE_ID_ANALOG_Y)];
-        return v > -4000 && v < 4000 ? 0 : (int16_t)v;
-      }
-      if (id == RETRO_DEVICE_ID_JOYPAD_L2 && pad_axes[port][4]) return pad_axes[port][4];
-      if (id == RETRO_DEVICE_ID_JOYPAD_R2 && pad_axes[port][5]) return pad_axes[port][5];
-      return id < 16 && (pad_keys[port] | (port ? 0 : keys)) & BIT(id) ? 0x7FFF : 0;
-    case RETRO_DEVICE_POINTER:
-      if (port || index) return 0;
-      switch (id) {
-        case RETRO_DEVICE_ID_POINTER_X: return touch_x;
-        case RETRO_DEVICE_ID_POINTER_Y: return touch_y;
-        case RETRO_DEVICE_ID_POINTER_PRESSED: return touching;
-        case RETRO_DEVICE_ID_POINTER_COUNT: return touching;
-      }
+    case RETRO_DEVICE_JOYPAD: return id == RETRO_DEVICE_ID_JOYPAD_MASK ? (int16_t)held : id < 16 && held & BIT(id);
+    case RETRO_DEVICE_ANALOG: return stick_state(port, index, id, held);
+    case RETRO_DEVICE_POINTER: return port || index ? 0 : touch_state(id);
   }
   return 0;
 }
@@ -944,101 +975,125 @@ static bool in_list(const char *list, const char *ext) {
   }
   return false;
 }
-static bool environment(unsigned cmd, void *data) {
+static bool set_message(const struct retro_message_ext *m) {
+  if (m->target == RETRO_MESSAGE_TARGET_LOG) fprintf(stderr, "%s\n", m->msg); else event("tin %s", m->msg);
+  return true;
+}
+static bool set_pixels(enum retro_pixel_format f) {
+  if (f > RETRO_PIXEL_FORMAT_RGB565) return false;
+  pixels = f;
+  return true;
+}
+/** Lõi muốn nhận sẵn nội dung tệp với vài đuôi, dù nói chung chỉ cần đường dẫn. */
+static bool set_content_rules(const struct retro_system_content_info_override *o) {
+  const char *rom = option("rom"), *dot = rom ? strrchr(rom, '.') : NULL;
+  for (; dot && o && o->extensions; o++) if (in_list(o->extensions, dot + 1)) want_data = !o->need_fullpath;
+  return true;
+}
+/** [size] là phần lõi có điền: bảng kiểu cũ ngắn hơn bảng kiểu mới. */
+static bool set_disks(const void *from, size_t size, bool ext) {
+  if (from) { memset(&disks, 0, sizeof disks); memcpy(&disks, from, size); }
+  has_disks = from != NULL;
+  has_disks_ext = ext && from;
+  return true;
+}
+static bool get_setting(struct retro_variable *v) {
+  Setting *s = v->key ? setting(v->key) : NULL;
+  v->value = s ? s->value : NULL;
+  return s != NULL;
+}
+/** Chỉ nhận giá trị nằm trong danh sách của lõi. */
+static bool change_setting(const char *key, const char *value) {
+  Setting *s = setting(key);
+  if (!s || !value || !has_value(s, value)) return false;
+  free(s->value);
+  s->value = copy_text(value);
+  settings_changed = true;
+  return true;
+}
+static bool set_av(const struct retro_system_av_info *n) {
+  if (fabs(n->timing.fps - av.timing.fps) > 0.001 || fabs(n->timing.sample_rate - av.timing.sample_rate) > 0.5) timing_changed = true;
+  av = *n;
+  return true;
+}
+static bool set_geometry(const struct retro_game_geometry *g) {
+  av.geometry.base_width = g->base_width; av.geometry.base_height = g->base_height; av.geometry.aspect_ratio = g->aspect_ratio;
+  return true;
+}
+/** Câu hỏi về máy: trả lời ngay, không đổi gì ở đây. */
+static bool tell_core(unsigned cmd, void *data) {
   switch (cmd) {
-    case RETRO_ENVIRONMENT_SET_ROTATION: rotation = *(const unsigned *)data & 3; return true;
     case RETRO_ENVIRONMENT_GET_OVERSCAN: *(bool *)data = false; return true;
     case RETRO_ENVIRONMENT_GET_CAN_DUPE: *(bool *)data = true; return true;
-    case RETRO_ENVIRONMENT_SET_MESSAGE: event("tin %s", ((const struct retro_message *)data)->msg); return true;
     case RETRO_ENVIRONMENT_GET_MESSAGE_INTERFACE_VERSION: *(unsigned *)data = 1; return true;
-    case RETRO_ENVIRONMENT_SET_MESSAGE_EXT: {
-      const struct retro_message_ext *m = data;
-      if (m->target == RETRO_MESSAGE_TARGET_LOG) fprintf(stderr, "%s\n", m->msg); else event("tin %s", m->msg);
-      return true;
-    }
-    case RETRO_ENVIRONMENT_SHUTDOWN: quitting = true; return true;
-    case RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL: return true;
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY: *(const char **)data = option("system"); return true;
     case RETRO_ENVIRONMENT_GET_CORE_ASSETS_DIRECTORY: *(const char **)data = option("system"); return true;
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY: *(const char **)data = option("savedir"); return true;
     case RETRO_ENVIRONMENT_GET_LIBRETRO_PATH: *(const char **)data = option("core"); return true;
     case RETRO_ENVIRONMENT_GET_USERNAME: *(const char **)data = "Monika"; return true;
     case RETRO_ENVIRONMENT_GET_LANGUAGE: *(unsigned *)data = RETRO_LANGUAGE_VIETNAMESE; return true;
-    case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT: {
-      enum retro_pixel_format f = *(const enum retro_pixel_format *)data;
-      if (f > RETRO_PIXEL_FORMAT_RGB565) return false;
-      pixels = f;
-      return true;
-    }
-    case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS: case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO: case RETRO_ENVIRONMENT_SET_MEMORY_MAPS:
-    case RETRO_ENVIRONMENT_SET_SUBSYSTEM_INFO: case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME: case RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS:
-    case RETRO_ENVIRONMENT_SET_SERIALIZATION_QUIRKS: case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY: case RETRO_ENVIRONMENT_SET_MINIMUM_AUDIO_LATENCY:
-    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK: case RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK:
-      return true;
-    case RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE: {
-      /* Lõi muốn nhận sẵn nội dung tệp với vài đuôi, dù nói chung chỉ cần đường dẫn. */
-      const char *rom = option("rom"), *dot = rom ? strrchr(rom, '.') : NULL;
-      for (const struct retro_system_content_info_override *o = data; dot && o && o->extensions; o++) if (in_list(o->extensions, dot + 1)) want_data = !o->need_fullpath;
-      return true;
-    }
     case RETRO_ENVIRONMENT_GET_GAME_INFO_EXT: if (!game_ext.full_path) return false; *(const struct retro_game_info_ext **)data = &game_ext; return true;
-    case RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE: if (data) { memset(&disks, 0, sizeof disks); memcpy(&disks, data, sizeof(struct retro_disk_control_callback)); } has_disks = data; return true;
     case RETRO_ENVIRONMENT_GET_DISK_CONTROL_INTERFACE_VERSION: *(unsigned *)data = 1; return true;
-    case RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE: if (data) memcpy(&disks, data, sizeof disks); has_disks = has_disks_ext = data; return true;
     case RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION: *(unsigned *)data = 2; return true;
-    case RETRO_ENVIRONMENT_SET_VARIABLES: set_variables(data); return true;
-    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS: set_options1(data); return true;
-    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_INTL: { const struct retro_core_options_intl *o = data; set_options1(o->us); set_options1(o->local); return true; }
-    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2: set_options2(data); return true;
-    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2_INTL: { const struct retro_core_options_v2_intl *o = data; set_options2(o->us); set_options2(o->local); return true; }
-    case RETRO_ENVIRONMENT_GET_VARIABLE: {
-      struct retro_variable *v = data;
-      Setting *s = v->key ? setting(v->key) : NULL;
-      v->value = s ? s->value : NULL;
-      return s != NULL;
-    }
-    case RETRO_ENVIRONMENT_SET_VARIABLE: {
-      const struct retro_variable *v = data;
-      if (!v) return true;
-      Setting *s = setting(v->key);
-      if (!s || !v->value || !has_value(s, v->value)) return false;
-      free(s->value);
-      s->value = strdup(v->value);
-      settings_changed = true;
-      return true;
-    }
-    case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE: *(bool *)data = settings_changed; settings_changed = false; return true;
-    case RETRO_ENVIRONMENT_SET_FRAME_TIME_CALLBACK: frame_time = *(const struct retro_frame_time_callback *)data; return true;
-    case RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK: if (data) audio_status = *(const struct retro_audio_buffer_status_callback *)data; else audio_status.callback = NULL; return true;
     case RETRO_ENVIRONMENT_GET_RUMBLE_INTERFACE: ((struct retro_rumble_interface *)data)->set_rumble_state = rumble; return true;
     case RETRO_ENVIRONMENT_GET_INPUT_DEVICE_CAPABILITIES: *(uint64_t *)data = 1 << RETRO_DEVICE_JOYPAD | 1 << RETRO_DEVICE_ANALOG | 1 << RETRO_DEVICE_POINTER; return true;
     case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS: return true;
     case RETRO_ENVIRONMENT_GET_INPUT_MAX_USERS: *(unsigned *)data = PADS; return true;
     case RETRO_ENVIRONMENT_GET_LOG_INTERFACE: ((struct retro_log_callback *)data)->log = core_log; return true;
     case RETRO_ENVIRONMENT_GET_PERF_INTERFACE: *(struct retro_perf_callback *)data = (struct retro_perf_callback){perf_time, perf_features, perf_counter, perf_nothing, perf_nothing, perf_nothing, perf_log}; return true;
-    case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO: {
-      const struct retro_system_av_info *n = data;
-      if (fabs(n->timing.fps - av.timing.fps) > 0.001 || fabs(n->timing.sample_rate - av.timing.sample_rate) > 0.5) timing_changed = true;
-      av = *n;
-      return true;
-    }
-    case RETRO_ENVIRONMENT_SET_GEOMETRY: { const struct retro_game_geometry *g = data; av.geometry.base_width = g->base_width; av.geometry.base_height = g->base_height; av.geometry.aspect_ratio = g->aspect_ratio; return true; }
     case RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE: if (data) *(int *)data = last_of_batch ? 3 : 2; return true;
     case RETRO_ENVIRONMENT_GET_FASTFORWARDING: *(bool *)data = speed > 1; return true;
     case RETRO_ENVIRONMENT_GET_TARGET_REFRESH_RATE: *(float *)data = 60; return true;
 #ifdef _WIN32
     case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER: *(unsigned *)data = RETRO_HW_CONTEXT_D3D11; return true;
-    case RETRO_ENVIRONMENT_SET_HW_RENDER: {
-      struct retro_hw_render_callback *h = data;
-      if (h->context_type != RETRO_HW_CONTEXT_D3D11) return false;
-      hw = *h;
-      has_hw = true;
-      return true;
-    }
     case RETRO_ENVIRONMENT_GET_HW_RENDER_INTERFACE: if (!gpu.device) return false; *(const void **)data = &gpu; return true;
 #endif
   }
   return false;
+}
+#ifdef _WIN32
+static bool set_hw(struct retro_hw_render_callback *h) {
+  if (h->context_type != RETRO_HW_CONTEXT_D3D11) return false;
+  hw = *h;
+  has_hw = true;
+  return true;
+}
+#endif
+/** Điều lõi báo mà khung không cần, nhưng phải nhận thì lõi mới chạy tiếp. */
+static bool is_fine(unsigned cmd) {
+  static const unsigned FINE[] = {RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL, RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, RETRO_ENVIRONMENT_SET_CONTROLLER_INFO, RETRO_ENVIRONMENT_SET_MEMORY_MAPS,
+    RETRO_ENVIRONMENT_SET_SUBSYSTEM_INFO, RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME, RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS, RETRO_ENVIRONMENT_SET_SERIALIZATION_QUIRKS,
+    RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, RETRO_ENVIRONMENT_SET_MINIMUM_AUDIO_LATENCY, RETRO_ENVIRONMENT_SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK, RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK};
+  for (size_t i = 0; i < sizeof FINE / sizeof *FINE; i++) if (cmd == FINE[i]) return true;
+  return false;
+}
+static bool environment(unsigned cmd, void *data) {
+  switch (cmd) {
+    case RETRO_ENVIRONMENT_SET_ROTATION: rotation = *(const unsigned *)data & 3; return true;
+    case RETRO_ENVIRONMENT_SET_MESSAGE: event("tin %s", ((const struct retro_message *)data)->msg); return true;
+    case RETRO_ENVIRONMENT_SET_MESSAGE_EXT: return set_message(data);
+    case RETRO_ENVIRONMENT_SHUTDOWN: quitting = true; return true;
+    case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT: return set_pixels(*(const enum retro_pixel_format *)data);
+    case RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE: return set_content_rules(data);
+    case RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE: return set_disks(data, sizeof(struct retro_disk_control_callback), false);
+    case RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE: return set_disks(data, sizeof disks, true);
+    case RETRO_ENVIRONMENT_SET_VARIABLES: set_variables(data); return true;
+    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS: set_options1(data); return true;
+    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_INTL: { const struct retro_core_options_intl *o = data; set_options1(o->us); set_options1(o->local); return true; }
+    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2: set_options2(data); return true;
+    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2_INTL: { const struct retro_core_options_v2_intl *o = data; set_options2(o->us); set_options2(o->local); return true; }
+    case RETRO_ENVIRONMENT_GET_VARIABLE: return get_setting(data);
+    case RETRO_ENVIRONMENT_SET_VARIABLE: { const struct retro_variable *v = data; return !v || change_setting(v->key, v->value); }
+    case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE: *(bool *)data = settings_changed; settings_changed = false; return true;
+    case RETRO_ENVIRONMENT_SET_FRAME_TIME_CALLBACK: frame_time = *(const struct retro_frame_time_callback *)data; return true;
+    case RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK: audio_status.callback = data ? ((const struct retro_audio_buffer_status_callback *)data)->callback : NULL; return true;
+    case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO: return set_av(data);
+    case RETRO_ENVIRONMENT_SET_GEOMETRY: return set_geometry(data);
+#ifdef _WIN32
+    case RETRO_ENVIRONMENT_SET_HW_RENDER: return set_hw(data);
+#endif
+  }
+  return is_fine(cmd) || tell_core(cmd, data);
 }
 
 /* ---- Save trong game: cùng tệp, cùng nội dung với RetroArch ---- */
@@ -1047,12 +1102,12 @@ static struct { unsigned id; const char *key; uint8_t *last; size_t size; } save
 static void saves_load(void) {
   for (int i = 0; i < 2; i++) {
     void *memory = core.get_memory_data(saves[i].id);
-    size_t size = core.get_memory_size(saves[i].id), have = 0;
+    size_t size = core.get_memory_size(saves[i].id), old = 0;
     const char *path = option(saves[i].key);
     if (!memory || !size || !path) continue;
-    uint8_t *file = read_file(path, &have);
-    if (file) { memcpy(memory, file, have < size ? have : size); free(file); }
-    saves[i].last = malloc(size);
+    uint8_t *file = read_file(path, &old);
+    if (file) { memcpy(memory, file, old < size ? old : size); free(file); }
+    saves[i].last = have(malloc(size));
     memcpy(saves[i].last, memory, size);
     saves[i].size = size;
   }
@@ -1071,67 +1126,62 @@ static void saves_write(bool always) {
       if (!always || f) continue;
     }
     if (!write_file(path, memory, size)) { event("hong-save"); fprintf(stderr, "[khung] không ghi được %s\n", path); continue; }
-    if (saves[i].size != size) saves[i].last = realloc(saves[i].last, saves[i].size = size);
+    if (saves[i].size != size) saves[i].last = have(realloc(saves[i].last, saves[i].size = size));
     memcpy(saves[i].last, memory, size);
   }
 }
 
+static void set_paused(bool *paused, bool want) {
+  if (*paused == want) return;
+  *paused = want;
+  pad_wait_release = true;
+  if (speaker) sdl.PauseAudioDevice(speaker, want);
+  if (want) saves_write(false);
+}
+static void state_save(void) {
+  size_t size = core.serialize_size();
+  void *state = size ? calloc(1, size) : NULL;
+  bool ok = state && core.serialize(state, size);
+  send_data('S', ok ? state : NULL, ok ? size : 0);
+  free(state);
+}
+/** Giữ lại bản đang chơi: nạp hỏng thì trả về, không để game dở dang. */
+static void state_load(const void *state, size_t state_size) {
+  size_t size = core.serialize_size();
+  void *before = size ? calloc(1, size) : NULL;
+  bool kept = before && core.serialize(before, size);
+  bool ok = core.unserialize(state, state_size);
+  if (!ok && kept) core.unserialize(before, size);
+  free(before);
+  event("da-tai %d", ok);
+}
+static void cheats_set(char *text) {
+  core.cheat_reset();
+  unsigned n = 0;
+  for (char *row = text, *next; row; row = next) { /* không dùng strtok: lõi cũng có thể đang dùng nó */
+    if ((next = strchr(row, '\n'))) *next++ = 0;
+    if (*row) core.cheat_set(n++, true, row);
+  }
+}
+static void disk_change(unsigned want) {
+  if (!has_disks || !disks.get_num_images || want >= disks.get_num_images()) return;
+  bool ok = disks.set_eject_state(true) && disks.set_image_index(want);
+  ok = disks.set_eject_state(false) && ok;
+  event("dia %u %d", disks.get_image_index(), ok);
+}
 static void do_command(Command *c, bool *paused) {
-  char *text = (char *)c->data;
+  char *text = (char *)c->data, *equal;
+  int first = c->size ? c->data[0] : -1; /* lệnh thiếu nội dung thì bỏ qua */
   switch (c->type) {
-    case 'P':
-      if (c->size && *paused != (c->data[0] != 0)) {
-        *paused = c->data[0];
-        pad_wait_release = true;
-        if (speaker) { sdl.PauseAudioDevice(speaker, *paused); }
-        if (*paused) saves_write(false);
-      }
-      break;
-    case 'S': if (c->size && c->data[0] >= 1 && c->data[0] <= 8) speed = c->data[0]; break;
-    case 'V': if (c->size) volume = c->data[0] > 100 ? 100 : c->data[0]; break;
-    case 's': {
-      size_t size = core.serialize_size();
-      void *state = size ? calloc(1, size) : NULL;
-      if (state && core.serialize(state, size)) send_data('S', state, size); else send_data('S', NULL, 0);
-      free(state);
-      break;
-    }
-    case 'l': {
-      /* Giữ lại bản đang chơi: nạp hỏng thì trả về, không để game dở dang. */
-      size_t size = core.serialize_size();
-      void *before = size ? calloc(1, size) : NULL;
-      bool kept = before && core.serialize(before, size);
-      bool ok = core.unserialize(c->data, c->size);
-      if (!ok && kept) core.unserialize(before, size);
-      free(before);
-      event("da-tai %d", ok);
-      break;
-    }
+    case 'P': if (first >= 0) set_paused(paused, first != 0); break;
+    case 'S': if (first >= 1 && first <= 8) speed = first; break;
+    case 'V': if (first >= 0) volume = first > 100 ? 100 : first; break;
+    case 's': state_save(); break;
+    case 'l': state_load(c->data, c->size); break;
     case 'r': core.reset(); break;
-    case 'c': {
-      core.cheat_reset();
-      unsigned n = 0;
-      for (char *line = text, *next; line; line = next) { /* không dùng strtok: lõi cũng có thể đang dùng nó */
-        if ((next = strchr(line, '\n'))) *next++ = 0;
-        if (*line) core.cheat_set(n++, true, line);
-      }
-      break;
-    }
-    case 'n': {
-      char *eq = strchr(text, '=');
-      if (!eq) break;
-      *eq = 0;
-      Setting *s = setting(text);
-      if (s && has_value(s, eq + 1)) { free(s->value); s->value = strdup(eq + 1); settings_changed = true; }
-      break;
-    }
-    case 'd':
-      if (has_disks && c->size && disks.get_num_images && c->data[0] < disks.get_num_images()) {
-        bool ok = disks.set_eject_state(true) && disks.set_image_index(c->data[0]);
-        ok = disks.set_eject_state(false) && ok;
-        event("dia %u %d", disks.get_image_index(), ok);
-      }
-      break;
+    case 'c': cheats_set(text); break;
+    case 'n': if ((equal = strchr(text, '='))) { *equal = 0; change_setting(text, equal + 1); } break;
+    case 'd': if (first >= 0) disk_change(first); break;
     case 'h': shared_close(); shared.broken = true; break;
     case 'q': quitting = true; break;
   }
@@ -1156,23 +1206,25 @@ static bool load_core(const char *path) {
   return true;
 }
 
+/** Thông tin tệp game mà lõi đời mới hỏi thêm; các chuỗi sống tới hết tiến trình. */
+static void describe_game(const char *rom, const void *data, size_t size) {
+  char *dir = copy_text(rom), *name = dir;
+  for (char *p = dir; *p; p++) if (*p == '/' || *p == '\\') name = p;
+  if (name != dir) *name++ = 0;
+  char *ext = strrchr(name, '.');
+  if (ext) *ext++ = 0;
+  game_ext = (struct retro_game_info_ext){.full_path = rom, .dir = name == dir ? "" : dir, .name = name, .ext = ext ? ext : "", .data = data, .size = size, .persistent_data = true};
+}
 static bool load_game(void) {
   struct retro_system_info info = {0};
   core.get_system_info(&info);
   const char *rom = option("rom");
   struct retro_game_info game = {.path = rom};
-  size_t size = 0;
   if (want_data < 0 ? !info.need_fullpath : want_data) {
-    game.data = read_file(rom, &size); /* giữ tới hết: có lõi dùng thẳng vùng này */
-    game.size = size;
+    game.data = read_file(rom, &game.size); /* giữ tới hết: có lõi dùng thẳng vùng này */
     if (!game.data) return false;
   }
-  char *dir = strdup(rom), *name = dir;
-  for (char *p = dir; *p; p++) if (*p == '/' || *p == '\\') name = p;
-  if (name != dir) *name++ = 0;
-  char *ext = strrchr(name, '.');
-  if (ext) *ext++ = 0;
-  game_ext = (struct retro_game_info_ext){.full_path = rom, .dir = name == dir ? "" : dir, .name = name, .ext = ext ? ext : "", .data = game.data, .size = size, .persistent_data = true};
+  describe_game(rom, game.data, game.size);
   fprintf(stderr, "[khung] lõi %s %s, game %s\n", info.library_name, info.library_version, rom);
   if (!core.load_game(&game)) return false;
   core.get_system_av_info(&av);
@@ -1186,6 +1238,140 @@ static bool load_game(void) {
   return true;
 }
 
+/** Nạp lõi rồi game. Trả mã thoát của tiến trình: 0 là chơi được, 3 là hỏng lõi, 4 là hỏng game. */
+static int open_all(void) {
+  double t0 = now();
+  sdl_open(option("sdl"));
+  double t1 = now();
+  if (!load_core(option("core"))) return 3;
+  core.set_environment(environment);
+  core.set_video_refresh(video);
+  core.set_audio_sample(audio_one);
+  core.set_audio_sample_batch(audio_batch);
+  core.set_input_poll(input_poll);
+  core.set_input_state(input_state);
+  core.init();
+  double t2 = now();
+  if (!load_game()) return 4;
+  saves_load();
+  double t3 = now();
+  speaker_open();
+  fprintf(stderr, "[khung] mở game: thư viện âm thanh %.0f ms, lõi %.0f ms, game %.0f ms, loa %.0f ms\n", (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000, (now() - t3) * 1000);
+  if (has_disks_ext && disks.get_num_images) has_disks = true;
+  char ready[256];
+  send_data('R', ready, snprintf(ready, sizeof ready, "fps=%f\nrate=%f\ndisks=%u\ndisk=%u\nstate=%d", av.timing.fps, av.timing.sample_rate,
+    has_disks && disks.get_num_images ? disks.get_num_images() : 0, has_disks && disks.get_image_index ? disks.get_image_index() : 0, core.serialize_size() > 0));
+  send_settings();
+  return 0;
+}
+
+/* ---- Nhịp chơi ---- */
+
+static struct {
+  double next;         /* lúc chạy lượt kế */
+  double period, own;  /* độ dài một lượt: đã khớp màn, và đúng theo game */
+  double usual;        /* lượt thường tốn bao lâu */
+  double beat, beat_at, beat_look; /* độ dài nhịp màn; 0 là không khớp được */
+  bool lock;
+  long turns, late, locked;
+  double busy, longest;
+} pace = {.usual = 0.002};
+
+/** Xem màn đang chạy nhịp nào. Nhịp game gần bằng (lệch dưới 1,2%) thì chạy theo màn cho hình đều. */
+static void pace_look(void) {
+  pace.own = pace.period = 1.0 / (av.timing.fps > 10 && av.timing.fps < 400 ? av.timing.fps : 60);
+  if (now() > pace.beat_look) { pace.beat_look = now() + 0.25; if (!screen_beat(&pace.beat_at, &pace.beat)) pace.beat = 0; }
+  double times = pace.beat > 0 ? round(pace.period / pace.beat) : 0;
+  pace.lock = times >= 1 && fabs(times * pace.beat / pace.period - 1) < 0.012;
+  if (pace.lock) { pace.period = times * pace.beat; pace.locked++; }
+  beat_ratio = pace.own / pace.period;
+}
+/** Một lượt: chạy lõi (nhiều lần khi chơi nhanh) rồi đưa tiếng ra loa. */
+static void pace_run(void) {
+  double began = now();
+  for (int i = 0; i < speed && !quitting; i++) {
+    last_of_batch = i == speed - 1;
+    if (frame_time.callback) frame_time.callback(speed > 1 ? frame_time.reference : (retro_usec_t)(pace.own * 1e6));
+    if (audio_status.callback) { double q = queued(); audio_status.callback(speaker != 0, q > 0.1 ? 100 : (unsigned)(q * 1000), q < 0.01); }
+    core.run();
+    frames++;
+  }
+  sound_flush();
+  double spent = now() - began;
+  pace.busy += spent;
+  if (spent > pace.longest) pace.longest = spent;
+  pace.usual += (spent - pace.usual) * 0.05;
+}
+/** Ngủ tới lượt kế. */
+static void pace_wait(void) {
+  pace.next += pace.period;
+  if (pace.lock) {
+    /* Bắt đầu càng trễ trong nhịp thì nút bấm càng mới, nhưng phải còn đủ giờ cho lõi tính và Monika vẽ trước lần màn vẽ kế. Nhích dần, mỗi lượt tối đa 0,4 ms. */
+    double place = pace.beat - pace.usual * 1.5 - 0.008;
+    double off = fmod(pace.next - pace.beat_at - (place < 0.001 ? 0.001 : place), pace.beat);
+    if (off < 0) off += pace.beat;
+    if (off > pace.beat / 2) off -= pace.beat;
+    pace.next -= within(off, 0.0004);
+  }
+  if (now() > pace.next + pace.period) pace.late++; /* máy không kịp: hình này ra trễ hơn một nhịp */
+  if (pace.next < now() - 0.1) pace.next = now();
+  nap(pace.next - now());
+  pace.turns++;
+}
+static void pace_report(void) {
+  fprintf(stderr, "[khung] %ld lượt hình, trễ %ld, mỗi lượt tính %.2f ms, lâu nhất %.1f ms, loa %s\n", pace.turns, pace.late, pace.turns ? pace.busy / pace.turns * 1000 : 0, pace.longest * 1000, speaker ? "có" : "không");
+  if (queue_count) fprintf(stderr, "[khung] tiếng: đệm trung bình %.0f ms, thấp nhất %.0f ms, cạn %ld lần\n", queue_sum / queue_count * 1000, queue_low * 1000, dry);
+  if (pace.locked) fprintf(stderr, "[khung] khớp nhịp màn %.2f Hz trong %ld lượt, game gốc %.2f hình mỗi giây\n", pace.beat > 0 ? 1 / pace.beat : 0, pace.locked, av.timing.fps);
+  else if (pace.beat > 0) fprintf(stderr, "[khung] màn %.2f Hz, game %.2f hình mỗi giây: chạy theo đồng hồ riêng\n", 1 / pace.beat, av.timing.fps);
+  if (same_frames) fprintf(stderr, "[khung] %ld hình giống hệt hình trước, không gửi\n", same_frames);
+}
+
+/** Lệnh kế tiếp của Monika; NULL là hết. Monika đã tắt thì thôi chơi. */
+static Command *next_command(void) {
+  pthread_mutex_lock(&in_lock);
+  Command *c = in_first;
+  if (c && !(in_first = c->next)) in_last = NULL;
+  if (!c && in_closed) quitting = true;
+  pthread_mutex_unlock(&in_lock);
+  return c;
+}
+
+static void play(void) {
+  const char *frames_wanted = option("max_frames");
+  long limit = frames_wanted ? atol(frames_wanted) : 0;
+  bool hurry = limit && option("nhanh"), paused = false;
+  double save_at = now() + 10;
+  pace.next = now();
+  while (!quitting) {
+    for (Command *c; (c = next_command());) do_command(c, &paused);
+    pads_read(paused);
+    if (paused) { idle(); pace.next = now(); continue; }
+    if (timing_changed) { timing_changed = false; speaker_open(); }
+    pace_look();
+    pace_run();
+    if (now() > save_at) { save_at = now() + 10; saves_write(false); }
+    if (limit && frames >= limit) quitting = true;
+    if (!hurry) pace_wait();
+  }
+  saves_write(true);
+  pace_report();
+  if (speaker) sdl.CloseAudioDevice(speaker);
+#ifdef _WIN32
+  if (has_hw && hw.context_destroy) hw.context_destroy();
+#endif
+  core.unload_game();
+  core.deinit();
+}
+
+/** Lệnh đầu tiên luôn là O, mỗi dòng một điều "tên=giá trị". */
+static bool read_wishes(void) {
+  Command *open = read_command();
+  if (!open || open->type != 'O') { free(open); return false; }
+  for (char *row = strtok((char *)open->data, "\n"); row; row = strtok(NULL, "\n")) want(row);
+  free(open);
+  return option("core") && option("rom");
+}
+
 int main(void) {
 #ifdef _WIN32
   _setmode(_fileno(stdin), _O_BINARY);
@@ -1195,117 +1381,15 @@ int main(void) {
 #endif
   setvbuf(stdout, NULL, _IONBF, 0);
   setvbuf(stderr, NULL, _IONBF, 0);
-  Command *open = read_command();
-  if (!open || open->type != 'O') return 64;
-  for (char *line = strtok((char *)open->data, "\n"); line; line = strtok(NULL, "\n")) want(line);
-  free(open);
-  if (!option("core") || !option("rom")) return 64;
+  if (!read_wishes()) return 64;
   pthread_t out, in;
   pthread_create(&out, NULL, writer, NULL);
   pthread_create(&in, NULL, reader, NULL);
 #ifdef _WIN32
   if (option("home")) { wchar_t *home = wide(option("home")); SetDllDirectoryW(home); free(home); }
 #endif
-  double t0 = now();
-  sdl_open(option("sdl"));
-  double t1 = now(), t2 = t1;
-
-  int code = 0;
-  if (!load_core(option("core"))) code = 3;
-  if (!code) {
-    core.set_environment(environment);
-    core.set_video_refresh(video);
-    core.set_audio_sample(audio_one);
-    core.set_audio_sample_batch(audio_batch);
-    core.set_input_poll(input_poll);
-    core.set_input_state(input_state);
-    core.init();
-    t2 = now();
-    if (!load_game()) code = 4;
-  }
-  if (!code) {
-    long limit = option("max_frames") ? atol(option("max_frames")) : 0;
-    saves_load();
-    double t3 = now();
-    speaker_open();
-    fprintf(stderr, "[khung] mở game: thư viện âm thanh %.0f ms, lõi %.0f ms, game %.0f ms, loa %.0f ms\n", (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000, (now() - t3) * 1000);
-    if (has_disks_ext && disks.get_num_images) has_disks = true;
-    char ready[256];
-    send_data('R', ready, snprintf(ready, sizeof ready, "fps=%f\nrate=%f\ndisks=%u\ndisk=%u\nstate=%d", av.timing.fps, av.timing.sample_rate,
-      has_disks && disks.get_num_images ? disks.get_num_images() : 0, has_disks && disks.get_image_index ? disks.get_image_index() : 0, core.serialize_size() > 0));
-    send_settings();
-    double next = now(), save_at = next + 10;
-    bool paused = false;
-    long turns = 0, late = 0;
-    double busy = 0, longest = 0, usual = 0.002;
-    double beat = 0, beat_at = 0, beat_look = 0; /* độ dài nhịp màn; 0 là không khớp được */
-    long locked = 0;
-    while (!quitting) {
-      Command *c;
-      for (;;) {
-        pthread_mutex_lock(&in_lock);
-        c = in_first;
-        if (c && !(in_first = c->next)) in_last = NULL;
-        if (!c && in_closed) quitting = true;
-        pthread_mutex_unlock(&in_lock);
-        if (!c) break;
-        do_command(c, &paused);
-      }
-      pads_read(paused);
-      if (paused) { idle(); next = now(); continue; }
-      if (timing_changed) { timing_changed = false; speaker_open(); }
-      double period = 1.0 / (av.timing.fps > 10 && av.timing.fps < 400 ? av.timing.fps : 60), own = period;
-      if (now() > beat_look) { beat_look = now() + 0.25; if (!screen_beat(&beat_at, &beat)) beat = 0; }
-      bool lock = false;
-      if (beat > 0) {
-        double times = round(period / beat);
-        lock = times >= 1 && fabs(times * beat / period - 1) < 0.012;
-        if (lock) { period = times * beat; locked++; }
-      }
-      beat_ratio = own / period;
-      double began = now();
-      for (int i = 0; i < speed && !quitting; i++) {
-        last_of_batch = i == speed - 1;
-        if (frame_time.callback) frame_time.callback(speed > 1 ? frame_time.reference : (retro_usec_t)(own * 1e6));
-        if (audio_status.callback) { double q = queued(); audio_status.callback(speaker != 0, q > 0.1 ? 100 : (unsigned)(q * 1000), q < 0.01); }
-        core.run();
-        frames++;
-      }
-      sound_flush();
-      double spent = now() - began;
-      busy += spent; if (spent > longest) longest = spent;
-      usual += (spent - usual) * 0.05;
-      if (now() > save_at) { save_at = now() + 10; saves_write(false); }
-      if (limit && frames >= limit) quitting = true;
-      if (limit && option("nhanh")) continue;
-      next += period;
-      if (lock) {
-        /* Bắt đầu càng trễ trong nhịp thì nút bấm càng mới, nhưng phải còn đủ giờ cho lõi tính và Monika vẽ trước lần màn vẽ kế. Nhích dần, mỗi lượt tối đa 0,4 ms. */
-        double place = beat - usual * 1.5 - 0.008, off;
-        if (place < 0.001) place = 0.001;
-        off = fmod(next - beat_at - place, beat);
-        if (off < 0) off += beat;
-        if (off > beat / 2) off -= beat;
-        next -= off > 0.0004 ? 0.0004 : off < -0.0004 ? -0.0004 : off;
-      }
-      if (now() > next + period) late++; /* máy không kịp: hình này ra trễ hơn một nhịp */
-      if (next < now() - 0.1) next = now();
-      nap(next - now());
-      turns++;
-    }
-    saves_write(true);
-    fprintf(stderr, "[khung] %ld lượt hình, trễ %ld, mỗi lượt tính %.2f ms, lâu nhất %.1f ms, loa %s\n", turns, late, turns ? busy / turns * 1000 : 0, longest * 1000, speaker ? "có" : "không");
-    if (queue_count) fprintf(stderr, "[khung] tiếng: đệm trung bình %.0f ms, thấp nhất %.0f ms, cạn %ld lần\n", queue_sum / queue_count * 1000, queue_low * 1000, dry);
-    if (locked) fprintf(stderr, "[khung] khớp nhịp màn %.2f Hz trong %ld lượt, game gốc %.2f hình mỗi giây\n", beat > 0 ? 1 / beat : 0, locked, av.timing.fps);
-    else if (beat > 0) fprintf(stderr, "[khung] màn %.2f Hz, game %.2f hình mỗi giây: chạy theo đồng hồ riêng\n", 1 / beat, av.timing.fps);
-    if (same_frames) fprintf(stderr, "[khung] %ld hình giống hệt hình trước, không gửi\n", same_frames);
-    if (speaker) sdl.CloseAudioDevice(speaker);
-#ifdef _WIN32
-    if (has_hw && hw.context_destroy) hw.context_destroy();
-#endif
-    core.unload_game();
-    core.deinit();
-  }
+  int code = open_all();
+  if (!code) play();
   pthread_mutex_lock(&out_lock);
   out_closed = true;
   pthread_cond_signal(&out_wake);
