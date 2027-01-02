@@ -243,6 +243,7 @@ void Environment::callback_retro_log(enum retro_log_level level, const char *fmt
             // Log nothing in here.
             break;
     }
+    va_end(argptr);
 }
 
 bool Environment::callback_set_rumble_state(unsigned port, enum retro_rumble_effect effect, uint16_t strength) {

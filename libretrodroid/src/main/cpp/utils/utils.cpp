@@ -110,7 +110,7 @@ size_t Utils::getFileSize(FILE* file) {
 
 const char* Utils::cloneToCString(const std::string &input) {
     char* result = new char[input.length() + 1];
-    std::strcpy(result, input.c_str());
+    std::memcpy(result, input.c_str(), input.length() + 1);
     return result;
 }
 

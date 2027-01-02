@@ -77,4 +77,34 @@ class ConfigRemoteAppliedTest {
         assertTrue(r.refresh(force = true).isSuccess)
         assertTrue(r.remoteApplied.value)
     }
+
+    /** Tiến trình game dựng sẵn từ trước phải thấy cấu hình mà app vừa tải, nếu không nó chạy theo phiên bản lõi cũ. */
+    @Test fun aWaitingProcessPicksUpTheConfigAnotherProcessJustSaved() = runBlocking {
+        val waiting = repo()
+        waiting.rereadIfChanged()
+        assertTrue(waiting.current.configVersion == bundled)
+        reply = valid(bundled + 7)
+        assertTrue(repo().refresh(force = true).isSuccess)
+        waiting.rereadIfChanged()
+        assertTrue(waiting.current.configVersion == bundled + 7)
+        assertTrue(waiting.remoteApplied.value)
+    }
+
+    @Test fun theVersionIsReadWithoutBuildingTheConfig() {
+        val text = app.assets.open(ConfigRepository.ASSET_NAME).bufferedReader().use { it.readText() }
+        assertTrue(ConfigRepository.versionOf(text) == bundled)
+        assertTrue(ConfigRepository.versionOf("{}") == null)
+    }
+
+    /** Cùng lý do với cấu hình: người chơi sửa Cài đặt sau khi tiến trình game đã được dựng sẵn. */
+    @Test fun aWaitingProcessPicksUpChangedSettings() {
+        val waiting = Prefs(app)
+        waiting.emuPerf = "lite"
+        app.getSharedPreferences("monika", android.content.Context.MODE_PRIVATE).edit().commit()
+        val file = File(app.dataDir, "shared_prefs/monika.xml")
+        file.writeText(file.readText().replace(">lite<", ">toi-da<"))
+        assertTrue(waiting.emuPerf == "lite")
+        waiting.reread()
+        assertTrue(waiting.emuPerf == "toi-da")
+    }
 }

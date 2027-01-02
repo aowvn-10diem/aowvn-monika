@@ -103,25 +103,9 @@ class WebGameActivity : ComponentActivity() {
         }
         val title = intent.getStringExtra(EXTRA_TITLE) ?: entry.parentFile?.name ?: entry.nameWithoutExtension
         val system = when (player) { "ruffle" -> "Flash"; "onsyuri" -> "ONScripter"; else -> "Game web" }
-        // Lớp giao diện Monika nổi trên game: nút menu tròn + menu popup dưới đáy (giống giả lập khác).
-        val overlay = androidx.compose.ui.platform.ComposeView(this).apply {
-            setContent {
-                vn.aow.monika.ui.theme.MonikaTheme {
-                    WebGameOverlay(title, system, cheats, onReload = { web.loadUrl(start) }, onExit = { finish() }, onAsk = {
-                        // Game web tự lưu theo cách của game (localStorage) → chỉ cần chụp màn hình.
-                        val bmp = runCatching {
-                            android.graphics.Bitmap.createBitmap(web.width, web.height, android.graphics.Bitmap.Config.ARGB_8888)
-                                .also { web.draw(android.graphics.Canvas(it)) }
-                        }.getOrNull()
-                        vn.aow.monika.community.AskGroup.ask(this@WebGameActivity, bmp, title, system)
-                    })
-                }
-            }
-        }
-        setContentView(android.widget.FrameLayout(this).apply {
-            addView(web)
-            addView(overlay)
-        })
+        // Nạp trang trước, dựng nút menu sau: WebView tải ở tiến trình riêng nên hai việc chạy cùng lúc.
+        val frame = android.widget.FrameLayout(this).apply { addView(web) }
+        setContentView(frame)
         webView = web
         if (player == "onsyuri") {
             // Engine ONScripter nằm trong gói tải khi cần (thường đã được tải trước lúc bấm tải game).
@@ -139,6 +123,22 @@ class WebGameActivity : ComponentActivity() {
                 }
             } else web.loadUrl(start)
         } else web.loadUrl(start)
+        // Lớp giao diện Monika nổi trên game: nút menu tròn + menu popup dưới đáy (giống giả lập khác).
+        val overlay = androidx.compose.ui.platform.ComposeView(this).apply {
+            setContent {
+                vn.aow.monika.ui.theme.MonikaTheme {
+                    WebGameOverlay(title, system, cheats, onReload = { web.loadUrl(start) }, onExit = { finish() }, onAsk = {
+                        // Game web tự lưu theo cách của game (localStorage) → chỉ cần chụp màn hình.
+                        val bmp = runCatching {
+                            android.graphics.Bitmap.createBitmap(web.width, web.height, android.graphics.Bitmap.Config.ARGB_8888)
+                                .also { web.draw(android.graphics.Canvas(it)) }
+                        }.getOrNull()
+                        vn.aow.monika.community.AskGroup.ask(this@WebGameActivity, bmp, title, system)
+                    })
+                }
+            }
+        }
+        frame.addView(overlay)
     }
 
     private var clock: PlayClock? = null
@@ -236,9 +236,11 @@ class WebGameActivity : ComponentActivity() {
                 <script>
                 // Bộ vẽ mặc định của Ruffle sập ngay lúc mở trên máy có WebGL yếu (giới hạn 256 biến đỉnh): mở lại bằng bộ vẽ cũ hơn.
                 // Ruffle tải từ CDN nên trình duyệt có thể giấu nội dung lỗi (e rỗng). Chỉ đổi khi người chơi chưa chạm vào game, nên không mất gì.
-                const ve=["","webgl","canvas"],lan=Math.max(0,ve.indexOf(location.hash.slice(1)));let choi=false;
+                // Nhớ bộ vẽ đã phải đổi sang để lần sau mở thẳng, khỏi nạp Ruffle hai ba lượt; một tháng thử lại bộ mặc định một lần.
+                const ve=["","webgl","canvas"],NHO="monika-ruffle-ve",nho=(()=>{try{const [v,t]=JSON.parse(localStorage.getItem(NHO));return Date.now()-t<2592e6?v:""}catch(e){return ""}})();
+                const lan=Math.max(0,ve.indexOf(location.hash.slice(1)||nho));let choi=false;
                 for(const k of ["pointerdown","keydown"])addEventListener(k,()=>{choi=true},true);
-                const doi=(e)=>{if(!choi&&lan<2&&(!e||e instanceof WebAssembly.RuntimeError)){choi=true;location.hash=ve[lan+1];location.reload()}};
+                const doi=(e)=>{if(!choi&&lan<2&&(!e||e instanceof WebAssembly.RuntimeError)){choi=true;try{localStorage.setItem(NHO,JSON.stringify([ve[lan+1],Date.now()]))}catch(x){}location.hash=ve[lan+1];location.reload()}};
                 addEventListener("error",(e)=>doi(e.error));addEventListener("unhandledrejection",(e)=>doi(e.reason));
                 window.RufflePlayer=window.RufflePlayer||{};
                 window.RufflePlayer.config={autoplay:"on",unmuteOverlay:"hidden",letterbox:"on",...(lan?{preferredRenderer:ve[lan]}:{})};
@@ -247,6 +249,9 @@ class WebGameActivity : ComponentActivity() {
                 </head><body><script>
                 const p = window.RufflePlayer.newest().createPlayer();
                 document.body.appendChild(p);
+                // Mốc đo cho scripts/do-mo-game.py: tải xong ruffle.js, tải xong wasm, đọc xong game.
+                const moc=(ten)=>{const f=performance.getEntriesByType("resource").find(x=>x.name.includes(ten));return Math.round(f?f.responseEnd:0)};
+                p.addEventListener("loadedmetadata",()=>console.info(`MonikaGame startup ruffle-script=${'$'}{moc("ruffle.js")}ms ruffle-wasm=${'$'}{moc(".wasm")}ms ruffle-game=${'$'}{Math.round(performance.now())}ms renderer=${'$'}{ve[lan]||"auto"}`));
                 p.load("$swf");
                 </script></body></html>
             """.trimIndent()

@@ -101,7 +101,7 @@ std::unique_ptr<ES3Utils::Framebuffers> ES3Utils::buildShaderPasses(
     auto result = std::make_unique<std::vector<std::unique_ptr<ES3Utils::Framebuffer>>>();
     auto passes = shaders.passes;
 
-    for (int i = 0; i < passes.size() - 1; ++i) {
+    for (size_t i = 0; i + 1 < passes.size(); ++i) {
         auto pass = passes[i];
         unsigned int passWidth = std::lround(width * pass.scale);
         unsigned int passHeight = std::lround(height * pass.scale);

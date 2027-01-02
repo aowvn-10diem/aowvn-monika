@@ -17,6 +17,7 @@
 
 #include "immersivemode.h"
 
+#include <cmath>
 #include <sstream>
 #include <vector>
 
@@ -234,7 +235,7 @@ std::vector<float> ImmersiveMode::generateSmoothingWeights(int size, float brigh
 
     for (int i = 0; i < size; i++) {
         int x = i - halfSize;
-        kernel[i] = exp(-(x * x) / (2 * sigma * sigma));
+        kernel[i] = std::exp(-(x * x) / (2 * sigma * sigma));
         sum += kernel[i];
     }
 
@@ -251,7 +252,7 @@ std::string ImmersiveMode::generateBlurShader() {
         return "";
     }
 
-    std::vector<float> kernel = generateSmoothingWeights(blurMaskSize, sqrt(blurBrightness));
+    std::vector<float> kernel = generateSmoothingWeights(blurMaskSize, std::sqrt(blurBrightness));
 
     std::ostringstream result;
     result << R"(

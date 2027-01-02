@@ -96,7 +96,7 @@ JNIEXPORT jobjectArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_ge
     auto variables = LibretroDroid::getInstance().getVariables();
     jobjectArray result = env->NewObjectArray(variables.size(), variableClass, nullptr);
 
-    for (int i = 0; i < variables.size(); i++) {
+    for (size_t i = 0; i < variables.size(); i++) {
         jobject jVariable = env->NewObject(variableClass, variableMethodID);
 
         jfieldID jKeyField = env->GetFieldID(variableClass, "key", "Ljava/lang/String;");
@@ -128,7 +128,7 @@ JNIEXPORT jobjectArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_ge
     auto controllers = Environment::getInstance().getControllers();
     jobjectArray result = env->NewObjectArray(controllers.size(), variableClass, nullptr);
 
-    for (int i = 0; i < controllers.size(); i++) {
+    for (size_t i = 0; i < controllers.size(); i++) {
         jclass variableClass2 = env->FindClass("com/swordfish/libretrodroid/Controller");
         jobjectArray controllerArray = env->NewObjectArray(
             controllers[i].size(),
@@ -137,7 +137,7 @@ JNIEXPORT jobjectArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_ge
         );
         jmethodID variableMethodID = env->GetMethodID(variableClass2, "<init>", "()V");
 
-        for (int j = 0; j < controllers[i].size(); j++) {
+        for (size_t j = 0; j < controllers[i].size(); j++) {
             jobject jController = env->NewObject(variableClass2, variableMethodID);
 
             jfieldID jIdField = env->GetFieldID(variableClass2, "id", "I");
@@ -444,6 +444,14 @@ JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_loadGameFr
         if (!env->ExceptionCheck()) JavaUtils::throwRetroException(env, ERROR_LOAD_GAME);
     }
     if (cls) env->DeleteLocalRef(cls);
+}
+
+JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_preloadCore(
+    JNIEnv* env,
+    jclass obj,
+    jstring coreFilePath
+) {
+    Core::preload(JniString(env, coreFilePath).stdString());
 }
 
 JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_loadGameFromPath(

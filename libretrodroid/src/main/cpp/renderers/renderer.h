@@ -49,7 +49,7 @@ public:
     virtual ~Renderer() = default;
 
 public:
-    std::pair<int, int> lastFrameSize;
+    std::pair<unsigned int, unsigned int> lastFrameSize;
 };
 
 }

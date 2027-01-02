@@ -10,6 +10,8 @@ class ConfigRepository(context: Context, http: OkHttpClient) {
     val config: StateFlow<MonikaConfig> = state
     val current: MonikaConfig get() = state.value
     suspend fun refresh(force: Boolean = false): Result<MonikaConfig> = Result.success(current)
+    /** Bản Play chỉ có cấu hình đóng trong gói, không có bản mới để đọc lại. */
+    fun rereadIfChanged() = Unit
     companion object {
         const val MIN_REFRESH_MS = 6 * 3_600_000L
         const val ASSET_NAME = "monika-config.json"

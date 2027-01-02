@@ -28,6 +28,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.WindowManager
+import android.opengl.EGL14
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -82,8 +83,14 @@ class GLRetroView(
 
     private val openGLESVersion: Int
 
+    // Aow Monika: bốn biến này chỉ đụng trên luồng vẽ (xem [GLRetroViewData.startLater]).
+    private var waitingForData = data.startLater
+    private var coreRequested = false
+    private var surfaceWidth = 0
+    private var surfaceHeight = 0
     private var isCoreCreated = false
     private var isGameLoaded = false
+    private val earlyStart = EarlyStart() // Aow Monika
     @Volatile private var isEmulationReady = false // Aow Monika: UI đọc cổng chạm, GL đọc cổng vẽ.
     @Volatile private var hasRenderedFrame = false // Aow Monika: không xếp chạm trước khung đầu.
     @Volatile private var isAborted = false // Aow Monika: UI cũng bỏ chạm khi lõi đã lỗi.
@@ -119,6 +126,20 @@ class GLRetroView(
     fun onCreate(lifecycleOwner: LifecycleOwner) = catchExceptions {
         lifecycle = lifecycleOwner.lifecycle
         if (!data.initializeOnGlThread) createCore()
+    }
+
+    /** Aow Monika: [data] đã đủ → nạp lõi ngay khi có chỗ vẽ. Chỉ cần gọi khi [GLRetroViewData.startLater]. */
+    fun start() = queueEvent {
+        waitingForData = false
+        startCoreIfReady()
+    }
+
+    /** Luồng vẽ. Chưa có chỗ vẽ (màn đang ẩn) thì onSurfaceChanged lần tới gọi lại. */
+    private fun startCoreIfReady() = catchExceptions {
+        if (waitingForData || coreRequested || isDestroyed || surfaceWidth == 0) return@catchExceptions
+        if (EGL14.eglGetCurrentContext() == EGL14.EGL_NO_CONTEXT) return@catchExceptions
+        initializeCore()
+        LibretroDroid.onSurfaceChanged(surfaceWidth, surfaceHeight)
     }
 
     private fun createCore() {
@@ -389,13 +410,13 @@ class GLRetroView(
     private inner class RenderLifecycleObserver : LifecycleObserver {
         @OnLifecycleEvent(Lifecycle.Event.ON_RESUME)
         private fun resume() = catchExceptions {
-            LibretroDroid.resume()
+            if (!earlyStart.consume()) LibretroDroid.resume()
             onResume()
             isEmulationReady = true
         }
 
         @OnLifecycleEvent(Lifecycle.Event.ON_PAUSE)
-        private fun pause() = catchExceptions {
+        fun pause() = catchExceptions {
             // Aow Monika: mốc đo t0→t1→t2→t3 cho ANR khi đóng/mở game (#350/#318,
             // docs/loi/melondsds-anr-1313.md §5.2). Chỉ ghi crumb qua Diag.sink, đúng thứ tự cũ.
             val t1 = android.os.SystemClock.elapsedRealtime()
@@ -421,22 +442,27 @@ class GLRetroView(
                 // 60 lần mỗi giây mà không ai dùng.
                 if (!hasRenderedFrame) {
                     hasRenderedFrame = true // Aow Monika: chỉ nhận chạm sau khi step hoàn tất.
+                    data.startupListener?.onStage("picture") // Aow Monika: mốc hình đầu ngay trên luồng vẽ.
                     lifecycle?.coroutineScope?.launch {
                         retroGLEventsSubject.emit(GLRetroEvents.FrameRendered)
                     }
                 }
+            } else if (!hasRenderedFrame && !isGameLoaded) {
+                gl.glClear(GL10.GL_COLOR_BUFFER_BIT) // Aow Monika: chưa có game thì khung đen, không để lộ bộ nhớ hình cũ.
             }
         }
 
         override fun onSurfaceChanged(gl: GL10, width: Int, height: Int) = catchExceptions {
             Thread.currentThread().priority = Thread.MAX_PRIORITY
-            LibretroDroid.onSurfaceChanged(width, height)
+            surfaceWidth = width
+            surfaceHeight = height
+            if (coreRequested) LibretroDroid.onSurfaceChanged(width, height) else startCoreIfReady()
         }
 
 
         override fun onSurfaceCreated(gl: GL10, config: EGLConfig) = catchExceptions {
             Thread.currentThread().priority = Thread.MAX_PRIORITY
-            initializeCore()
+            if (!waitingForData) initializeCore()
             lifecycle?.coroutineScope?.launch {
                 retroGLEventsSubject.emit(GLRetroEvents.SurfaceCreated)
             }
@@ -445,6 +471,7 @@ class GLRetroView(
 
     // These functions are called from the GL thread.
     private fun initializeCore() = catchExceptions {
+        coreRequested = true
         if (isGameLoaded) {
             // Aow Monika: GLSurfaceView dựng lại surface/EGL context (khóa-mở máy, đổi độ phân giải, mất context).
             // Phải dựng lại Video + context HW của lõi, nếu không lõi vẽ vào FBO/texture của context đã chết
@@ -469,9 +496,15 @@ class GLRetroView(
         LibretroDroid.onSurfaceCreated()
         isGameLoaded = true
         data.startupListener?.onStage("first-frame-wait")
+        if (earlyStart.begin(lifecycle?.currentState == Lifecycle.State.RESUMED)) {
+            LibretroDroid.resume()
+            isEmulationReady = true
+        }
 
         KtUtils.runOnUIThread {
-            lifecycle?.addObserver(RenderLifecycleObserver())
+            val observer = RenderLifecycleObserver()
+            lifecycle?.addObserver(observer)
+            if (earlyStart.leftBehind(lifecycle?.currentState == Lifecycle.State.RESUMED)) observer.pause()
         }
     }
 

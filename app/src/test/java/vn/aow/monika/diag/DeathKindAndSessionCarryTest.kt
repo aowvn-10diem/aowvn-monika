@@ -120,4 +120,24 @@ class DeathKindAndSessionCarryTest {
         assertFalse(Diagnostics.carrySession(opFail, death).fromGame)
         assertEquals(report(kind = "native"), Diagnostics.carrySession(report(kind = "native"), opFail))
     }
+
+    /** Mở lại app ngay sau khi tắt: Android chưa kịp ghi lý do dừng, hỏi một lần rồi kết luận thì người chơi tự tắt cũng bị báo là văng. */
+    @Test fun exitReasonWrittenLateIsStillFound() {
+        var asked = 0
+        val found = Diagnostics.awaitExit(pause = {}) { if (++asked < 4) null else "tự tắt" }
+        assertEquals("tự tắt", found)
+        assertEquals(4, asked)
+        var never = 0
+        assertEquals(null, Diagnostics.awaitExit<String>(pause = {}) { never++; null })
+        assertEquals(9, never)
+    }
+
+    /** Android chỉ nhớ 16 lần dừng gần nhất: phiên cũ bị đẩy khỏi sổ thì không được kết luận là văng. */
+    @Test fun sessionPushedOutOfTheExitHistoryIsNotACrash() {
+        val full = (1L..16L).map { 1_000 + it }
+        assertTrue(Diagnostics.exitForgotten(full, lastAlive = 900))
+        assertFalse(Diagnostics.exitForgotten(full, lastAlive = 1_005)) // sổ còn nhớ tới lúc đó mà không có: đáng ngờ, vẫn báo
+        assertFalse(Diagnostics.exitForgotten(full.drop(1), lastAlive = 900)) // sổ chưa đầy
+        assertFalse(Diagnostics.exitForgotten(full, lastAlive = 0))
+    }
 }

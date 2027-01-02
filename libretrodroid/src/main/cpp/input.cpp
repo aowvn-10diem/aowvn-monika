@@ -194,8 +194,8 @@ void Input::onKeyEvent(unsigned int port, int action, int keyCode) {
 void Input::onMotionEvent(int port, int motionSource, float xAxis, float yAxis) {
     switch (motionSource) {
         case Input::MOTION_SOURCE_DPAD:
-            pads[port].dpadXAxis = (int) round(xAxis);
-            pads[port].dpadYAxis = (int) round(yAxis);
+            pads[port].dpadXAxis = (int) std::round(xAxis);
+            pads[port].dpadYAxis = (int) std::round(yAxis);
             break;
 
         case Input::MOTION_SOURCE_ANALOG_LEFT:
@@ -211,6 +211,9 @@ void Input::onMotionEvent(int port, int motionSource, float xAxis, float yAxis) 
         case Input::MOTION_SOURCE_POINTER:
             pads[port].pointerScreenXAxis = xAxis;
             pads[port].pointerScreenYAxis = yAxis;
+            break;
+
+        default:
             break;
     }
 }

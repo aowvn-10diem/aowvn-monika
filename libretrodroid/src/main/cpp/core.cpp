@@ -16,6 +16,7 @@
  */
 
 #include <dlfcn.h>
+#include <mutex>
 #include "core.h"
 
 #include "log.h"
@@ -36,8 +37,29 @@ void* get_symbol(void* handle, const char* symbol) {
     return result;
 }
 
+// Aow Monika: nạp file lõi vào bộ nhớ từ luồng khác trong lúc màn chơi còn đang dựng khung hình.
+// Khóa giữ suốt lúc nạp, nên open() tới sớm thì chờ nốt phần còn lại chứ không nạp lần hai.
+static std::mutex preloadLock;
+static void* preloaded = nullptr;
+
+void Core::preload(const std::string& soCorePath) {
+    std::lock_guard<std::mutex> lock(preloadLock);
+    if (preloaded) return;
+    if (void* inUse = dlopen(soCorePath.c_str(), RTLD_NOLOAD | RTLD_LAZY)) { // tới muộn: open() đã nạp xong
+        dlclose(inUse);
+        return;
+    }
+    preloaded = dlopen(soCorePath.c_str(), RTLD_LOCAL | RTLD_LAZY);
+}
+
 void Core::open(const std::string& soCorePath) {
-    libHandle = dlopen(soCorePath.c_str(), RTLD_LOCAL | RTLD_LAZY);
+    {
+        std::lock_guard<std::mutex> lock(preloadLock);
+        libHandle = dlopen(soCorePath.c_str(), RTLD_LOCAL | RTLD_LAZY);
+        // Trả lại lượt giữ của preload(): lúc đóng lõi, dlclose() phải gỡ hẳn lõi như trước.
+        if (preloaded) dlclose(preloaded);
+        preloaded = nullptr;
+    }
     if (!libHandle) {
         LOGE("Cannot dlopen library, closing");
         throw std::runtime_error("Cannot dlopen library");

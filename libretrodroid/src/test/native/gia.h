@@ -47,6 +47,7 @@ struct CoreControl {
     bool ignoreVideoEnable = false; // như PPSSPP, melonDS DS: không hỏi, khung nào cũng vẽ
     int dupeEvery = 0;              // như game 30 khung/giây: cứ ngần này lượt mới có hình mới, còn lại báo trùng (NULL)
     int workUs = 0;                 // giả lõi chạy nặng khi có vẽ
+    bool keepRomCopies = false;     // như melonDS DS: giữ hai bản ROM trong vùng mmap riêng, bản hai sửa một trang và đệm thêm
     // Quan sát
     int runs = 0, rendered = 0, hiddenRuns = 0;
     bool bufferStatusAccepted = false, latencyAccepted = false;
@@ -55,6 +56,7 @@ struct CoreControl {
     unsigned lastOccupancy = 0;
     size_t loadedSize = 0;
     uint64_t loadedSum = 0;
+    uint8_t* kept[2] = {};          // hai bản ROM lõi đang giữ
     long loadAnonKb = 0;            // RAM riêng của tiến trình lúc lõi đang nhận ROM
 };
 extern "C" CoreControl* monika_core_control();

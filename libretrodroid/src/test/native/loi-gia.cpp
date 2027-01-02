@@ -2,6 +2,7 @@
 #include <chrono>
 #include <cstring>
 #include <fstream>
+#include <sys/mman.h>
 #include <string>
 #include <vector>
 
@@ -49,7 +50,16 @@ void retro_get_system_av_info(retro_system_av_info* info) {
     info->timing = { c().fps, c().sampleRate };
 }
 void retro_set_controller_port_device(unsigned, unsigned) {}
-void retro_reset() {}
+static void keepCopies(const uint8_t* data, size_t size) {
+    for (int i = 0; i < 2; i++) {
+        uint8_t* fresh = (uint8_t*) mmap(nullptr, size * (i + 1), PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        memcpy(fresh, data, size);
+        if (i == 1) memset(fresh + 0x4000, 0xAB, 0x800); // vùng bảo mật giải mã tại chỗ
+        if (c().kept[i]) munmap(c().kept[i], size * (i + 1));
+        c().kept[i] = fresh;
+    }
+}
+void retro_reset() { if (c().keepRomCopies) keepCopies(std::vector<uint8_t>(c().kept[0], c().kept[0] + c().loadedSize).data(), c().loadedSize); }
 bool retro_load_game(const retro_game_info* game) {
     if (c().hw) {
         static retro_hw_render_callback hw;
@@ -65,7 +75,9 @@ bool retro_load_game(const retro_game_info* game) {
         c().bufferStatusAccepted = env(RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK, &cb);
     }
     c().loadedSize = game->size;
-    if (game->data) {
+    if (game->data && c().keepRomCopies) {
+        keepCopies((const uint8_t*) game->data, game->size);
+    } else if (game->data) {
         // Như melonDS DS, mGBA…: lõi giữ bản sao riêng.
         rom.assign((const uint8_t*) game->data, (const uint8_t*) game->data + game->size);
         uint64_t sum = 0;
@@ -76,7 +88,10 @@ bool retro_load_game(const retro_game_info* game) {
     return true;
 }
 bool retro_load_game_special(unsigned, const retro_game_info*, size_t) { return false; }
-void retro_unload_game() { rom.clear(); rom.shrink_to_fit(); }
+void retro_unload_game() {
+    rom.clear(); rom.shrink_to_fit();
+    for (int i = 0; i < 2; i++) if (c().kept[i]) { munmap(c().kept[i], c().loadedSize * (i + 1)); c().kept[i] = nullptr; }
+}
 void retro_run() {
     auto& k = c();
     k.runs++;

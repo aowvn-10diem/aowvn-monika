@@ -54,12 +54,14 @@ open class MonikaApp : Application(), coil.ImageLoaderFactory {
         // ANR xảy ra trước khi mở game vẫn phải có ngữ cảnh tiến trình (#534 #419 #415 #414 #413 #399 #398).
         runOptionalStep(StartupSteps.DIAG_PROCESS) { vn.aow.monika.diag.Diagnostics.startProcess(this) }
         AppGraph.init(this)
+        if (isLibretroProcess()) vn.aow.monika.runner.GamePreload.primeGameProcess(this)
         // #302: game Java chạy ở tiến trình ":midlet" → gắn phiên chẩn đoán ngay tại tiến trình đó.
         runOptionalStep(StartupSteps.MIDLET_DIAG) { vn.aow.monika.diag.MidletDiagnostics.install(this) }
         // Tiến trình ":midlet" chỉ để chạy game Java → không đặt lịch/tải cấu hình ở đó.
         if (isGameProcess()) return
         // #739: việc nặng chỉ chạy khi người chơi mở app (activity đầu tiên), không chạy khi WorkManager đánh thức ở nền.
         StartupSteps.onFirstActivity(this) { warmUpForUi() }
+        vn.aow.monika.runner.GamePreload.install(this)
         runOptionalStep(StartupSteps.CHANNELS) { Notifier.createChannels(this) }
         // V193 G1: chỉ đặt lịch thăm dò bài mới khi người dùng bật bài viết.
         syncFeedSchedule()
