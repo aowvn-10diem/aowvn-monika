@@ -128,7 +128,7 @@ def di_vong(p: subprocess.Popen, dong_luc_choi: bool = False) -> bool:
     go(0x1B)
     go(0x11, 0x4F)  # Ctrl+O: hộp chọn thư mục của Windows
     het = time.time() + 8
-    while not (hop := u.FindWindowW("#32770", "Thêm thư mục game")) and time.time() < het:
+    while not (hop := u.FindWindowW("#32770", "Chọn thư mục chứa game")) and time.time() < het:
         time.sleep(0.1)
     time.sleep(1)
     if hop:
