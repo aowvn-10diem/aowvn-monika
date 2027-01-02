@@ -1522,39 +1522,6 @@
       ]
     },
     {
-      "type": "java.lang.String",
-      "jniAccessible": true,
-      "methods": [
-        {
-          "name": "<init>",
-          "parameterTypes": [
-            "byte[]"
-          ]
-        },
-        {
-          "name": "<init>",
-          "parameterTypes": [
-            "byte[]",
-            "java.lang.String"
-          ]
-        },
-        {
-          "name": "getBytes",
-          "parameterTypes": []
-        },
-        {
-          "name": "getBytes",
-          "parameterTypes": [
-            "java.lang.String"
-          ]
-        },
-        {
-          "name": "toCharArray",
-          "parameterTypes": []
-        }
-      ]
-    },
-    {
       "type": "java.lang.String[]"
     },
     {
@@ -4224,6 +4191,40 @@
           ]
         }
       }
+    },
+    {
+      "type": "java.lang.String",
+      "serializable": true,
+      "jniAccessible": true,
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "byte[]"
+          ]
+        },
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "byte[]",
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "getBytes",
+          "parameterTypes": []
+        },
+        {
+          "name": "getBytes",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "toCharArray",
+          "parameterTypes": []
+        }
+      ]
     }
   ],
   "resources": [
@@ -4258,100 +4259,10 @@
       "glob": "emoji/**"
     },
     {
-      "glob": "emoji/fluent3d_busts_in_silhouette.webp"
-    },
-    {
-      "glob": "emoji/fluent3d_globe_with_meridians.webp"
-    },
-    {
-      "glob": "emoji/fluent3d_speech_balloon.webp"
-    },
-    {
-      "glob": "emoji/fluent3d_video_game.webp"
-    },
-    {
       "glob": "icon/**"
     },
     {
-      "glob": "icon/ic_fluent_arrow_clockwise_24_regular.xml"
-    },
-    {
-      "glob": "icon/ic_fluent_chevron_right_24_regular.xml"
-    },
-    {
-      "glob": "icon/ic_fluent_dismiss_24_regular.xml"
-    },
-    {
-      "glob": "icon/ic_fluent_document_24_regular.xml"
-    },
-    {
-      "glob": "icon/ic_fluent_door_arrow_left_24_regular.xml"
-    },
-    {
-      "glob": "icon/ic_fluent_eye_24_regular.xml"
-    },
-    {
-      "glob": "icon/ic_fluent_folder_open_24_regular.xml"
-    },
-    {
-      "glob": "icon/ic_fluent_home_24_filled.xml"
-    },
-    {
-      "glob": "icon/ic_fluent_home_24_regular.xml"
-    },
-    {
-      "glob": "icon/ic_fluent_keyboard_24_regular.xml"
-    },
-    {
-      "glob": "icon/ic_fluent_library_24_filled.xml"
-    },
-    {
-      "glob": "icon/ic_fluent_library_24_regular.xml"
-    },
-    {
-      "glob": "icon/ic_fluent_navigation_24_regular.xml"
-    },
-    {
-      "glob": "icon/ic_fluent_play_24_filled.xml"
-    },
-    {
-      "glob": "icon/ic_fluent_play_24_regular.xml"
-    },
-    {
-      "glob": "icon/ic_fluent_save_24_regular.xml"
-    },
-    {
-      "glob": "icon/ic_fluent_search_24_regular.xml"
-    },
-    {
-      "glob": "icon/ic_fluent_settings_24_filled.xml"
-    },
-    {
-      "glob": "icon/ic_fluent_settings_24_regular.xml"
-    },
-    {
-      "glob": "icon/ic_fluent_speaker_2_24_regular.xml"
-    },
-    {
-      "glob": "icon/ic_fluent_top_speed_24_regular.xml"
-    },
-    {
-      "glob": "icon/toan_man_hinh.xml"
-    },
-    {
-      "glob": "manrope.ttf"
-    },
-    {
       "glob": "monika-config.json"
-    },
-    {
-      "glob": "monika_logo.webp"
-    },
-    {
-      "glob": "monika_splash_icon.webp"
-    },
-    {
-      "glob": "monika_wordmark_on_light.webp"
     },
     {
       "module": "java.base",

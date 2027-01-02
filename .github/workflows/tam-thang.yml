@@ -34,6 +34,8 @@ jobs:
           test ${PIPESTATUS[0]} = 0
           cp -r D:/ban-moi/MonikaPC D:/nen && rm D:/nen/app/*.jar && cp pc/build/compose/tmp/main-release/proguard/*.jar D:/nen/app/
       - shell: bash
+        run: python pc/dich-thang/dich.py ghi-nhan D:/nen D:/rom
+      - shell: bash
         run: |
           mkdir -p D:/thang && cp -r D:/nen D:/thang/MonikaPC
           python -c "from PIL import Image; Image.open('app/src/main/res/drawable-nodpi/monika_logo.webp').convert('RGBA').save('pc/build/monika.ico', sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])"
