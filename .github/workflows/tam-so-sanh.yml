@@ -1,0 +1,28 @@
+name: Tạm so sánh
+on:
+  push:
+    branches: [claude/project-thread-egpvtn]
+permissions:
+  contents: read
+concurrency:
+  group: tam-so-sanh-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  liet-ke:
+    runs-on: ubuntu-latest
+    steps:
+      - env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          for r in mgba-emu/mgba melonDS-emu/melonDS hrydgard/ppsspp Swordfish90/Lemuroid rafaelvcaetano/melonDS-android nikita36078/J2ME-Loader SourMesen/Mesen2 snes9xgit/snes9x skylersaleh/SkyEmu TASEmulators/BizHawk ares-emulator/ares GameTechDev/PresentMon; do
+            echo "== $r $(gh api repos/$r --jq '.license.spdx_id')"
+            gh api "repos/$r/releases?per_page=3" --jq '.[]|"\(.tag_name) pre=\(.prerelease) \(.published_at)", (.assets[]|"   \(.name) \(.size) \(.digest)")' || true
+          done
+          for u in https://buildbot.libretro.com/stable/1.22.2/android/ https://buildbot.libretro.com/stable/ https://www.ppsspp.org/download/; do echo "== $u"; curl -sSL -m 30 "$u" | grep -oE 'href="[^"]*"' | head -60; done
+  cua-so:
+    runs-on: windows-latest
+    steps:
+      - shell: pwsh
+        run: |
+          Get-CimInstance Win32_VideoController | Format-List Name,DriverVersion,CurrentHorizontalResolution,CurrentVerticalResolution,CurrentRefreshRate
+          Get-CimInstance Win32_Processor | Format-List Name,NumberOfCores,NumberOfLogicalProcessors
+          python --version; gcc --version | Select -First 1; whoami /groups | Select-String High
