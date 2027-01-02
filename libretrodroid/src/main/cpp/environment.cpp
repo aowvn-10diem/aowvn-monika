@@ -53,6 +53,10 @@ void Environment::deinitialize() {
     frameTimeCallback = {};
     audioCallback = {};
     audioCallbackEnabled = false;
+    audioBufferStatusCallback = {};
+    videoEnabled = true;
+    timingUpdated = false;
+    minimumAudioLatencyUpdated = false;
 
     savesDirectory = std::string();
     systemDirectory = std::string();
@@ -354,8 +358,22 @@ bool Environment::handle_callback_environment(unsigned cmd, void *data) {
             LOGD("Called RETRO_ENVIRONMENT_GET_PERF_INTERFACE");
             return false;
 
-            // TODO... RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO can also change frame-rate
+        case RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK:
+            LOGD("Called RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK");
+            audioBufferStatusCallback = data ? *static_cast<const struct retro_audio_buffer_status_callback*>(data) : retro_audio_buffer_status_callback {};
+            return true;
+
+        case RETRO_ENVIRONMENT_SET_MINIMUM_AUDIO_LATENCY:
+            LOGD("Called RETRO_ENVIRONMENT_SET_MINIMUM_AUDIO_LATENCY");
+            minimumAudioLatency = data ? *static_cast<const unsigned*>(data) : 0;
+            minimumAudioLatencyUpdated = true;
+            return true;
+
         case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO:
+            // Aow Monika: cấu trúc này mở đầu bằng geometry nên phần hình xử lý chung bên dưới; đây là phần nhịp và tần số tiếng.
+            timing = static_cast<const struct retro_system_av_info*>(data)->timing;
+            timingUpdated = true;
+            [[fallthrough]];
         case RETRO_ENVIRONMENT_SET_GEOMETRY: {
             struct retro_game_geometry *geometry = static_cast<struct retro_game_geometry *>(data);
             gameGeometryHeight = geometry->base_height;
@@ -371,7 +389,8 @@ bool Environment::handle_callback_environment(unsigned cmd, void *data) {
 
         case RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE:
             LOGD("Called RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE");
-            return false;
+            if (data) *static_cast<int*>(data) = (videoEnabled ? 1 : 0) | 2; // bit 0: hình, bit 1: tiếng
+            return true;
 
         case RETRO_ENVIRONMENT_GET_LANGUAGE:
             LOGD("Called RETRO_ENVIRONMENT_GET_LANGUAGE");
@@ -409,6 +428,26 @@ void Environment::afterCoreFrame() {
         if (audioCallback.set_state) audioCallback.set_state(true);
     }
     audioCallback.callback();
+}
+
+void Environment::reportAudioBufferStatus(bool active, unsigned occupancy) {
+    // Như RetroArch: dưới 25% là sắp hụt, loa chưa chạy thì không báo hụt. Lõi PS1 nhớ lời báo hụt cho tới khi bỏ được một hình,
+    // nên báo nhầm một lần lúc mở game là game không lật hình đứng im từ đó.
+    audioBufferStatusCallback.callback(active, occupancy, active && occupancy < 25);
+}
+
+bool Environment::takeTimingUpdate(struct retro_system_timing& result) {
+    if (!timingUpdated) return false;
+    timingUpdated = false;
+    result = timing;
+    return true;
+}
+
+bool Environment::takeMinimumAudioLatency(unsigned& milliseconds) {
+    if (!minimumAudioLatencyUpdated) return false;
+    minimumAudioLatencyUpdated = false;
+    milliseconds = minimumAudioLatency;
+    return true;
 }
 
 void Environment::setLanguage(const std::string& androidLanguage) {

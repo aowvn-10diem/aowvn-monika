@@ -18,6 +18,11 @@
 #ifndef LIBRETRODROID_UTILS_H
 #define LIBRETRODROID_UTILS_H
 
+#include <cstddef>
+#include <cstdio>
+#include <memory>
+#include <string>
+
 namespace libretrodroid {
 
 class Utils {
@@ -25,6 +30,25 @@ public:
     struct ReadResult {
         size_t size;
         char* data;
+    };
+
+    // Aow Monika: nội dung ROM đưa cho lõi lúc nạp. ROM lớn được ánh xạ thẳng từ tệp: hệ điều hành tự bỏ các trang đã đọc khi
+    // thiếu RAM, nên lúc lõi chép ROM máy chỉ cần RAM cho một bản thay vì hai (NDS 512 MB từng cần tới 1 GB).
+    class GameData {
+    public:
+        explicit GameData(const std::string& filePath);
+        ~GameData();
+        GameData(const GameData&) = delete;
+        GameData& operator=(const GameData&) = delete;
+
+        const void* data() const { return mapped != nullptr ? mapped : owned.get(); }
+        size_t size() const { return length; }
+
+    private:
+        static constexpr size_t MAP_FROM = 16u << 20;
+        void* mapped = nullptr;
+        std::unique_ptr<char[]> owned;
+        size_t length = 0;
     };
 
     static ReadResult readFileAsBytes(const std::string &filePath);

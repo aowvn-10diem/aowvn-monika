@@ -594,6 +594,15 @@ JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setFrameSp
     LibretroDroid::getInstance().setFrameSpeed(speed);
 }
 
+// Aow Monika: màn hình đổi tần số quét lúc đang chơi.
+JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setRefreshRate(
+    JNIEnv* env,
+    jclass obj,
+    jfloat refreshRate
+) {
+    LibretroDroid::getInstance().setRefreshRate(refreshRate);
+}
+
 JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setAudioEnabled(
     JNIEnv* env,
     jclass obj,

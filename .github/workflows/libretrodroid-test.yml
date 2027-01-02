@@ -1,0 +1,31 @@
+name: Test native libretrodroid
+
+# Biên dịch mã C++ của :libretrodroid cho máy tính, thay GL, loa và lõi bằng bản giả, rồi chạy dưới ASan, UBSan và TSan.
+# Bắt được lỗi văng (bộ nhớ, tranh chấp luồng) và lỗi nhịp khung hình, âm thanh mà không cần máy ảo Android. Dưới 3 phút.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - libretrodroid/src/main/cpp/**
+      - libretrodroid/src/test/native/**
+      - .github/workflows/libretrodroid-test.yml
+  push:
+    branches: [main]
+    paths:
+      - libretrodroid/src/main/cpp/**
+      - libretrodroid/src/test/native/**
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Tệp đầu OpenGL ES, EGL
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libgles-dev libegl-dev
+      - name: Chạy test
+        run: bash libretrodroid/src/test/native/chay.sh

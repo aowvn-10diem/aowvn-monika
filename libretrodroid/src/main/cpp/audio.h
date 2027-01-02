@@ -20,7 +20,9 @@
 
 #include <array>
 #include <atomic>
+#include <shared_mutex>
 #include <unistd.h>
+#include <vector>
 #include <oboe/Oboe.h>
 #include <oboe/FifoBuffer.h>
 
@@ -56,6 +58,15 @@ public:
 public:
     void write(const int16_t *data, size_t frames);
     void setPlaybackSpeed(const double newPlaybackSpeed);
+
+    // Aow Monika: lõi đổi tần số âm thanh hoặc tốc độ khung giữa game, hoặc màn hình đổi tần số quét.
+    void setInput(int32_t sampleRate, double refreshRate);
+    // Aow Monika: lõi xin bộ đệm dài hơn (RETRO_ENVIRONMENT_SET_MINIMUM_AUDIO_LATENCY).
+    void setMinimumLatency(unsigned milliseconds);
+
+    // Aow Monika: bộ đệm đầy bao nhiêu phần trăm; mức giữ bình thường là khoảng 50.
+    unsigned getOccupancy() const;
+    bool isPlaying() const;
     unsigned long long getMissingSamples() const { return missingSamples; }
 
 private:
@@ -63,6 +74,7 @@ private:
     double computeDynamicBufferConversionFactor(double dt);
     int32_t computeAudioBufferSize();
     bool initializeStream();
+    void prepareFifo();
     std::unique_ptr<Audio::AudioLatencySettings> findBestLatencySettings(bool preferLowLatencyAudio);
     double computeMaximumLatency() const;
 
@@ -72,14 +84,19 @@ private:
     const double maxp = 0.003;
     const double maxi = 0.02;
 
+    // Aow Monika: ba luồng cùng đụng bộ đệm: GLThread ghi, luồng loa đọc, và luồng báo lỗi của Android dựng lại loa khi rút
+    // tai nghe. Ghi và đọc giữ khoá chung (không chặn nhau), chỉ lúc dựng lại mới giữ khoá riêng.
+    mutable std::shared_mutex configLock;
+
     LinearResampler resampler;
     std::unique_ptr<oboe::FifoBuffer> fifoBuffer = nullptr;
-    std::unique_ptr<int16_t[]> temporaryAudioBuffer = nullptr;
+    std::vector<int16_t> temporaryAudioBuffer;
 
     oboe::ManagedStream stream = nullptr;
     std::unique_ptr<oboe::LatencyTuner> latencyTuner = nullptr;
 
-    bool startRequested = false;
+    std::atomic<bool> startRequested { false };
+    unsigned minimumLatency = 0;
     std::atomic<unsigned long long> missingSamples { 0 }; // Aow Monika: mẫu âm thanh thiếu lúc loa cần (tiếng rè).
     int32_t inputSampleRate;
     double contentRefreshRate = 60.0;
@@ -89,7 +106,7 @@ private:
     double framesToSubmit = 0.0;
     double errorIntegral = 0.0;
 
-    double playbackSpeed = 1.0;
+    std::atomic<double> playbackSpeed { 1.0 };
 
     std::unique_ptr<AudioLatencySettings> audioLatencySettings;
 };
