@@ -23,3 +23,4 @@ jobs:
           mkdir D:/t/bin && cp D:/t/jawt.dll D:/t/bin/ && python -c "import sys;sys.path.insert(0,'pc/dich-thang');import dich;from pathlib import Path;dich.sua_exe(Path('D:/t/MonikaPC.exe'))"
           python pc/dich-thang/dich.py thu D:/t D:/rom || true
           python pc/dich-thang/dich.py thu D:/t D:/rom -Dskiko.renderApi=SOFTWARE_FAST || true
+# lần 3

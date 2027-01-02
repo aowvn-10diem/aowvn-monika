@@ -93,7 +93,7 @@ def ghi_nhan(app: Path, game: Path) -> None:
 def sua_exe(exe: Path) -> None:
     """Cùng tờ khai với bản Java: đọc đường dẫn có dấu, và để Windows không phóng mờ cửa sổ."""
     mt = sorted(Path(os.environ["ProgramFiles(x86)"]).glob("Windows Kits/10/bin/*/x64/mt.exe"))[-1]
-    subprocess.run([mt, "-nologo", "-manifest", PC / "dong-goi/utf8.manifest", f"-updateresource:{exe};#1"], check=True)
+    subprocess.run([mt, "-nologo", "-manifest", PC / "dong-goi/utf8.manifest", f"-outputresource:{exe};#1"], check=True)
 
 
 def dich(app: Path, ra: Path) -> None:
