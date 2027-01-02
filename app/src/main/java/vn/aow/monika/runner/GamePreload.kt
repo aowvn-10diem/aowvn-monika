@@ -185,17 +185,9 @@ class JavaWarmService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Thread({
             // diag: bỏ qua lỗi làm nóng — màn chơi Java tự nạp lại và báo lỗi thật nếu có
-            CLASSES.forEach { runCatching { Class.forName(it) } }
+            runCatching { ru.playsoftware.j2meloader.MonikaReady.warm(this) }
             stopSelf(startId)
         }, "monika-prime").start()
         return START_NOT_STICKY
-    }
-
-    private companion object {
-        val CLASSES = listOf(
-            "javax.microedition.shell.MicroActivity", "javax.microedition.shell.MicroLoader", "javax.microedition.shell.AppClassLoader",
-            "javax.microedition.lcdui.Canvas", "javax.microedition.lcdui.Graphics", "javax.microedition.lcdui.Image",
-            "javax.microedition.lcdui.Font", "javax.microedition.lcdui.keyboard.VirtualKeyboard", "javax.microedition.rms.RecordStore",
-        )
     }
 }

@@ -13,9 +13,17 @@ import androidx.annotation.Nullable;
 
 import java.io.File;
 
+import javax.microedition.lcdui.Canvas;
+import javax.microedition.lcdui.Font;
+import javax.microedition.lcdui.Graphics;
+import javax.microedition.lcdui.Image;
+import javax.microedition.lcdui.keyboard.VirtualKeyboard;
+import javax.microedition.m3g.Graphics3D;
+import javax.microedition.rms.RecordStore;
 import javax.microedition.shell.MicroActivity;
 
 import ru.playsoftware.j2meloader.config.Config;
+import ru.playsoftware.j2meloader.config.ProfilesManager;
 import ru.playsoftware.j2meloader.util.Constants;
 
 public final class MonikaReady {
@@ -31,6 +39,25 @@ public final class MonikaReady {
 	public static void remember(Context context, @Nullable String source, String title, String installed) {
 		if (source == null) return;
 		prefs(context).edit().putString(source, stamp(new File(source)) + "\n" + installed + "\n" + title).putLong(LAST_PLAYED, System.currentTimeMillis()).apply();
+	}
+
+	/** Làm sẵn ở luồng nền trong tiến trình sắp chạy game Java: nạp các lớp nặng và đọc thử một cấu hình game. */
+	public static void warm(Context context) {
+		for (Class<?> heavy : new Class<?>[]{MicroActivity.class, VirtualKeyboard.class, Canvas.class, Graphics.class, Image.class,
+				Font.class, RecordStore.class, Graphics3D.class}) {
+			try {
+				Class.forName(heavy.getName(), false, heavy.getClassLoader()); // không khởi tạo: có lớp cần luồng giao diện
+			} catch (ClassNotFoundException | LinkageError e) {
+				android.util.Log.w("MonikaReady", "warm " + heavy.getSimpleName(), e);
+			}
+		}
+		for (Object saved : prefs(context).getAll().values()) {
+			String[] parts = saved instanceof String ? ((String) saved).split("\n", 3) : new String[0];
+			if (parts.length != 3) continue;
+			File installed = new File(parts[1]);
+			ProfilesManager.loadConfig(new File(installed.getParentFile().getParent() + Config.MIDLET_CONFIGS_DIR + installed.getName()));
+			return;
+		}
 	}
 
 	/** Lần gần nhất mở một game Java (giờ máy, ms); 0 khi chưa mở game nào. */
