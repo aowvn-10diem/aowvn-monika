@@ -40,12 +40,12 @@ internal fun systemGradient(system: SystemDef?, c: MonikaColors): Brush {
 /** "gba" → "GBA"; mã dài (vd. "genesis", "onscripter") thì dùng tên hệ máy trong cấu hình. */
 internal fun systemBadge(system: SystemDef): String = if (system.id.length <= 5) system.id.uppercase() else system.name
 
-/** Hình thay ảnh bìa: cần điều khiển và tên tắt của hệ máy. */
+/** Hình thay ảnh bìa: cần điều khiển và tên tắt của hệ máy. Khung nhỏ ([compact]) chỉ đủ chỗ cho hình. */
 @Composable
-internal fun CoverPlaceholder(g: Game, waiting: Boolean, modifier: Modifier = Modifier) {
+internal fun CoverPlaceholder(g: Game, waiting: Boolean, modifier: Modifier = Modifier, compact: Boolean = false) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Illustration(if (waiting) R.drawable.fluent3d_package else R.drawable.fluent3d_joystick, Modifier.size(64.dp))
-        g.system?.let {
+        Illustration(if (waiting) R.drawable.fluent3d_package else R.drawable.fluent3d_joystick, Modifier.size(if (compact) 48.dp else 64.dp))
+        if (!compact) g.system?.let {
             Text(
                 systemBadge(it), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = Monika.type.caption.copy(fontWeight = Monika.type.bodyStrong.fontWeight), color = Color.White,

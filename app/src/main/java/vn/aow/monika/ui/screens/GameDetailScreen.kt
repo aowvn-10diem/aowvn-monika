@@ -190,7 +190,7 @@ internal fun GameDetailScreen(game: Game, onPlay: (Game) -> Unit, onBack: () -> 
                     if (kind == WindowKind.SHORT_LANDSCAPE) {
                         // Màn thấp: bìa thu nhỏ cạnh tên để nút Chơi không bị đẩy khỏi màn.
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            GameArtwork(game, Modifier.size(80.dp))
+                            GameArtwork(game, Modifier.size(80.dp), compact = true)
                             Box(Modifier.weight(1f)) { title() }
                         }
                     } else {
@@ -243,7 +243,7 @@ internal fun GameDetailScreen(game: Game, onPlay: (Game) -> Unit, onBack: () -> 
 
 /** Ảnh bìa từ bài viết, icon đọc trong file game, hoặc minh họa 3D khi chưa có ảnh. */
 @Composable
-private fun GameArtwork(game: Game, modifier: Modifier) {
+private fun GameArtwork(game: Game, modifier: Modifier, compact: Boolean = false) {
     val c = Monika.colors
     val cover = game.meta?.cover
     val icon = cover != null && GameInfoResolver.isIcon(cover)
@@ -262,7 +262,7 @@ private fun GameArtwork(game: Game, modifier: Modifier) {
                 AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(artworkScrim(0.4f)))
             }
-            else -> CoverPlaceholder(game, waiting = false)
+            else -> CoverPlaceholder(game, waiting = false, compact = compact)
         }
     }
 }

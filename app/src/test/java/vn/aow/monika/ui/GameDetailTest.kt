@@ -340,11 +340,11 @@ class GameDetailTest {
         val g = game()
         rule.setContent { MonikaTheme { WindowKindProvider { GameDetailScreen(g, {}, {}) } } }
         // Nút này có ngay từ khung đầu: bố cục không phụ thuộc việc đọc save trên luồng IO.
-        settle("Chia sẻ save")
+        settle("Nhập save từ tệp")
         rule.shot(shot)
         rule.onNodeWithText("Chơi").assertIsDisplayed()
         val play = rule.onNodeWithText("Chơi").fetchSemanticsNode().boundsInRoot
-        val save = rule.onNodeWithText("Chia sẻ save").fetchSemanticsNode().boundsInRoot
+        val save = rule.onNodeWithText("Nhập save từ tệp").fetchSemanticsNode().boundsInRoot
         val xoa = rule.onNodeWithText("Xóa").fetchSemanticsNode().boundsInRoot
         assertTrue("save phải nằm ở cột phải", save.left > xoa.right && save.left > play.right)
     }
@@ -363,7 +363,7 @@ class GameDetailTest {
     fun tappingSaveInLandscapeKeepsTheSaveTitleOnScreen() {
         val g = game()
         rule.setContent { MonikaTheme { WindowKindProvider { GameDetailScreen(g, {}, {}) } } }
-        settle("Chia sẻ save")
+        settle("Nhập save từ tệp")
         // "Save" xuất hiện hai lần: nút trên thanh Tác vụ (bấm được) và tiêu đề mục ở cột phải.
         fun title() = rule.onAllNodes(hasText("Save") and hasNoClickAction()).onFirst()
         val before = title().fetchSemanticsNode().positionInRoot.y
