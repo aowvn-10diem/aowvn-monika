@@ -1,5 +1,8 @@
 package vn.aow.monika.ui.theme
 
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.semantics.semantics
@@ -415,6 +418,15 @@ fun MonikaWordmark(modifier: Modifier = Modifier) {
 @Composable
 fun Screen(content: @Composable BoxScope.() -> Unit) {
     Box(Modifier.fillMaxSize().background(Monika.colors.bg), content = content)
+}
+
+/** Trang cuộn cả phần đầu: nền che sau đồng hồ và pin để chữ cuộn lên không đè vào. Đặt cuối [Screen]. */
+@Composable
+fun BoxScope.StatusBarCover() {
+    Box(
+        Modifier.align(Alignment.TopCenter).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
+            .background(Monika.colors.bg.copy(alpha = 0.94f)),
+    )
 }
 
 /** Khoảng đệm đáy nội dung để menu nổi không che (spec: 110dp). */

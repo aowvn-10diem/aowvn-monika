@@ -1,5 +1,6 @@
 package vn.aow.monika.ui.screens
 
+import vn.aow.monika.ui.theme.StatusBarCover
 import vn.aow.monika.ui.theme.MonikaIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -202,6 +203,7 @@ fun SearchScreen(onOpenPost: (Post) -> Unit, onOpenLibrary: () -> Unit) {
                 }
             }
         }
+        StatusBarCover()
     }
 }
 

@@ -280,7 +280,7 @@ private fun GameArtwork(game: Game, modifier: Modifier, compact: Boolean = false
 private fun DetailRow(label: String, value: String) {
     val c = Monika.colors
     // Cột nhãn nở theo cỡ chữ hệ thống để nhãn không dính vào giá trị khi người chơi phóng chữ.
-    val labelWidth = with(LocalDensity.current) { 76.sp.toDp() } + 16.dp
+    val labelWidth = with(LocalDensity.current) { 12.sp.toDp() } * 6.5f + 12.dp
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
         Text(label, style = Monika.type.caption, color = c.textSecondary, modifier = Modifier.width(labelWidth))
         Text(value, style = Monika.type.body, color = c.text, modifier = Modifier.weight(1f), maxLines = 4, overflow = TextOverflow.Ellipsis)

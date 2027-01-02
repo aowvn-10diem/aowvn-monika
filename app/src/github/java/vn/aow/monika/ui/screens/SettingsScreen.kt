@@ -1,5 +1,6 @@
 package vn.aow.monika.ui.screens
 
+import vn.aow.monika.ui.theme.StatusBarCover
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -101,8 +102,6 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
             else MonikaHeader("Cài đặt", subtitle = "Aow Monika", left = onBack?.let { back -> { CircleButton(R.drawable.ic_fluent_arrow_left_24_regular, "Quay lại", back) } })
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SupportStrip()
-                GradientButton("Bản chính thức", { officialOpen = true }, Modifier.fillMaxWidth(),
-                    icon = R.drawable.ic_fluent_shield_checkmark_24_regular, height = 48.dp)
                 if (cfg.account.enabled) AccountCard()
                 // Thẻ tối: app + phiên bản + cập nhật.
                 MonikaCard(Modifier.fillMaxWidth(), dark = true, shape = Radius.hero, padding = PaddingValues(18.dp)) {
@@ -120,7 +119,8 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                             Toast.makeText(context, "Đang tải bản mới…", Toast.LENGTH_SHORT).show()
                         }, Modifier.padding(top = 10.dp), icon = R.drawable.ic_fluent_arrow_download_24_regular, height = 48.dp)
                     }
-                    Row(Modifier.padding(top = 12.dp)) {
+                    FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SoftPillButton("Bản chính thức", { officialOpen = true }, R.drawable.ic_fluent_shield_checkmark_24_regular)
                         SoftPillButton("Cập nhật cấu hình", {
                             scope.launch {
                                 val r = AppGraph.config.refresh(force = true)
@@ -335,6 +335,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                 }
             }
         }
+        StatusBarCover()
     }
     if (officialOpen) vn.aow.monika.official.OfficialDistributionSheet(cfg.official, cfg.security, cfg.account.donate, { officialOpen = false })
 }

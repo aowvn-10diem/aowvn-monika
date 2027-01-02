@@ -1,5 +1,6 @@
 package vn.aow.monika.ui.screens
 
+import vn.aow.monika.ui.theme.StatusBarCover
 import androidx.compose.ui.draw.rotate
 import androidx.compose.animation.core.animateFloatAsState
 import vn.aow.monika.ui.theme.MonikaIcon
@@ -283,6 +284,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                 reading?.let { row -> LicenseTextDialog(row) { reading = null } }
             }
         }
+        StatusBarCover()
     }
 }
 

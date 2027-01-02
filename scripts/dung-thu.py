@@ -301,7 +301,7 @@ def lan_dau(p: NguoiChoi, ngang: bool) -> None:
         p.tim("game sẵn sàng", 60)
     p.buoc("thay-game", ve)
     p.buoc("thay-game-cuon", lambda: p.vuot())
-    p.buoc("vao-thu-vien", lambda: (p.bam("^Vào Thư viện$", 5, cuon=6), p.tim("^Chơi$", 30), time.sleep(4)))
+    p.buoc("vao-thu-vien", lambda: (p.vuot(False), p.bam("^Vào Thư viện$", 5, cuon=6), p.tim("^Chơi$", 30), time.sleep(4)))
 
 
 def thu_vien(p: NguoiChoi) -> None:
@@ -457,6 +457,7 @@ def phan_con_lai(p: NguoiChoi) -> None:
     p.buoc("trang-chu", nha)
     if ui.find(ui.dump(), "^Bật bài viết$"):
         def bat():
+            p.vuot(phan=0.3)  # menu nổi đang che nút
             p.bam("^Bật bài viết$")
             time.sleep(2)
             if n := ui.find(ui.dump(), "^Allow$|^Cho phép$"):

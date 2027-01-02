@@ -1,5 +1,6 @@
 package vn.aow.monika.ui.screens
 
+import vn.aow.monika.ui.theme.StatusBarCover
 import vn.aow.monika.ui.theme.MonikaIcon
 import kotlinx.coroutines.launch
 import vn.aow.monika.ui.theme.Spinner
@@ -148,7 +149,7 @@ fun DownloadsScreen(
                 }
             }
             if (loaded != null && done.isEmpty() && active.isEmpty()) item {
-                EmptyState(R.drawable.fluent3d_package, "Chưa tải gì", "Game tải xong sẽ tự giải nén vào tab Giả lập.")
+                EmptyState(R.drawable.fluent3d_package, "Chưa tải gì", "Game tải xong sẽ tự giải nén vào Thư viện.")
             }
             items(done, key = { it.id }) { r ->
                 DoneRow(r, ok = true, onOpen = { openDone(context, r, onOpenLibrary) }) { dm.remove(r.id); tick++ }
@@ -156,6 +157,7 @@ fun DownloadsScreen(
         }
 
         if (linkOpen) LinkDownloadDialog(startDownload = startDownload, onDismiss = { linkOpen = false })
+        StatusBarCover()
     }
 }
 

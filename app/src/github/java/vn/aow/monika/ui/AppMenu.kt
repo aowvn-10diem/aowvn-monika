@@ -81,7 +81,7 @@ fun BoxScope.AppMenuSheet(visible: Boolean, onDismiss: () -> Unit, onGo: (String
 
     val actions = buildList {
         add(SheetAction("Tải xuống", R.drawable.ic_fluent_arrow_download_24_regular) { onGo(Routes.DOWNLOADS) })
-        add(SheetAction("Thành tựu (RetroAchievements)", R.drawable.ic_fluent_star_24_regular) { onGo(Routes.ACHIEVEMENTS) })
+        add(SheetAction("Thành tựu", R.drawable.ic_fluent_star_24_regular) { onGo(Routes.ACHIEVEMENTS) })
         add(SheetAction("Cài đặt", R.drawable.ic_fluent_settings_24_regular) { onGo(Routes.SETTINGS) })
         add(SheetAction("Nhận thông báo", R.drawable.ic_fluent_alert_24_regular) {
             // Bài viết đang tắt thì không có gì để báo: đưa tới công tắc bật bài viết trước.
