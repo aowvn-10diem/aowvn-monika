@@ -120,7 +120,7 @@ class GameLibrary(
 
     /** Mỗi thư mục là một việc riêng, phần lớn thời gian là chờ đọc đĩa, nên chạy song song; thứ tự giữ nguyên. */
     private fun detectAll(dirs: List<File>, cfg: MonikaConfig): List<Game> = dirs.parallelStream()
-        // 1 thư mục lỗi không được làm hỏng cả thư viện (và không bao giờ làm app crash).
+        // diag: bỏ qua lỗi của một thư mục — không được làm hỏng cả thư viện; game đó vẫn hiện, ở trạng thái khóa.
         .map { dir -> runCatching { GameDetector.detect(dir, cfg) }.getOrElse { Game(dir, dir.name, null, null, locked = true) } }
         .collect(java.util.stream.Collectors.toList())
 
