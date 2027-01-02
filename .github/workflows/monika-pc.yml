@@ -77,20 +77,27 @@ jobs:
           git fetch --depth 1 origin trang-web
           git show FETCH_HEAD:config.signed.json > pc/build/config-da-ky.json
       - name: Test và đóng gói
-        run: ./gradlew.bat -p pc test createDistributable --console=plain
+        run: ./gradlew.bat -p pc test createReleaseDistributable --console=plain
       - name: Cho phép đặt app trong thư mục có dấu
         shell: pwsh
         run: |
           # Trình mở app của jpackage đọc đường dẫn bằng bảng mã cũ của Windows, nên thư mục có dấu làm app không mở được.
           $mt = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\mt.exe" | Sort-Object FullName | Select-Object -Last 1
-          $exe = 'pc\build\compose\binaries\main\app\MonikaPC\MonikaPC.exe'
+          $exe = 'pc\build\compose\binaries\main-release\app\MonikaPC\MonikaPC.exe'
           Set-ItemProperty $exe IsReadOnly $false
           & $mt.FullName -nologo -manifest pc\dong-goi\utf8.manifest "-updateresource:$exe;#1"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          # Game Java chạy bằng một tiến trình Java riêng: cùng tệp mở app, bỏ màn chào để không hiện thêm lần nữa.
+          # Game Java và việc ghi kho lớp chạy bằng một tiến trình Java riêng, cùng tệp mở app.
           $app = Split-Path $exe
           Copy-Item $exe "$app\MonikaGame.exe"
-          Get-Content "$app\app\MonikaPC.cfg" | Where-Object { $_ -notmatch '-splash:' } | Set-Content "$app\app\MonikaGame.cfg"
+      - name: Ghi danh sách lớp để app mở nhanh, thử dựng kho lớp ở thư mục khác
+        shell: bash
+        run: |
+          app=pc/build/compose/binaries/main-release/app/MonikaPC
+          mkdir -p pc/build/rom-mau && cp pc/build/rom-thu/*.gbc pc/build/rom-mau/
+          python pc/dong-goi/tao-lop.py "$app" pc/build/rom-mau
+          # Người dùng giải nén hay cài vào đâu thì kho lớp dựng ở đó, kể cả thư mục có dấu.
+          mkdir -p 'D:/Kho thử' && cp -r "$app" 'D:/Kho thử/Monika' && python pc/dong-goi/tao-lop.py 'D:/Kho thử/Monika' --kiem
       - name: Tự chạy thử bằng tệp .exe
         shell: pwsh
         run: |
@@ -98,7 +105,7 @@ jobs:
           function Chay($ten, $app, $duLieu, $cach = 'khung') {
             Write-Host "== $ten"
             New-Item -ItemType Directory -Force (Split-Path $app), $duLieu | Out-Null
-            Copy-Item pc/build/compose/binaries/main/app/MonikaPC $app -Recurse
+            Copy-Item pc/build/compose/binaries/main-release/app/MonikaPC $app -Recurse
             $env:LOCALAPPDATA = $duLieu
             $out = "$PWD\pc\build\tu-kiem\$ten"
             New-Item -ItemType Directory -Force $out | Out-Null
@@ -147,7 +154,7 @@ jobs:
         shell: pwsh
         run: |
           $ban = python pc/dong-goi/phat-hanh.py --version
-          pc\dong-goi\kiem-bo-cai.ps1 -App "$PWD\pc\build\compose\binaries\main\app\MonikaPC" -PhienBan $ban -Ra "$PWD\pc\build\bo-cai" -Anh "$PWD\pc\build\tu-kiem\bo-cai"
+          pc\dong-goi\kiem-bo-cai.ps1 -App "$PWD\pc\build\compose\binaries\main-release\app\MonikaPC" -PhienBan $ban -Ra "$PWD\pc\build\bo-cai" -Anh "$PWD\pc\build\tu-kiem\bo-cai"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -159,7 +166,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: MonikaPC-chay-thu
-          path: pc/build/compose/binaries/main/app
+          path: pc/build/compose/binaries/main-release/app
           retention-days: 14
       - uses: actions/upload-artifact@v7
         with:

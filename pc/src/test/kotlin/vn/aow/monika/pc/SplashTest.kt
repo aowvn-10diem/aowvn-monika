@@ -4,6 +4,7 @@ package vn.aow.monika.pc
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -27,10 +28,12 @@ class SplashTest {
     private fun Image.hash() = Bitmap.makeFromImage(this).readPixels().contentHashCode()
 
     /** Chạy màn chào thật theo đồng hồ giả, trả về mili giây mà nó tự đóng. */
-    private fun play(motion: Boolean, seenFor: Long = 0, each: (Int, Image) -> Unit = { _, _ -> }): Int {
+    private fun play(motion: Boolean, seenFor: Long = 0, slow: Boolean = false, each: (Int, Image) -> Unit = { _, _ -> }): Int {
         var done = -1
         var now = 0
-        val scene = ImageComposeScene(600, 400, Density(1f)) { MonikaTheme(true) { Box(Modifier.fillMaxSize()) { Splash(motion, seenFor = seenFor) { if (done < 0) done = now } } } }
+        val scene = ImageComposeScene(600, 400, Density(1f)) { MonikaTheme(true) { Box(Modifier.fillMaxSize()) {
+            CompositionLocalProvider(LocalSlowGraphics provides slow) { Splash(motion, seenFor = seenFor) { if (done < 0) done = now } }
+        } } }
         try {
             val start = System.nanoTime()
             while (done < 0 && now < 5_000) {
@@ -46,6 +49,7 @@ class SplashTest {
         assertTrue("có hiệu ứng", play(motion = true) in 1_000..3_000)
         assertTrue("máy mở chậm, tranh đã hiện đủ lâu thì chỉ thoáng qua", play(motion = true, seenFor = 3_000) in 400..1_200)
         assertTrue("giảm chuyển động", play(motion = false) in 500..2_000)
+        assertTrue("vẽ bằng CPU mà tranh đã hiện đủ lâu thì vào thẳng", play(motion = false, seenFor = 3_000, slow = true) in 0..400)
     }
 
     @Test fun standsStillWhenWindowsReducesMotion() {

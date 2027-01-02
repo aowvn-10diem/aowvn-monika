@@ -57,7 +57,7 @@ internal class AppState(private val scope: CoroutineScope, val data: PcData = Pc
     var window by mutableStateOf<ComposeWindow?>(null)
     var splash by mutableStateOf(true)
     var skipSplash by mutableStateOf(false)
-    var slowGraphics by mutableStateOf(false)
+    var slowGraphics by mutableStateOf(System.getProperty(RENDER_API) == SOFTWARE)
 
     /** Monika Pack: cạnh app có gói thì mở thẳng màn ghép, tới khi ghép xong hoặc người chơi đóng. */
     var packs by mutableStateOf(runCatching { PcPack.loadAll(PcPack.appDir()).takeUnless { all -> all.all { it.isDone(data) } }.orEmpty() })

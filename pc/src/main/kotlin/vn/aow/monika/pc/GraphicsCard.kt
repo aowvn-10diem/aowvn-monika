@@ -1,6 +1,7 @@
 package vn.aow.monika.pc
 
 internal const val RENDER_API = "skiko.renderApi"
+internal const val SOFTWARE = "SOFTWARE_FAST"
 
 private fun skia(c: java.awt.Component): org.jetbrains.skiko.SkiaLayer? =
     c as? org.jetbrains.skiko.SkiaLayer ?: (c as? java.awt.Container)?.components?.firstNotNullOfOrNull(::skia)

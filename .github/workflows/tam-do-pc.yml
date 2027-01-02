@@ -69,5 +69,5 @@ jobs:
           python -m pip install --quiet pillow==11.3.0 psutil==6.1.1
           G=$(dirname "$(find D:/ban/ban-goc -name MonikaPC.exe)"); M=$(dirname "$(find D:/ban/ban-moi -name MonikaPC.exe)")
           python pc/dong-goi/do-toc-do.py D:/do goc=$G moi=$M ${{ !contains(matrix.viec, '--game') && '"xem=' || '' }}${{ !contains(matrix.viec, '--game') && '$M?-XX:NativeMemoryTracking=summary"' || '' }} --vong 2 ${{ matrix.viec }}
-# lần 5
-# lần 6
+
+# lần 7

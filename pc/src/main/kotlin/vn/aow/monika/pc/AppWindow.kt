@@ -38,7 +38,7 @@ import java.io.File
 /** Mở cửa sổ Monika và giữ tới khi người dùng đóng. */
 @OptIn(ExperimentalComposeUiApi::class) // WindowDecoration
 internal fun runApp() {
-    if (System.getProperty(RENDER_API) == null && !Windows.hasGraphicsCard()) System.setProperty(RENDER_API, "SOFTWARE_FAST") // trước khi có cửa sổ nào
+    if (System.getProperty(RENDER_API) == null && !Windows.hasGraphicsCard()) System.setProperty(RENDER_API, SOFTWARE) // trước khi có cửa sổ nào
     WindowsSha1.install()
     val motion = Windows.animations()
     application {
@@ -131,7 +131,7 @@ private fun BoxScope.AppContent(app: AppState, motion: Boolean) {
     } else CompositionLocalProvider(LocalImages provides app.images, LocalCovers provides app.covers) {
         ShellFrame(app.shell) { page -> AppPage(app, page) }
     }
-    if (app.splash) Splash(motion, app.skipSplash, remember { sinceOpened() }) { app.splash = false }
+    if (app.splash) Splash(motion && !app.slowGraphics, app.skipSplash, remember { sinceOpened() }) { app.splash = false }
 }
 
 @Composable
