@@ -84,6 +84,7 @@ class GLRetroView(
 
     private var isCoreCreated = false
     private var isGameLoaded = false
+    private val earlyStart = EarlyStart() // Aow Monika
     @Volatile private var isEmulationReady = false // Aow Monika: UI đọc cổng chạm, GL đọc cổng vẽ.
     @Volatile private var hasRenderedFrame = false // Aow Monika: không xếp chạm trước khung đầu.
     @Volatile private var isAborted = false // Aow Monika: UI cũng bỏ chạm khi lõi đã lỗi.
@@ -389,13 +390,13 @@ class GLRetroView(
     private inner class RenderLifecycleObserver : LifecycleObserver {
         @OnLifecycleEvent(Lifecycle.Event.ON_RESUME)
         private fun resume() = catchExceptions {
-            LibretroDroid.resume()
+            if (!earlyStart.consume()) LibretroDroid.resume()
             onResume()
             isEmulationReady = true
         }
 
         @OnLifecycleEvent(Lifecycle.Event.ON_PAUSE)
-        private fun pause() = catchExceptions {
+        fun pause() = catchExceptions {
             // Aow Monika: mốc đo t0→t1→t2→t3 cho ANR khi đóng/mở game (#350/#318,
             // docs/loi/melondsds-anr-1313.md §5.2). Chỉ ghi crumb qua Diag.sink, đúng thứ tự cũ.
             val t1 = android.os.SystemClock.elapsedRealtime()
@@ -470,9 +471,15 @@ class GLRetroView(
         LibretroDroid.onSurfaceCreated()
         isGameLoaded = true
         data.startupListener?.onStage("first-frame-wait")
+        if (earlyStart.begin(lifecycle?.currentState == Lifecycle.State.RESUMED)) {
+            LibretroDroid.resume()
+            isEmulationReady = true
+        }
 
         KtUtils.runOnUIThread {
-            lifecycle?.addObserver(RenderLifecycleObserver())
+            val observer = RenderLifecycleObserver()
+            lifecycle?.addObserver(observer)
+            if (earlyStart.leftBehind(lifecycle?.currentState == Lifecycle.State.RESUMED)) observer.pause()
         }
     }
 
