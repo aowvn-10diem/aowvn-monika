@@ -69,8 +69,8 @@ def thu_vien(app: Path, ra: Path) -> None:
                     (ra / "jnidispatch.dll").write_bytes(z.read(ten))
 
 
-def di_vong(p: subprocess.Popen, dong_luc_choi: bool = False) -> None:
-    """Dùng app như người chơi: chuột, chuột lăn, gõ chữ, phóng to, qua mọi trang, chơi, mở menu, rồi đóng."""
+def di_vong(p: subprocess.Popen, dong_luc_choi: bool = False) -> bool:
+    """Dùng app như người chơi: chuột, chuột lăn, gõ chữ, phóng to, hộp chọn thư mục, qua mọi trang, chơi, mở menu, rồi đóng. Trả về mọi bước có chạy không."""
     import ctypes
     u = ctypes.windll.user32
     u.FindWindowW.restype = ctypes.c_void_p
@@ -103,7 +103,8 @@ def di_vong(p: subprocess.Popen, dong_luc_choi: bool = False) -> None:
     while not (h := u.FindWindowW(None, "AowVN Monika")) or not u.IsWindowVisible(ctypes.c_void_p(h)):  # cửa sổ được tạo trước lúc hiện khá lâu
         if time.time() > het or p.poll() is not None:
             p.kill()
-            sys.exit("LỖI: app không mở được cửa sổ")
+            print("LỖI: app không mở được cửa sổ")
+            return False
         time.sleep(0.05)
     time.sleep(3)
     u.SetForegroundWindow(ctypes.c_void_p(h))
@@ -126,13 +127,14 @@ def di_vong(p: subprocess.Popen, dong_luc_choi: bool = False) -> None:
         go(0x08)
     go(0x1B)
     go(0x11, 0x4F)  # Ctrl+O: hộp chọn thư mục của Windows
-    time.sleep(1.5)
-    hop = u.FindWindowW("#32770", None)
-    print("hộp chọn thư mục:", bool(hop))
-    if not hop:
-        p.kill()
-        sys.exit("LỖI: không mở được hộp chọn thư mục")
-    go(0x1B)
+    het = time.time() + 8
+    while not (hop := u.FindWindowW("#32770", "Thêm thư mục game")) and time.time() < het:
+        time.sleep(0.1)
+    time.sleep(1)
+    if hop:
+        go(0x1B)
+    else:
+        print("LỖI: không mở được hộp chọn thư mục")
     bam(200, 290, 8, 16)  # chuột phải
     go(0x1B)
     go(0x11, 0x32)
@@ -144,6 +146,7 @@ def di_vong(p: subprocess.Popen, dong_luc_choi: bool = False) -> None:
     if not dong_luc_choi:
         go(0x1B)  # Esc: menu trong game
     u.PostMessageW(ctypes.c_void_p(h), 0x0010, 0, 0)
+    return bool(hop)
 
 
 def du_lieu_thu(tam: str, game: Path) -> Path:
@@ -250,7 +253,7 @@ def thu(app: Path, game: Path) -> None:
             du_lieu, ke = du_lieu_thu(tam, game), Path(tam) / "ke.txt"
             with open(ke, "wb") as f:
                 p = subprocess.Popen([app / "MonikaPC.exe", *sys.argv[4:]], env=os.environ | {"LOCALAPPDATA": tam}, stdout=f, stderr=f)
-                di_vong(p, dong)
+                du = di_vong(p, dong)
                 try:
                     ma = p.wait(30)
                 except subprocess.TimeoutExpired:
@@ -261,7 +264,7 @@ def thu(app: Path, game: Path) -> None:
             for f in sorted((du_lieu / "nhat-ky").glob("*.txt")):
                 print(f"-- {f.name}\n{f.read_text(encoding='utf-8', errors='replace')[-2500:]}")
             choi = du_lieu / "nhat-ky/lan-choi-cuoi.txt"
-            dat = ma == 0 and "\tat " not in loi and choi.is_file() and "lượt hình" in choi.read_text(encoding="utf-8", errors="replace")
+            dat = du and ma == 0 and "\tat " not in loi and choi.is_file() and "lượt hình" in choi.read_text(encoding="utf-8", errors="replace")
             print(f"{'ĐẠT' if dat else 'LỖI'}: đóng {'giữa lúc chơi' if dong else 'khi đang mở menu'}, mã thoát {ma}")
             hong += [] if dat else [dong]
     sys.exit(bool(hong))
