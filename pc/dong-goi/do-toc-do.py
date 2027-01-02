@@ -6,9 +6,10 @@
 Đưa hai bản vào thì đo xen kẽ trên cùng một máy, nên số so được với nhau. Dùng lõi đo tự viết (pc/khung/loi-do.c) thay lõi GBA trong một
 bản chép của app, không cần game. Mỗi kiểu hình đo: thời gian mở game, bấm phím tới lúc màn hình đổi, CPU của hai tiến trình, RAM, và hai
 dòng số đo trong nhật ký lần chơi (khoảng cách giữa hai hình, hình nằm chờ, tiếng). Loa là loa giả (pc/khung/loa-gia.c): lấy tiếng đúng nhịp
-như loa thật, đếm số lần bị ngắt. Số CPU gồm cả phần vẽ bằng phần mềm khi máy không có card đồ họa. Cần psutil, Pillow, gcc và javac.
+như loa thật, đếm số lần bị ngắt. Kiểu "Mở app" không chơi game: đo lúc mở app, lúc mở Thư viện 300 game có ảnh bìa, và RAM ở từng chỗ. Số CPU gồm cả phần vẽ bằng phần mềm khi máy không có card đồ họa. Cần psutil, Pillow, gcc và javac.
 """
 import ctypes
+import hashlib
 import importlib.util
 import json
 import os
@@ -22,7 +23,7 @@ import time
 from pathlib import Path
 
 import psutil
-from PIL import ImageGrab
+from PIL import Image, ImageGrab
 
 GOC = Path(__file__).resolve().parents[2]
 KIEU = {
@@ -32,8 +33,9 @@ KIEU = {
     "1280x960": "1280 960 32 60 dong",
     "Game 64 hình mỗi giây": "240 160 16 64 dong",  # bằng nhịp màn của máy CI, để thử phần khớp nhịp
     "Game Java": "",
+    "Mở app": "",
 }
-X, SO_5, ENTER, CTRL, SO_2, ESC = 0x58, 0x35, 0x0D, 0x11, 0x32, 0x1B
+X, SO_5, ENTER, CTRL, SO_1, SO_2, ESC = 0x58, 0x35, 0x0D, 0x11, 0x31, 0x32, 0x1B
 TRAI, TREN, RONG, CAO, THANH = 40, 20, 900, 640, 36  # vừa màn 1024 x 768 của máy CI; cửa sổ 900 thì thanh trái thu gọn
 GIAY = 10
 
@@ -93,7 +95,7 @@ def do(app: Path, java: str, kieu: str, ra: Path, anh: Path | None) -> dict:
         (kho / "Đo.gba").write_text(KIEU[kieu] + "\n")
     tep_game = "monikagame.exe" if la_java else "monika-khung.exe"
     (du_lieu / "cai-dat.properties").write_text(f"thuMucGame={kho.as_posix()}\ngiaoDien=DARK\nbaiViet=false\ncuaSo={TRAI},{TREN},{RONG},{CAO},false\n", encoding="utf-8")
-    p = subprocess.Popen([app / "MonikaPC.exe"], env=os.environ | {"LOCALAPPDATA": str(ra), "MONIKA_LOA_LECH": "300", "JAVA_TOOL_OPTIONS": java})
+    p = subprocess.Popen([app / "MonikaPC.exe"], env=os.environ | {"LOCALAPPDATA": str(ra), "MONIKA_LOA_LECH": "300", "_JAVA_OPTIONS": java})
     so: dict = {}
     try:
         het = time.time() + 40
@@ -129,6 +131,8 @@ def do(app: Path, java: str, kieu: str, ra: Path, anh: Path | None) -> dict:
         for ten, tep in (("Monika", "monikapc.exe"), ("khung", tep_game)):
             so[f"CPU {ten} (% một nhân)"] = (sum(ho[tep].cpu_times()[:2]) - truoc[tep]) / dai * 100
             so[f"RAM {ten} (MB)"] = ho[tep].memory_info().private / 2**20
+        so["RAM cả hai (MB)"] = so["RAM Monika (MB)"] + so["RAM khung (MB)"]
+        mo_xe(ho["monikapc.exe"].pid, java, "lúc chơi")
         if anh:
             ImageGrab.grab().convert("RGB").save(anh)
             subprocess.run([sys.executable, str(GOC / "pc/dong-goi/in-anh.py"), str(anh), anh.stem], check=True)
@@ -179,6 +183,99 @@ def do(app: Path, java: str, kieu: str, ra: Path, anh: Path | None) -> dict:
     return so
 
 
+def mo_xe(pid: int, java: str, luc: str) -> None:
+    """Bản chạy với -XX:NativeMemoryTracking=summary thì in RAM từng phần của máy Java."""
+    if "NativeMemoryTracking" in java:
+        chu = subprocess.run(["jcmd", str(pid), "VM.native_memory", "summary", "scale=MB"], capture_output=True, text=True, errors="replace").stdout
+        phan = re.findall(r"^(?:-\s+)?(\S.*?)(?: \(|:) ?reserved=(\d+)MB, committed=(\d+)MB", chu, re.M)
+        print(f"    [nmt {luc}] " + ", ".join(f"{t.strip()} {c}" for t, _, c in phan if c != "0"), flush=True)
+        dong = subprocess.run(["jcmd", str(pid), "GC.heap_info"], capture_output=True, text=True, errors="replace").stdout
+        print(f"    [heap {luc}] " + " | ".join(d.strip() for d in dong.splitlines()[1:]), flush=True)
+
+
+def lang(diem: list[tuple[int, int]], giay: float) -> list[tuple[float, tuple]]:
+    """Ghi màu các điểm trong từng này giây; mỗi lần đổi một dòng."""
+    ghi: list = []
+    het = time.perf_counter() + giay
+    while (t := time.perf_counter()) < het:
+        m = tuple(g.GetPixel(man, *d) for d in diem)
+        if not ghi or ghi[-1][1] != m:
+            ghi.append((t, m))
+        time.sleep(0.002)
+    return ghi
+
+
+def do_app(app: Path, java: str, ra: Path, anh: Path | None) -> dict:
+    """300 game có ảnh bìa nằm sẵn trên đĩa. RAM là phần riêng của tiến trình, như cột Commit size của Task Manager."""
+    shutil.rmtree(ra, ignore_errors=True)
+    kho, du_lieu = ra / "kho", ra / "AowVN Monika PC"
+    kho.mkdir(parents=True)
+    (du_lieu / "bo-dem/anh").mkdir(parents=True)
+    bia = {}
+    mau_anh = [Image.effect_noise((500, 700), 60 + i).convert("RGB") for i in range(6)]
+    for i in range(300):
+        rom = kho / f"Tro choi {i:03}.gba"
+        rom.write_bytes(b"0")
+        url = f"https://khong.co/{i}.jpg"
+        mau_anh[i % 6].save(du_lieu / "bo-dem/anh" / hashlib.sha1(url.encode()).hexdigest(), "JPEG", quality=80)
+        bia[str(rom)] = {"url": url, "checked": int(time.time() * 1000), "withPosts": True}
+    (du_lieu / "anh-bia.json").write_text(json.dumps(bia), encoding="utf-8")
+    (du_lieu / "cai-dat.properties").write_text(f"thuMucGame={kho.as_posix()}\ngiaoDien=DARK\nbaiViet=false\ncuaSo={TRAI},{TREN},{RONG},{CAO},false\n", encoding="utf-8")
+    u.SetCursorPos(1000, 740)
+    time.sleep(1)
+    so: dict = {}
+    t0 = time.perf_counter()
+    p = subprocess.Popen([app / "MonikaPC.exe"], env=os.environ | {"LOCALAPPDATA": str(ra), "_JAVA_OPTIONS": java})
+    try:
+        while not (h := u.FindWindowW(None, "AowVN Monika")) or not u.IsWindowVisible(ctypes.c_void_p(h)):
+            if time.perf_counter() > t0 + 40:
+                return {"lỗi": "không thấy cửa sổ"}
+            time.sleep(0.005)
+        so["thấy cửa sổ (ms)"] = (time.perf_counter() - t0) * 1000
+        diem = [(TRAI + x, TREN + y) for x, y in ((30, 600), (450, 50), (860, 600))]
+        so["vào được trang chủ (ms)"] = (lang(diem, 6)[-1][0] - t0) * 1000
+        ma = [c.pid for c in [psutil.Process(p.pid), *psutil.Process(p.pid).children(recursive=True)] if c.name().lower() == "monikapc.exe"]
+        tt = max((psutil.Process(m) for m in ma), key=lambda c: c.memory_info().private)
+        so["CPU để mở app (ms)"] = sum(tt.cpu_times()[:2]) * 1000
+
+        def ram(luc: str) -> None:
+            bo = tt.memory_full_info()
+            so[f"RAM {luc} (MB)"], so[f"RAM {luc}, phần đang nằm trong máy (MB)"] = bo.private / 2**20, bo.uss / 2**20
+            mo_xe(tt.pid, java, luc)
+
+        ram("trang chủ")
+        u.SetForegroundWindow(ctypes.c_void_p(h))
+        phim(CTRL, False)
+        t = time.perf_counter()
+        phim(SO_2, False)
+        phim(SO_2, True)
+        phim(CTRL, True)
+        so["mở Thư viện (ms)"] = (lang([(TRAI + x, TREN + y) for x, y in ((200, 300), (450, 300), (700, 300))], 2.5)[-1][0] - t) * 1000
+        if anh:
+            ImageGrab.grab().convert("RGB").save(anh)
+            subprocess.run([sys.executable, str(GOC / "pc/dong-goi/in-anh.py"), str(anh), anh.stem], check=True)
+        ram("thư viện")
+        u.SetCursorPos(TRAI + 450, TREN + 400)
+        dau = sum(tt.cpu_times()[:2])
+        for _ in range(250):
+            u.mouse_event(0x0800, 0, 0, ctypes.c_uint(-120 & 0xFFFFFFFF), 0)
+            time.sleep(0.02)
+        so["CPU để cuộn hết 300 game (ms)"] = (sum(tt.cpu_times()[:2]) - dau) * 1000
+        time.sleep(2)
+        ram("sau khi cuộn hết")
+        go(CTRL, SO_1)
+        time.sleep(15)
+        ram("quay lại trang chủ")
+    finally:
+        if h := u.FindWindowW(None, "AowVN Monika"):
+            u.PostMessageW(ctypes.c_void_p(h), 0x0010, 0, 0)
+        try:
+            p.wait(15)
+        except subprocess.TimeoutExpired:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
+    return so
+
+
 def main() -> None:
     chu = [a for a in sys.argv[1:] if not a.startswith("--")]
     vong = 2
@@ -215,7 +312,8 @@ def main() -> None:
         for kieu in kieu_do:
             for ten, (app, java) in ban.items() if v % 2 == 0 else reversed(ban.items()):
                 print(f"== vòng {v + 1}, {kieu}, bản {ten}", flush=True)
-                so = do(app, java, kieu, ra / "du-lieu", ra / f"{kieu}-{ten}.png" if v == 0 else None)
+                anh = ra / f"{kieu}-{ten}.png" if v == 0 else None
+                so = do_app(app, java, ra / "du-lieu", anh) if kieu == "Mở app" else do(app, java, kieu, ra / "du-lieu", anh)
                 print("    " + json.dumps({k: round(x, 1) if isinstance(x, float) else x for k, x in so.items()}, ensure_ascii=False), flush=True)
                 if "lỗi" in so:
                     sys.exit(f"LỖI: {so['lỗi']}")

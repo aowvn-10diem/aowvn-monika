@@ -1,0 +1,36 @@
+name: Tạm đo Monika PC
+# Chỉ sống trên nhánh claude/toi-uu-pc-17988684832567, xóa trước khi gộp.
+on:
+  push:
+    branches: [claude/toi-uu-pc-17988684832567]
+    paths: ['.github/workflows/tam-do-pc.yml']
+permissions: {contents: read, actions: read}
+concurrency: {group: tam-do-pc, cancel-in-progress: true}
+env: {PYTHONUTF8: '1'}
+jobs:
+  do:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        kieu: ['Mở app', 'GBA 240x160']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 21}
+      - uses: actions/download-artifact@v8
+        with: {pattern: 'ban-*', path: 'D:/ban', run-id: 53242084014, github-token: '${{ github.token }}'}
+      - shell: bash
+        run: |
+          python -m pip install --quiet pillow==11.3.0 psutil==6.1.1
+          M=D:/ban/ban-moi
+          cp -r $M D:/ban/cds
+          python pc/dong-goi/tao-cds.py D:/ban/cds || true
+          N="-XX:NativeMemoryTracking=summary"
+          python pc/dong-goi/do-toc-do.py D:/do goc=D:/ban/ban-goc moi=$M "nmt=$M?$N" "nod3d=$M?-Dsun.java2d.d3d=false" \
+            "c1=$M?-XX:TieredStopAtLevel=1" "heap=$M?-Xms8m -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=20" \
+            "cds=D:/ban/cds?-XX:SharedArchiveFile=D:/ban/cds/app/monika.jsa -Xlog:cds*=warning" \
+            "hop=D:/ban/cds?-XX:SharedArchiveFile=D:/ban/cds/app/monika.jsa $N -Dsun.java2d.d3d=false -XX:TieredStopAtLevel=1 -Xms8m -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=20" \
+            --vong 2 --kieu '${{ matrix.kieu }}'
