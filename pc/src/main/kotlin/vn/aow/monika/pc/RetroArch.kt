@@ -114,6 +114,7 @@ class RetroArch(
         onSession(session)
         try {
             val code = session.run()
+            if (trial == null) runCatching { log.appendText("[khung] ${session.stats}\n") }
             if (trial?.shot != null) session.withPicture { it.image.encodeToData(EncodedImageFormat.PNG)?.bytes }?.let(trial.shot::writeBytes)
             return when {
                 code == 0 -> Result.Played

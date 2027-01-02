@@ -130,7 +130,7 @@ private fun Stage(control: PlayControl) {
     ) {
         Canvas(Modifier.fillMaxSize()) {
             session.frame // có hình mới thì vẽ lại đúng phần này
-            session.withPicture { picture ->
+            session.drawPicture { picture ->
                 val turned = picture.turns % 2 == 1
                 val at = fitPicture(size, if (turned) picture.image.width else picture.image.height, picture.shape, control.fit)
                 control.shown = at

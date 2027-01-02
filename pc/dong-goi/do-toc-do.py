@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Đo tốc độ khung chơi bằng tệp .exe thật, trên Windows:
+
+    do-toc-do.py <thư mục ra> <tên bản>=<thư mục app> [<tên bản>=<thư mục app> ...] [--vong 2]
+
+Đưa hai bản vào thì đo xen kẽ trên cùng một máy, nên số so được với nhau. Dùng lõi đo tự viết (pc/khung/loi-do.c) thay lõi GBA trong một
+bản chép của app, không cần game. Mỗi kiểu hình đo: thời gian mở game, bấm phím tới lúc màn hình đổi, CPU của hai tiến trình, RAM, và hai
+dòng số đo trong nhật ký lần chơi (khoảng cách giữa hai hình, hình nằm chờ, tiếng). Máy không có loa thì dùng loa giả của SDL: đúng nhịp,
+không nghe được. Số CPU gồm cả phần vẽ bằng phần mềm khi máy không có card đồ họa. Cần psutil và gcc.
+"""
+import ctypes
+import json
+import os
+import random
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import psutil
+
+GOC = Path(__file__).resolve().parents[2]
+KIEU = {
+    "GBA 240x160": "240 160 16 59.7275 dong",
+    "Hình đứng yên": "240 160 16 59.7275 tinh",
+    "640x480": "640 480 32 60 dong",
+    "1280x960": "1280 960 32 60 dong",
+}
+X, ENTER, CTRL, SO_2, ESC = 0x58, 0x0D, 0x11, 0x32, 0x1B
+RONG, CAO, LE, THANH = 1000, 760, 14, 36
+GIAY = 10
+
+u, g = ctypes.windll.user32, ctypes.windll.gdi32
+u.SetProcessDPIAware()
+u.FindWindowW.restype = u.GetDC.restype = ctypes.c_void_p
+u.GetDC.argtypes = [ctypes.c_void_p]
+g.GetPixel.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+man = u.GetDC(None)
+
+
+def phim(ma: int, tha: bool) -> None:
+    u.keybd_event(ma, u.MapVirtualKeyW(ma, 0), 2 if tha else 0, 0)
+
+
+def go(*ma: int) -> None:
+    for m in ma:
+        phim(m, False)
+        time.sleep(0.04)
+    for m in reversed(ma):
+        phim(m, True)
+        time.sleep(0.04)
+
+
+def bam(x: int, y: int) -> None:
+    u.SetCursorPos(x, y)
+    time.sleep(0.1)
+    u.mouse_event(2, 0, 0, 0, 0)
+    time.sleep(0.1)
+    u.mouse_event(4, 0, 0, 0, 0)
+
+
+def mau(x: int, y: int) -> str:
+    c = g.GetPixel(man, x, y)
+    do, xanh = c & 255, c >> 8 & 255
+    return "đỏ" if do > 180 > 90 > xanh else "xanh" if xanh > 180 > 90 > do else ""
+
+
+def cho(x: int, y: int, can: str, giay: float) -> float:
+    """Chờ điểm đó ra màu cần; trả về lúc thấy, 0 là không thấy."""
+    het = time.perf_counter() + giay
+    while time.perf_counter() < het:
+        if mau(x, y) == can:
+            return time.perf_counter()
+    return 0
+
+
+def do(app: Path, kieu: str, ra: Path) -> dict:
+    shutil.rmtree(ra, ignore_errors=True)
+    kho, du_lieu = ra / "kho", ra / "AowVN Monika PC"
+    kho.mkdir(parents=True)
+    du_lieu.mkdir()
+    (kho / "Đo.gba").write_text(KIEU[kieu] + "\n")
+    (du_lieu / "cai-dat.properties").write_text(f"thuMucGame={kho.as_posix()}\ngiaoDien=DARK\nbaiViet=false\ncuaSo=20,10,{RONG},{CAO},false\n", encoding="utf-8")
+    p = subprocess.Popen([app / "MonikaPC.exe"], env=os.environ | {"LOCALAPPDATA": str(ra), "SDL_AUDIODRIVER": "dummy"})
+    so: dict = {}
+    try:
+        het = time.time() + 40
+        while not (h := u.FindWindowW(None, "AowVN Monika")) or not u.IsWindowVisible(ctypes.c_void_p(h)):
+            if time.time() > het:
+                return {"lỗi": "không thấy cửa sổ"}
+            time.sleep(0.1)
+        time.sleep(5)
+        u.SetForegroundWindow(ctypes.c_void_p(h))
+        go(CTRL, SO_2)
+        time.sleep(1.2)
+        bam(20 + 200, 10 + 290)
+        time.sleep(0.8)
+        giua = 20 + RONG // 2, 10 + THANH + (CAO - THANH) // 2
+        t = time.perf_counter()
+        go(ENTER)
+        thay = cho(*giua, "đỏ", 20)
+        if not thay:
+            return {"lỗi": "game không hiện"}
+        so["mở game (ms)"] = (thay - t) * 1000
+        time.sleep(3)
+        u.SetCursorPos(20 + RONG // 2, 10 + CAO - 60)
+        # CPU và RAM lúc chỉ xem, chưa bấm gì.
+        ho = {c.name().lower(): c for c in [psutil.Process(p.pid), *psutil.Process(p.pid).children(recursive=True)]}
+        truoc = {n: sum(c.cpu_times()[:2]) for n, c in ho.items()}
+        t = time.perf_counter()
+        time.sleep(GIAY)
+        dai = time.perf_counter() - t
+        for ten, tep in (("Monika", "monikapc.exe"), ("khung", "monika-khung.exe")):
+            so[f"CPU {ten} (% một nhân)"] = (sum(ho[tep].cpu_times()[:2]) - truoc[tep]) / dai * 100
+            so[f"RAM {ten} (MB)"] = ho[tep].memory_info().private / 2**20
+        # Bấm phím tới lúc điểm giữa màn đổi màu.
+        tre, lo = [], 0
+        for i in range(40):
+            time.sleep(0.12 + random.random() * 0.05)
+            t = time.perf_counter()
+            phim(X, i % 2 == 1)
+            thay = cho(*giua, "đỏ" if i % 2 else "xanh", 1)
+            if thay:
+                tre.append((thay - t) * 1000)
+            else:
+                lo += 1
+        so["phím tới hình, giữa (ms)"] = statistics.median(tre) if tre else 0
+        so["phím tới hình, 95% (ms)"] = sorted(tre)[int(len(tre) * 0.95)] if tre else 0
+        if lo:
+            so["phím không thấy"] = lo
+        # Lúc mở menu game dừng: máy phải rảnh.
+        go(ESC)
+        time.sleep(1.5)
+        truoc = {n: sum(c.cpu_times()[:2]) for n, c in ho.items()}
+        time.sleep(3)
+        for ten, tep in (("Monika", "monikapc.exe"), ("khung", "monika-khung.exe")):
+            so[f"CPU {ten} lúc dừng (%)"] = (sum(ho[tep].cpu_times()[:2]) - truoc[tep]) / 3 * 100
+    finally:
+        h = u.FindWindowW(None, "AowVN Monika")
+        if h:
+            u.PostMessageW(ctypes.c_void_p(h), 0x0010, 0, 0)
+        try:
+            p.wait(15)
+        except subprocess.TimeoutExpired:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
+        nhat_ky = du_lieu / "nhat-ky" / "lan-choi-cuoi.txt"
+        chu = nhat_ky.read_text(encoding="utf-8", errors="replace") if nhat_ky.is_file() else ""
+        for dong in chu.splitlines():
+            if "[khung]" in dong and ("lượt hình" in dong or "nhận" in dong or "tiếng:" in dong or so.get("lỗi")):
+                print(f"    {dong}", flush=True)
+    for khoa, mau_re in {
+        "hình cách nhau, 95% (ms)": r"cách nhau: .*?95% dưới ([\d.]+)", "hình cách nhau, 99% (ms)": r"cách nhau: .*?99% dưới ([\d.]+)",
+        "hình chờ vẽ, giữa (ms)": r"chờ vẽ: giữa ([\d.]+)", "hình chờ vẽ, 95% (ms)": r"chờ vẽ: .*?95% dưới ([\d.]+)",
+        "tiếng cạn (lần)": r"cạn (\d+) lần", "đệm tiếng (ms)": r"đệm trung bình (\d+)",
+    }.items():
+        if m := re.search(mau_re, chu):
+            so[khoa] = float(m[1])
+    return so
+
+
+def main() -> None:
+    chu = [a for a in sys.argv[1:] if not a.startswith("--")]
+    vong = 2
+    if "--vong" in sys.argv:
+        vong = int(sys.argv[sys.argv.index("--vong") + 1])
+        chu.remove(str(vong))
+    ra = Path(chu[0]).resolve()
+    shutil.rmtree(ra, ignore_errors=True)
+    ra.mkdir(parents=True)
+    loi = ra / "loi-do.dll"
+    subprocess.run(["gcc", "-O2", "-s", "-static", "-shared", f"-I{GOC / 'libretrodroid/src/main/cpp/libretro/libretro-common/include'}", str(GOC / "pc/khung/loi-do.c"), "-o", str(loi)], check=True)
+    ban = {}
+    for a in chu[1:]:
+        ten, _, app = a.partition("=")
+        ban[ten] = ra / "app" / ten
+        shutil.copytree(app, ban[ten])
+        shutil.copy(loi, ban[ten] / "app/resources/retroarch/cores/mgba_libretro.dll")
+    ket: dict = {}
+    for v in range(vong):
+        for kieu in KIEU:
+            for ten, app in ban.items() if v % 2 == 0 else reversed(ban.items()):
+                print(f"== vòng {v + 1}, {kieu}, bản {ten}", flush=True)
+                so = do(app, kieu, ra / "du-lieu")
+                print("    " + json.dumps({k: round(x, 1) if isinstance(x, float) else x for k, x in so.items()}, ensure_ascii=False), flush=True)
+                for k, x in so.items():
+                    ket.setdefault(kieu, {}).setdefault(k, {}).setdefault(ten, []).append(x)
+    hong = False
+    for kieu, bang in ket.items():
+        print(f"\n### {kieu}\n\n| Số đo | {' | '.join(ban)} |\n|---|{'---:|' * len(ban)}")
+        for k, cot in bang.items():
+            if k == "lỗi":
+                hong = True
+            o = [cot.get(ten, []) for ten in ban]
+            print(f"| {k} | " + " | ".join(str(c) if k == "lỗi" else f"{statistics.mean(c):.1f}" if c else "" for c in o) + " |")
+    sys.stdout.flush()
+    (ra / "ket-qua.json").write_text(json.dumps(ket, ensure_ascii=False, indent=1), encoding="utf-8")
+    shutil.rmtree(ra / "app")
+    sys.exit(hong)
+
+
+if __name__ == "__main__":
+    main()

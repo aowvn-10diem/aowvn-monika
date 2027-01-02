@@ -395,7 +395,8 @@ static void send_frame(const void *data, unsigned w, unsigned h, size_t pitch, i
   float aspect = av.geometry.aspect_ratio > 0 ? av.geometry.aspect_ratio : (float)av.geometry.base_width / av.geometry.base_height;
   p[0] = w & 255; p[1] = w >> 8; p[2] = h & 255; p[3] = h >> 8;
   p[4] = format == RETRO_PIXEL_FORMAT_0RGB1555 ? RETRO_PIXEL_FORMAT_RGB565 : format;
-  p[5] = rotation; p[6] = p[7] = 0;
+  uint16_t stamp = (uint16_t)(uint64_t)(now() * 62500); /* 16 bit giờ của máy, nấc 16 micro giây: PlayStats.kt tính hình nằm chờ bao lâu */
+  p[5] = rotation; p[6] = stamp & 255; p[7] = stamp >> 8;
   memcpy(p + 8, &aspect, 4);
   for (unsigned y = 0; y < h; y++) {
     const uint8_t *from = (const uint8_t *)data + y * pitch;
@@ -557,6 +558,9 @@ static void speaker_open(void) {
   if (!speaker) { fprintf(stderr, "[khung] không có loa: %s\n", sdl.GetError()); speaker_retry = now() + 3; return; }
   sdl.PauseAudioDevice(speaker, 0);
 }
+static long dry; /* số lần loa cạn tiếng giữa chừng */
+static double queue_sum, queue_low = 1;
+static long queue_count;
 static double queued(void) { return speaker ? sdl.GetQueuedAudioSize(speaker) / 4.0 / speaker_rate : 0; }
 
 /** Đưa tiếng của lượt vừa chạy ra loa. Chơi nhanh thì gộp mẫu lại, như bản Android. */
@@ -571,6 +575,7 @@ static void sound_flush(void) {
       sound[i * 2 + c] = (int16_t)(sum / speed * volume / 100);
     }
     double q = queued();
+    if (queue_count++ > 0) { queue_sum += q; if (q < queue_low) queue_low = q; if (q <= 0.001) dry++; }
     if (q <= 0.001) { /* vừa cạn: đệm một chút cho khỏi rè */
       static const int16_t silence[2 * 4096];
       size_t pad = (size_t)(speaker_rate * 0.035);
@@ -1012,6 +1017,7 @@ int main(void) {
     double next = now(), save_at = next + 10;
     bool paused = false;
     long turns = 0, late = 0;
+    double busy = 0, longest = 0;
     while (!quitting) {
       Command *c;
       for (;;) {
@@ -1027,6 +1033,7 @@ int main(void) {
       if (paused) { sleep_until(now() + 0.008); next = now(); continue; }
       if (timing_changed) { timing_changed = false; speaker_open(); }
       double period = 1.0 / (av.timing.fps > 10 && av.timing.fps < 400 ? av.timing.fps : 60);
+      double began = now();
       for (int i = 0; i < speed && !quitting; i++) {
         last_of_batch = i == speed - 1;
         if (frame_time.callback) frame_time.callback(speed > 1 ? frame_time.reference : (retro_usec_t)(period * 1e6));
@@ -1035,6 +1042,8 @@ int main(void) {
         frames++;
       }
       sound_flush();
+      double spent = now() - began;
+      busy += spent; if (spent > longest) longest = spent;
       if (now() > save_at) { save_at = now() + 10; saves_write(false); }
       if (limit && frames >= limit) quitting = true;
       if (limit && option("nhanh")) continue;
@@ -1047,7 +1056,8 @@ int main(void) {
       turns++;
     }
     saves_write(true);
-    fprintf(stderr, "[khung] %ld lượt hình, trễ %ld, loa %s\n", turns, late, speaker ? "có" : "không");
+    fprintf(stderr, "[khung] %ld lượt hình, trễ %ld, mỗi lượt tính %.2f ms, lâu nhất %.1f ms, loa %s\n", turns, late, turns ? busy / turns * 1000 : 0, longest * 1000, speaker ? "có" : "không");
+    if (queue_count > 1) fprintf(stderr, "[khung] tiếng: đệm trung bình %.0f ms, thấp nhất %.0f ms, cạn %ld lần\n", queue_sum / (queue_count - 1) * 1000, queue_low * 1000, dry);
     if (speaker) sdl.CloseAudioDevice(speaker);
 #ifdef _WIN32
     if (has_hw && hw.context_destroy) hw.context_destroy();

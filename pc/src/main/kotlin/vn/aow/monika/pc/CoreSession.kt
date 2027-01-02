@@ -25,7 +25,7 @@ data class CoreOption(val key: String, val label: String, val value: String, val
 }
 
 /** Một hình của game. [turns] là số lần xoay 90° ngược chiều kim đồng hồ, [aspect] là tỉ lệ rộng trên cao mà máy thật hiện ra (chưa xoay). */
-class Picture(val image: Image, val turns: Int, aspect: Float) {
+class Picture(val image: Image, val turns: Int, aspect: Float, val stamp: Int = 0) {
     /** Tỉ lệ sau khi xoay. Có lõi báo sẵn tỉ lệ đã xoay, có lõi không. */
     val shape: Float = if (turns % 2 == 1 && (aspect > 1) == (image.width > image.height)) 1 / aspect else aspect
 }
@@ -70,8 +70,10 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
     @Volatile var noGraphics = false
         private set
 
+    val stats = PlayStats()
     private val lock = Any()
     private var picture: Picture? = null
+    private var drawn: Picture? = null
     private val outbox = LinkedBlockingQueue<Pair<Char, ByteArray>>()
     private val saving = ConcurrentLinkedQueue<Int>()
 
@@ -103,7 +105,10 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
     /** Dùng hình mới nhất trong lúc không ai thay nó. */
     fun <T> withPicture(block: (Picture) -> T): T? = synchronized(lock) { picture?.let(block) }
 
-    fun close() = synchronized(lock) { picture?.image?.close(); picture = null }
+    /** Như [withPicture], gọi từ chỗ vẽ ra màn hình: tính cả vào [stats]. */
+    fun drawPicture(block: (Picture) -> Unit) = withPicture { if (it !== drawn) { drawn = it; stats.drawn(it.stamp) }; block(it) }
+
+    fun close() = synchronized(lock) { picture?.image?.close(); picture = null; drawn = null }
 
     fun input(buttons: Int, focused: Boolean, touch: Pair<Float, Float>?) {
         // Toạ độ chạm từ 0 tới 1 trên hình, đổi sang -32767 tới 32767 của libretro.
@@ -115,7 +120,7 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
     /** Phím điện thoại của game Java, số thứ tự ở [PhoneKey]. */
     fun phoneKey(key: PhoneKey, down: Boolean) = send('K', byteArrayOf(key.ordinal.toByte(), if (down) 1 else 0))
 
-    fun pause(on: Boolean) = send('P', byteArrayOf(if (on) 1 else 0))
+    fun pause(on: Boolean) { stats.rest(); send('P', byteArrayOf(if (on) 1 else 0)) }
     fun speed(times: Int) = send('S', byteArrayOf(times.toByte()))
     fun volume(percent: Int) = send('V', byteArrayOf(percent.toByte()))
     fun reset() = send('r')
@@ -177,8 +182,9 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
         val aspect = head.getFloat(8).takeIf { it.isFinite() && it > 0.1f && it < 10f } ?: (width.toFloat() / height)
         synchronized(lock) {
             picture?.image?.close()
-            picture = Picture(image, data[5].toInt() and 3, aspect)
+            picture = Picture(image, data[5].toInt() and 3, aspect, head.getShort(6).toInt() and 0xFFFF)
         }
+        stats.arrived()
         frame++
     }
 

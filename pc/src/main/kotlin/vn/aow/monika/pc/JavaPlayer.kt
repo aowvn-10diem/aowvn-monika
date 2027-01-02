@@ -42,7 +42,7 @@ class JavaPlayer(
             val nothing = File(home, "khong-dung") // game Java tự ghi save, không có ô lưu, mã cheat hay tùy chọn lõi
             val session = CoreSession(game, SessionFiles(nothing, nothing, game.title, nothing, nothing), process, emptyMap())
             onSession(session)
-            return try { result(game, session.run(), log) } finally { onSession(null); session.close() }
+            return try { result(game, session.run().also { runCatching { log.appendText("[khung] ${session.stats}\n") } }, log) } finally { onSession(null); session.close() }
         }
         thread(isDaemon = true, name = "tay-cam-java") { runCatching { JavaPad(process, pad).run() } }
         return result(game, process.waitFor(), log)
