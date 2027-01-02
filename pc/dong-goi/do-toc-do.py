@@ -5,8 +5,8 @@
 
 Đưa hai bản vào thì đo xen kẽ trên cùng một máy, nên số so được với nhau. Dùng lõi đo tự viết (pc/khung/loi-do.c) thay lõi GBA trong một
 bản chép của app, không cần game. Mỗi kiểu hình đo: thời gian mở game, bấm phím tới lúc màn hình đổi, CPU của hai tiến trình, RAM, và hai
-dòng số đo trong nhật ký lần chơi (khoảng cách giữa hai hình, hình nằm chờ, tiếng). Máy không có loa thì dùng loa giả của SDL: đúng nhịp,
-không nghe được. Số CPU gồm cả phần vẽ bằng phần mềm khi máy không có card đồ họa. Cần psutil và gcc.
+dòng số đo trong nhật ký lần chơi (khoảng cách giữa hai hình, hình nằm chờ, tiếng). Loa là loa giả (pc/khung/loa-gia.c): lấy tiếng đúng nhịp
+như loa thật, đếm số lần bị ngắt. Số CPU gồm cả phần vẽ bằng phần mềm khi máy không có card đồ họa. Cần psutil, Pillow và gcc.
 """
 import ctypes
 import json
@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 
 import psutil
+from PIL import ImageGrab
 
 GOC = Path(__file__).resolve().parents[2]
 KIEU = {
@@ -84,7 +85,7 @@ def do(app: Path, kieu: str, ra: Path) -> dict:
     du_lieu.mkdir()
     (kho / "Đo.gba").write_text(KIEU[kieu] + "\n")
     (du_lieu / "cai-dat.properties").write_text(f"thuMucGame={kho.as_posix()}\ngiaoDien=DARK\nbaiViet=false\ncuaSo=20,10,{RONG},{CAO},false\n", encoding="utf-8")
-    p = subprocess.Popen([app / "MonikaPC.exe"], env=os.environ | {"LOCALAPPDATA": str(ra), "SDL_AUDIODRIVER": "dummy"})
+    p = subprocess.Popen([app / "MonikaPC.exe"], env=os.environ | {"LOCALAPPDATA": str(ra), "MONIKA_LOA_LECH": "300"})
     so: dict = {}
     try:
         het = time.time() + 40
@@ -103,7 +104,11 @@ def do(app: Path, kieu: str, ra: Path) -> dict:
         go(ENTER)
         thay = cho(*giua, "đỏ", 20)
         if not thay:
-            return {"lỗi": "game không hiện"}
+            so["lỗi"] = "game không hiện"
+            tep = ra.parent / "khong-hien.png"
+            ImageGrab.grab().convert("RGB").save(tep)
+            subprocess.run([sys.executable, str(GOC / "pc/dong-goi/in-anh.py"), str(tep), "khong-hien"], check=True)
+            return so
         so["mở game (ms)"] = (thay - t) * 1000
         time.sleep(3)
         u.SetCursorPos(20 + RONG // 2, 10 + CAO - 60)
@@ -154,7 +159,7 @@ def do(app: Path, kieu: str, ra: Path) -> dict:
     for khoa, mau_re in {
         "hình cách nhau, 95% (ms)": r"cách nhau: .*?95% dưới ([\d.]+)", "hình cách nhau, 99% (ms)": r"cách nhau: .*?99% dưới ([\d.]+)",
         "hình chờ vẽ, giữa (ms)": r"chờ vẽ: giữa ([\d.]+)", "hình chờ vẽ, 95% (ms)": r"chờ vẽ: .*?95% dưới ([\d.]+)",
-        "tiếng cạn (lần)": r"cạn (\d+) lần", "đệm tiếng (ms)": r"đệm trung bình (\d+)",
+        "tiếng bị ngắt (lần)": r"bị ngắt (\d+) lần", "đệm tiếng (ms)": r"đệm trung bình (\d+)",
     }.items():
         if m := re.search(mau_re, chu):
             so[khoa] = float(m[1])
@@ -170,14 +175,16 @@ def main() -> None:
     ra = Path(chu[0]).resolve()
     shutil.rmtree(ra, ignore_errors=True)
     ra.mkdir(parents=True)
-    loi = ra / "loi-do.dll"
-    subprocess.run(["gcc", "-O2", "-s", "-static", "-shared", f"-I{GOC / 'libretrodroid/src/main/cpp/libretro/libretro-common/include'}", str(GOC / "pc/khung/loi-do.c"), "-o", str(loi)], check=True)
+    for ten in ("loi-do", "loa-gia"):
+        subprocess.run(["gcc", "-O2", "-s", "-static", "-shared", f"-I{GOC / 'libretrodroid/src/main/cpp/libretro/libretro-common/include'}", str(GOC / f"pc/khung/{ten}.c"), "-o", str(ra / f"{ten}.dll")], check=True)
     ban = {}
     for a in chu[1:]:
         ten, _, app = a.partition("=")
         ban[ten] = ra / "app" / ten
         shutil.copytree(app, ban[ten])
-        shutil.copy(loi, ban[ten] / "app/resources/retroarch/cores/mgba_libretro.dll")
+        subprocess.run(["attrib", "-R", str(ban[ten] / "*"), "/S"], check=True)
+        shutil.copy(ra / "loi-do.dll", ban[ten] / "app/resources/retroarch/cores/mgba_libretro.dll")
+        shutil.copy(ra / "loa-gia.dll", ban[ten] / "app/resources/retroarch/SDL2.dll")
     ket: dict = {}
     for v in range(vong):
         for kieu in KIEU:

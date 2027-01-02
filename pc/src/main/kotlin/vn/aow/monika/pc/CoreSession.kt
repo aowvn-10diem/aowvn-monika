@@ -4,11 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import org.jetbrains.skia.ColorAlphaType
-import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
-import org.jetbrains.skia.ImageInfo
 import java.io.BufferedInputStream
 import java.io.DataInputStream
 import java.io.File
@@ -44,6 +41,9 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
     /** Tăng lên mỗi khi có hình mới; đọc ở phần vẽ để chỉ vẽ lại hình, không dựng lại màn. */
     var frame by mutableIntStateOf(0)
         private set
+    /** Đã có hình đầu tiên. Tách khỏi [frame] để phần chữ của màn chơi không phải dựng lại theo từng hình. */
+    var shown by mutableStateOf(false)
+        private set
     var started by mutableStateOf(false)
         private set
     var canSave by mutableStateOf(false)
@@ -71,6 +71,7 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
         private set
 
     val stats = PlayStats()
+    private var shared: SharedFrames? = null
     private val lock = Any()
     private var picture: Picture? = null
     private var drawn: Picture? = null
@@ -97,6 +98,7 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
     /** Đọc tới khi game thoát; trả về mã thoát. */
     fun run(): Int {
         try { process.inputStream.use { read(DataInputStream(BufferedInputStream(it, 1 shl 16))) } } catch (_: java.io.IOException) { /* tiến trình đã đóng ống */ }
+        finally { shared?.close(); shared = null }
         val code = process.waitFor()
         outbox.add(QUIT to ByteArray(0)) // cho luồng gửi dừng
         return code
@@ -169,23 +171,20 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
     }
 
     private fun show(data: ByteArray) {
-        val head = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
-        val width = head.getShort(0).toInt() and 0xFFFF
-        val height = head.getShort(2).toInt() and 0xFFFF
-        val (color, bytes) = when (data[4].toInt()) {
-            1 -> ColorType.BGRA_8888 to 4
-            3 -> ColorType.RGBA_8888 to 4
-            else -> ColorType.RGB_565 to 2
-        }
-        val pixels = if (data.size == FRAME_HEAD + width * height * bytes) data.copyOfRange(FRAME_HEAD, data.size) else return
-        val image = Image.makeRaster(ImageInfo(width, height, color, ColorAlphaType.OPAQUE), pixels, width * bytes)
-        val aspect = head.getFloat(8).takeIf { it.isFinite() && it > 0.1f && it < 10f } ?: (width.toFloat() / height)
+        if (data.size < FrameHead.SIZE) return
+        val head = FrameHead(ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN))
+        if (head.size == 0 || data.size != FrameHead.SIZE + head.size) return
+        show(Picture(Image.makeRaster(head.info, data.copyOfRange(FrameHead.SIZE, data.size), head.width * head.bytes), head.turns, head.aspect, head.stamp))
+    }
+
+    private fun show(next: Picture) {
         synchronized(lock) {
             picture?.image?.close()
-            picture = Picture(image, data[5].toInt() and 3, aspect, head.getShort(6).toInt() and 0xFFFF)
+            picture = next
         }
         stats.arrived()
         frame++
+        shown = true
     }
 
     private fun onPacket(type: Char, data: ByteArray) {
@@ -197,6 +196,12 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
                 canSave = told["state"] == "1"
                 started = true
             }
+            'M' -> {
+                shared?.close()
+                // Máy không cho dùng vùng nhớ chung thì bảo tiến trình kia gửi hình qua ống.
+                shared = runCatching { SharedFrames(data.decodeToString()) }.onFailure { send('h') }.getOrNull()
+            }
+            'H' -> shared?.take()?.let(::show)
             'O' -> options = parseOptions(data.decodeToString())
             'S' -> store(saving.poll() ?: return, data)
             'E' -> onEvent(data.decodeToString())
@@ -231,7 +236,6 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
 
     companion object {
         private const val QUIT = 'q'
-        private const val FRAME_HEAD = 12
         private const val MAX_PACKET = 1 shl 28
 
         fun slotName(slot: Int) = if (slot == 0) "ô nhanh" else "ô $slot"

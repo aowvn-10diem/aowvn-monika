@@ -221,11 +221,11 @@ private fun BoxScope.Messages(control: PlayControl) {
     val session = control.session
     val middle = when {
         control.leaving -> "Đang lưu và thoát"
-        !session.started || session.frame == 0 -> "Đang mở ${session.game.title}"
+        !session.started || !session.shown -> "Đang mở ${session.game.title}"
         !control.focused && control.sheet == null -> "Đang tạm dừng, bấm vào đây để chơi tiếp"
         else -> null
     }
-    if (middle != null) Box(Modifier.matchParentSize().padding(top = BAR).background(Color(if (session.frame == 0) 0x00000000 else 0x80000000)), contentAlignment = Alignment.Center) { Pill(middle) }
+    if (middle != null) Box(Modifier.matchParentSize().padding(top = BAR).background(Color(if (!session.shown) 0x00000000 else 0x80000000)), contentAlignment = Alignment.Center) { Pill(middle) }
     var shown by remember { mutableStateOf<String?>(null) }
     val notice = session.notice
     LaunchedEffect(notice) { if (notice != null) { shown = notice.second; delay(2_200); shown = null } }
