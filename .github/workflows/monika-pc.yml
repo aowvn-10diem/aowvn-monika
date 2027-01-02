@@ -63,6 +63,7 @@ jobs:
           path: pc/build/tai-ve
           key: retroarch-${{ hashFiles('pc/dong-goi/chuan-bi-retroarch.py', 'pc/dich-thang/dich.py') }}
       - name: Tải RetroArch và lõi đã ghim, dựng trình chạy game Java, tạo game thử
+        shell: bash # dừng ở lệnh hỏng đầu tiên; PowerShell chỉ nhìn lệnh cuối nên bài thử hỏng vẫn qua
         run: |
           python -m pip install --quiet pillow==11.3.0
           python pc/dong-goi/chuan-bi-retroarch.py
