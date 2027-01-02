@@ -1,0 +1,15 @@
+name: Thử đĩa PS1 đang giải nén (tạm, không gộp)
+on: {push: {branches: [claude/toi-uu-pc-8qoc7l], paths: ['.github/workflows/dia.yml', 'pc/thu-nano/dia.py']}}
+permissions: {contents: read}
+env: {PYTHONUTF8: '1'}
+jobs:
+  thu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          git clone -q --depth 1 -b claude/toi-uu-pc-8qoc7l https://github.com/aowvn-10diem/aowvn-monika thu
+          git clone -q --depth 1 -b claude/pc-truoc-1798903677 https://github.com/aowvn-10diem/aowvn-monika m
+          gcc -O2 -Im/libretrodroid/src/main/cpp/libretro/libretro-common/include m/pc/khung/khung.c -o khung -ldl -lpthread -lm
+          curl -sSLf -o loi.7z https://buildbot.libretro.com/stable/1.22.2/linux/x86_64/RetroArch_cores.7z && 7z e -y -oloi loi.7z '*/pcsx_rearmed_libretro.so' '*/melondsds_libretro.so' '*/flycast_libretro.so' -r > /dev/null; ls loi
+          python thu/pc/thu-nano/dia.py ./khung loi/pcsx_rearmed_libretro.so m/pc/dong-goi/tao-rom-thu.py
