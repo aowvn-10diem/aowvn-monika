@@ -28,9 +28,11 @@ SUA = [
     (CONG, "static void lr_sleep_ms(void *ud, nj_u4 ms)\n{", "static unsigned long long vm_ngu_toi;\nstatic void lr_sleep_ms(void *ud, nj_u4 ms)\n{"),
     (CONG, "            lr_cond_broadcast(&s->cond);\n#endif\n            lr_cond_wait(&s->cond, &s->lock);\n#if NJ_LIBRETRO_HW\n            s->hw.parked = 0;\n#endif\n        }\n        lr_mutex_unlock(&s->lock);\n        return;\n    }\n\n    /* Teardown",
      "#endif\n            vm_ngu_toi = target;\n            lr_cond_broadcast(&s->cond);\n            lr_cond_wait(&s->cond, &s->lock);\n            vm_ngu_toi = 0;\n#if NJ_LIBRETRO_HW\n            s->hw.parked = 0;\n#endif\n        }\n        lr_mutex_unlock(&s->lock);\n        return;\n    }\n\n    /* Teardown"),
-    (CONG, "    lr_cond_broadcast(&s->cond);\n#if NJ_LIBRETRO_HW\n    if (hw_active) {\n        lr_mutex_unlock(&s->lock);", "    lr_cond_broadcast(&s->cond);\n    for (int cho = 0; cho < 4 && !s->fastforward && s->posted <= s->consumed && vm_ngu_toi <= lr_virtual_ms(s); cho++) {\n        (void)lr_cond_wait_ms(&s->cond, &s->lock, 1u);\n    }\n#if NJ_LIBRETRO_HW\n    if (hw_active) {\n        lr_mutex_unlock(&s->lock);"),
+    (CONG, "    lr_cond_broadcast(&s->cond);\n#if NJ_LIBRETRO_HW\n    if (hw_active) {\n        lr_mutex_unlock(&s->lock);", "    lr_cond_broadcast(&s->cond);\n    unsigned long long da_ve = s->posted;\n    for (int cho = 0; cho < 4 && !s->fastforward && s->posted == da_ve && vm_ngu_toi <= lr_virtual_ms(s); cho++) {\n        (void)lr_cond_wait_ms(&s->cond, &s->lock, 1u);\n    }\n#if NJ_LIBRETRO_HW\n    if (hw_active) {\n        lr_mutex_unlock(&s->lock);"),
     # Vẽ đủ màu như máy Java. Mặc định là 16 bit màu: chuyển màu bị thành vệt.
     (CONG, "enum retro_pixel_format fmt = RETRO_PIXEL_FORMAT_RGB565;\n    size_t pixel_size;", "enum retro_pixel_format fmt = RETRO_PIXEL_FORMAT_XRGB8888;\n    size_t pixel_size;"),
+    # Đồng hồ của bản gốc trên Windows chỉ nhích 15,6 ms một lần: cứ một phần tư giây game lại giật một lượt. Dùng đồng hồ đếm nhịp của Windows.
+    (CONG, "    return (uint64_t)GetTickCount64() * 1000ull;", "    LARGE_INTEGER dem, moi_giay;\n    QueryPerformanceFrequency(&moi_giay);\n    QueryPerformanceCounter(&dem);\n    return (uint64_t)((double)dem.QuadPart / (double)moi_giay.QuadPart * 1e6);"),
 ]
 CUA_WINDOWS = {"kernel32.dll", "msvcrt.dll"}
 
