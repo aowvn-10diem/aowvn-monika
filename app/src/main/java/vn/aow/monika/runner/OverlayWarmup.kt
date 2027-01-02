@@ -37,17 +37,18 @@ internal class OverlayWarmup(private val context: Context, private val onDone: (
     private var reader: ImageReader? = null
     private var window: Presentation? = null
     private var closed = false
+    private var started = android.os.SystemClock.uptimeMillis()
 
     /** Gọi ở luồng giao diện. Lỗi gì cũng chỉ bỏ qua: màn chơi tự dựng phím như thường. */
     fun start() {
         val marks = context.getSharedPreferences(MARKS, Context.MODE_PRIVATE)
         val failures = marks.getInt(PENDING, 0)
-        if (failures >= MAX_FAILURES) return close()
+        if (failures >= MAX_FAILURES) return close("bỏ sau $failures lần hỏng")
+        started = android.os.SystemClock.uptimeMillis()
         // Ghi trước, xóa khi xong: máy nào vẽ thử mà làm sập tiến trình thì sau hai lần không thử nữa.
         marks.edit().putInt(PENDING, failures + 1).commit()
         runCatching { show() }.onFailure { // diag: bỏ qua lỗi vẽ thử — chỉ mất phần làm nóng, màn chơi không phụ thuộc
-            android.util.Log.w(TAG, "overlay-warmup: ${it.javaClass.simpleName}")
-            finish()
+            finish(it.javaClass.simpleName)
         }
     }
 
@@ -70,24 +71,25 @@ internal class OverlayWarmup(private val context: Context, private val onDone: (
                 override fun onPreDraw(): Boolean {
                     content.viewTreeObserver.removeOnPreDrawListener(this)
                     main.postDelayed({ padShown = true }, STEP_MS) // giống lúc chơi: phím hiện sau khung hình đầu của game
-                    main.postDelayed(::finish, STEP_MS * 4)
+                    main.postDelayed({ finish("drawn") }, STEP_MS * 4)
                     return true
                 }
             })
         }
-        main.postDelayed(::finish, GIVE_UP_MS)
+        main.postDelayed({ finish("timeout") }, GIVE_UP_MS)
     }
 
-    private fun finish() {
+    /** Còn sống tới đây nghĩa là vẽ thử không làm sập tiến trình: xóa dấu. Cũng gọi khi màn chơi thật mở ra giữa chừng. */
+    fun finish(result: String) {
         if (closed) return
         context.getSharedPreferences(MARKS, Context.MODE_PRIVATE).edit().putInt(PENDING, 0).apply()
-        close()
+        close(result)
     }
 
-    /** Cũng gọi khi màn chơi thật mở ra giữa chừng. */
-    fun close() {
+    private fun close(result: String) {
         if (closed) return
         closed = true
+        lastResult = "$result ${android.os.SystemClock.uptimeMillis() - started}ms"
         main.removeCallbacksAndMessages(null)
         runCatching { window?.dismiss() } // diag: bỏ qua lỗi đóng cửa sổ thử, tiến trình sắp dùng cho game
         owner.destroy()
@@ -121,7 +123,9 @@ internal class OverlayWarmup(private val context: Context, private val onDone: (
     }
 
     companion object {
-        private const val TAG = "MonikaGame"
+        /** Vẽ thử xong thế nào và mất bao lâu, ghi kèm mốc "pad-ready" để đọc số đo. */
+        @Volatile var lastResult = "none"
+            private set
         private const val MARKS = "monika_warmup"
         private const val PENDING = "pending"
         private const val MAX_FAILURES = 2

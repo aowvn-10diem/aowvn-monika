@@ -526,7 +526,7 @@ class RetroActivity : ComponentActivity() {
         frames.postFrameCallback { frames.postFrameCallback {
             android.util.Log.i(LOG_TAG, "picture-visible") // scripts/do-mo-game.py
             addOverlay(run)
-            frames.postFrameCallback { frames.postFrameCallback { android.util.Log.i(LOG_TAG, "pad-ready") } }
+            frames.postFrameCallback { frames.postFrameCallback { android.util.Log.i(LOG_TAG, "pad-ready overlay-warmup=${OverlayWarmup.lastResult}") } }
         } }
     }
 

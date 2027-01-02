@@ -46,6 +46,8 @@ def moc_libretro(text: str, mo: float, bat: float) -> dict[str, float]:
     if thay and "loading-shown" not in text:
         mo = round((thay - bat) * 1000)
     phim = do.lay_gio(text, "MonikaGame", "pad-ready", bat)
+    if m := re.search(r"overlay-warmup=(.*)", text):
+        print(f"SẴN PHÍM {m[1].strip()}", flush=True)
     return {"mo": mo} | ({"phim": round((phim - bat) * 1000)} if phim else {}) | chang
 
 

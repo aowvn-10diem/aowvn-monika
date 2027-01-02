@@ -51,8 +51,15 @@ class OverlayWarmupTest {
 
     @Test fun closingTwiceReportsOnce() {
         var done = 0
-        OverlayWarmup(app) { done++ }.run { close(); close() }
+        OverlayWarmup(app) { done++ }.run { finish("cut"); finish("cut") }
         assertEquals(1, done)
+    }
+
+    /** Bấm Chơi khi đang vẽ dở không phải là hỏng: trước đây hai lần như vậy là máy thôi vẽ thử mãi mãi. */
+    @Test fun openingAGameMidwayIsNotAFailure() {
+        marks.edit().putInt("pending", 1).commit()
+        OverlayWarmup(app) {}.finish("cut")
+        assertEquals(0, marks.getInt("pending", 0))
     }
 
     @Test fun smallPhonesKeepTheirMemory() {

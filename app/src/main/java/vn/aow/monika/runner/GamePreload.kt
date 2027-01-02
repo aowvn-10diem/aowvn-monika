@@ -95,7 +95,7 @@ object GamePreload {
         app.registerActivityLifecycleCallbacks(object : ActivityEvents {
             override fun onActivityCreated(activity: Activity, state: Bundle?) {
                 gameOpened = true
-                overlayWarmup?.close()
+                overlayWarmup?.finish("cut")
                 AppGraph.prefs.reread()
                 AppGraph.config.rereadIfChanged()
             }
