@@ -110,7 +110,7 @@ class JavaPlayer(
         internal val RUNNER = File(System.getProperty("compose.application.resources.dir") ?: "build/kem-theo/windows", "java/freej2me.jar")
 
         /** Game điện thoại cần vài MB, còn máy Java tự để dành theo cỡ RAM của máy tính. */
-        private const val SMALL_HEAP = "-XX:+UseSerialGC -Xms16m -Xmx512m"
+        private const val SMALL_HEAP = "-XX:+UseSerialGC -Xms4m -Xmn3m -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=20 -Xmx512m"
 
         /** Thư mục save của game Java, ngang hàng với thư mục của từng lõi. */
         internal const val FOLDER = "Java"
