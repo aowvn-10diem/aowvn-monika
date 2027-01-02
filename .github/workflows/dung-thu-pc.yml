@@ -1,0 +1,61 @@
+name: Dùng thử Monika PC như người chơi
+
+# Lấy bản Monika PC mà workflow "Monika PC" vừa dựng (không dựng lại), mở trên Windows thật, bấm chuột theo chữ nhìn thấy và chụp từng màn.
+# Ảnh và số lần bấm in ra log (scripts/dung-thu-pc.py). Để người nhìn ảnh và chấm, không phải cửa chặn: bước kẹt không làm đỏ.
+on:
+  workflow_dispatch:
+    inputs:
+      luot: {description: "Mã lượt chạy có artifact MonikaPC-chay-thu (trống: bản mới nhất của nhánh này, không có thì của main)", required: false, default: ''}
+  pull_request:
+    paths:
+      - 'scripts/dung-thu-pc.py'
+      - 'scripts/doc-chu.ps1'
+      - '.github/workflows/dung-thu-pc.yml'
+
+permissions:
+  contents: read
+  actions: read # tải artifact của lượt khác
+
+concurrency:
+  group: dung-thu-pc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Chọn bản để thử
+        id: ban
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LUOT: ${{ inputs.luot }}
+          NHANH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ -z "$LUOT" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=MonikaPC-chay-thu&per_page=50" > ds.json
+            LUOT=$(NHANH="$NHANH" python -c "import json,os; a=[x['workflow_run'] for x in json.load(open('ds.json'))['artifacts'] if not x['expired']]; print(next(r['id'] for n in (os.environ['NHANH'],'main') for r in a if r['head_branch']==n))")
+          fi
+          echo "Bản của lượt $LUOT: $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$LUOT" --jq '.head_branch + " " + .head_sha[0:8]')"
+          echo "luot=$LUOT" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        with: {name: MonikaPC-chay-thu, path: ra/app, run-id: '${{ steps.ban.outputs.luot }}', github-token: '${{ github.token }}'}
+      - name: Dùng thử
+        shell: bash
+        run: |
+          python -m pip install --quiet pillow==11.3.0
+          python scripts/choi-thu-rom.py ra/rom
+          app=$(dirname "$(find ra/app -name MonikaPC.exe | head -1)")
+          python scripts/dung-thu-pc.py "$app" ra/rom ra/anh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with: {name: dung-thu-pc-anh, path: ra/anh, if-no-files-found: ignore, retention-days: 7}
