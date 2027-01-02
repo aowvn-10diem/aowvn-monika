@@ -167,7 +167,7 @@ private fun AppPage(app: AppState, page: Page) = when (page) {
         app.state.folders, app.appearance, app.feedOn, VERSION, app::pickFolder,
         onRemoveFolder = { app.useFolders(app.state.folders - it) }, onAppearance = { app.appearance = it }, onFeed = { app.feedOn = it },
         onOpenSaves = { openFolder(app.data.saves) }, checksDaily = UpdateCheck.OFFICIAL, update = app.update, onUpdate = { app.update?.let { Web.browse(it.url) } },
-        playInside = app.playInside, onPlayInside = { app.playInside = it }, roundFrame = app.round, onRoundFrame = app::changeFrame,
+        playInside = app.playInside, onPlayInside = { app.playInside = it }, quickKeys = app.quickKeys, onQuickKeys = { app.quickKeys = it }, roundFrame = app.round, onRoundFrame = app::changeFrame,
     )
 }
 

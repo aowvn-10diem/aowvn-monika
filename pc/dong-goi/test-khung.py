@@ -177,7 +177,7 @@ class TestKhung(unittest.TestCase):
         time.sleep(0.3)
         t = time.time()
         v.gui("s")
-        self.assertEqual(4, len(v.cho("S")))
+        self.assertEqual(12, len(v.cho("S")))
         self.assertLess(time.time() - t, 0.1)
         v.thoat()
 
@@ -415,7 +415,7 @@ class TestKhung(unittest.TestCase):
         v.gui("P", b"\x01")
         v.gui("s")
         luu = v.cho("S")
-        for o, dat in ((b"\xff" * 4, b"da-tai 0"), (b"\x01", b"da-tai 0"), (b"\x05\0\0\0", b"da-tai 1")):
+        for o, dat in ((b"\xff" * 12, b"da-tai 0"), (b"\x01", b"da-tai 0"), (b"\x05" + b"\0" * 11, b"da-tai 1")):
             v.gui("l", o)
             self.assertEqual(dat, v.cho("E"))
             v.gui("s")
@@ -482,6 +482,70 @@ class TestKhung(unittest.TestCase):
             for f in ngoai.iterdir():
                 f.unlink()
 
+    def _bam(self, kieu: str, them: str = "") -> tuple[list[int], str]:
+        """Bấm và nhả A nhiều lần; mỗi lần sau bao nhiêu hình thì ô giữa đổi màu. Hình nền phải đi đều từng lượt, kể cả lúc khung quay lại."""
+        v = Van(f"240 160 16 60 {kieu}", chung=False, them=them)
+        truoc, lech = None, 0
+
+        def hinh() -> bool:
+            nonlocal truoc, lech
+            f = v.cho("F")[12:]
+            lech += truoc is not None and f[:960] != truoc
+            truoc = f[960:1920]  # dòng thứ hai của hình này là dòng đầu của hình sau
+            return self.giua((240, 160, f), 4) == b"\x00\xff\x00\xff"
+
+        for _ in range(50):
+            hinh()
+        ra = []
+        for lan in range(12):
+            bam = lan % 2 == 0
+            v.gui("I", struct.pack("<HBhh", bam << 8, 1, 0, 0))
+            n = 1
+            while hinh() != bam:
+                n += 1
+                self.assertLess(n, 20)
+            ra.append(n)
+            for _ in range(5 + lan % 3):
+                hinh()
+        chu = v.thoat()
+        self.assertEqual(0, lech, chu)
+        return ra, chu
+
+    def test_chay_truoc_bot_dung_do_tre_cua_game(self) -> None:
+        for tre in (0, 1, 2, 3, 4):
+            thuong, _ = self._bam(f"tre{tre}", "truoc=0")
+            nhanh, chu = self._bam(f"tre{tre}")
+            self.assertIn(f"mỗi lần bớt {float(tre)} lượt", chu) if tre else self.assertIn("chạy trước: 0 lần bấm", chu)
+            self.assertAlmostEqual(tre, sum(thuong[2:]) / 10 - sum(nhanh[2:]) / 10, delta=0.5, msg=f"{thuong} {nhanh} {chu}")
+
+    def test_chay_truoc_khong_dung_vao_save(self) -> None:
+        """Lượt chạy thử và chạy lại không được để dấu vết trong save: bộ đếm trong save phải đúng bằng số lượt người chơi thấy."""
+        save = T / "dem.srm"
+        v = Van("240 160 16 60 tre3", them=f"save={save}")
+        v.cho("R")
+        time.sleep(0.8)
+        for i in range(6):
+            self.giu_a(v, i % 2 == 0)
+            time.sleep(0.15)
+        chu = v.thoat()
+        self.assertIn("mỗi lần bớt 3.0 lượt", chu)
+        self.assertIn(f"sau {struct.unpack_from('<I', save.read_bytes(), 4)[0]} khung hình", chu)
+
+    def test_loi_khong_quay_lai_duoc_thi_khong_chay_truoc(self) -> None:
+        v = Van("240 160 16 60 ngau")
+        v.cho("R")
+        time.sleep(1)
+        self.assertIn("không chạy trước: không quay lại được y như cũ", v.thoat())
+
+    def test_bam_roi_nha_ngay_van_tinh(self) -> None:
+        v = Van("240 160 16 60 dong", chung=False)
+        for _ in range(10):
+            v.cho("F")
+        for k in (1 << 8, 0):
+            v.gui("I", struct.pack("<HBhh", k, 1, 0, 0))
+        self.assertTrue(any(self.giua((240, 160, v.cho("F")[12:]), 4) == b"\x00\xff\x00\xff" for _ in range(8)))
+        v.thoat()
+
     def test_choi_nhanh(self) -> None:
         v = Van("240 160 16 60 dong")
         v.gui("S", b"\x04")
@@ -490,10 +554,10 @@ class TestKhung(unittest.TestCase):
         v.cho("R")
         v.gui("V", b"\x32")
         v.gui("s")
-        dau = struct.unpack("<I", v.cho("S"))[0]
+        dau = struct.unpack_from("<I", v.cho("S"))[0]
         time.sleep(1)
         v.gui("s")
-        self.assertAlmostEqual(240, struct.unpack("<I", v.cho("S"))[0] - dau, delta=40)
+        self.assertAlmostEqual(240, struct.unpack_from("<I", v.cho("S"))[0] - dau, delta=40)
         v.thoat()
 
     @unittest.skipIf(WIN, "đọc RAM của tiến trình qua /proc")
