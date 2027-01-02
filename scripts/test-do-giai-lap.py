@@ -71,6 +71,11 @@ class DocSo(unittest.TestCase):
         # Bản cũ không có mốc hình đầu và mốc phím.
         self.assertEqual({"mo": 1200, "total": 900}, mo_game.moc_libretro("1.0 1 2 I MonikaGame: startup total=900ms", 1200, 10.0))
 
+    def test_moc_game_java(self):
+        d = ("9.000 1 2 I x: loadMIDletList main: cũ\n10.400 1 2 I y: loadMIDletList main: Thu from dex:/a\n"
+             f"10.900 1 2 I ActivityTaskManager: Displayed {mo_game.PKG}/javax.microedition.shell.MicroActivity for user 0: +900ms")
+        self.assertEqual({"java-chay": 400, "man-hien": 900}, mo_game.moc_he_thong(d, 10.0))
+
     def test_do_thuan_khac_mau_giao_dien(self):
         class Anh:
             def __init__(self, p): self.p = p

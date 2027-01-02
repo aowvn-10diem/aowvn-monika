@@ -49,6 +49,15 @@ def moc_libretro(text: str, mo: float, bat: float) -> dict[str, float]:
     return {"mo": mo} | ({"phim": round((phim - bat) * 1000)} if phim else {}) | chang
 
 
+def moc_he_thong(text: str, bat: float) -> dict[str, float]:
+    """Java và web: lúc game Java bắt đầu chạy mã của nó và lúc Android báo màn chơi đã hiện, tính từ lúc mở."""
+    ra = {}
+    for ten, dau in (("java-chay", "loadMIDletList main"), ("man-hien", "Displayed " + PKG)):
+        if gio := do.lay_gio(text, dau, "", bat):
+            ra[ten] = round((gio - bat) * 1000)
+    return ra
+
+
 def do_thuan(anh) -> float:
     """Phần màn hình đỏ thuần như nền game thử. Giao diện app cũng có màu đỏ hồng nên không dùng được cách nhận màu rộng của bài chơi thử."""
     diem = list(anh.resize((90, 200), 0).getdata())
@@ -135,7 +144,7 @@ def mo_chup(he, game: str, tu: float) -> dict[str, float]:
     if not q.thay or not bat:
         raise may.Hong(f"60 giây chưa thấy hình game ({q.so} ảnh)")
     thay = round((q.thay - bat) * 1000)
-    return {"mo": thay, "moc": moc_libretro(text, 0, bat)["mo"]} if he.kieu == "libretro" else {"mo": thay} | doc_chang(text)
+    return {"mo": thay, "moc": moc_libretro(text, 0, bat)["mo"]} if he.kieu == "libretro" else {"mo": thay} | moc_he_thong(text, bat) | doc_chang(text)
 
 
 def main() -> int:
@@ -164,7 +173,7 @@ def main() -> int:
         viec.append((ma, he, he.dat_game("do")))
     mau: dict = {}
     loi: list[str] = []
-    # Dreamcast đo riêng ở cuối: có lần nó làm sập cả máy ảo Android 14, mất luôn số đo của các hệ còn lại.
+    # Dreamcast đo riêng ở cuối: bộ vẽ swiftshader của máy ảo Android 14 thường sập theo lõi này, mất luôn số đo của các hệ còn lại.
     nhe, nang = [v for v in viec if v[0] != "dc"], [v for v in viec if v[0] == "dc"]
     try:
         for dot in (nhe, nang):
