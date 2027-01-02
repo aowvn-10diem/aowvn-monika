@@ -24,17 +24,29 @@ def chay(ten, app, opt):
     if cl:
         c = cl.read_text(errors='replace').splitlines(); print('   lớp: nền', sum('shared objects file' in x and '(top)' not in x for x in c), 'trên', sum('(top)' in x for x in c), 'từ jar', sum('.jar' in x for x in c), 'jrt', sum('jrt:' in x for x in c)); print('\n'.join('     '+x[:200] for x in [x for x in c if '.jar' in x][:3]))
     if cds:
-        c = cds.read_text(errors='replace').splitlines(); print('\n'.join('     '+x[:260] for x in c if re.search('mismatch|fail|disab|invalid|error|unable|modif|chang|differ|not match|Skipping|relocat|regenerat|LCP|Mapped|requested|size', x, re.I))[:6000])
+        c = cds.read_text(errors='replace').splitlines(); print('\n'.join('     '+x[:260] for x in c if re.search('mismatch|fail|disab|invalid|error|unable|modif|chang|differ|not match|Skipping|relocat|regenerat|LCP|Mapped|requested|zzz|class,path', x, re.I) and 'opened' not in x and 'size' not in x)[:2500])
+
 app = ra/'app'
-if not app.exists(): shutil.copytree(goc, app); subprocess.run(['attrib','-R',str(app/'*'),'/S'])
+shutil.copytree(goc, app); subprocess.run(['attrib','-R',str(app/'*'),'/S'])
 for f in app.rglob('*'): os.utime(f,(1767225600,)*2)
-print('\n'.join((app/'app/MonikaPC.cfg').read_text().splitlines()[-16:]))
-print([(str(f.relative_to(app)), f.stat().st_size) for f in app.rglob('*.jsa')])
-k = app/'app/monika.jsa'
-chay('san', app, ''); print(k.stat().st_mtime, k.stat().st_size)
-chay('lai', app, ''); print(k.stat().st_mtime, k.stat().st_size)
-chay('tai-cho', app, '-XX:+UnlockDiagnosticVMOptions -XX:ArchiveRelocationMode=0')
-chay('khong', app, '-Xshare:off')
-k.unlink(); 
-chay('thoat', app, f'-XX:-AutoCreateSharedArchive -XX:SharedArchiveFile={(app/"runtime/bin/server/classes.jsa").as_posix()} -XX:ArchiveClassesAtExit={(ra/"m2.jsa").as_posix()}'); print((ra/'m2.jsa').exists() and (ra/'m2.jsa').stat().st_size)
-chay('thoat2', app, f'-XX:-AutoCreateSharedArchive -XX:SharedArchiveFile={(ra/"m2.jsa").as_posix()}')
+cfg = app/'app/MonikaPC.cfg'; cfg.write_text(cfg.read_text().replace('java-options=-XX:+AutoCreateSharedArchive\n','').replace('java-options=-XX:+AutoCreateSharedArchive',''))
+k = app/'app/monika.jsa'; k.unlink()
+nen = (app/'runtime/bin/server/classes.jsa').as_posix()
+chay('ghi', app, f'-XX:SharedArchiveFile={nen} -XX:ArchiveClassesAtExit={k.as_posix()}'); print(k.exists() and k.stat().st_size)
+chay('dung', app, '')
+D0 = '-XX:+UnlockDiagnosticVMOptions -XX:ArchiveRelocationMode=0'
+chay('tai-cho', app, D0)
+khac = Path('D:/Máy tính/Monika thử'); khac.parent.mkdir(); shutil.copytree(app, khac)
+chay('doi-cho', khac, '')
+for f in khac.rglob('*'): os.utime(f,(1767225600,)*2)
+chay('doi-cho-gio', khac, D0)
+def ghi(ten, o, them=''):
+    chay(ten+'-0', app, o); chay(ten, app, o)
+ghi('tre-nho', D0+' -Xmn3m -Xms8m'); ghi('tre-4', D0+' -Xmn4m')
+ghi('xss', D0+' -Xss512k'); ghi('ma-nho', D0+' -XX:ReservedCodeCacheSize=24m -XX:InitialCodeCacheSize=1m')
+ghi('khong-nmt-ma', D0+' -XX:+UseStringDeduplication -XX:-UsePerfData')
+ds = ra/'ds.txt'
+chay('ds', app, f'-XX:SharedArchiveFile={nen} -XX:DumpLoadedClassList={ds.as_posix()}'); print(ds.exists() and len(ds.read_text().splitlines()))
+mot = ra/'mot.jsa'
+r = subprocess.run([app/'MonikaPC.exe'], env=os.environ | {'_JAVA_OPTIONS': f'-Xshare:dump -XX:SharedClassListFile={ds.as_posix()} -XX:SharedArchiveFile={mot.as_posix()}'}); print(r.returncode, mot.exists() and mot.stat().st_size)
+if mot.exists(): ghi('mot-kho', D0+f' -XX:SharedArchiveFile={mot.as_posix()}')
