@@ -1,5 +1,11 @@
 <!-- Mỗi bản một mục, viết cho người chơi. phat-hanh.py lấy mục của bản đang dựng vào ghi chú phát hành và lời báo bản mới. -->
 
+## 0.4.0
+- Game Java cho điện thoại có trình chạy mới: bấm Chơi là vào gần như ngay và tốn ít bộ nhớ hơn khoảng mười lần.
+- Save cũ của game Java được chuyển sang tự động, bản gốc vẫn được giữ lại.
+- Game nào trình chạy mới không mở được thì Monika tự dùng máy Java như trước. Game chạy sai hình hay sai tiếng thì bấm đổi ở trang của game, mục Cách chạy game Java.
+- Game Java có thêm nút chỉnh âm lượng và chơi lại từ đầu trong menu.
+
 ## 0.3.0
 - Monika giờ là một chương trình Windows thật sự, không còn chạy trên máy Java. Bấm mở là vào gần như ngay, và tốn rất ít bộ nhớ, cả ở trang chủ, Thư viện lẫn lúc chơi.
 - Chỉ game Java cho điện thoại mới cần máy Java, và phần đó chỉ chạy khi bạn mở loại game này.

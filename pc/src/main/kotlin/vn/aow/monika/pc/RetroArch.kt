@@ -71,7 +71,12 @@ class RetroArch(
         // Hỏng ở đây không ảnh hưởng ván đang chơi; lần mở sau tính lại.
         thread(isDaemon = true, name = "bam-game") { runCatching { slots.remember(game) } }
         val out = File(data.logs, "lan-choi-cuoi.txt")
-        if (game.system.isJava) return java.play(game, rom, runCatching { slots.javaDir(game, library).also { Files.createDirectories(it.toPath()) } }.getOrElse { return noSaves(it) }, out, onSession.takeIf { inFrame })
+        if (game.system.isJava) {
+            val dir = runCatching { slots.javaDir(game, library).also { Files.createDirectories(it.toPath()) } }.getOrElse { return noSaves(it) }
+            if (inFrame && host.isFile) playNano(game, rom, dir, out)?.let { return it }
+            runCatching { JavaSaves(dir, rom).bring(JavaEngine.MACHINE) }.onFailure { return noSaves(it) }
+            return java.play(game, rom, dir, out, onSession.takeIf { inFrame })
+        }
         writeConfigs(slot)
         if (inFrame && host.isFile) playInside(game, core, rom, slot, out, trial)?.let { return it }
         val code = runCatching {
@@ -104,6 +109,37 @@ class RetroArch(
         listOf(exe.path, "--config", userConfig.path, "--appendconfig", forcedConfig.path, "-L", core.path, "--verbose") +
             (if (trial == null) emptyList() else listOf("--max-frames=${trial.frames}")) +
             (if (trial?.shot == null) emptyList() else listOf("--max-frames-ss", "--max-frames-ss-path=${trial.shot.path}")) + rom.path
+
+    /** Chơi game Java bằng nano_j2me. Null là phải dùng máy Java: người chơi chọn vậy, hoặc nano_j2me không vào được game này, và từ đó nhớ luôn. */
+    private fun playNano(game: PcGame, jar: File, dir: File, log: File): Result? {
+        if (JavaEngine.of(dir) != JavaEngine.NANO) return null
+        val saves = JavaSaves(dir, jar)
+        // Save cũ có chỗ không đọc được thì chơi tiếp bằng máy Java, không để người chơi mất save.
+        runCatching { saves.bring(JavaEngine.NANO); Files.createDirectories(saves.nano.toPath()) }.onFailure { log.writeText("Không chuyển được save sang nano_j2me: $it\n"); JavaEngine.choose(dir, JavaEngine.MACHINE); return null }
+        val process = runCatching { ProcessBuilder(host.path).directory(home).redirectError(log).start() }.getOrElse { return null }
+        val nothing = File(dir, "khong-dung") // game tự ghi save, không có ô lưu, mã cheat hay tùy chọn lõi
+        val session = CoreSession(game, SessionFiles(nothing, nothing, game.title, nothing, nothing), process, JavaEngine.settings(jar, saves) + mapOf("home" to home.path, "sdl" to File(home, "SDL2.dll").path, "system" to own("he-thong")), hosted = true)
+        val started = System.nanoTime()
+        onSession(session)
+        try {
+            val code = session.run()
+            runCatching { log.appendText("[khung] ${session.stats}\n") }
+            if (code == 0 && !JavaEngine.failed(log.readText())) return Result.Played
+            if (System.nanoTime() - started > JUST_OPENED) return Result.Failed("${game.title} dừng đột ngột. Nếu còn bị, hãy đổi sang máy Java ở trang của game rồi chơi tiếp. Nhật ký: ${log.path}")
+            saves.forgetNano()
+            JavaEngine.choose(dir, JavaEngine.MACHINE)
+            return null
+        } finally {
+            onSession(null)
+            session.close()
+            process.destroy()
+        }
+    }
+
+    /** Trình chạy đang dùng cho [game]; null là không phải game Java, hoặc phải chơi một lần rồi mới đổi được. */
+    fun engineOf(game: PcGame, library: List<PcGame>): JavaEngine? = if (game.system.isJava && data.playInside && host.isFile) slots.knownJavaDir(game, library)?.let { JavaEngine.of(it) } else null
+
+    fun chooseEngine(game: PcGame, library: List<PcGame>, engine: JavaEngine) { slots.knownJavaDir(game, library)?.let { JavaEngine.choose(it, engine) } }
 
     /** Chơi trong khung Monika. Null là máy này không chạy được lõi theo cách đó (card đồ họa lạ, thiếu tệp): mở bằng RetroArch thay. */
     private fun playInside(game: PcGame, core: File, rom: File, slot: String, log: File, trial: Trial?): Result? {
@@ -162,7 +198,10 @@ class RetroArch(
 
     /** Game Java: mở sẵn cả tiến trình, vì máy Java và trình chạy mất tới nửa giây mới sẵn sàng. Chưa chắc save nằm đâu thì để lúc bấm Chơi mới tính. */
     private fun prepareJava(game: PcGame, library: List<PcGame>) {
-        if (data.playInside && JavaPlayer.RUNNER.isFile) slots.knownJavaDir(game, library)?.let { dir -> runCatching { java.prepare(romFile(game), dir) } }
+        if (!data.playInside || !JavaPlayer.RUNNER.isFile) return
+        val dir = slots.knownJavaDir(game, library) ?: return
+        if (host.isFile && JavaEngine.of(dir) == JavaEngine.NANO) return java.forget() // vào game ngay, không cần mở sẵn gì
+        runCatching { val jar = romFile(game); JavaSaves(dir, jar).bring(JavaEngine.MACHINE); java.prepare(jar, dir) }
     }
 
     /** Monika sắp tắt. */
@@ -210,6 +249,8 @@ class RetroArch(
         /** Mã thoát của monika-khung: không nạp được lõi, lõi không nhận game. */
         private const val CORE_MISSING = 3
         private const val GAME_REFUSED = 4
+        /** Hỏng trong khoảng này thì coi là không vào được game. */
+        private const val JUST_OPENED = 15_000_000_000L
         private const val READ_AHEAD = 600L shl 20
         private val TRACK = Regex("""^\s*\d+\s+\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(\S+(?: \S+)*?))(?:\s+-?\d+)?\s*$""")
 

@@ -35,7 +35,7 @@ class Van:
     def __init__(self, kieu: str, chung: bool = True, moi_truong: dict | None = None, them: str = "") -> None:
         rom = T / f"{time.time_ns()}.gba"
         rom.write_text(kieu)
-        self.p = subprocess.Popen([T / "khung.exe"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=os.environ | (moi_truong or {}))
+        self.p = subprocess.Popen([T / "khung.exe"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=os.environ | (moi_truong or {}), cwd=T)
         self.goi: queue.Queue = queue.Queue()
         self.gui("O", f"core={T / 'loi.dll'}\nrom={rom}\nsdl={T / 'loa.dll'}{chr(10) + 'chung=1' if chung else ''}{chr(10) + them if them else ''}".encode())
         self.loi: list[bytes] = []
@@ -268,6 +268,36 @@ class TestKhung(unittest.TestCase):
         v.gui("r")
         self.assertEqual("tin đã chạy lại", v.cho("E").decode())
         v.thoat()
+
+    def test_phim_dien_thoai(self) -> None:
+        v = Van("240 160 16 60 dong")
+        for goi, ma in ((b"\x07\x01", "phím 13 1"), (b"\x0d\x00", "phím 35 0")):  # OK, #
+            v.gui("K", goi)
+            self.assertEqual("tin " + ma, v.cho("E").decode())
+        v.gui("K", b"\x63\x01")  # không có phím này
+        v.gui("K")
+        v.thoat()
+
+    @unittest.skipUnless(WIN, "rào là luật của Windows")
+    def test_hang_rao(self) -> None:
+        """Lõi bị game chiếm vẫn chỉ ghi được vào thư mục save của game; không rào thì mọi cách đều lọt, để biết bài thử là thật."""
+        ngoai, save = T / "ngoai", T / "save của game"
+        for rao, can in ((False, "tạo 1, sửa 1, xóa 1, mở chương trình 1"), (True, "phá: trong 1, tạo 0, sửa 0, xóa 0, mở chương trình 0")):
+            for d in (ngoai, save):
+                d.mkdir(exist_ok=True)
+            (ngoai / "co-san.txt").write_text("x")
+            (save / "trong.txt").write_text("cũ")  # tệp save có từ trước khi có rào cũng phải ghi tiếp được
+            v = Van("240 160 16 60 pha", moi_truong={"MONIKA_PHA": str(ngoai)}, them=f"rao={save}" if rao else "")
+            self.assertIn(can, v.cho("E").decode())
+            v.cho("R")
+            c = Chung(v.cho("M"))
+            v.cho("H")
+            self.assertIsNotNone(c.doc(), "trong rào vẫn phải đưa được hình")
+            v.thoat()
+            c.nho.close()
+            self.assertEqual("x" if rao else None, (ngoai / "co-san.txt").read_text() if (ngoai / "co-san.txt").exists() else None)
+            for f in ngoai.iterdir():
+                f.unlink()
 
     def test_choi_nhanh(self) -> None:
         v = Van("240 160 16 60 dong")

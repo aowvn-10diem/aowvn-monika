@@ -3,9 +3,10 @@
  *
  * Monika mở tiến trình này rồi nói chuyện qua stdin và stdout. Mỗi gói: 1 byte loại, 4 byte độ dài (little-endian), rồi dữ liệu.
  *   Monika gửi: O mở game (các dòng khóa=giá trị), I phím và chuột, P dừng, S tốc độ, V âm lượng, s lưu, l tải, r chơi lại,
- *               c mã cheat, n đổi tùy chọn lõi, d đổi đĩa, h không đọc được vùng nhớ chung, q thoát.
+ *               c mã cheat, n đổi tùy chọn lõi, d đổi đĩa, h không đọc được vùng nhớ chung, K phím điện thoại của game Java, q thoát.
  *   Trả về:     R đã mở, F khung hình, S dữ liệu save nhanh, O các tùy chọn lõi, E việc xảy ra (chữ).
  * Mở game với "chung=1" thì hình không đi qua ống: M cho tên vùng nhớ chung, rồi H báo có hình mới trong đó (xem phần "Vùng nhớ chung").
+ * Mở với "rao=<thư mục>" thì từ lúc nạp game, tiến trình chỉ còn ghi được vào thư mục đó (xem phần "Hàng rào").
  * Lõi hỏng thì chỉ tiến trình này chết, Monika vẫn còn. Monika tắt thì stdin đóng, ở đây ghi save rồi thoát.
  *
  * Âm thanh và tay cầm dùng SDL2 (tệp SDL2.dll đi cùng gói RetroArch), nạp lúc chạy: thiếu thì vẫn chơi được bằng bàn phím, không có tiếng.
@@ -478,6 +479,7 @@ static struct retro_hw_render_callback hw;
 static bool has_hw;
 #endif
 static bool analog_asked;
+static retro_keyboard_event_t phone_key; /* lõi chạy game điện thoại nhận phím số qua đường bàn phím */
 static long frames;
 
 /* ---- Vùng nhớ chung chứa hình ----
@@ -718,6 +720,7 @@ static void sdl_open(const char *path) {
   sdl.SetHint("SDL_NO_SIGNAL_HANDLERS", "1");
   has_sdl = true;
   if (sdl.Init(0x10)) fprintf(stderr, "[khung] không mở được âm thanh: %s\n", sdl.GetError());
+  if (option("tay_cam")) return; /* Monika đọc tay cầm và gửi phím sang */
   pthread_t pads_thread; /* sau phần âm thanh: SDL không cho hai luồng cùng mở một lúc */
   pthread_create(&pads_thread, NULL, pads_loop, NULL);
 }
@@ -1110,12 +1113,13 @@ static bool set_hw(struct retro_hw_render_callback *h) {
 static bool is_fine(unsigned cmd) {
   static const unsigned FINE[] = {RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL, RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, RETRO_ENVIRONMENT_SET_CONTROLLER_INFO, RETRO_ENVIRONMENT_SET_MEMORY_MAPS,
     RETRO_ENVIRONMENT_SET_SUBSYSTEM_INFO, RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME, RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS, RETRO_ENVIRONMENT_SET_SERIALIZATION_QUIRKS,
-    RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, RETRO_ENVIRONMENT_SET_MINIMUM_AUDIO_LATENCY, RETRO_ENVIRONMENT_SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK, RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK};
+    RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, RETRO_ENVIRONMENT_SET_MINIMUM_AUDIO_LATENCY, RETRO_ENVIRONMENT_SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK};
   for (size_t i = 0; i < sizeof FINE / sizeof *FINE; i++) if (cmd == FINE[i]) return true;
   return false;
 }
 static bool environment(unsigned cmd, void *data) {
   switch (cmd) {
+    case RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK: phone_key = ((const struct retro_keyboard_callback *)data)->callback; return true;
     case RETRO_ENVIRONMENT_SET_ROTATION: rotation = *(const unsigned *)data & 3; return true;
     case RETRO_ENVIRONMENT_SET_MESSAGE: event("tin %s", ((const struct retro_message *)data)->msg); return true;
     case RETRO_ENVIRONMENT_SET_MESSAGE_EXT: return set_message(data);
@@ -1216,6 +1220,13 @@ static void disk_change(unsigned want) {
   ok = disks.set_eject_state(false) && ok;
   event("dia %u %d", disks.get_image_index(), ok);
 }
+/** Thứ tự phím như PhoneKey trong JavaStage.kt. */
+static void phone_press(unsigned key, bool down) {
+  static const uint16_t KEYS[] = {RETROK_UP, RETROK_DOWN, RETROK_LEFT, RETROK_RIGHT, RETROK_9, RETROK_7, RETROK_0, RETROK_RETURN, RETROK_BACKSPACE, RETROK_TAB, RETROK_1, RETROK_3,
+    RETROK_ASTERISK, RETROK_HASH, RETROK_2, RETROK_4, RETROK_6, RETROK_8, RETROK_5, RETROK_ESCAPE};
+  if (phone_key && key < sizeof KEYS / sizeof *KEYS) phone_key(down, KEYS[key], 0, 0);
+}
+
 static void do_command(Command *c, bool *paused) {
   char *text = (char *)c->data, *equal;
   int first = c->size ? c->data[0] : -1; /* lệnh thiếu nội dung thì bỏ qua */
@@ -1229,6 +1240,7 @@ static void do_command(Command *c, bool *paused) {
     case 'c': cheats_set(text); break;
     case 'n': if ((equal = strchr(text, '='))) { *equal = 0; change_setting(text, equal + 1); } break;
     case 'd': if (first >= 0) disk_change(first); break;
+    case 'K': if (c->size >= 2) phone_press(c->data[0], c->data[1] != 0); break;
     case 'h': shared_close(); shared.broken = true; break;
     case 'q': quitting = true; break;
   }
@@ -1288,7 +1300,42 @@ static bool load_game(void) {
   return true;
 }
 
-/** Nạp lõi rồi game. Trả mã thoát của tiến trình: 0 là chơi được, 3 là hỏng lõi, 4 là hỏng game. */
+/* ---- Hàng rào ----
+ * Lõi chạy mã lạ của game điện thoại. Dù game có phá được lõi thì tiến trình này cũng chỉ ghi được vào thư mục save của chính game đó và không mở
+ * được chương trình nào. Windows giữ luật này, không phải lõi: tiến trình tự hạ xuống mức tin cậy thấp, rồi không tự nâng lại được. */
+#ifdef _WIN32
+#include <aclapi.h>
+#include <sddl.h>
+static bool fence(const char *folder) {
+  wchar_t *dir = wide(folder);
+  PSECURITY_DESCRIPTOR rule = NULL;
+  PACL label = NULL;
+  PSID low = NULL;
+  HANDLE me = NULL;
+  BOOL has = FALSE, usual;
+  /* Chỗ duy nhất được ghi, kể cả tệp đã có sẵn bên trong. */
+  bool ok = ConvertStringSecurityDescriptorToSecurityDescriptorW(L"S:(ML;OICI;NW;;;LW)", SDDL_REVISION_1, &rule, NULL) && GetSecurityDescriptorSacl(rule, &has, &label, &usual) && has &&
+    !SetNamedSecurityInfoW(dir, SE_FILE_OBJECT, LABEL_SECURITY_INFORMATION, NULL, NULL, NULL, label) && SetCurrentDirectoryW(dir);
+  if (ok && ConvertStringSidToSidW(L"S-1-16-4096", &low) && OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_ADJUST_DEFAULT, &me)) {
+    TOKEN_MANDATORY_LABEL to = {{low, SE_GROUP_INTEGRITY}};
+    ok = SetTokenInformation(me, TokenIntegrityLevel, &to, sizeof to + GetLengthSid(low));
+  } else ok = false;
+  /* Cấm mở chương trình con; Windows cũ hơn bản 10 không có luật này. */
+  BOOL (WINAPI *policy)(int, PVOID, SIZE_T);
+  FARPROC f = GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetProcessMitigationPolicy");
+  memcpy(&policy, &f, sizeof f);
+  DWORD no_child = 1;
+  ok = ok && policy && policy(13, &no_child, sizeof no_child);
+  if (!ok) fprintf(stderr, "[khung] không dựng được rào: lỗi %lu\n", GetLastError());
+  if (me) CloseHandle(me);
+  LocalFree(low); LocalFree(rule); free(dir);
+  return ok;
+}
+#else
+static bool fence(const char *folder) { return chdir(folder) == 0; } /* máy phát triển */
+#endif
+
+/** Nạp lõi rồi game. Trả mã thoát của tiến trình: 0 là chơi được, 3 là hỏng lõi, 4 là hỏng game, 6 là không dựng được rào. */
 static int open_all(void) {
   double t0 = now();
   sdl_open(option("sdl"));
@@ -1300,12 +1347,17 @@ static int open_all(void) {
   core.set_audio_sample_batch(audio_batch);
   core.set_input_poll(input_poll);
   core.set_input_state(input_state);
+  if (option("rao")) {
+    av.timing.sample_rate = 44100; /* mở loa trước khi vào rào; lõi dùng tần số khác thì speaker_open mở lại */
+    speaker_open();
+    if (!fence(option("rao"))) return 6;
+  }
   core.init();
   double t2 = now();
   if (!load_game()) return 4;
   saves_load();
   double t3 = now();
-  speaker_open();
+  if (!speaker || speaker_rate != (int)(av.timing.sample_rate + 0.5)) speaker_open();
   fprintf(stderr, "[khung] mở game: thư viện âm thanh %.0f ms, lõi %.0f ms, game %.0f ms, loa %.0f ms\n", (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000, (now() - t3) * 1000);
   if (has_disks_ext && disks.get_num_images) has_disks = true;
   char ready[256];

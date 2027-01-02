@@ -146,9 +146,9 @@ private fun MainSheet(control: PlayControl, fullscreen: Boolean) {
                 add { Tile(if (control.sharp) "Nét điểm ảnh" else "Làm mịn", "search", it, onClick = control::toggleSharp) }
                 add { Tile(if (fullscreen) "Thu về cửa sổ" else "Toàn màn hình", null, it) { control.toggleFullscreen(); control.resume() } }
                 if (!control.phone) add { Tile("Mã cheat", "document", it) { control.open(PlayControl.Sheet.CHEATS) } }
-                if (session.options.isNotEmpty()) add { Tile("Tùy chọn giả lập", "settings", it) { control.open(PlayControl.Sheet.OPTIONS) } }
+                if (!control.phone && session.options.isNotEmpty()) add { Tile("Tùy chọn giả lập", "settings", it) { control.open(PlayControl.Sheet.OPTIONS) } }
                 if (session.discs > 1) add { Tile("Đĩa ${session.disc + 1}/${session.discs}, đổi đĩa", "arrow_sync", it, onClick = control::nextDisc) }
-                if (!control.phone) add { Tile(if (sure) "Bấm lần nữa để chơi lại từ đầu" else "Chơi lại từ đầu", "arrow_clockwise", it, highlight = sure) { if (sure) control.restart() else sure = true } }
+                if (!control.basic) add { Tile(if (sure) "Bấm lần nữa để chơi lại từ đầu" else "Chơi lại từ đầu", "arrow_clockwise", it, highlight = sure) { if (sure) control.restart() else sure = true } }
                 add { Tile("Thoát game", "door_arrow_left", it, onClick = control::leave) }
             }
             BoxWithConstraints {
@@ -162,7 +162,7 @@ private fun MainSheet(control: PlayControl, fullscreen: Boolean) {
                     }
                 }
             }
-            if (!control.phone) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!control.basic) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Âm lượng", style = Monika.type.bodyStrong, color = SheetColors.textSecondary)
                 listOf(0, 25, 50, 75, 100).forEach { v -> SheetChip("$v", control.volume == v, Modifier.weight(1f)) { control.changeVolume(v) } }
             }

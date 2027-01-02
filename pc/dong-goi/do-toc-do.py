@@ -87,6 +87,11 @@ def cho(x: int, y: int, can: str, giay: float) -> float:
     return 0
 
 
+def co_nano(app: Path) -> bool:
+    """Từ 0.4.0 game Java chạy bằng nano_j2me trong monika-khung."""
+    return any(app.rglob("nano_j2me_libretro.dll"))
+
+
 def do(app: Path, java: str, kieu: str, ra: Path, anh: Path | None) -> dict:
     shutil.rmtree(ra, ignore_errors=True)
     kho, du_lieu = ra / "kho", ra / "AowVN Monika PC"
@@ -97,7 +102,7 @@ def do(app: Path, java: str, kieu: str, ra: Path, anh: Path | None) -> dict:
         shutil.copy(ra.parent / "do.jar", kho)
     else:
         (kho / "Đo.gba").write_text(KIEU[kieu] + "\n")
-    tep_game = "monikagame.exe" if la_java else "monika-khung.exe"
+    tep_game = "monikagame.exe" if la_java and not co_nano(app) else "monika-khung.exe"
     (du_lieu / "cai-dat.properties").write_text(f"thuMucGame={kho.as_posix()}\ngiaoDien=DARK\nbaiViet=false\ncuaSo={TRAI},{TREN},{RONG},{CAO},false\n", encoding="utf-8")
     p = subprocess.Popen([app / "MonikaPC.exe", *(d for d in java.split() if d.startswith("-D") and (app / "bin/jawt.dll").is_file())], env=os.environ | {"LOCALAPPDATA": str(ra), "MONIKA_LOA_LECH": "300", "_JAVA_OPTIONS": java})
     so: dict = {}
@@ -406,7 +411,7 @@ def do_game(app: Path, java: str, ten: str, ra: Path, anh: Path | None) -> dict:
                     print(f"    {lan}: {dong}", flush=True)
             go(ESC)
             time.sleep(0.6)
-            for m in (0x28, *(() if ten == "java" else (0x27, 0x27, 0x27)), ENTER):  # xuống, phải ba lần: Thoát game; game Java có ít ô hơn
+            for m in (0x28, *(0x27,) * (3 if ten != "java" else co_nano(app)), ENTER):  # xuống, phải ba lần: Thoát game; game Java có ít ô hơn
                 u.keybd_event(m, u.MapVirtualKeyW(m, 0), m != ENTER, 0)
                 time.sleep(0.05)
                 u.keybd_event(m, u.MapVirtualKeyW(m, 0), 2 | (m != ENTER), 0)

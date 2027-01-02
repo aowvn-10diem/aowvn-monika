@@ -1,0 +1,7 @@
+nano_j2me 0.6.5 (trình chạy game Java cho điện thoại, tệp nano/nano_j2me_libretro.dll)
+Giấy phép: MIT, toàn văn trong LICENSE. Copyright (c) 2026 lucinhu và những người đóng góp.
+Mã nguồn đúng bản đang dùng: https://github.com/lucinhu/nano_j2me/tree/c2ef602c1c0a220b748e0fe536a2ed7c980bfc08
+AowVN dựng lại từ mã nguồn đó và có sửa: từng dòng đã sửa ghi trong SUA-DOI.txt.
+Cách dựng: https://github.com/aowvn-10diem/aowvn-monika/blob/main/pc/dong-goi/dung-nano.py
+
+Phần của người khác nằm trong lõi (bộ giải mã AMR, phông chữ dự phòng, mã nhỏ): giấy phép trong thư mục phan-cua-nguoi-khac.

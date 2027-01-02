@@ -99,8 +99,8 @@ tasks.test {
 }
 
 /** Phiên bản của gói PC, riêng với app Android. Phát hành bản mới thì tăng cả hai và thêm mục trong dong-goi/co-gi-moi.md; mã là số mà `pcApp` trong config so với. */
-val tenPhienBan = "0.3.0"
-val maPhienBan = 8
+val tenPhienBan = "0.4.0"
+val maPhienBan = 9
 
 /** Ảnh màn chào. Bản dịch thẳng mở nhanh nên app không cần ảnh chờ nữa; còn để đây vì trang tạo trang ghép coi gói thiếu ảnh này là gói hỏng. */
 val anhChao = tasks.register<JavaExec>("anhChao") {

@@ -231,7 +231,7 @@ private fun BoxScope.PlayBar(control: PlayControl, frame: WindowFrame?, fullscre
                 BarButton(frame, "save", "Lưu nhanh (F2)") { control.save(0) }
                 BarButton(frame, "folder_open", "Tải ô nhanh (F4)") { control.load(0) }
             }
-            if (!control.phone) BarButton(frame, "speaker_2", if (control.volume == 0) "Bật tiếng" else "Tắt tiếng", dim = control.volume == 0) { control.changeVolume(if (control.volume == 0) 100 else 0) }
+            if (!control.basic) BarButton(frame, "speaker_2", if (control.volume == 0) "Bật tiếng" else "Tắt tiếng", dim = control.volume == 0) { control.changeVolume(if (control.volume == 0) 100 else 0) }
             BarButton(frame, null, if (fullscreen) "Thu về cửa sổ (F11)" else "Toàn màn hình (F11)") { control.toggleFullscreen() }
         }
     }
