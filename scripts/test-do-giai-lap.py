@@ -7,6 +7,9 @@ from pathlib import Path
 spec = importlib.util.spec_from_file_location("do", Path(__file__).with_name("do-giai-lap.py"))
 do = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(do)
+spec_app = importlib.util.spec_from_file_location("do_app", Path(__file__).with_name("do-app.py"))
+app = importlib.util.module_from_spec(spec_app)
+spec_app.loader.exec_module(app)
 
 
 def stat(tid, ten, u, s):
@@ -41,6 +44,17 @@ class DocSo(unittest.TestCase):
         self.assertEqual({"mo": 200}, do.trung_vi([{"mo": 100}, {"mo": 200}, {"mo": 900}]))
         self.assertEqual(["| gba | Mở game (ms) | 200 | 150 | -25% |"], do.dong_bang("gba", {"mo": 200}, {"mo": 150}))
         self.assertEqual(["| gba | Một lượt lõi (µs) | – | 150 |  |"], do.dong_bang("gba", {}, {"luot": 150}))
+
+    def test_ram_tung_phan(self):
+        mem = ("  Native Heap   999999\n App Summary\n                       Pss(KB)   Rss(KB)\n"
+               "           Java Heap:    10240     20480\n         Native Heap:     5120      6000\n"
+               "            Graphics:        0         0\n           TOTAL PSS:    51200            TOTAL RSS:   90000\n")
+        self.assertEqual({"java": 10.0, "native": 5.0, "do_hoa": 0.0, "pss": 50.0}, app.doc_phan(mem))
+
+    def test_ram_theo_vung(self):
+        v = ("7f00-7f10 r-xp 00000000 fe:00 12   /data/app/~~a==/com.aow.monika-b==/lib/arm64/libx.so\nPss:   2048 kB\nPrivate_Dirty:   1024 kB\n"
+             "7f10-7f20 rw-p 00000000 00:00 0 \nPss:   512 kB\nPrivate_Dirty:   512 kB\n7f20-7f30 rw-p 00000000 00:00 0\nPss:   512 kB\nPrivate_Dirty:   0 kB\n")
+        self.assertEqual({"app:libx.so": (2.0, 1.0), "[vô danh]": (1.0, 0.5)}, app.doc_smaps(v))
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ import java.io.File
  * và game không mất khi gỡ app. Không ghi được thì lùi về thư mục riêng của app.
  */
 object GameStorage {
-    const val FOLDER = "AowVN Monika"
+    const val FOLDER = vn.aow.monika.BuildConfig.GAME_FOLDER
 
     fun isPublic(context: Context): Boolean = publicRoot().let { (it.isDirectory || it.mkdirs()) && it.canWrite() }
 
