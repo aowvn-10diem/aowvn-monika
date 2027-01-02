@@ -8,7 +8,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix: {viec: ['--kieu "Game Java" --vong 2']}
+      matrix: {viec: ['--kieu "Game Java" --vong 3', '--kieu "Mở game" --vong 2 --game "java"']}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false, ref: claude/pc-nano-j2me-1798897737}
@@ -17,12 +17,12 @@ jobs:
       - uses: actions/download-artifact@v8
         with: {name: MonikaPC-chay-thu, path: 'D:/ban/b3', run-id: 53306559812, github-token: '${{ github.token }}'}
       - uses: actions/download-artifact@v8
-        with: {name: MonikaPC-chay-thu, path: 'D:/ban/b4', run-id: 53307196716, github-token: '${{ github.token }}'}
+        with: {name: MonikaPC-chay-thu, path: 'D:/ban/b4', run-id: 53313775271, github-token: '${{ github.token }}'}
       - uses: actions/download-artifact@v8
-        with: {name: nano, path: 'D:/nano', run-id: 53311224300, github-token: '${{ github.token }}'}
+        with: {name: nano, path: 'D:/nano', run-id: 53316260796, github-token: '${{ github.token }}'}
       - shell: bash
         run: |
           python -m pip install --quiet pillow==11.3.0 psutil==6.1.1
           X() { dirname "$(find D:/ban/$1 -name MonikaPC.exe)"; }
-          cp D:/nano/cho.dll "$(find D:/ban/b4 -name nano_j2me_libretro.dll)"
+          cp D:/nano/dongho.dll "$(find D:/ban/b4 -name nano_j2me_libretro.dll)"
           python pc/dong-goi/do-toc-do.py D:/do b030=$(X b3) b040=$(X b4) ${{ matrix.viec }}
