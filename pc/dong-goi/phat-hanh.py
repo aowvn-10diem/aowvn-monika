@@ -56,7 +56,7 @@ def check_app(app: Path, code: int, needed: tuple) -> list[Path]:
     """Đúng bản dựng từ kho chính, đủ lõi và giấy phép, không lẫn game. Trả danh sách tệp."""
     files = sorted(f for f in app.rglob("*") if f.is_file())
     names = {f.name for f in files}
-    errors = [f"thiếu {n}" for n in ("MonikaPC.exe", "MonikaGame.exe", "MonikaGame.cfg", "jawt.dll", "lop-game.txt", "chao.png", "monika-khung.exe", "nano_j2me_libretro.dll", "retroarch.exe", "DOC-TRUOC.txt", "AowVN-Monika-GPLv3.txt", "freej2me.jar", "SUA-DOI.txt") if n not in names]
+    errors = [f"thiếu {n}" for n in ("MonikaPC.exe", "MonikaGame.exe", "MonikaGame.cfg", "jawt.dll", "lop-game.txt", "chao.png", "monika-khung.exe", "monika-giai-nen.exe", "nano_j2me_libretro.dll", "retroarch.exe", "DOC-TRUOC.txt", "AowVN-Monika-GPLv3.txt", "freej2me.jar", "SUA-DOI.txt") if n not in names]
     errors += [f"thiếu lõi {c}" for c in needed if f"{c}_libretro.dll" not in names]
     errors += [f"có tệp game {f.relative_to(app)}" for f in files if f.suffix.lower() in GAME_FILES]
     # Kho lớp ghi cả đường dẫn máy dựng, nên phải do máy người dùng tự ghi; đóng gói theo là thừa 70 MB mà không dùng được.

@@ -5,11 +5,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.concurrent.thread
@@ -79,6 +81,25 @@ class UnpackedTest {
         val rom = Unpacked(root).rom(zip("Mario", "m.gba" to byteArrayOf(1)))
         assertEquals(listOf(rom.parentFile.name), root.list()!!.toList())
     }
+
+    /** Trình giải nén nhanh nhận đúng lời dặn; nó hỏng thì vẫn mở được game bằng cách cũ. */
+    @Test fun fastHelperIsUsedAndMayFail() {
+        assumeTrue(File("/bin/sh").canExecute())
+        val told = File(tmp.root, "loi-dan.txt")
+        fun helper(after: String) = File(tmp.root, "giup.sh").apply { writeText("#!/bin/sh\ncat > '$told'\n$after\n"); setExecutable(true) }
+        val game = zip("Đĩa", "trong/dia.cue" to byteArrayOf(1, 2), "trong/" to byteArrayOf(), "trong/dia.bin" to byteArrayOf(3))
+        // Làm đúng việc của trình thật: tạo từng tệp được dặn, ở đây là chữ "x".
+        val out = Unpacked(root, helper = helper("tail -n +2 '$told' | while IFS='\t' read a b c d; do printf x > \"\$d\"; done".replace("\\t", "\t")), big = 0).rom(game)
+        assertEquals("x", out.readText())
+        val lines = told.readLines()
+        assertEquals(game.file.path, lines[0])
+        assertEquals(listOf("0\t2\t${crc(1, 2)}", "2\t1\t${crc(3)}"), lines.drop(1).map { it.substringBeforeLast('\t') })
+        root.deleteRecursively()
+        assertArrayEquals(byteArrayOf(1, 2), Unpacked(root, helper = helper("exit 1"), big = 0).rom(game).readBytes())
+        assertEquals(listOf("dia.bin", "Đĩa.cue"), kept())
+    }
+
+    private fun crc(vararg bytes: Byte) = CRC32().apply { update(bytes) }.value
 
     @Test fun aZipCannotWriteOutsideItsFolder() {
         val game = zip("Xau", "dia.cue" to byteArrayOf(1), "../../ngoai.bin" to byteArrayOf(2))

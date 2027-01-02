@@ -189,7 +189,7 @@ class RetroArch(
         "opt.melonds_show_current_layout" to "disabled", // lõi NDS hiện chữ "Layout 1/2" đè lên hình mỗi lần mở game
     ) + CoreSession.readOptions(files.options).mapKeys { "opt.${it.key}" }
 
-    private val unpacked = Unpacked(File(data.dir, "tam"))
+    private val unpacked = Unpacked(File(data.dir, "tam"), helper = File(host.parentFile, "monika-giai-nen.exe"))
     internal fun romFile(game: PcGame): File = unpacked.rom(game)
 
     /**
