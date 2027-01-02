@@ -240,6 +240,31 @@ Mở game tới khi có hình, tính bằng ms, kể cả chờ Monika (0.2.0 �
 | Hộp chọn tệp, hộp hỏi | Gọi thẳng Windows (`Dialogs.kt`), vì bản của Java cần Swing |
 | Ảnh, biểu tượng | `Pictures.kt` thay `painterResource` |
 | Lỗi không ai đỡ | Ghi `nhat-ky/loi-app.txt`, báo bằng tiếng Việt rồi đóng |
-| Game Java | Máy Java 21 như cũ, vì rào an toàn cần SecurityManager mà bản mới hơn đã bỏ. Bớt phần bộ nhớ xin sẵn |
+| Game Java (0.3.0; từ 0.4.0 xem mục 12) | Máy Java 21 như cũ, vì rào an toàn cần SecurityManager mà bản mới hơn đã bỏ. Bớt phần bộ nhớ xin sẵn |
 
 **Giữ lại vì nơi khác cần.** `app/MonikaPC.cfg` (chỉ còn số phiên bản) và `chao.png`: `scripts/build-pack.py` coi gói thiếu hai tệp này là gói hỏng.
+
+### 12. Game Java bằng nano_j2me (0.4.0)
+
+Sếp chốt ngày 02/01/2027: chạy song song hai trình. Mặc định là nano_j2me; máy Java (FreeJ2ME-Plus) giữ cho game mà nano_j2me chạy chưa đúng.
+
+**Vì sao không bỏ hẳn máy Java.** Mới thử được với 113 game mã nguồn mở: hai bên vào game như nhau. Game thương mại và game Việt hóa thật thì [CHƯA KIỂM].
+
+<<SO_DO_NANO>>
+
+**Cách làm.**
+
+| Việc | Cách làm |
+|---|---|
+| Lõi | `dong-goi/dung-nano.py` dựng từ đúng commit đã ghim, không dùng tệp dựng sẵn. Chỗ sửa ghi ở `SUA` trong tệp đó và phát kèm thành `SUA-DOI.txt`. Không bật phần mạng; dựng xong kiểm lõi chỉ cần `kernel32` và `msvcrt` |
+| Chạy | Là một lõi libretro nên chạy luôn trong `monika-khung` như các hệ khác. Phím điện thoại đi bằng lệnh `K`, tay cầm vẫn do Monika đọc |
+| Hàng rào | Lời dặn `rao=<thư mục save>`: tiến trình tự hạ xuống mức tin cậy thấp của Windows trước khi nạp game, nên chỉ ghi được vào thư mục save của đúng game đó, và không mở được chương trình con. Không dựng được rào thì không chạy, chuyển sang máy Java. Game vẫn đọc được tệp trên máy, nhưng không có mạng để gửi đi |
+| Chọn trình | `JavaEngine.kt`. Nhớ theo từng game bằng tệp `dung-may-java.txt` trong thư mục save của game. Nút đổi ở trang game |
+| Tự quay về | Lõi không nhận game, hoặc game hỏng trong 15 giây đầu: đổi sang máy Java, mở lại ngay và nhớ từ đó. Hỏng muộn hơn thì báo và chỉ chỗ đổi |
+| Save | `JavaSaves.kt` chuyển hai chiều, bên nào mới hơn thì theo bên đó. Save của trình kia không bị đụng; bản bị thay cất vào `save-cu`. Kho không đọc được thì game ở lại máy Java |
+| Chữ | Arial của Windows, phông mà máy Java vẫn dùng. Để mặc định thì nano_j2me lấy phông Trung: nặng thêm 38 MB và mất chữ Việt |
+| Bộ nhớ, nhịp hình | 32 MB cho game, tối đa 60 hình mỗi giây. Cỡ màn lấy từ `J2meScreenDetector` như trước |
+
+**Kiểm.** `test-khung.py` cho lõi giả phá rào, có và không có rào. `kiem-java.py` chơi game thử bằng cả hai trình, đổi qua lại và xem save có theo sang. `JavaSavesTest.kt` kiểm từng byte của hai kiểu save.
+
+**Chưa kiểm.** [CHƯA KIỂM] tiếng nghe bằng tai (máy thử không có loa), game thương mại, game cần hơn 32 MB. Game ghi tệp riêng qua FileConnection thì tệp đó không theo sang khi đổi trình; chỉ save RMS theo sang.
