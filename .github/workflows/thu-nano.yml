@@ -1,0 +1,106 @@
+name: Thử nano_j2me (máy ảo riêng)
+# Chỉ sống trên nhánh tạm. Mã của nano_j2me chỉ được dựng và chạy ở các việc không có quyền gì với kho, không có khóa nào.
+on:
+  push:
+    branches: [claude/toi-uu-pc-8qoc7l]
+    paths: ['.github/workflows/thu-nano.yml']
+permissions: {}
+concurrency: {group: thu-nano, cancel-in-progress: true}
+env: {PYTHONUTF8: '1', NANO: c2ef602c1c0a220b748e0fe536a2ed7c980bfc08}
+jobs:
+  goi: # việc duy nhất có quyền đọc, không đụng tới nano_j2me
+    runs-on: ubuntu-latest
+    permissions: {actions: read}
+    steps:
+      - uses: actions/download-artifact@v8
+        with: {name: MonikaPC-chay-thu, path: goi, run-id: 53293018785, github-token: '${{ github.token }}'}
+      - run: |
+          M=$(dirname "$(find goi -name MonikaGame.exe)"); mkdir -p nhe/app/resources
+          cp -r "$M/MonikaGame.exe" "$M/runtime" nhe/; cp "$M"/app/*.jar "$M"/app/*.cfg "$M"/app/lop-game.txt nhe/app/; cp -r "$M/app/resources/java" nhe/app/resources/
+          du -sh nhe
+      - uses: actions/upload-artifact@v7
+        with: {name: goi-java, path: nhe, retention-days: 3}
+  dung:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Lấy mã, dựng lõi cho Windows và bản bắt lỗi bộ nhớ
+        run: |
+          git clone -q --depth 1 -b claude/toi-uu-pc-8qoc7l https://github.com/aowvn-10diem/aowvn-monika monika
+          git init -q nano && cd nano && git fetch -q --depth 1 https://github.com/lucinhu/nano_j2me $NANO && git checkout -q FETCH_HEAD && test "$(git rev-parse HEAD)" = $NANO && cd ..
+          sudo apt-get install -y -qq gcc-mingw-w64-x86-64 > /dev/null
+          T="-DNJ_BUILD_TESTS=OFF -DNJ_BUILD_CLI=OFF -DNJ_BUILD_SDL2=OFF -DNJ_BUILD_EMBEDDED_PORTS=OFF -DNJ_BUILD_POSIX_NETWORK=OFF"
+          cmake -S nano -B win -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc $T > /dev/null && cmake --build win -j4 2>&1 | tail -3
+          cmake -S nano -B asan -DNJ_SANITIZE=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo $T > /dev/null && cmake --build asan -j4 2>&1 | tail -3
+          mkdir -p ra/win ra/linux
+          find win -name '*libretro.dll' -exec cp {} ra/win/ \; ; find asan -name '*libretro.so' -exec cp {} ra/linux/ \;
+          H=nano/src/port/libretro
+          x86_64-w64-mingw32-gcc -O2 -s -static -I$H monika/pc/thu-nano/may-chu.c -o ra/win/may-chu.exe -lwinmm -lpthread
+          gcc -O1 -g -fsanitize=address,undefined -I$H monika/pc/thu-nano/may-chu.c -o ra/linux/may-chu -ldl -lpthread
+          ls -l ra/*; x86_64-w64-mingw32-objdump -p ra/win/*.dll | grep "DLL Name"
+      - name: Lấy game mã nguồn mở
+        run: |
+          mkdir -p ra/game tai && cd tai
+          curl -sSLf -o t.zip https://github.com/agneay/j2me-100-games/releases/download/v1.0.0/j2me-100-games-v1.0.0.zip && unzip -q t.zip -d t && find t -name '*.jar' -exec cp {} ../ra/game/ \; || echo "không tải được bộ 100 game"
+          for r in Apress/j2me-games-w-midp2 asalamon74/jtreversi Elinvar-labs/VoxelVerseJME RehanSaeed/Shooter chesterbr/minitruco-j2me; do git clone -q --depth 1 https://github.com/$r $(basename $r); done
+          for c in 01 02 03 04 05 06 07; do f=$(ls j2me-games-w-midp2/J2ME_Games_src/ch$c/bin/*.jar 2>/dev/null | head -1); [ -n "$f" ] && cp "$f" ../ra/game/zz-sach-$c.jar; done
+          cp jtreversi/bin/jtReversi.jar ../ra/game/zz-jtReversi.jar; cp VoxelVerseJME/dist/VoxelVerseJME.jar ../ra/game/zz-VoxelVerse-3D.jar; cp Shooter/MobileGame/dist/MobileGame.jar ../ra/game/zz-Shooter.jar
+          f=$(find minitruco-j2me -iname 'minitruco*.jar' | head -1); [ -n "$f" ] && cp "$f" ../ra/game/zz-miniTruco.jar
+          for r in vipaoL/mobapp-game Feodor0090/nmania rmn20/Quantum fuadj/J2ME_2048; do
+            u=$(curl -sS https://api.github.com/repos/$r/releases | python3 -c "import json,sys; d=json.load(sys.stdin); a=[x['browser_download_url'] for r in d if isinstance(r,dict) for x in r.get('assets',[]) if x['name'].endswith('.jar') and 'desktop' not in x['name'].lower()]; print(a[0] if a else '')" 2>/dev/null)
+            [ -n "$u" ] && curl -sSLf -o ../ra/game/zz-$(basename $r).jar "$u" && echo "$u"
+          done
+          ls ../ra/game | wc -l; ls ../ra/game | grep zz
+      - uses: actions/upload-artifact@v7
+        with: {name: nano, path: ra, retention-days: 3}
+  so:
+    needs: [goi, dung]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy: {fail-fast: false, matrix: {phan: [0, 1, 2, 3]}}
+    steps:
+      - uses: actions/download-artifact@v8
+        with: {path: 'D:/v'}
+      - shell: bash
+        run: |
+          git clone -q --depth 1 -b claude/toi-uu-pc-8qoc7l https://github.com/aowvn-10diem/aowvn-monika D:/m
+          python -m pip install --quiet pillow==11.3.0 psutil==6.1.1
+          J=D:/v/goi-java/app/resources/java/freej2me.jar
+          D:/v/goi-java/MonikaGame.exe --ghi-kho; ls D:/v/goi-java/app/*.jsa
+          mkdir -p D:/v/nano/rieng D:/lop && "$JAVA_HOME_21_X64/bin/javac" -nowarn -encoding UTF-8 -source 8 -target 8 -cp $J -d D:/lop D:/m/pc/dong-goi/thu-java/chung/MauRms.java
+          printf 'Manifest-Version: 1.0\nMIDlet-1: MauRms,,MauRms\nMIDlet-Name: MauRms\nMIDlet-Vendor: Monika\nMIDlet-Version: 1.0\nMicroEdition-Configuration: CLDC-1.1\nMicroEdition-Profile: MIDP-2.0\n' > D:/mf.txt
+          "$JAVA_HOME_21_X64/bin/jar" cfm D:/v/nano/rieng/MauRms.jar D:/mf.txt -C D:/lop .
+          cp /c/msys64/mingw64/bin/libwinpthread-1.dll D:/v/nano/win/ 2>/dev/null || true
+          python D:/m/pc/thu-nano/so.py D:/ra D:/v/nano/game D:/v/goi-java/MonikaGame.exe $J D:/v/nano/win/may-chu.exe D:/v/nano/win/nano_j2me_libretro.dll --phan ${{ matrix.phan }}/4
+      - if: always()
+        shell: bash
+        run: |
+          cd D:/ra && python - <<'P'
+          # Bảng ảnh: trái máy Java, phải nano; in dạng chữ để xem được từ nhật ký
+          import base64, io
+          from pathlib import Path
+          from PIL import Image, ImageDraw
+          ten = sorted({p.stem[5:] for p in Path(".").glob("*.png") if not p.stem.endswith("-dau")})
+          for k in range(0, len(ten), 12):
+              to = Image.new("RGB", (6 * 250, 2 * 185), "#333")
+              for i, t in enumerate(ten[k:k + 12]):
+                  x, y = i % 6 * 250, i // 6 * 185
+                  for j, m in enumerate(("java", "nano")):
+                      f = Path(f"{m}-{t}.png")
+                      if f.is_file():
+                          a = Image.open(f); a.thumbnail((120, 160)); to.paste(a, (x + j * 123, y + 14))
+                  ImageDraw.Draw(to).text((x, y), t[:38], fill="white")
+              b = io.BytesIO(); to.save(b, "WEBP", quality=55)
+              s = base64.b64encode(b.getvalue()).decode()
+              for i in range(0, len(s), 3000): print(f"ANH|{'${{ matrix.phan }}'}-{k // 12}|{s[i:i + 3000]}")
+          P
+  pha:
+    needs: dung
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v8
+        with: {name: nano, path: v}
+      - run: |
+          git clone -q --depth 1 -b claude/toi-uu-pc-8qoc7l https://github.com/aowvn-10diem/aowvn-monika m
+          chmod +x v/linux/may-chu; mkdir chon; cp v/game/zz-*.jar chon/; ls v/game/*.jar | grep -v zz- | awk 'NR%7==0' | xargs -I{} cp {} chon/; ls chon | wc -l
+          python3 m/pc/thu-nano/pha.py ra chon v/linux/may-chu v/linux/nano_j2me_libretro.so 18
