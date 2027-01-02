@@ -56,28 +56,28 @@ Trình chạy lõi là `pc/khung/khung.c`, dùng lại đúng lõi và `SDL2.dll
 
 ### 9. Tốc độ (0.2.1)
 
-Đo bằng `pc/dong-goi/do-toc-do.py` trên máy Windows của GitHub: không card đồ họa, màn 1024x768 ở 64 Hz, không loa. Hai bản chạy xen kẽ trên cùng một máy, lõi đo là `pc/khung/loi-do.c`. Lượt đo: Actions 53236133450. Mỗi ô là **0.2.0 → 0.2.1**.
+Đo bằng `pc/dong-goi/do-toc-do.py` trên máy Windows của GitHub: không card đồ họa, màn 1024x768 ở 64 Hz, không loa. Hai bản chạy xen kẽ trên cùng một máy, lõi đo là `pc/khung/loi-do.c`. Lượt đo: Actions 53242084014. Mỗi ô là **0.2.0 → 0.2.1**.
 
 | Số đo | 240x160 | 640x480 | 1280x960 | Game Java |
 |---|---|---|---|---|
-| Từ lúc bấm phím tới lúc vẽ hình, giữa (ms) | 100,2 → 37,1 | 89,7 → 36,9 | 86,6 → 35,3 | 63,3 → 42,3 |
-| Khoảng cách giữa hai hình, 95% (ms) | 47,2 → 17,0 | 45,6 → 17,0 | 40,2 → 17,0 | 41,2 → 36,0 |
-| CPU của Monika (% một nhân) | 121,6 → 57,4 | 89,3 → 46,3 | 83,3 → 46,3 | 52,7 → 24,1 |
-| CPU của trình chạy game (% một nhân) | 3,6 → 0,8 | 5,1 → 0,8 | 9,1 → 2,0 | 2,7 → 1,7 |
-| RAM của Monika (MB) | 412 → 172 | 412 → 173 | 2499 → 171 | 332 → 159 |
-| RAM của trình chạy game (MB) | 1,3 → 1,7 | 6,2 → 4,5 | 20,9 → 12,2 | 422 → 90 |
-| Mở game (ms) | 266 → 183 | 181 → 418 (*) | 195 → 166 | 902 → 671 |
-| CPU của trình chạy game lúc dừng (% một nhân) | 5,2 → 0 | 5,7 → 0 | 5,2 → 0 | 0,3 → 0,3 |
+| Từ lúc bấm phím tới lúc vẽ hình, giữa (ms) | 93,2 → 37,1 | 90,6 → 39,8 | 94,4 → 36,5 | 65,7 → 48,4 |
+| Khoảng cách giữa hai hình, 95% (ms) | 47,0 → 17,0 | 46,0 → 17,0 | 40,8 → 17,0 | 35,9 → 36,1 |
+| CPU của Monika (% một nhân) | 114,6 → 51,2 | 99,1 → 59,9 | 77,3 → 50,9 | 53,0 → 25,0 |
+| CPU của trình chạy game (% một nhân) | 3,6 → 0,7 | 4,9 → 1,3 | 10,2 → 2,3 | 4,1 → 1,9 |
+| RAM của Monika (MB) | 408 → 171 | 415 → 177 | 2492 (*) → 175 | 282 → 158 |
+| RAM của trình chạy game (MB) | 1,3 → 1,7 | 6,2 → 4,5 | 20,9 → 12,2 | 346 → 91 |
+| Mở game (ms) | 229 → 165 | 205 → 174 | 183 → 173 | 1003 → 879 |
+| CPU của trình chạy game lúc dừng (% một nhân) | 5,7 → 0 | 5,7 → 0 | 6,2 → 0 | 0,3 → 0,5 |
 
-(*) Trung bình hai lần mở, 151 ms và 684 ms. Chưa rõ vì sao lần kia chậm, nên ô này không tính là nhanh hơn hay chậm hơn.
+(*) Hai lần đo 0.2.0 ra 532 và 4453 MB, tùy lúc bộ dọn rác chạy. Bản 0.2.1 ra 174 và 177 MB.
 
-Hình đứng yên: CPU của Monika 91 → 0,9%. Game có nhịp đúng bằng màn hình (64 Hz): hình cách nhau 95% dưới 46,5 → 16,0 ms, bấm phím tới hình 106,1 → 38,3 ms. Tiếng không bị ngắt ở cả hai bản, đệm tiếng 33 → 31 ms.
+Hình đứng yên: CPU của Monika 110 → 0,7%. Game có nhịp đúng bằng màn hình (64 Hz): khoảng cách giữa hai hình, 95% là 46,9 → 15,8 ms, bấm phím tới hình 99,5 → 37,7 ms. Tiếng không bị ngắt ở cả hai bản, đệm tiếng 33 → 31 ms. Game Java thử chỉ đổi hình khoảng 30 lần mỗi giây nên khoảng cách hình giữ nguyên.
 
 **Đã chốt.**
 
 | Việc | Cách làm |
 |---|---|
-| Đưa hình | Ba ô nhớ dùng chung giữa trình chạy game và Monika thay cho ống dữ liệu. Không mở được ô nhớ chung thì tự về ống như cũ |
+| Đưa hình | Ba ô nhớ dùng chung giữa trình chạy game và Monika thay cho ống dữ liệu. Không mở được ô nhớ chung thì tự về ống như cũ. Monika phải chép hình ra trước khi vẽ: `Image.makeFromPixmap` của Skia chỉ trỏ vào ô nhớ, game đóng là Monika đứng |
 | Nhịp | Nhịp game lệch nhịp màn không quá 1,2% thì chạy theo màn, tiếng co giãn tối đa 0,5% quanh nhịp đó. Lệch hơn, hoặc có từ hai màn hình, thì chạy theo đồng hồ riêng |
 | Tay cầm | Đọc ở luồng riêng, không đợi lượt hình |
 | Máy không có card đồ họa | Vẽ bằng CPU (`SOFTWARE_FAST`), phóng hình theo cách nhẹ, bóng đổ của khung vẽ sẵn một lần |
@@ -88,7 +88,7 @@ Hình đứng yên: CPU của Monika 91 → 0,9%. Game có nhịp đúng bằng 
 
 | Cách | Kết quả |
 |---|---|
-| Giữ Direct3D trên máy không card | Bấm phím tới hình 50–73 ms, hình cách nhau khoảng 31 ms |
+| Giữ Direct3D trên máy không card | Bấm phím tới hình 48–74 ms, hình cách nhau khoảng 31 ms, CPU gấp hai rưỡi tới bốn rưỡi |
 | OpenGL | Máy đo không có, tự rơi về vẽ bằng CPU |
 | Chỉnh bộ dọn rác G1 | Vẫn nhiều RAM hơn Serial |
 | Đưa hình 16 bit thẳng cho bộ vẽ | 4,7 ms mỗi hình, đổi sang 32 bit trước còn 0,17 ms |
