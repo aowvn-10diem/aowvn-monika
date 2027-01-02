@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.DataInputStream
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -73,6 +74,34 @@ class JavaSavesTest {
         File(home, "nano/a.rms").writeBytes(JavaSaves.toNano(JavaSaves.Store("a", 2, 5, listOf(1 to ByteArray(3)))))
         saves.bring(JavaEngine.MACHINE)
         assertTrue(File(home, "rms/Hiệp sĩ 2/a").isFile)
+    }
+
+    /** nano_j2me hỏng ngay lúc mở, sau khi đã kịp ghi linh tinh: máy Java phải thấy đúng save cũ của nó. */
+    @Test fun failedStartOfNanoDoesNotTouchMachineSaves() {
+        machine("diem", mapOf(1 to byteArrayOf(1)), 1_700_000_000_000)
+        val before = File(home, "rms").walk().filter { it.isFile }.associate { it.name to hex(it) }
+        saves.bring(JavaEngine.NANO)
+        File(home, "nano/diem.rms").writeText("dở dang")
+        saves.forgetNano()
+        saves.bring(JavaEngine.MACHINE)
+        assertEquals(before, File(home, "rms").walk().filter { it.isFile }.associate { it.name to hex(it) })
+        assertEquals("dở dang", File(home, "save-cu").walk().single { it.name == "diem.rms" }.readText())
+
+        File(home, "rms").deleteRecursively()
+        File(home, "nano/rac.rms").apply { parentFile.mkdirs(); writeText("dở dang") }
+        JavaSaves(home, jar).apply { forgetNano(); bring(JavaEngine.MACHINE) }
+        assertFalse(File(home, "rms").exists())
+    }
+
+    /** Đang chơi bằng nano_j2me lâu rồi, một hôm nó hỏng lúc mở: máy Java nhận save mới nhất, không quay về save ngày xưa. */
+    @Test fun failedStartKeepsProgressMadeWithNano() {
+        machine("diem", mapOf(1 to byteArrayOf(1)), 1_700_000_000_000)
+        saves.bring(JavaEngine.NANO)
+        val played = File(home, "nano/diem.rms").apply { writeBytes(JavaSaves.toNano(JavaSaves.Store("diem", 2, 1_700_000_900_000, listOf(1 to byteArrayOf(9))))); setLastModified(1_700_000_900_000) }
+        JavaSaves(home, jar).apply { bring(JavaEngine.NANO); forgetNano(); bring(JavaEngine.MACHINE) }
+        assertTrue(played.isFile)
+        JavaSaves(home, jar).bring(JavaEngine.NANO)
+        assertEquals("9", DataInputStream(File(home, "rms").walk().single { it.isFile }.inputStream()).use { it.skipBytes(8); it.read().toString() })
     }
 
     @Test fun bigRecordSurvives() {

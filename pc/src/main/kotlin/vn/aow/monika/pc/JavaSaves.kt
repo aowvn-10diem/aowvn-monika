@@ -22,8 +22,10 @@ internal class JavaSaves(private val home: File, private val jar: File) {
     /** Lỗi nếu có kho không đọc hay không ghi được; khi đó chưa có gì bị thay. */
     fun bring(to: JavaEngine) {
         val (from, into) = if (to == JavaEngine.NANO) machineFiles() to nanoFiles() else nanoFiles() to machineFiles()
-        val newest = from.maxOfOrNull { it.lastModified() } ?: return
-        if (newest <= (into.maxOfOrNull { it.lastModified() } ?: 0)) return
+        val held = into.maxOfOrNull { it.lastModified() } ?: 0
+        val newest = from.maxOfOrNull { it.lastModified() } ?: 0
+        nanoAhead = to == JavaEngine.NANO && held > newest
+        if (newest <= held) return
         val made = if (to == JavaEngine.NANO) machineStores().map { File(nano, it.name.fileName() + ".rms") to toNano(it) } else nanoStores().map { File(machineFolder(), it.name.fileName()) to toMachine(it) }
         if (into.isNotEmpty()) keep(if (to == JavaEngine.NANO) nano else machine)
         into.forEach { check(it.delete()) { "Không thay được save ${it.name}" } }
@@ -34,8 +36,16 @@ internal class JavaSaves(private val home: File, private val jar: File) {
         }
     }
 
-    /** Lần chơi vừa rồi bằng nano_j2me không vào được game: save của máy Java vẫn là bản đúng. */
-    fun forgetNano() = nanoFiles().forEach { it.setLastModified(1) }
+    /** Lúc sắp chạy, nano_j2me đã có ván chơi mới hơn máy Java. */
+    private var nanoAhead = false
+
+    /** nano_j2me vừa mở game không được: cất thứ nó ghi dở để máy Java dùng đúng save của mình. Trước đó nó đã có ván chơi riêng thì để yên cho máy Java nhận. */
+    fun forgetNano() {
+        val files = if (nanoAhead) emptyList() else nanoFiles()
+        if (files.isEmpty()) return
+        keep(nano)
+        files.forEach { it.delete() }
+    }
 
     private fun keep(folder: File) {
         val to = File(home, "save-cu/${LocalDateTime.now().format(STAMP)}-${folder.name}")

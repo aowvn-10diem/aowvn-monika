@@ -126,7 +126,7 @@ class RetroArch(
             runCatching { log.appendText("[khung] ${session.stats}\n") }
             if (code == 0 && !JavaEngine.failed(log.readText())) return Result.Played
             if (System.nanoTime() - started > JUST_OPENED) return Result.Failed("${game.title} dừng đột ngột. Nếu còn bị, hãy đổi sang máy Java ở trang của game rồi chơi tiếp. Nhật ký: ${log.path}")
-            saves.forgetNano()
+            runCatching { saves.forgetNano() }.onFailure { log.appendText("Không cất được save dở: $it\n") }
             JavaEngine.choose(dir, JavaEngine.MACHINE)
             return null
         } finally {
