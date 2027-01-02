@@ -1297,6 +1297,7 @@ int main(void) {
     fprintf(stderr, "[khung] %ld lượt hình, trễ %ld, mỗi lượt tính %.2f ms, lâu nhất %.1f ms, loa %s\n", turns, late, turns ? busy / turns * 1000 : 0, longest * 1000, speaker ? "có" : "không");
     if (queue_count) fprintf(stderr, "[khung] tiếng: đệm trung bình %.0f ms, thấp nhất %.0f ms, cạn %ld lần\n", queue_sum / queue_count * 1000, queue_low * 1000, dry);
     if (locked) fprintf(stderr, "[khung] khớp nhịp màn %.2f Hz trong %ld lượt, game gốc %.2f hình mỗi giây\n", beat > 0 ? 1 / beat : 0, locked, av.timing.fps);
+    else if (beat > 0) fprintf(stderr, "[khung] màn %.2f Hz, game %.2f hình mỗi giây: chạy theo đồng hồ riêng\n", 1 / beat, av.timing.fps);
     if (same_frames) fprintf(stderr, "[khung] %ld hình giống hệt hình trước, không gửi\n", same_frames);
     if (speaker) sdl.CloseAudioDevice(speaker);
 #ifdef _WIN32

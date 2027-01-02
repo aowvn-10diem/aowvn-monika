@@ -30,6 +30,7 @@ KIEU = {
     "Hình đứng yên": "240 160 16 59.7275 tinh",
     "640x480": "640 480 32 60 dong",
     "1280x960": "1280 960 32 60 dong",
+    "Game 64 hình mỗi giây": "240 160 16 64 dong",  # bằng nhịp màn của máy CI, để thử phần khớp nhịp
     "Game Java": "",
 }
 X, SO_5, ENTER, CTRL, SO_2, ESC = 0x58, 0x35, 0x0D, 0x11, 0x32, 0x1B
@@ -166,7 +167,7 @@ def do(app: Path, java: str, kieu: str, ra: Path, anh: Path | None) -> dict:
         nhat_ky = du_lieu / "nhat-ky" / "lan-choi-cuoi.txt"
         chu = nhat_ky.read_text(encoding="utf-8", errors="replace") if nhat_ky.is_file() else ""
         for dong in chu.splitlines():
-            if "[khung]" in dong and ("lượt hình" in dong or "nhận" in dong or "tiếng:" in dong or so.get("lỗi")):
+            if "[khung]" in dong and ("lượt hình" in dong or "nhận" in dong or "tiếng:" in dong or "Hz" in dong or so.get("lỗi")):
                 print(f"    {dong}", flush=True)
     for khoa, mau_re in {
         "hình cách nhau, 95% (ms)": r"cách nhau: .*?95% dưới ([\d.]+)", "hình cách nhau, 99% (ms)": r"cách nhau: .*?99% dưới ([\d.]+)",

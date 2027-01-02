@@ -3,13 +3,14 @@ name: Tạm đo Monika PC
 on:
   push:
     branches: [claude/toi-uu-pc-8qoc7l]
-    paths: ['.github/workflows/tam-do-pc.yml', 'pc/**']
+    paths: ['.github/workflows/tam-do-pc.yml']
 permissions:
   contents: read
 concurrency: {group: tam-do-pc, cancel-in-progress: true}
 env: {PYTHONUTF8: '1'}
 jobs:
   dung:
+    if: contains(github.event.head_commit.message, '[do]')
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
