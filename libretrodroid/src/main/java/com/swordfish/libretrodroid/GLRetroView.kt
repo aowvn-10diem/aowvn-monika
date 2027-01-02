@@ -421,6 +421,7 @@ class GLRetroView(
                 // 60 lần mỗi giây mà không ai dùng.
                 if (!hasRenderedFrame) {
                     hasRenderedFrame = true // Aow Monika: chỉ nhận chạm sau khi step hoàn tất.
+                    data.startupListener?.onStage("first-frame") // Aow Monika: mốc thật của hình đầu, chưa tính luồng giao diện.
                     lifecycle?.coroutineScope?.launch {
                         retroGLEventsSubject.emit(GLRetroEvents.FrameRendered)
                     }
