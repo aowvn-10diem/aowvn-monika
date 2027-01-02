@@ -352,6 +352,8 @@ fun InGameOverlay(
         MonikaMenuSheet(
             state.menuOpen, { state.menuOpen = false },
             title = title, subtitle = system,
+            // Màn ngang thấp: bảy cột để mọi nút, kể cả "Thoát game", nằm gọn không phải cuộn.
+            columns = if (landscape) 7 else 4,
             header = {
                 // Chọn ô lưu: chấm = ô đã có dữ liệu.
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

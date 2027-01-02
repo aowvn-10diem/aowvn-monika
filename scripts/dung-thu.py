@@ -390,7 +390,7 @@ def choi(p: NguoiChoi, tim: str, ten: str, day_du: bool) -> None:
 
 def game_khac(p: NguoiChoi) -> None:
     """Game Java và Flash: màn chơi riêng, không phải lớp phủ libretro."""
-    for tim, ten in (("ninja", "java"), ("bong.swf", "flash")):
+    for tim, ten in (("ninja", "java"), ("ban%sbong.swf", "flash")):
         def mo(tim=tim):
             p.ve_thu_vien()
             p.bam("^Tìm game trong máy$")
@@ -541,7 +541,7 @@ def chay(nhan: str, apk: str, cach: str, rom: Path, ra: Path) -> list[dict]:
     choi(p, "cuoc", "gba", day_du=cach in ("doc", "ngang"))
     p.buoc("thu-vien-sau-choi", p.ve_thu_vien)
     if cach in ("doc", "ngang"):
-        choi(p, "duong", "psp", day_du=False)
+        choi(p, "duong%sdua", "psp", day_du=False)
         choi(p, "thung", "nds", day_du=False)
     if cach == "doc":
         game_khac(p)
