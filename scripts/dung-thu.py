@@ -180,6 +180,13 @@ class NguoiChoi:
                 hits = [n for n in ui.dump().walk() if n.label and re.search(mau, n.label, re.I) and n.box[2] > n.box[0] and n.box[3] > n.box[1]]
                 if hits:
                     return hits[-1] if sau_cung else min(hits, key=lambda n: len(n.label))
+                if cho := ui.find(ui.dump(), "isn't responding"):
+                    print("máy ảo báo treo: " + cho.label, flush=True)
+                    if "Monika" not in cho.label:  # Monika treo thật thì để nguyên cho ảnh ghi lại
+                        if n := ui.find(ui.dump(), "^Wait$"):
+                            sh("input tap %d %d" % n.center)
+                            time.sleep(1)
+                            continue
                 if time.time() > het:
                     break
                 time.sleep(0.4)
@@ -507,6 +514,8 @@ def may_moi(apk: str, cach: str) -> None:
     sh("settings put system font_scale %s" % ("1.5" if cach == "chu" else "1.0"))
     sh("cmd uimode night %s" % ("yes" if cach == "toi" else "no"))
     ui.lock_rotation(False)
+    # Máy ảo chậm hay hiện "Pixel Launcher isn't responding" đè lên app; hộp này không phải của Monika.
+    sh("settings put global hide_error_dialogs 1")
     time.sleep(3)
 
 
