@@ -9,12 +9,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -52,21 +53,20 @@ internal fun GamePage(game: PcGame, played: PlayLog.Played, savesOf: (PcGame) ->
     // Vào trang là đứng sẵn ở nút Chơi: phím Enter hoặc nút A lần nữa là chơi.
     val play = remember { FocusRequester() }
     LaunchedEffect(game.file) { runCatching { play.requestFocus() } }
-    ScrollPage(game.title) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            SystemArt(game, Modifier.size(132.dp))
+    ScrollPage(null) {
+        BackButton("Thư viện", onBack)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            SystemArt(game, Modifier.size(ART))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(game.title, style = Monika.type.pageTitle, color = c.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 Text(
                     listOf(game.system.name, if (played.count == 0) "Chưa chơi" else "Đã chơi ${played.count} lần, lần cuối ${dayAndTime(played.last)}").joinToString(" · "),
                     style = Monika.type.body, color = c.textSecondary,
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PrimaryButton(if (played.count == 0) "Chơi" else "Chơi tiếp", Modifier.focusRequester(play), onPlay)
-                    SoftButton("Quay lại", onClick = onBack)
-                }
-                error?.let { Text(it, style = Monika.type.body, color = c.danger) }
+                PrimaryButton(if (played.count == 0) "Chơi" else "Chơi tiếp", Modifier.focusRequester(play).widthIn(min = PLAY_WIDTH), onPlay)
             }
         }
+        error?.let { ErrorNote(it) }
         SavesCard(saves, transfer, working, note, run = ::run, onOpenFolder)
         MonikaCard {
             Text("Tệp game", style = Monika.type.cardTitle, color = c.text)
@@ -77,6 +77,10 @@ internal fun GamePage(game: PcGame, played: PlayLog.Played, savesOf: (PcGame) ->
         }
     }
 }
+
+/** Ảnh bìa, và nút Chơi rộng ít nhất bằng 0,618 cạnh ảnh. */
+private val ART = 208.dp
+private val PLAY_WIDTH = 129.dp
 
 /** Các tệp save đang có và nút chuyển save. [list] null là còn đang xem. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -131,13 +135,13 @@ private fun InfoRow(label: String, value: String) = Row(Modifier.fillMaxWidth(),
     Text(value, Modifier.weight(1f), style = Monika.type.body, color = Monika.colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
-/** "Zelda.state2" thành "Save nhanh 2". */
+/** "Zelda.state2" thành "Ô 2", cùng cách gọi với menu trong game. */
 internal fun saveKind(file: File): String {
     val tail = file.name.lowercase().substringAfterLast(".state", "?")
     return when {
         tail == "?" -> "Save trong game"
         tail == ".auto" -> "Save tự động"
-        else -> "Save nhanh ${tail.ifEmpty { "0" }}"
+        else -> CoreSession.slotName(tail.toIntOrNull() ?: 0).replaceFirstChar { it.uppercase() }
     }
 }
 

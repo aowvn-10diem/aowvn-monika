@@ -15,6 +15,8 @@ import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.LinkedBlockingQueue
 import kotlin.concurrent.thread
+import vn.aow.monika.config.CoreOptionText
+import vn.aow.monika.runner.CoreOptionVi
 
 /** Một tùy chọn của lõi giả lập: [values] là giá trị và chữ hiện ra. */
 data class CoreOption(val key: String, val label: String, val value: String, val values: List<Pair<String, String>>) {
@@ -240,9 +242,15 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
 
         fun slotName(slot: Int) = if (slot == 0) "ô nhanh" else "ô $slot"
 
-        internal fun parseOptions(text: String): List<CoreOption> = text.split('\u001c').filter { it.isNotEmpty() }.mapNotNull { line ->
+        /** Tên và giá trị hiện tiếng Việt, cùng bảng với Android; mục chưa dịch thì giữ chữ của lõi. */
+        internal fun parseOptions(text: String, names: CoreOptionText = PcCatalog.config.coreOptionText): List<CoreOption> = text.split('\u001c').filter { it.isNotEmpty() }.mapNotNull { line ->
             val (key, label, value, values) = line.split('\u001d').takeIf { it.size == 4 } ?: return@mapNotNull null
-            CoreOption(key, label, value, values.split('\u001e').filter { it.isNotEmpty() }.map { it.substringBefore('\u001f') to it.substringAfter('\u001f') })
+            val own = values.split('\u001e').filter { it.isNotEmpty() }.map { it.substringBefore('\u001f') to it.substringAfter('\u001f') }
+            val shown = CoreOptionVi.values(key, own.map { it.first }, names)
+            CoreOption(
+                key, names.labels[label] ?: names.labels[key] ?: CoreOptionVi.label(key) ?: label, value,
+                own.map { (v, text) -> v to (shown[v] ?: shown[v.lowercase()] ?: text) },
+            )
         }
 
         private val OPTION = Regex("""^\s*([^=\s]+)\s*=\s*"(.*)"\s*$""")

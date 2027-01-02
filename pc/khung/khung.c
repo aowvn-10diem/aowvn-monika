@@ -1125,10 +1125,11 @@ static bool environment(unsigned cmd, void *data) {
     case RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE: return set_disks(data, sizeof(struct retro_disk_control_callback), false);
     case RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE: return set_disks(data, sizeof disks, true);
     case RETRO_ENVIRONMENT_SET_VARIABLES: set_variables(data); return true;
+    // Bản tiếng Việt kèm trong lõi do máy dịch, nhiều chỗ bỏ trống hoặc sai nghĩa: lấy bản gốc, phần dịch ở CoreOptionVi.kt.
     case RETRO_ENVIRONMENT_SET_CORE_OPTIONS: set_options1(data); return true;
-    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_INTL: { const struct retro_core_options_intl *o = data; set_options1(o->us); set_options1(o->local); return true; }
+    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_INTL: { const struct retro_core_options_intl *o = data; set_options1(o->us ? o->us : o->local); return true; }
     case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2: set_options2(data); return true;
-    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2_INTL: { const struct retro_core_options_v2_intl *o = data; set_options2(o->us); set_options2(o->local); return true; }
+    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2_INTL: { const struct retro_core_options_v2_intl *o = data; set_options2(o->us ? o->us : o->local); return true; }
     case RETRO_ENVIRONMENT_GET_VARIABLE: return get_setting(data);
     case RETRO_ENVIRONMENT_SET_VARIABLE: { const struct retro_variable *v = data; return !v || change_setting(v->key, v->value); }
     case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE: *(bool *)data = settings_changed; settings_changed = false; return true;

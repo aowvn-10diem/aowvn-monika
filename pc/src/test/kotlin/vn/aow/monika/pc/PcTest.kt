@@ -30,6 +30,26 @@ class PcTest {
         assertEquals(12, systems.size)
     }
 
+    @Test fun titlesKeepTheNameAndDropTheNotes() {
+        fun t(name: String) = GameScanner.title(name)
+        assertEquals("Cuộc phiêu lưu của Cáo Nhỏ", t("Cuộc phiêu lưu của Cáo Nhỏ (Việt hóa)"))
+        assertEquals("Pokemon - HeartGold", t("4787 - Pokemon - HeartGold (USA) [!]"))
+        assertEquals("Zelda Phantom Hourglass", t("Zelda_Phantom_Hourglass - Việt Hoá"))
+        assertEquals("Game hỏng", t("Game hỏng"))
+        assertEquals("Final Fantasy VII (Disc 2)", t("Final Fantasy VII (Disc 2) (USA)"))
+        assertEquals("tên chỉ có chú thích thì giữ nguyên", "(Việt hóa)", t("(Việt hóa)"))
+    }
+
+    @Test fun gamesSortByTheVietnameseAlphabetAndTwinsAreToldApart() {
+        listOf("Zelda.gba", "Đảo giấu vàng.gba", "Dế Mèn.gba", "Mario (USA).gba", "Mario (Japan).gba").forEach { File(tmp.root, it).writeText("x") }
+        assertEquals(listOf("Dế Mèn", "Đảo giấu vàng", "Mario (Japan)", "Mario (USA)", "Zelda"), GameScanner.scan(tmp.root).map { it.title })
+    }
+
+    @Test fun messagesSharedWithAndroidFitThePc() {
+        val retro = RetroArch(tmp.newFolder("ra"), PcData(tmp.newFolder("d")))
+        assertEquals("Tệp hỏng.\nHãy chép lại tệp game rồi bấm Chơi.", retro.forPc("Tệp hỏng.\n\nHãy nhập lại game rồi mở lại.\nBấm Quay lại để thoát."))
+    }
+
     @Test fun famicomDisksAreLeftOutBecauseTheyNeedABios() {
         assertTrue("fds" !in PcCatalog.systems.flatMap { it.extensions })
         assertTrue("fds" in PcCatalog.config.systems.first { it.id == "nes" }.extensions)
@@ -162,7 +182,7 @@ class PcTest {
         listOf("Zelda.srm", "Zelda 2.srm").forEach { data.save(it).writeText("x") }
         listOf("Zelda.state", "Zelda.state3", "Zelda.state.auto").forEach { data.state(it).writeText("x") }
         val files = SaveSlots(data).filesOf(game("A/Zelda.nds"))
-        assertEquals(setOf("Save trong game", "Save nhanh 0", "Save nhanh 3", "Save tự động"), files.map(::saveKind).toSet())
+        assertEquals(setOf("Save trong game", "Ô nhanh", "Ô 3", "Save tự động"), files.map(::saveKind).toSet())
         assertEquals(4, files.size)
         // Game trùng tên chưa chơi lần nào không được hiện save của game đã giữ chỗ chung.
         val (first, second) = game("A/Zelda.nds") to game("B/Zelda.nds")

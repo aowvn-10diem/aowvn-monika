@@ -105,6 +105,9 @@ class Shell(private val actions: ShellActions) {
     /** Ctrl+F: đưa con trỏ vào ô tìm của trang đang mở. */
     internal var onFind: (() -> Unit)? = null
 
+    /** Bấm Ctrl+F lúc đang ở trang khác: Thư viện dựng xong thì đưa con trỏ vào ô tìm. */
+    internal var findWhenReady = false
+
     internal var focusManager: FocusManager? = null
     internal var hasFocus = false
     internal val content = FocusRequester()
@@ -128,7 +131,7 @@ class Shell(private val actions: ShellActions) {
                 return false
             }
             e.key == Key.O -> actions.pickFolder()
-            e.key == Key.F -> { page = Page.LIBRARY; onFind?.invoke() }
+            e.key == Key.F -> { page = Page.LIBRARY; onFind?.invoke() ?: run { findWhenReady = true } }
             e.key == Key.Tab -> turnPage(if (e.isShiftPressed) -1 else 1)
             e.key in PAGE_KEYS -> page = Page.entries[PAGE_KEYS.indexOf(e.key)]
             else -> return false

@@ -2,11 +2,15 @@ package vn.aow.monika.pc
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -32,10 +36,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,9 +51,17 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import java.io.File
 import java.text.Normalizer
 
@@ -85,6 +101,9 @@ class LibraryView {
     var system by mutableStateOf<String?>(null)
     var sort by mutableStateOf(LibrarySort.NAME)
 
+    /** Người chơi đã rời chỗ đang xem: lời báo lỗi của game vừa rồi không còn liên quan. */
+    var onLeave: () -> Unit = {}
+
     fun back(): Boolean = when {
         open != null -> { open = null; true }
         query.isNotEmpty() -> { query = ""; true }
@@ -99,26 +118,35 @@ internal fun LibraryScreen(
 ) {
     val shell = LocalShell.current
     val search = remember { FocusRequester() }
+    var finding by remember { mutableIntStateOf(0) }
     val open = state.games.find { it.file.path == view.open }
     DisposableEffect(shell) {
         val back = view::back
-        val find = { view.open = null; runCatching { search.requestFocus() }; Unit }
+        val find = { view.open = null; finding++; Unit }
         shell.onBack = back
         shell.onFind = find
+        if (shell.findWhenReady) { shell.findWhenReady = false; find() }
         onDispose {
             if (shell.onBack === back) shell.onBack = null
             if (shell.onFind === find) shell.onFind = null
+            view.onLeave()
         }
     }
+    // Ô tìm có khi chưa dựng xong, vd. đang ở trang một game: xin lại tới khi được.
+    LaunchedEffect(finding) {
+        if (finding > 0) for (i in 1..FIND_TRIES) { if (runCatching { search.requestFocus() }.isSuccess) break; withFrameNanos {} }
+    }
+    var before by remember { mutableStateOf(view.open) }
+    LaunchedEffect(view.open) { if (before != view.open) { before = view.open; view.onLeave() } }
     when {
         state.playing != null -> Message("Đang chơi ${state.playing.title}", "Thoát game để quay lại danh sách.")
         open != null -> GamePage(open, plays[open], savesOf, transferOf(open), state.error, { view.open = null }, { onPlay(open) }, onOpenFolder)
         else -> Column(Modifier.fillMaxSize().padding(start = 28.dp, end = 12.dp, top = 24.dp)) {
-            Header(state, onPickFolder, onRescan)
+            Header(state, view, onPickFolder, onRescan)
             Spacer(Modifier.height(16.dp))
-            state.error?.let { Text(it, Modifier.padding(end = 16.dp, bottom = 12.dp), style = Monika.type.body, color = Monika.colors.danger) }
+            state.error?.let { ErrorNote(it, Modifier.padding(end = 16.dp, bottom = 12.dp)) }
             when {
-                state.folders.isEmpty() -> Message("Chọn thư mục chứa game", "Monika tìm game NDS, GBA, Game Boy, NES và các máy cũ khác trong thư mục đó, kể cả tệp .zip.") {
+                state.folders.isEmpty() -> Message("Chọn thư mục chứa game", "Monika tìm game NDS, GBA, Game Boy, NES, PS1, Java và các máy cũ khác trong thư mục đó, kể cả tệp .zip. Game vẫn nằm nguyên chỗ cũ.") {
                     PrimaryButton("Chọn thư mục", onClick = onPickFolder)
                 }
                 state.games.isEmpty() && state.scanning -> Message("Đang tìm game", state.folders.joinToString("\n"))
@@ -138,9 +166,12 @@ internal fun LibraryScreen(
     }
 }
 
+private const val FIND_TRIES = 30
+
+/** Hàng đầu: tên trang bên trái, cách xếp và hai nút thêm game bên phải. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Header(state: LibraryState, onPickFolder: () -> Unit, onRescan: () -> Unit) {
+private fun Header(state: LibraryState, view: LibraryView, onPickFolder: () -> Unit, onRescan: () -> Unit) {
     val c = Monika.colors
     FlowRow(
         Modifier.fillMaxWidth().padding(end = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -154,35 +185,76 @@ private fun Header(state: LibraryState, onPickFolder: () -> Unit, onRescan: () -
             )
         }
         if (state.folders.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SoftButton("Quét lại", enabled = !state.scanning, onClick = onRescan)
+            // Một nút bấm lần lượt qua ba cách xếp, để không lẫn với hàng chọn hệ máy.
+            if (state.games.size > 1) SoftButton("Xếp theo: ${view.sort.label}") { view.sort = LibrarySort.entries[(view.sort.ordinal + 1) % LibrarySort.entries.size] }
+            RoundButton("arrow_clockwise", "Quét lại game (F5)", enabled = !state.scanning, onClick = onRescan)
             SoftButton("Thêm thư mục", onClick = onPickFolder)
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Ô tìm và hàng chọn hệ máy, luôn nằm gọn một hàng ở mọi cỡ cửa sổ để danh sách game không bị đẩy xuống. Nhiều hệ thì cuộn ngang:
+ * lăn chuột trên hàng này, bấm mũi tên, hoặc đi bằng phím.
+ */
 @Composable
-private fun Filters(view: LibraryView, search: FocusRequester, systems: List<Pair<PcSystem, Int>>) = FlowRow(Modifier.fillMaxWidth().padding(end = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    SearchBox(view.query, { view.query = it }, search)
-    if (systems.size > 1) {
-        ChoiceChip("Tất cả", view.system == null) { view.system = null }
-        systems.forEach { (s, count) -> ChoiceChip("${s.name} ($count)", view.system == s.id) { view.system = s.id } }
+private fun Filters(view: LibraryView, search: FocusRequester, systems: List<Pair<PcSystem, Int>>) = BoxWithConstraints(Modifier.fillMaxWidth().padding(end = 16.dp)) {
+    // Phần nhỏ của tỉ lệ vàng cho ô tìm, phần lớn cho hàng hệ máy.
+    val searchWidth = (maxWidth * 0.382f).coerceIn(150.dp, 260.dp)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SearchBox(view.query, { view.query = it }, search, searchWidth)
+        if (systems.size > 1) {
+            val scroll = rememberScrollState()
+            val scope = rememberCoroutineScope()
+            fun turn(direction: Int) { scope.launch { scroll.animateScrollBy(direction * scroll.viewportSize * 0.8f) } }
+            if (scroll.canScrollBackward) ArrowButton("Hệ máy phía trước", 180f, true) { turn(-1) }
+            Row(
+                Modifier.weight(1f).clip(Radius.pill).onWheel { scope.launch { scroll.scrollBy(it * WHEEL_STEP) } }.horizontalScroll(scroll),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ChoiceChip("Tất cả", view.system == null) { view.system = null }
+                systems.forEach { (s, count) -> ChoiceChip("${s.name} ($count)", view.system == s.id) { view.system = s.id } }
+            }
+            if (scroll.canScrollForward) ArrowButton("Hệ máy phía sau", 0f, true) { turn(1) }
+        }
     }
-    // Một nút bấm lần lượt qua ba cách xếp, để không lẫn với hàng chọn hệ máy.
-    SoftButton("Xếp theo: ${view.sort.label}") { view.sort = LibrarySort.entries[(view.sort.ordinal + 1) % LibrarySort.entries.size] }
 }
 
+private const val WHEEL_STEP = 80f
+
+/** Chuột thường chỉ lăn dọc: cho nó cuộn luôn hàng ngang đang trỏ vào. */
+private fun Modifier.onWheel(move: (Float) -> Unit) = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val e = awaitPointerEvent()
+            if (e.type != PointerEventType.Scroll) continue
+            val by = e.changes.first().scrollDelta
+            if (by.y != 0f) { move(by.y); e.changes.forEach { it.consume() } }
+        }
+    }
+}
+
+/** Lời báo game không mở được. */
 @Composable
-private fun SearchBox(query: String, onQuery: (String) -> Unit, focus: FocusRequester) {
+internal fun ErrorNote(text: String, modifier: Modifier = Modifier) = Text(
+    text, modifier.fillMaxWidth().background(Monika.colors.danger.copy(alpha = 0.1f), Radius.small).border(1.dp, Monika.colors.danger.copy(alpha = 0.4f), Radius.small).padding(horizontal = 16.dp, vertical = 12.dp),
+    style = Monika.type.body, color = Monika.colors.text,
+)
+
+@Composable
+private fun SearchBox(query: String, onQuery: (String) -> Unit, focus: FocusRequester, width: Dp) {
     val c = Monika.colors
+    val shell = LocalShell.current
+    // Ô một dòng không dùng mũi tên lên xuống: gõ xong bấm xuống là tới game.
+    val leave = Modifier.onPreviewKeyEvent { (it.key == Key.DirectionDown || it.key == Key.DirectionUp) && shell.onKey(it) }
     Row(
-        Modifier.width(260.dp).height(41.dp).background(c.surface, Radius.pill).border(1.dp, c.track, Radius.pill).padding(start = 14.dp, end = 6.dp),
+        Modifier.width(width).height(41.dp).background(c.surface, Radius.pill).border(1.dp, c.track, Radius.pill).padding(start = 14.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(picture("icon/ic_fluent_search_24_regular.xml"), null, Modifier.size(18.dp), tint = c.textSecondary)
         Box(Modifier.weight(1f)) {
             if (query.isEmpty()) Text("Tìm game", style = Monika.type.body, color = c.textSecondary)
-            BasicTextField(query, onQuery, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, textStyle = Monika.type.body.copy(color = c.text), cursorBrush = SolidColor(c.accentCoral))
+            BasicTextField(query, onQuery, leave.fillMaxWidth().focusRequester(focus), singleLine = true, textStyle = Monika.type.body.copy(color = c.text), cursorBrush = SolidColor(c.accentCoral))
         }
         if (query.isNotEmpty()) Box(Modifier.size(30.dp).tap(Radius.pill, label = "Xóa chữ đang tìm") { onQuery("") }, contentAlignment = Alignment.Center) {
             Icon(picture("icon/ic_fluent_dismiss_24_regular.xml"), "Xóa chữ đang tìm", Modifier.size(16.dp), tint = c.textSecondary)
@@ -231,8 +303,8 @@ private fun GameCard(game: PcGame, onOpen: () -> Unit, onPlay: () -> Unit) {
 
 /** Ảnh bìa game; chưa có thì là ô màu ghi tên hệ. */
 @Composable
-internal fun SystemArt(game: PcGame, modifier: Modifier) = Box(modifier.clip(Radius.thumb).background(systemGradient(game.system.id)), contentAlignment = Alignment.Center) {
-    Text(game.system.id.uppercase(), style = Monika.type.sectionTitle, color = Monika.colors.controlInk)
+internal fun SystemArt(game: PcGame, modifier: Modifier, small: Boolean = false) = Box(modifier.clip(Radius.thumb).background(systemGradient(game.system.id)), contentAlignment = Alignment.Center) {
+    Text(game.system.id.uppercase(), style = if (small) Monika.type.bodyStrong else Monika.type.sectionTitle, color = Monika.colors.controlInk, maxLines = 1)
     RemoteImage(LocalCovers.current?.get(game), Modifier.matchParentSize())
 }
 

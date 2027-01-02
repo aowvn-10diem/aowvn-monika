@@ -142,6 +142,38 @@ class ShellTest {
         }
     }
 
+    /** Ctrl+F ở trang khác, hay khi đang xem một game, vẫn phải đặt con trỏ vào ô tìm. */
+    @Test fun ctrlFReachesSearchFromAnywhere() {
+        for (viewing in listOf(false, true)) {
+            val shell = Shell(Actions()).apply { page = if (viewing) Page.LIBRARY else Page.SETTINGS }
+            view.query = "ze"
+            view.open = games[0].file.path.takeIf { viewing }
+            scene(content = { App(shell, LibraryState(listOf("D:\\Game"), games)) }) {
+                press(shell, Key.F, ctrl = true); settle()
+                assertEquals(Page.LIBRARY, shell.page)
+                assertNull(view.open)
+                sendKeyEvent(KeyEvent(Key.Delete, KeyEventType.KeyDown)); settle()
+                assertEquals("phím phải vào ô tìm", "e", view.query)
+                repeat(3) { if (view.open == null) { press(shell, Key.DirectionDown); press(shell, Key.Enter) } }
+                assertTrue("từ ô tìm đi xuống phải tới được game", view.open != null)
+            }
+        }
+    }
+
+    /** Lời báo lỗi của một game không được theo người chơi sang chỗ khác. */
+    @Test fun errorGoesAwayWhenMovingOn() {
+        var left = 0
+        view.onLeave = { left++ }
+        val shell = Shell(Actions()).apply { page = Page.LIBRARY }
+        scene(content = { App(shell, LibraryState(listOf("D:\\Game"), games, error = "hỏng")) }) {
+            assertEquals("còn đứng yên thì lời báo còn", 0, left)
+            view.open = games[0].file.path; settle()
+            assertEquals(1, left)
+            shell.page = Page.SETTINGS; settle()
+            assertEquals(2, left)
+        }
+    }
+
     /** Trang Phím bấm không có ô nào để chọn: mũi tên và tay cầm phải cuộn được tới cuối. */
     @Test fun arrowsScrollAPageWithoutButtons() {
         val shell = Shell(Actions()).apply { page = Page.KEYS }
@@ -285,10 +317,10 @@ class ShellTest {
         val save = File(System.getProperty("java.io.tmpdir"), "Fixture.srm").apply { writeBytes(ByteArray(131072)); deleteOnExit() }
         savesOf = { listOf(save) }
         buttons = SaveButtons({ null }) { SaveNote("Đã nhập save. Save cũ đã được cất lại; muốn quay về thì nhập tệp trong thư mục sao lưu.", folder = save.parentFile, folderLabel = "Mở thư mục sao lưu") }
-        // Chỉ dùng bàn phím: Chơi, Quay lại, Mở thư mục save, Xuất save, Nhập save.
+        // Chỉ dùng bàn phím: Chơi, Mở thư mục save, Xuất save, Nhập save.
         for (dark in listOf(true, false)) shell().let { s ->
             shot("chuyen-save-${if (dark) "toi" else "hep"}", s, list, dark, if (dark) 1120 else WindowPlace.MIN_WIDTH, if (dark) 720 else WindowPlace.MIN_HEIGHT, 1f) {
-                repeat(4) { press(s, Key.Tab) }
+                repeat(3) { press(s, Key.Tab) }
                 press(s, Key.Enter)
             }
         }

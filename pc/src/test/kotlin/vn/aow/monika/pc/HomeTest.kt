@@ -180,7 +180,7 @@ class HomeTest {
     private var lastFocused = false
 
     /** Vẽ Trang chủ thật với bài và ảnh giả; [name] null thì chỉ chạy, không ghi ảnh. */
-    private fun shot(name: String?, w: Int, h: Int, scale: Float = 1f, dark: Boolean = false, feedOn: Boolean = true, feed: HomeFeed, played: Boolean = false, scroll: Int = 0) {
+    private fun shot(name: String?, w: Int, h: Int, scale: Float = 1f, dark: Boolean = false, feedOn: Boolean = true, feed: HomeFeed, played: Boolean = false, scroll: Int = 0, folders: List<String> = listOf("D:\\Game")) {
         val (nds, gba) = PcCatalog.systems.first { it.id == "nds" } to PcCatalog.systems.first { it.id == "gba" }
         val games = listOf("Mario Kart" to nds, "Pokemon Emerald" to gba, "Metroid Fusion" to gba).map { (t, s) -> PcGame(t, s, File(tmp.root, "$t.${s.extensions.first()}")) }
         val plays = PlayLog(PcData(tmp.newFolder())).apply { if (played) mark(games[0], 10) }
@@ -194,7 +194,7 @@ class HomeTest {
         val content: @Composable () -> Unit = {
             MonikaTheme(dark) {
                 CompositionLocalProvider(LocalImages provides images) {
-                    ShellFrame(shell) { HomePage(config, LibraryState(listOf("D:\\Game"), games), plays, feed, feedOn, {}, {}, {}, {}) }
+                    ShellFrame(shell) { HomePage(config, LibraryState(folders, if (folders.isEmpty()) emptyList() else games), plays, feed, feedOn, {}, {}, {}, {}) }
                 }
             }
         }
@@ -222,6 +222,7 @@ class HomeTest {
         shot("trang-chu-200", 1920, 1080, scale = 2f, feed = feed())
         shot("trang-chu-tat-bai", 1120, 760, feedOn = false, feed = feed(), played = true)
         shot("trang-chu-mat-mang", 1120, 760, dark = true, feed = homeFeed { throw IOException("mất mạng") }, played = true)
+        shot("trang-chu-moi-dung", 1120, 760, feed = feed(), folders = emptyList())
         shot("trang-chu-tay-cam", 1120, 760, dark = true, feed = feed(), scroll = 7)
         assertTrue("đi bằng tay cầm phải luôn có ô đang chọn", lastFocused)
     }

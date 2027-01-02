@@ -12,6 +12,7 @@ private const val DAILY_POOL = 15
 fun HomePage(
     config: PcConfig, library: LibraryState, plays: PlayLog, feed: HomeFeed, feedOn: Boolean,
     turnOnFeed: () -> Unit, openLibrary: (PcGame?) -> Unit, play: (PcGame) -> Unit, browse: (String) -> Unit = { Web.browse(it) },
+    pickFolder: () -> Unit = {},
 ) {
     val home = config.home
     val games = library.games
@@ -29,13 +30,13 @@ fun HomePage(
             config = home, sections = sections, feedOn = feedOn, list = feed::list,
             daily = dailyPick(latest, shelfLabels, latest.take(shown).map { it.id }.toSet(), LocalDate.now().toEpochDay(), feed.dailyShift),
             continueGame = recent, unplayed = unplayed, labels = config.systems.flatMap { it.labels }.distinct(),
-            channels = config.community.channels, playing = library.playing != null,
+            channels = config.community.channels, playing = library.playing != null, newcomer = library.folders.isEmpty(),
         ),
         HomeActions(
             load = { label -> if (label == null) loadLatest() else feed.load(label, home.shelfSize, maxAge) },
             retry = { feed.retryFailed(); loadLatest() }, turnOnFeed = turnOnFeed, nextDaily = { feed.dailyShift++ },
             openPost = { browse(it.url) }, openLabel = { browse(labelPage(config.feed.url, it)) }, openChannel = { browse(it.url) },
-            openLibrary = openLibrary, play = play,
+            openLibrary = openLibrary, play = play, pickFolder = pickFolder,
         ),
     )
 }

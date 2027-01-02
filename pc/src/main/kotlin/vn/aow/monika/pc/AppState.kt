@@ -23,7 +23,7 @@ import java.io.File
 internal class AppState(private val scope: CoroutineScope, val data: PcData = PcData()) : ShellActions {
     val config = PcCatalog.config
     val shell = Shell(this)
-    val library = LibraryView()
+    val library = LibraryView().also { it.onLeave = { if (state.error != null) state = state.copy(error = null) } }
     val plays = PlayLog(data)
     val retroArch = RetroArch(data = data, onSession = { session -> EventQueue.invokeLater { playing = session?.let { PlayControl(it, data, this) } } })
     private val transfer = SaveTransfer(data, retroArch)

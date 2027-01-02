@@ -68,9 +68,8 @@ class CoreOptionViTest {
     }
 
     @Test fun sortsNumbersBySizeAndVietnameseLettersInOrder() {
-        fun named(label: String) = CoreOption(label, label, listOf("a", "b"), "a")
-        val sorted = CoreOptionVi.sorted(listOf("Vùng", "Ký tự thứ 10", "Đệm", "Ký tự thứ 2", "Dời", "Cách").map(::named))
-        assertEquals(listOf("Cách", "Dời", "Đệm", "Ký tự thứ 2", "Ký tự thứ 10", "Vùng"), sorted.map { it.label })
+        val sorted = CoreOptionVi.sorted(listOf("Vùng", "Ký tự thứ 10", "Đệm", "Ký tự thứ 2", "Dời", "Cách")) { it }
+        assertEquals(listOf("Cách", "Dời", "Đệm", "Ký tự thứ 2", "Ký tự thứ 10", "Vùng"), sorted)
     }
 
     /** Bảng viết tay dài: mọi dòng phải đọc được, không trùng khoá, không sót dấu ngăn cách. */
