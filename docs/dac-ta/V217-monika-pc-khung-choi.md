@@ -313,7 +313,7 @@ Game đọc nút ở lượt này nhưng thường một tới vài lượt sau 
 | Chỗ khác | RetroArch | Monika |
 |---|---|---|
 | Chọn N | Người chơi tự dò cho từng game | Mỗi lần nút đổi, chạy thử với nút cũ và nút mới từ cùng một trạng thái, xem hình khác nhau từ lượt nào. Nhảy, đi, mở menu đáp khác nhau thì N cũng khác, nên không bỏ qua hình nào |
-| Save của game | Không trả lại | Vùng save được cất và trả lại cùng trạng thái, vì nhiều lõi không để nó trong trạng thái. Thiếu bước này thì lượt chạy thử ghi vào save thật |
+| Save của game | Mình chưa đối chiếu | Vùng save được cất và trả lại cùng trạng thái, vì nhiều lõi không để nó trong trạng thái. Thiếu bước này thì lượt chạy thử ghi vào save thật |
 
 **Tự tắt** khi: trạng thái cộng vùng save quá 2 MB (NDS, PS1, Dreamcast), lõi không quay lại được y như cũ (kiểm ở lượt 30, 300 và 1500), máy không kịp, game Java (có luồng riêng), hoặc người chơi tắt ở Cài đặt. Nhật ký lần chơi ghi đã bớt bao nhiêu lượt, hoặc vì sao tắt.
 
