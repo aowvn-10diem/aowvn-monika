@@ -71,3 +71,4 @@ jobs:
           python pc/dong-goi/do-toc-do.py D:/do goc=$G moi=$M ${{ !contains(matrix.viec, '--game') && '"xem=' || '' }}${{ !contains(matrix.viec, '--game') && '$M?-XX:NativeMemoryTracking=summary"' || '' }} --vong 2 ${{ matrix.viec }}
 
 # lần 7
+# lần 8
