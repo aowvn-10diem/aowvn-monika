@@ -1,0 +1,52 @@
+name: Tạm đo Monika PC
+# Chỉ sống trên nhánh claude/toi-uu-pc-8qoc7l, xóa trước khi gộp.
+on:
+  push:
+    branches: [claude/toi-uu-pc-8qoc7l]
+    paths: ['.github/workflows/tam-do-pc.yml', 'pc/**']
+permissions:
+  contents: read
+concurrency: {group: tam-do-pc, cancel-in-progress: true}
+jobs:
+  do:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env: {PYTHONUTF8: '1', GOC: 'ff2971741a7edd5b89a8ddc43c59733cda3ae4db'}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false, fetch-depth: 50}
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 21}
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with: {cache-provider: basic}
+      - uses: actions/cache@v4
+        with:
+          path: pc/build/tai-ve
+          key: retroarch-${{ hashFiles('pc/dong-goi/chuan-bi-retroarch.py') }}
+      - name: Dựng bản gốc rồi bản mới
+        shell: bash
+        run: |
+          python -m pip install --quiet pillow==11.3.0 psutil==6.1.1
+          python pc/dong-goi/chuan-bi-retroarch.py
+          python pc/dong-goi/dung-freej2me.py
+          dung() {
+            python pc/dong-goi/dung-khung.py
+            ./gradlew.bat -p pc createDistributable --console=plain | grep -v "^w:"
+            test ${PIPESTATUS[0]} = 0 || return 1
+            app=pc/build/compose/binaries/main/app/MonikaPC
+            cp $app/MonikaPC.exe $app/MonikaGame.exe; grep -v -- '-splash:' $app/app/MonikaPC.cfg > $app/app/MonikaGame.cfg
+            mkdir -p /d/ban; cp -r $app /d/ban/$1
+          }
+          moi=$(git rev-parse HEAD)
+          if [ "$GOC" != "$moi" ] && ! git diff --quiet "$GOC" HEAD -- pc ':!pc/dong-goi'; then
+            git checkout -q "$GOC" -- pc/src pc/khung pc/build.gradle.kts; dung goc
+            git checkout -q "$moi" -- pc/src pc/khung pc/build.gradle.kts; git clean -fdq pc/src pc/khung
+            # Tệp bản mới đã xóa thì phải xóa theo.
+            git diff --name-only --diff-filter=D "$GOC" "$moi" -- pc/src pc/khung | xargs -r rm -f
+          fi
+          dung moi
+      - name: Đo
+        shell: bash
+        run: |
+          ban=(); for b in goc moi; do [ -d /d/ban/$b ] && ban+=("$b=D:/ban/$b"); done
+          python pc/dong-goi/do-toc-do.py D:/do "${ban[@]}"
