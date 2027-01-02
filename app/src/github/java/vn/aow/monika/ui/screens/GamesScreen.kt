@@ -1,5 +1,9 @@
 package vn.aow.monika.ui.screens
 
+import vn.aow.monika.ui.theme.StatusBarCover
+import vn.aow.monika.ui.theme.DarkTopStatusBar
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.lazy.rememberLazyListState
 import vn.aow.monika.ui.theme.MonikaIcon
 import vn.aow.monika.feed.Thumbs
 import androidx.compose.foundation.background
@@ -139,7 +143,10 @@ fun GamesScreen(onOpen: (Post) -> Unit, focusSearch: Boolean = false, vm: FeedVi
     Screen {
         // V152 (targetSdk 36, edge-to-edge bắt buộc): chừa thêm đúng phần thanh hệ thống dưới, không chỉ 110dp của menu nổi.
         val bottomClearance = vn.aow.monika.ui.theme.dockContentClearance()
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomClearance), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val list = rememberLazyListState()
+        val onHeader by remember { derivedStateOf { list.firstVisibleItemIndex == 0 } }
+        DarkTopStatusBar(active = onHeader)
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = bottomClearance), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Đầu trang tối kiểu "Tìm kiếm" của design: ô tìm + bộ lọc.
             item {
                 Column(
@@ -203,6 +210,7 @@ fun GamesScreen(onOpen: (Post) -> Unit, focusSearch: Boolean = false, vm: FeedVi
                 }
             }
         }
+        if (!onHeader) StatusBarCover()
     }
 }
 

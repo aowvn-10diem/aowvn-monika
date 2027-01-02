@@ -1,5 +1,9 @@
 package vn.aow.monika.ui.theme
 
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.DisposableEffect
+import android.app.Activity
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.WindowInsets
@@ -427,6 +431,19 @@ fun BoxScope.StatusBarCover() {
         Modifier.align(Alignment.TopCenter).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
             .background(Monika.colors.bg.copy(alpha = 0.94f)),
     )
+}
+
+/** Đầu trang màu tối nằm dưới đồng hồ và pin: [active] thì hai thứ đó chuyển sang chữ trắng; rời trang thì trả về theo nền app. */
+@Composable
+fun DarkTopStatusBar(active: Boolean) {
+    val view = LocalView.current
+    val window = (LocalContext.current as? Activity)?.window ?: return
+    val night = Monika.colors.isDark
+    DisposableEffect(active, night) {
+        val bars = WindowCompat.getInsetsController(window, view)
+        bars.isAppearanceLightStatusBars = !active && !night
+        onDispose { bars.isAppearanceLightStatusBars = !night }
+    }
 }
 
 /** Khoảng đệm đáy nội dung để menu nổi không che (spec: 110dp). */
