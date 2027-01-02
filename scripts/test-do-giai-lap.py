@@ -71,6 +71,12 @@ class DocSo(unittest.TestCase):
         # Bản cũ không có mốc hình đầu và mốc phím.
         self.assertEqual({"mo": 1200, "total": 900}, mo_game.moc_libretro("1.0 1 2 I MonikaGame: startup total=900ms", 1200, 10.0))
 
+    def test_khung_dau_len_man(self):
+        cho = 2**63 - 1
+        self.assertEqual(7_000, mo_game.khung_dau(f"16666666\n0 0 0\n1 7000 1\n2 9000 2\n3 {cho} 3\n"))
+        self.assertEqual(0, mo_game.khung_dau("16666666\n" + "1 5 1\n" * 127))  # khung đầu đã trôi khỏi sổ
+        self.assertEqual(0, mo_game.khung_dau(""))
+
     def test_moc_game_java(self):
         d = ("9.000 1 2 I x: loadMIDletList main: cũ\n10.400 1 2 I y: loadMIDletList main: Thu from dex:/a\n"
              f"10.900 1 2 I ActivityTaskManager: Displayed {mo_game.PKG}/javax.microedition.shell.MicroActivity for user 0: +900ms")

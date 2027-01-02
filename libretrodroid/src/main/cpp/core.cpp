@@ -41,15 +41,19 @@ void* get_symbol(void* handle, const char* symbol) {
 // Khóa giữ suốt lúc nạp, nên open() tới sớm thì chờ nốt phần còn lại chứ không nạp lần hai.
 static std::mutex preloadLock;
 static void* preloaded = nullptr;
+static std::string preloadedPath;
 
 void Core::preload(const std::string& soCorePath) {
     std::lock_guard<std::mutex> lock(preloadLock);
-    if (preloaded) return;
+    if (preloaded && preloadedPath == soCorePath) return;
+    if (preloaded) dlclose(preloaded); // đoán nhầm lõi lúc chờ: bỏ lõi cũ, nạp lõi sắp chơi
+    preloaded = nullptr;
     if (void* inUse = dlopen(soCorePath.c_str(), RTLD_NOLOAD | RTLD_LAZY)) { // tới muộn: open() đã nạp xong
         dlclose(inUse);
         return;
     }
     preloaded = dlopen(soCorePath.c_str(), RTLD_LOCAL | RTLD_LAZY);
+    preloadedPath = soCorePath;
 }
 
 void Core::open(const std::string& soCorePath) {

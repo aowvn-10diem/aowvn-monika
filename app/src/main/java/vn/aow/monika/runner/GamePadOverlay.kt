@@ -555,9 +555,9 @@ internal fun VirtualPad(layout: PadLayout, state: InGameState, send: (Int, Int) 
     androidx.compose.runtime.CompositionLocalProvider(LocalControllerOptions provides options, LocalControllerTurbo provides state.turbo,
         LocalHandheldPad provides handheld) {
     val useStick = layout.hasStick && (state.stickMode ?: layout.stickDefault)
-    // 3DS dọc: hình hai màn rất cao nên các khoảng trống xếp sát hơn (tổng chiều cao: [GameFrame.N3DS_PAD_DP]).
-    val tight = layout == PadLayout.N3DS && !compact
-    // Mặt máy chỉ vẽ khi toàn bộ cụm phím nằm dưới khung game; game còn nằm dưới phím (NDS, ngang, RPG) thì để trong suốt.
+    // Máy hai màn cầm dọc: hình rất cao nên các khoảng trống xếp sát hơn (tổng chiều cao: [GameFrame.N3DS_PAD_DP], [GameFrame.NDS_PAD_DP]).
+    val tight = (layout == PadLayout.N3DS || layout == PadLayout.NDS) && !compact
+    // Mặt máy chỉ vẽ khi toàn bộ cụm phím nằm dưới khung game; game còn nằm dưới phím (ngang, RPG, NDS trên máy thấp) thì để trong suốt.
     var padTop by remember { mutableStateOf(0f) }
     val below = handheld && !compact && state.gameBottom > 0 && padTop >= state.gameBottom
     // Gói giao diện có nền riêng thì không vẽ mặt máy kem đè lên nền đó.

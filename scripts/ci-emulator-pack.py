@@ -173,7 +173,7 @@ def run(apk: str, out: Path) -> None:
 
     adb("shell", "am", "force-stop", PKG)
     launch()
-    wait(out, "Duyệt theo hệ máy")
+    wait(out, "Có trong máy, chưa chơi")  # kệ đầu Trang chủ: game vừa ghép nằm ở đây, luôn trong màn đầu
     shot(out, "4-mo-lai")
     if any(n.get("text") == "Ghép bản Việt hóa" for n in nodes(out)):
         raise SystemExit("Đã ghép xong mà vẫn tự mở màn ghép")

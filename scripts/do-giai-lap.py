@@ -120,6 +120,21 @@ def lop() -> str:
     return (blast or [d for d in ten if "Background" not in d] or [""])[0]
 
 
+def thay_loi(thu_muc: Path, nhan: str) -> None:
+    """Đổi tệp lõi trong app: bản mới dùng lõi tự dựng, bản gốc dùng lại lõi app đã tải. Lõi chưa tải (vòng làm nóng) thì bỏ qua."""
+    for tep in sorted(thu_muc.glob("*_libretro_android.so")):
+        loi = tep.name.removesuffix("_libretro_android.so")
+        trong_app, goc = f"{DATA}/files/cores/{loi}/{tep.name}", f"/data/local/tmp/goc-{tep.name}"
+        if "co" not in sh(f"[ -s {trong_app} ] && echo co"):
+            continue
+        sh(f"[ -s {goc} ] || cp {trong_app} {goc}")
+        if nhan == "moi":
+            adb("push", str(tep), f"/data/local/tmp/moi-{tep.name}", check=True, timeout=120)
+        sh(f"am force-stop {PKG}; cp /data/local/tmp/{nhan}-{tep.name} {trong_app}")
+        may.chu(f"{DATA}/files/cores/{loi}")
+        print(f"LÕI {nhan} {loi}:", sh(f"sha256sum {trong_app}")[:16], flush=True)
+
+
 def doc_log() -> str:
     return adb("logcat", "-d", "-v", "epoch", "-b", "main,system,crash")
 
@@ -269,8 +284,9 @@ def main() -> int:
     p.add_argument("--he", default="gba,nds,ps1,psp")
     p.add_argument("--vong", type=int, default=3)
     p.add_argument("--quay", type=int, default=0)
-    p.add_argument("--rom-to", action="store_true", help="thêm bài ROM NDS 256 MB")
+    p.add_argument("--rom-to", action="store_true", help="thêm bài ROM NDS 256 MB (cần --nang)")
     p.add_argument("--nang", type=Path, help="thư mục ROM nặng từ do-giai-lap-rom.py: đo thêm NDS 3D và PS1 ở mức máy yếu")
+    p.add_argument("--loi-moi", type=Path, help="thư mục có <lõi>_libretro_android.so tự dựng: chỉ thay vào bản mới, để so lõi với lõi")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     may.CONFIG = json.loads((GOC / "config/monika-config.json").read_text(encoding="utf-8"))
@@ -286,10 +302,11 @@ def main() -> int:
             continue
         he = may.MotHe(ma, a.rom, a.out)
         viec.append((ma, he, he.dat_game("do"), ma in ("gba", "nds", "ps1", "psp", "snes")))
-    if a.rom_to and any(v[0] == "nds" for v in viec):
+    if a.rom_to and a.nang and any(v[0] == "nds" for v in viec):
         he = may.MotHe("nds", a.rom, a.out)
         game = f"{may.KHO}/do/nds-to.nds"
-        sh(f"cp {may.KHO}/do/nds/nds.nds {game}; dd if=/dev/urandom bs=1M count=255 >> {game} 2>/dev/null")
+        adb("push", str(a.nang / "to/nds-to.nds"), "/data/local/tmp/nds-to.nds", check=True, timeout=120)
+        sh(f"cp /data/local/tmp/nds-to.nds {game}; dd if=/dev/urandom bs=1M count=255 >> {game} 2>/dev/null; truncate -s 268435456 {game}")
         may.chu(f"{DATA}/files")
         viec.append(("nds 256 MB", he, game, False))
     for ma, tep in (("nds", "nds-3d.nds"), ("ps1", "ps1-nang/game.cue")) if a.nang else ():
@@ -306,6 +323,8 @@ def main() -> int:
         for nhan in ("goc", "moi") if vong % 2 == 0 else ("moi", "goc"):
             adb("install", "-r", "-g", ban[nhan], check=True, timeout=300)
             sh(f"cmd package compile -m speed -f {PKG}", timeout=300)
+            if a.loi_moi:
+                thay_loi(a.loi_moi, nhan)
             for ma, he, game, co_tua in viec:
                 try:
                     muc_may("lite" if "máy yếu" in ma else "auto")

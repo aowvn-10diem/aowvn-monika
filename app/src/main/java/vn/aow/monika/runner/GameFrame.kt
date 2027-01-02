@@ -23,6 +23,10 @@ internal object GameFrame {
     const val N3DS_PAD_DP = 330
     /** 3DS dọc: nhường chỗ cho phím thì hình vẫn giữ ít nhất bấy nhiêu cỡ thường. */
     const val N3DS_MIN_KEEP = .9f
+    /** NDS dọc: chiều cao (dp) cụm phím cỡ thường kể cả thanh tên sát đáy, để không phím nào nằm trên màn cảm ứng. */
+    const val NDS_PAD_DP = 324 + NDS_BOTTOM_BAR_DP
+    /** NDS dọc trên máy thấp: hình vẫn giữ ít nhất bấy nhiêu cỡ thường, phần thiếu thì phím đè lên như trước. */
+    const val NDS_MIN_KEEP = .7f
     /** Màn dọc: khung game cao tối đa bấy nhiêu phần chiều cao màn, phần còn lại cho phím ảo. */
     private const val PORTRAIT_MAX = 0.58f
 
@@ -59,12 +63,15 @@ internal object GameFrame {
     }
 
     /** Dọc: khung ngay dưới dải trên cùng; NDS sát mép trên, rộng hết màn (xem [DsFrame]). [insetTopPx] = thanh trạng thái/camera.
-     * 3DS đang hiện phím: hình nhỏ đi vừa đủ (không quá 10%) để hàng nút vai không che màn cảm ứng. */
+     * 3DS đang hiện phím: hình nhỏ đi vừa đủ (không quá 10%) để hàng nút vai không che màn cảm ứng.
+     * NDS đang hiện phím: hình thu lại để phím nằm hẳn dưới màn cảm ứng (không quá 30%); ẩn phím là rộng hết màn. */
     fun portrait(widthPx: Int, heightPx: Int, density: Float, insetTopPx: Int, layout: PadLayout, aspect: Float, overlayPad: Boolean, native: List<Int>? = null, padVisible: Boolean = true): Box {
         val ds = layout == PadLayout.NDS
         val top = ((if (ds) DsFrame.TOP_GAP_DP else if (layout == PadLayout.N3DS) N3DS_TOP_BAR_DP else TOP_BAR_DP) * density).toInt() + insetTopPx
-        val maxH = if (ds) DsFrame.portraitHeight(widthPx, heightPx, top, (DsFrame.padReserveDp(overlayPad) * density).toInt(), aspect)
-            else (heightPx * PORTRAIT_MAX).toInt()
+        val maxH = if (ds) {
+            val whole = DsFrame.portraitHeight(widthPx, heightPx, top, (DsFrame.padReserveDp(overlayPad) * density).toInt(), aspect)
+            if (overlayPad && padVisible) (heightPx - top - (NDS_PAD_DP * density).toInt()).coerceIn((whole * NDS_MIN_KEEP).toInt(), whole) else whole
+        } else (heightPx * PORTRAIT_MAX).toInt()
         val n = native?.let { DisplayStyles.integerScale(widthPx, maxH, it[0], it[1]) } ?: 0
         if (n > 0 && native != null) return Box((widthPx - n * native[0]) / 2, top, n * native[0], n * native[1], n)
         val full = (widthPx / aspect).toInt().coerceAtMost(maxH)

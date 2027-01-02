@@ -23,6 +23,13 @@ on:
         type: choice
         options: [tất cả, game, app, mở game]
         default: tất cả
+      loi_luot:
+        description: "Mã lượt chạy build-cores.yml: thay lõi tự dựng ở đó vào bản mới (trống = lõi app tự tải)"
+        required: false
+      loi_ten:
+        description: "Tên lõi lấy từ lượt đó; lõi khác vẫn dùng bản app tự tải"
+        required: false
+        default: melondsds
   pull_request:
     paths:
       - libretrodroid/src/main/**
@@ -35,6 +42,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # lấy lõi tự dựng từ lượt chạy khác
 
 concurrency:
   group: do-giai-lap-${{ github.event.pull_request.number || github.run_id }}
@@ -84,6 +92,21 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/download-artifact@v8
         with: {pattern: "apk-*", path: goi, merge-multiple: true}
+      - name: Lõi tự dựng cần so với lõi app đang dùng
+        if: inputs.loi_luot != ''
+        uses: actions/download-artifact@v8
+        with:
+          pattern: "source-build-${{ inputs.loi_ten }}-arm64-v8a"
+          path: goi/loi-tho
+          run-id: ${{ inputs.loi_luot }}
+          github-token: ${{ github.token }}
+      - name: Mở gói lõi
+        if: inputs.loi_luot != ''
+        run: |
+          set -euo pipefail
+          mkdir -p goi/loi
+          find goi/loi-tho -name '*-arm64-v8a.zip' ! -name 'symbols-*' -exec unzip -qoj {} '*_libretro_android.so' -d goi/loi ';'
+          ls -l goi/loi
       - name: Game thử tự viết; ký hai bản bằng cùng một khóa dùng một lần để cài đè lên nhau
         run: |
           set -euo pipefail
@@ -115,8 +138,8 @@ jobs:
           # Mỗi dòng chạy trong một shell riêng; dòng đầu hỏng thì dòng sau không chạy, nên phần app đi trước và không chặn phần game.
           script: |
             if [ "$PHAN" = app ] || [ "$PHAN" = "tất cả" ]; then python3 scripts/do-app.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --vong "$VONG" || echo "::warning::Phần app đo chưa trọn"; fi
-            if [ "$PHAN" = "mở game" ] || [ "$PHAN" = "tất cả" ]; then python3 scripts/do-mo-game.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --vong 2 || echo "::warning::Phần mở game đo chưa trọn"; fi
-            if [ "$PHAN" = game ] || [ "$PHAN" = "tất cả" ]; then python3 scripts/do-giai-lap.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --he "$HE" --vong "$VONG" --quay 12 --rom-to --nang goi/nang; fi
+            if [ "$PHAN" = "mở game" ] || [ "$PHAN" = "tất cả" ]; then python3 scripts/do-mo-game.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --vong 2 $([ -d goi/loi ] && echo "--loi-moi goi/loi") || echo "::warning::Phần mở game đo chưa trọn"; fi
+            if [ "$PHAN" = game ] || [ "$PHAN" = "tất cả" ]; then python3 scripts/do-giai-lap.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --he "$HE" --vong "$VONG" --quay 12 --rom-to --nang goi/nang $([ -d goi/loi ] && echo "--loi-moi goi/loi"); fi
       - uses: actions/upload-artifact@v7
         if: always()
         with:

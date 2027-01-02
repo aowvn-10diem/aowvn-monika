@@ -260,7 +260,10 @@ class RetroActivity : ComponentActivity() {
             ?.let { Diagnostics.crumb(this, "core-sysdata", it) }
         updateStartup("game-prepare", "Đang chuẩn bị ROM: ${megabytes(run.game.length())}")
         // Nạp file lõi ngay ở luồng này trong lúc khung game còn đang dựng; luồng vẽ dùng lại phần đã nạp.
-        lifecycleScope.launch(Dispatchers.IO) { com.swordfish.libretrodroid.LibretroDroid.preloadCore(core.absolutePath) }
+        lifecycleScope.launch(Dispatchers.IO) {
+            com.swordfish.libretrodroid.LibretroDroid.preloadCore(core.absolutePath)
+            GamePreload.rememberCore(this@RetroActivity, core)
+        }
         fillData(data, run, core)
         return Prepared.Ready
     }
@@ -467,6 +470,7 @@ class RetroActivity : ComponentActivity() {
     }
 
     private fun showBlock(run: GameRun, why: StartBlock) {
+        clock?.failed()
         startup.halt(why.message, "Quay lại") { finish() }
         Diagnostics.stage(this, why.stage)
         why.save?.let { problem ->
@@ -481,6 +485,7 @@ class RetroActivity : ComponentActivity() {
     private fun onCoreFailure(run: GameRun, what: String, detail: String, biosReset: Boolean = false) {
         if (failureHandled || loadingGone) return
         failureHandled = true
+        clock?.failed()
         startup.progress.finish()
         startup.slow = false
         showLoading(run)
@@ -526,6 +531,7 @@ class RetroActivity : ComponentActivity() {
         frames.postFrameCallback { frames.postFrameCallback {
             android.util.Log.i(LOG_TAG, "picture-visible") // scripts/do-mo-game.py
             addOverlay(run)
+            clock?.opened()
             frames.postFrameCallback { frames.postFrameCallback { android.util.Log.i(LOG_TAG, "pad-ready overlay-warmup=${OverlayWarmup.lastResult}") } }
         } }
     }

@@ -51,13 +51,22 @@ object GamePreload {
             // diag: bỏ qua lỗi dựng sẵn cho game Java, lý do như trên
             if (AppGraph.prefs.preloadGame && playsJava(app) && !running(app, ":midlet")) runCatching { app.startService(Intent(app, JavaWarmService::class.java)) }
         }
+        // Nạp sẵn Ruffle tốn CPU hơn, nên chờ app đứng yên lâu hơn.
+        val flash = Runnable { if (AppGraph.prefs.preloadGame && FlashWarmup.wanted(app)) FlashWarmup.prepare(app) }
         app.registerActivityLifecycleCallbacks(object : ActivityEvents {
             override fun onActivityResumed(activity: Activity) {
+                if (activity !is WebGameActivity) {
+                    handler.removeCallbacks(flash)
+                    handler.postDelayed(flash, IDLE_MS * 2)
+                }
                 handler.removeCallbacks(start)
                 handler.postDelayed(start, IDLE_MS)
                 handler.postDelayed(start, IDLE_MS * 2) // game cũ tắt chậm thì lượt đầu gặp tiến trình sắp chết
             }
-            override fun onActivityPaused(activity: Activity) = handler.removeCallbacks(start)
+            override fun onActivityPaused(activity: Activity) {
+                handler.removeCallbacks(start)
+                handler.removeCallbacks(flash)
+            }
         })
     }
 
@@ -106,6 +115,18 @@ object GamePreload {
     var gameOpened = false
         private set
     private var overlayWarmup: OverlayWarmup? = null
+
+    private const val CORE_MARKS = "monika_core_cuoi"
+
+    fun rememberCore(context: Context, core: File) =
+        context.getSharedPreferences(CORE_MARKS, Context.MODE_PRIVATE).edit().putString("path", core.absolutePath).apply()
+
+    /** Người chơi thường mở lại đúng hệ vừa chơi: đưa sẵn lõi đó vào bộ nhớ. Mở hệ khác thì lõi này được bỏ ra. */
+    internal fun warmCore(context: Context) {
+        val core = context.getSharedPreferences(CORE_MARKS, Context.MODE_PRIVATE).getString("path", null)?.let(::File) ?: return
+        // diag: bỏ qua lỗi nạp trước — màn chơi tự nạp lại và báo lỗi thật nếu có
+        if (core.isFile) Thread({ runCatching { com.swordfish.libretrodroid.LibretroDroid.preloadCore(core.path) } }, "monika-prime").start()
+    }
 
     internal fun warmOverlay(context: Context, done: () -> Unit) {
         overlayWarmup = OverlayWarmup(context.applicationContext) { overlayWarmup = null; done() }.also { it.start() }
@@ -166,7 +187,10 @@ class GameWarmService : Service() {
         // `MonikaApp` đã gọi [GamePreload.primeGameProcess] khi dựng tiến trình này.
         // Máy ít RAM hoặc đang có màn chơi thì không vẽ thử. Dịch vụ còn chạy tới khi vẽ xong để Android không đóng băng tiến trình giữa chừng.
         if (ran || GamePreload.gameOpened || !GamePreload.hasRoom(this)) stopSelf(startId)
-        else GamePreload.warmOverlay(this) { stopSelf() }
+        else {
+            GamePreload.warmCore(this)
+            GamePreload.warmOverlay(this) { stopSelf() }
+        }
         ran = true
         return START_NOT_STICKY
     }
