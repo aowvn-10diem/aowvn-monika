@@ -68,6 +68,7 @@ jobs:
           python pc/dong-goi/chuan-bi-retroarch.py
           python pc/dong-goi/dung-freej2me.py
           python pc/dong-goi/dung-khung.py
+          python pc/dong-goi/test-khung.py
           python pc/dong-goi/tao-rom-thu.py pc/build/rom-thu
       - name: Lấy config đã ký đang dùng thật
         shell: bash
@@ -134,6 +135,11 @@ jobs:
       - name: Chơi trong khung Monika (V217), phím, menu, toàn màn hình, save
         run: |
           python pc/dong-goi/kiem-khung-choi.py pc/build/tu-kiem/khung-choi "D:\Máy tính\Monika thử\MonikaPC.exe" "pc/build/tu-kiem/java/Thư mục thử/trong-khung/Trò chơi/màu.jar"
+      - name: Đo tốc độ khung chơi (chỉ để xem, máy CI nhanh chậm thất thường nên không chặn)
+        continue-on-error: true
+        run: |
+          python -m pip install --quiet psutil==6.1.1
+          python pc/dong-goi/do-toc-do.py pc/build/do "ban-nay=D:/Máy tính/Monika thử" --vong 1 --kieu "GBA 240x160,Game Java"
       - name: Chơi thử bằng RetroArch, mở lại còn save (GBA, NDS, PS1)
         run: |
           python pc/dong-goi/kiem-bam-phim.py pc/build/tu-kiem/bam-phim pc/build/config-da-ky.json "D:\Máy tính\Monika thử\MonikaPC.exe"

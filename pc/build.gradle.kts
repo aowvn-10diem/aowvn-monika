@@ -98,8 +98,8 @@ tasks.test {
 }
 
 /** Phiên bản của gói PC, riêng với app Android. Phát hành bản mới thì tăng cả hai và thêm mục trong dong-goi/co-gi-moi.md; mã là số mà `pcApp` trong config so với. */
-val tenPhienBan = "0.2.0"
-val maPhienBan = 5
+val tenPhienBan = "0.2.1"
+val maPhienBan = 6
 
 /** Ảnh hiện ngay lúc bấm mở, vẽ bằng chính mã của màn chào. Gradle dựng cho cả bốn tỉ lệ màn hình. */
 val anhChao = tasks.register<JavaExec>("anhChao") {

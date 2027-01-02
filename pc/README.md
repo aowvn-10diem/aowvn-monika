@@ -15,6 +15,8 @@ Cửa sổ bo góc và màn chào ([V217](../docs/dac-ta/V217-monika-pc-khung-ch
 
 Chơi trong khung (V217): `pc/khung/khung.c` là tiến trình chạy lõi libretro, dựng bằng `dong-goi/dung-khung.py` (MinGW); giao thức ghi ở đầu tệp. `CoreSession.kt` nói chuyện với nó, `PlayControl.kt` lo phím, tay cầm và menu, `PlayScreen.kt` cùng `PlayMenu.kt` vẽ. Save ở `StateFile.kt`, phím ở `GameKeys.kt`, game Java ở `JavaStage.kt`. `RetroArch.kt` chọn mở trong khung hay bằng RetroArch. Kiểm thật: `dong-goi/kiem-khung-choi.py`.
 
+Tốc độ khung chơi: hình đi qua vùng nhớ chung ba ô (`SharedFrames.kt`, phần "Vùng nhớ chung" của `khung.c`); game chạy theo nhịp màn khi hai nhịp gần bằng nhau và tiếng đổi nhịp lấy mẫu theo; tay cầm đọc ở luồng riêng. Mỗi lần chơi ghi số đo vào cuối `nhat-ky/lan-choi-cuoi.txt` (`PlayStats.kt`): máy nào bị giật thì đọc ba dòng đó trước. So hai bản trên cùng một máy Windows: `dong-goi/do-toc-do.py` (lõi đo `khung/loi-do.c`, loa giả `khung/loa-gia.c`, không cần game). Kiểm riêng `khung.c`, chạy được cả trên Linux: `dong-goi/test-khung.py`.
+
 Trang chủ: `Feed.kt` (đọc feed aow.vn, bản lưu), `HomePage.kt` (nối dữ liệu), `HomeScreen.kt` (giao diện), `RemoteImage.kt` (ảnh). Các mục và thứ tự lấy từ `home` trong `config/monika-config.json`. Bấm bài thì mở trình duyệt.
 
 Thư viện: `LibraryScreen.kt` (tìm, lọc, xếp), `GamePage.kt` (trang một game), `GameScanner.kt` (quét nhiều thư mục), `PlayLog.kt` (lượt chơi), `SaveSlots.kt` (chỗ save).
