@@ -13,7 +13,7 @@ jobs:
           mkdir ra && cp thu/pc/thu-nano/*.py ra/
           mkdir -p m/pc/build/kem-theo/windows
           D=m/pc/dong-goi/dung-nano.py
-          python thu/pc/thu-nano/sua.py dongho && python $D | cut -c1-120 && cp m/pc/build/kem-theo/windows/nano/nano_j2me_libretro.dll ra/dongho.dll
+          cp thu/pc/thu-nano/dung-nano.moi $D; python $D | cut -c1-120 && cp m/pc/build/kem-theo/windows/nano/nano_j2me_libretro.dll ra/dongho.dll
           python thu/pc/thu-nano/sua.py deu && python $D | cut -c1-120 && cp m/pc/build/kem-theo/windows/nano/nano_j2me_libretro.dll ra/deu.dll
       - uses: actions/upload-artifact@v7
         with: {name: nano, path: ra, retention-days: 3}
@@ -43,5 +43,5 @@ jobs:
           sed 's/public class DoToc/public class VongNhanh/; s/try { Thread.sleep.*$//' D:/m/pc/dong-goi/thu-java/do/DoToc.java > D:/VongNhanh.java
           "$JAVA_HOME_21_X64/bin/javac" -nowarn -encoding UTF-8 -source 8 -target 8 -cp D:/v/goi/freej2me.jar -d D:/lop2 D:/VongNhanh.java
           sed 's/DoToc/VongNhanh/' D:/mf.txt > D:/mf2.txt; "$JAVA_HOME_21_X64/bin/jar" cfm D:/nhanh.jar D:/mf2.txt -C D:/lop2 .
-          N=D:/v/nano; for l in dongho deu dongho deu; do echo "== $l"; python $N/nhip.py D:/v/goi/monika-khung.exe $N/$l.dll D:/do.jar D:/nhanh.jar 60; done
-          python $N/tre.py D:/v/goi/monika-khung.exe D:/do.jar - dongho=$N/dongho.dll,60 deu=$N/deu.dll,60
+          N=D:/v/nano; for l in dongho deu; do echo "== $l"; python $N/nhip.py D:/v/goi/monika-khung.exe $N/$l.dll D:/do.jar D:/nhanh.jar 60; done
+          python $N/tre.py D:/v/goi/monika-khung.exe D:/do.jar - $(for i in 1 2 3; do echo "dongho=$N/dongho.dll,60 deu=$N/deu.dll,60"; done)
