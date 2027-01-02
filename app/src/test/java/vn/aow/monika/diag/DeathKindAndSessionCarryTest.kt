@@ -131,4 +131,13 @@ class DeathKindAndSessionCarryTest {
         assertEquals(null, Diagnostics.awaitExit<String>(pause = {}) { never++; null })
         assertEquals(9, never)
     }
+
+    /** Android chỉ nhớ 16 lần dừng gần nhất: phiên cũ bị đẩy khỏi sổ thì không được kết luận là văng. */
+    @Test fun sessionPushedOutOfTheExitHistoryIsNotACrash() {
+        val full = (1L..16L).map { 1_000 + it }
+        assertTrue(Diagnostics.exitForgotten(full, lastAlive = 900))
+        assertFalse(Diagnostics.exitForgotten(full, lastAlive = 1_005)) // sổ còn nhớ tới lúc đó mà không có: đáng ngờ, vẫn báo
+        assertFalse(Diagnostics.exitForgotten(full.drop(1), lastAlive = 900)) // sổ chưa đầy
+        assertFalse(Diagnostics.exitForgotten(full, lastAlive = 0))
+    }
 }

@@ -357,6 +357,8 @@ object Diagnostics {
 
         // Android ghi lý do dừng sau khi tiến trình đã chết: mở lại app ngay lúc đó mà không chờ thì tự thoát cũng bị báo là lỗi.
         val exit = if (Build.VERSION.SDK_INT < 30) null else awaitExit { exitInfo(c, s.pid) }
+        // Phiên cũ mà Android đã xóa mất lý do dừng (chỉ giữ 16 lần gần nhất): không có gì để kết luận là văng.
+        if (exit == null && Build.VERSION.SDK_INT >= 30 && exitForgotten(exitTimes(c), s.lastAlive)) return null
         val reason = exit?.let { describeReason(it) }.orEmpty()
         val kind = collectKind(exit?.reason) ?: return null // người dùng vuốt tắt / tự thoát: không báo
         if (isRoutineCleanup(kind, s.stage, exit)) {
@@ -471,6 +473,16 @@ object Diagnostics {
         return read()
     }
 
+    /** [times]: giờ của mọi lần dừng Android còn nhớ. Sổ đã đầy và lần cũ nhất cũng sau [lastAlive] thì lần cần tìm đã bị đẩy ra. */
+    internal fun exitForgotten(times: List<Long>, lastAlive: Long): Boolean =
+        times.size >= EXIT_HISTORY && lastAlive > 0 && times.min() > lastAlive
+
+    @androidx.annotation.RequiresApi(30)
+    private fun exitTimes(c: Context): List<Long> = runCatching {
+        c.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(c.packageName, 0, 0).map { it.timestamp }
+    }.getOrDefault(emptyList()) // diag: bỏ qua lỗi đọc sổ, coi như không biết và vẫn lập báo cáo
+
+    private const val EXIT_HISTORY = 16
     private const val EXIT_RETRIES = 8
     private const val EXIT_RETRY_MS = 250L
 
