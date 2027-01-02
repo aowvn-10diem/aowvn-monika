@@ -31,6 +31,9 @@ jobs:
       - uses: actions/cache@v4
         with: {path: ~/.android/debug.keystore, key: khoa-debug-ban-thu}
       - name: Dựng như bản phát hành (R8), ký khóa debug
+        env:
+          # Không đặt thì Android Gradle để khóa debug ở ~/.config/.android (máy CI có XDG_CONFIG_HOME), bộ đệm ở trên không thấy.
+          ANDROID_USER_HOME: /home/runner/.android
         run: |
           set -euo pipefail
           bash scripts/ci-tai-gradle.sh
@@ -39,7 +42,7 @@ jobs:
           cp app/build/outputs/apk/github/release/app-github-universal-release.apk "Monika-ban-thu-${GITHUB_SHA::8}.apk"
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -1)
           "$AAPT" dump badging Monika-ban-thu-*.apk > "$RUNNER_TEMP/nhan.txt"
-          keytool -list -keystore ~/.android/debug.keystore -storepass android 2>/dev/null | grep -i SHA-256 || true # cùng dấu này thì cài đè được
+          keytool -list -keystore ~/.android/debug.keystore -storepass android | grep -i SHA-256 # cùng dấu này thì cài đè được; không có tệp khóa thì dừng
           grep -q "^package: name='com.aow.monika.thu' " "$RUNNER_TEMP/nhan.txt" || { echo "::error::Tên gói không phải bản thử, cài vào sẽ đụng app thật"; exit 1; }
       - uses: actions/upload-artifact@v7
         with: {name: ban-thu, path: Monika-ban-thu-*.apk, retention-days: 3}

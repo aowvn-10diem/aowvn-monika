@@ -82,6 +82,6 @@ melonDS DS giữ hai bản chép đầy đủ của ROM trong RAM, thêm một b
 - `libretro-rom-mmap.patch`: giao đường dẫn ROM cho melonDS thay vì một bản chép.
 - `melonds-it-ram.patch`: ánh xạ ROM từ tệp (`MAP_PRIVATE`, trả lại cho hệ thống được khi thiếu RAM; không dùng với thẻ nhớ rời), bảng tra JIT lưu dạng "số 0 là trống" nên phần chưa dùng không tốn RAM, xóa JIT bằng cách trả trang thay vì ghi kín.
 
-Đo trên máy tính (x86-64, cùng hình và tiếng từng khung, ô lưu hai bản đọc được của nhau, save pin giống hệt): RAM khi chơi ROM 256 MB 647 MB còn 32 MB, đỉnh 926 MB còn 102 MB. Android: [CHƯA KIỂM], đo bằng `do-giai-lap.yml` với `loi_luot` = mã lượt chạy `build-cores.yml`.
+Đo trên máy tính (x86-64, cùng hình và tiếng từng khung, ô lưu hai bản đọc được của nhau, save pin giống hệt): RAM khi chơi ROM 256 MB 647 MB còn 32 MB, đỉnh 926 MB còn 102 MB. Máy ảo Android 14 (lượt đo 53284021004, bản 0.8.37 và bản này): ROM 256 MB 765 MB còn 152 MB, đỉnh 1193 MB còn 341 MB; ROM nhỏ 253 MB còn 150 MB. Điện thoại thật: [CHƯA KIỂM]. Đo lại bằng `do-giai-lap.yml` với `loi_luot` = mã lượt chạy `build-cores.yml`.
 
 Sửa bản vá thì ghi lại `sha256` trong `sources.lock.json`. Script áp bản vá thành commit trong cây nguồn tạm nên gói nguồn kèm theo (GPL) đúng là mã đã dựng. Bản dựng dùng `Release` (có LTO như upstream) thay vì `RelWithDebInfo`.
