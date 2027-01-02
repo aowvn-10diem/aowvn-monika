@@ -254,14 +254,16 @@ Sếp chốt ngày 02/01/2027: chạy song song hai trình. Mặc định là na
 
 | Lúc chơi game Java | Trước → sau |
 |---|---|
-| Từ lúc bấm Chơi tới hình đầu tiên, lần đầu (ms) | 500 → 42 |
-| Như trên, mở lại (ms) | 309 → 42 |
-| RAM cả hai tiến trình, cột Memory của Task Manager (MB) | 62 → 28 |
-| RAM đã xin, cả hai tiến trình (MB) | 134 → 117 |
-| CPU của Monika (% một nhân) | 20 → 9 |
-| Bấm phím tới hình (ms) | 41 → 47 |
+| Từ lúc bấm Chơi tới hình đầu tiên, lần đầu (ms) | 595 → 52 |
+| Như trên, mở lại (ms) | 378 → 33 |
+| RAM cả hai tiến trình, cột Memory của Task Manager (MB) | 60 → 30 |
+| RAM đã xin, cả hai tiến trình (MB) | 131 → 118 |
+| CPU của Monika (% một nhân) | 30 → 29 |
+| Bấm phím tới hình (ms) | 46 → 51 |
+| Hai hình cách nhau, chậm nhất trong 99% số hình (ms); đều thì là 33 | 38 → 34 |
+| Lần khựng lâu nhất (ms) | 383 tới 850 → 34 tới 49 |
 
-RAM đã xin giảm ít vì nano_j2me xin trước trọn 32 MB cho game dù chưa dùng. Bấm phím chậm hơn 6 ms vì lõi chạy theo nhịp 60 lượt mỗi giây, còn máy Java vẽ lúc nào cũng được. Trang chủ, Thư viện và game GBA không đổi.
+RAM đã xin giảm ít vì nano_j2me xin trước trọn 32 MB cho game dù chưa dùng. Bấm phím chậm hơn 5 ms vì lõi chạy theo nhịp 60 lượt mỗi giây, còn máy Java vẽ lúc nào cũng được. Trang chủ, Thư viện và game GBA không đổi.
 
 **Cách làm.**
 
@@ -275,7 +277,8 @@ RAM đã xin giảm ít vì nano_j2me xin trước trọn 32 MB cho game dù ch�
 | Save | `JavaSaves.kt` chuyển hai chiều, bên nào mới hơn thì theo bên đó. Save của trình kia không bị đụng; bản bị thay cất vào `save-cu`. Kho không đọc được thì game ở lại máy Java |
 | Chữ | Arial của Windows, phông mà máy Java vẫn dùng. Để mặc định thì nano_j2me lấy phông Trung: nặng thêm 38 MB và mất chữ Việt |
 | Màu | Vẽ 32 bit màu như máy Java; mặc định của lõi là 16 bit, chuyển màu bị thành vệt |
-| Độ trễ phím | Bản gốc luôn đưa ra hình của lượt trước. Sửa để chờ game vẽ xong ngay trong lượt (nhiều nhất 4 ms, game ngủ thì thôi): từ 35 còn 16 ms, tính tới lúc `monika-khung` có hình |
+| Đồng hồ | Trên Windows bản gốc đo giờ bằng `GetTickCount64`, chỉ nhích 15,6 ms một lần, nên bốn lần mỗi giây game bị lệch một lượt. Đổi sang `QueryPerformanceCounter`: số hình ra lệch 3 lượt từ 20 trong 212 còn 0 |
+| Độ trễ phím | Bản gốc hay đưa ra hình của lượt trước. Sửa để chờ game vẽ xong ngay trong lượt (nhiều nhất 4 ms, game ngủ thì thôi): từ 35 còn 13 tới 16 ms, tính tới lúc `monika-khung` có hình |
 | Bộ nhớ, nhịp hình | 32 MB cho game, tối đa 60 hình mỗi giây. Cỡ màn lấy từ `J2meScreenDetector` như trước |
 
 **Kiểm.** `test-khung.py` cho lõi giả phá rào, có và không có rào. `kiem-java.py` chơi game thử bằng cả hai trình, đổi qua lại và xem save có theo sang. `JavaSavesTest.kt` kiểm từng byte của hai kiểu save.
