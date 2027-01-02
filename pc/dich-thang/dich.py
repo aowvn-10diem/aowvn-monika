@@ -29,6 +29,7 @@ GRAAL_SHA256 = "72edc27ce2dd3c156332144a339c97995745cae291205ed2f9b5cc26aa9cb422
 
 TUY_CHON = [
     "-Os", "--gc=serial", "--no-fallback", "--enable-url-protocols=http,https", "--enable-native-access=ALL-UNNAMED", "-Djava.awt.headless=false",
+    "-march=compatibility",  # mặc định đòi AVX2: máy trước 2013 và nhiều máy Celeron, Pentium sẽ không mở được app
     "-R:MaxNewSize=4m",  # dọn thường xuyên hơn nhưng mỗi lần rất nhanh, RAM không phình theo lúc cuộn
     "-H:+UnlockExperimentalVMOptions", "-H:NativeLinkerOption=/SUBSYSTEM:WINDOWS", "-H:NativeLinkerOption=/ENTRY:mainCRTStartup",
 ]
