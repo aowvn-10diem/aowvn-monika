@@ -2,8 +2,8 @@
 """Game nặng tự viết để đo giả lập (do-giai-lap.py), không chứa mã hay dữ liệu của ai. Game thử ở choi-thu-rom.py quá nhẹ,
 chip hình gần như không làm gì nên không thấy được máy yếu bị chậm ở đâu.
 
-    nds-3d.nds   mỗi khung vẽ 8 hình 3D kín màn, chồng lên nhau, trong suốt: nặng phần vẽ 3D bằng CPU của melonDS DS
-    ps1-nang/    mỗi khung vẽ 60 hình chuyển màu kín màn, lật hai vùng hình như game thật
+    nds-3d.nds   mỗi khung vẽ 4 hình 3D kín màn, chồng lên nhau, trong suốt: nặng phần vẽ 3D bằng CPU của melonDS DS
+    ps1-nang/    mỗi khung vẽ 20 hình chuyển màu kín màn, lật hai vùng hình như game thật
 
 Dùng: do-giai-lap-rom.py <thư mục ra>
 """
@@ -18,7 +18,7 @@ ct = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ct)
 
 
-def nds_3d(so_hinh: int = 8) -> bytes:
+def nds_3d(so_hinh: int = 4) -> bytes:
     a = ct.Arm()
     a.ghi(0x04000304, 0x820F, 2)           # bật hai màn, phần tính và phần vẽ 3D
     a.ghi(0x04000000, 0x00010108)          # màn trên: lớp nền 0 là hình 3D
@@ -55,7 +55,7 @@ def nds_3d(so_hinh: int = 8) -> bytes:
     return ct.rom.nds(False, a.xong(), b.xong())
 
 
-def ps1_nang(so_hinh: int = 60) -> bytes:
+def ps1_nang(so_hinh: int = 20) -> bytes:
     m = ct.Mips()
     Z, T1, T2, S0, S1 = m.ZERO, m.T1, m.T2, m.S0, m.S1
     m.li(S0, 0x1F801810)
