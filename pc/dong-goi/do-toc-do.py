@@ -170,6 +170,8 @@ def do(app: Path, java: str, kieu: str, ra: Path, anh: Path | None) -> dict:
         print("    " + (cach.read_text(encoding="utf-8").strip() if cach.is_file() else "không rõ cách vẽ"), flush=True)
         nhat_ky = du_lieu / "nhat-ky" / "lan-choi-cuoi.txt"
         chu = nhat_ky.read_text(encoding="utf-8", errors="replace") if nhat_ky.is_file() else ""
+        if so.get("lỗi"):
+            print("    nhật ký: " + chu[:6000].replace("\n", "\n    "), flush=True)
         for dong in chu.splitlines():
             if "[khung]" in dong and ("lượt hình" in dong or "nhận" in dong or "tiếng:" in dong or "Hz" in dong or so.get("lỗi")):
                 print(f"    {dong}", flush=True)
