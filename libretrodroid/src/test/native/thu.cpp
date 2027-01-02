@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <dlfcn.h>
 #include <fstream>
 #include <functional>
 #include <map>
@@ -349,6 +350,24 @@ static void rom_rong_va_rom_mat() {
     DUNG(nem, "ROM không đọc được phải ném lỗi để app báo cho người chơi");
 }
 
+/** Nạp trước lõi ở luồng khác: dùng lại được ngay, và thoát game thì lõi vẫn bị gỡ hẳn như khi không nạp trước. */
+static void nap_truoc_loi_khong_giu_loi_lai() {
+    auto con = [] { void* h = dlopen(soPath.c_str(), RTLD_NOLOAD | RTLD_LAZY); if (h) dlclose(h); return h != nullptr; };
+    std::thread nen([] { Core::preload(soPath); Core::preload("/tmp/khong-co-loi-nay.so"); });
+    mo();
+    nen.join();
+    khung(5);
+    DUNG(loi().runs >= 5, "nạp trước xong game phải chạy như thường");
+    may().destroy();
+    DUNG(!con(), "nạp trước tới muộn không được giữ lõi lại");
+    Core::preload(soPath);
+    DUNG(con(), "nạp trước phải đưa lõi vào bộ nhớ");
+    mo();
+    khung(2);
+    may().destroy();
+    DUNG(!con(), "thoát game mà lõi còn nằm trong bộ nhớ");
+}
+
 int main(int argc, char** argv) {
     std::map<std::string, std::function<void()>> ca {
 #define CA(t) { #t, t }
@@ -359,6 +378,7 @@ int main(int argc, char** argv) {
         CA(khung_khung_thi_duoi_kip),
         CA(man_len_hinh_cham_ma_loi_nhe_thi_giu_toc_do),
         CA(may_qua_cham_thi_khong_chay_gap_doi), CA(nap_rom_khong_nhan_doi_ram), CA(nap_rom_loi_giu_ban_sao_khong_ton_ram), CA(rom_rong_va_rom_mat),
+        CA(nap_truoc_loi_khong_giu_loi_lai),
     };
     if (argc < 3) { for (auto& [ten, _] : ca) puts(ten.c_str()); return 0; }
     soPath = argv[1];

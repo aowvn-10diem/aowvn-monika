@@ -67,6 +67,8 @@ class RetroActivity : ComponentActivity() {
     private lateinit var startup: StartupState
     private var loading: View? = null
     private var failureHandled = false
+    /** Game đã vẽ hình đầu (ghi từ luồng vẽ): màn chờ dựng sau lúc này chỉ che mất hình. */
+    @Volatile private var pictureShown = false
     /** Mốc đo: lúc màn chơi được dựng và thời gian phần đồng bộ của `onCreate`. */
     private var createdAt = 0L
     private var activityMs = 0L
@@ -140,7 +142,7 @@ class RetroActivity : ComponentActivity() {
         lifecycleScope.launch {
             // Game lên hình nhanh thì người chơi không thấy màn chờ; chỉ dựng nó khi phải chờ thật.
             delay(LOADING_DELAY_MS)
-            showLoading(run)
+            if (!pictureShown) showLoading(run)
             if (startup.progress.awaitSoftTimeout() && !loadingGone) {
                 startup.slow = true
                 Diagnostics.crumb(this@RetroActivity, "libretro-startup", "soft-timeout\n" + startup.progress.describe())
@@ -250,6 +252,8 @@ class RetroActivity : ComponentActivity() {
         CoreSystemFiles.crumb(run.coreId, filesDir, AppGraph.cores.systemDir(), saveDir, CoreOptions.locked(run.coreId)[CitraSaveDir.SAVE_PATH_OPTION])
             ?.let { Diagnostics.crumb(this, "core-sysdata", it) }
         updateStartup("game-prepare", "Đang chuẩn bị ROM: ${megabytes(run.game.length())}")
+        // Nạp file lõi ngay ở luồng này trong lúc khung game còn đang dựng; luồng vẽ dùng lại phần đã nạp.
+        lifecycleScope.launch(Dispatchers.IO) { com.swordfish.libretrodroid.LibretroDroid.preloadCore(core.absolutePath) }
         return Prepared.Ready(viewData(run, core))
     }
 
@@ -264,6 +268,7 @@ class RetroActivity : ComponentActivity() {
                     "core-load-game" -> "Lõi đang khởi tạo game (retro_load_game) · ROM ${megabytes(run.game.length())}"
                     "core-after-load" -> "Đang chuẩn bị âm thanh và thành tựu…"
                     "core-video" -> "Đang khởi tạo hình ảnh…"
+                    "picture" -> { pictureShown = true; "Game đã lên hình" }
                     else -> "Đang chờ khung hình đầu tiên…"
                 }
                 updateStartup(stage, message)
@@ -435,6 +440,7 @@ class RetroActivity : ComponentActivity() {
             } }
         }
         loading = view
+        android.util.Log.i(LOG_TAG, "loading-shown") // hình game bị che tới khi có dòng loading-dismissed
         root.addView(view, uiView?.let(root::indexOfChild) ?: -1, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
@@ -447,6 +453,9 @@ class RetroActivity : ComponentActivity() {
         // Từng chặng mở game, tính bằng ms; scripts/do-mo-game.py đọc dòng này.
         val processMs = if (GameWarmService.ran) 0 else createdAt - android.os.Process.getStartElapsedRealtime()
         android.util.Log.i(LOG_TAG, "startup process=${processMs}ms activity=${activityMs}ms " + startup.progress.describe().replace('\n', ' '))
+        // Phím ảo chỉ dựng sau hình đầu: hai nhịp vẽ nữa là phím đã lên màn và bấm được.
+        val choreographer = android.view.Choreographer.getInstance()
+        choreographer.postFrameCallback { choreographer.postFrameCallback { android.util.Log.i(LOG_TAG, "pad-ready") } }
         loading?.let(root::removeView)
         loading = null
     }
@@ -1129,7 +1138,7 @@ class RetroActivity : ComponentActivity() {
     companion object {
         private const val LOG_TAG = "MonikaGame"
         /** Mở nhanh hơn mức này thì không dựng màn chờ. */
-        private const val LOADING_DELAY_MS = 400L
+        private const val LOADING_DELAY_MS = 600L
         /** Tệp game nhỏ hơn mức này thì đọc trước trong lúc dựng giao diện. */
         private const val START_READAHEAD = 32L * 1024 * 1024
         /** Nhãn crumb mốc `t0` (`onActivityPrePaused`) của phép đo pause (#350/#318). */

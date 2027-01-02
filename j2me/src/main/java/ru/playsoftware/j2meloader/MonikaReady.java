@@ -22,6 +22,7 @@ public final class MonikaReady {
 	/** Đường dẫn file game, gửi kèm Intent mở màn chuẩn bị. */
 	public static final String EXTRA_SOURCE = "monika_source";
 	private static final String PREFS = "monika_j2me_ready";
+	private static final String LAST_PLAYED = "last_played";
 
 	private MonikaReady() {
 	}
@@ -29,7 +30,12 @@ public final class MonikaReady {
 	/** Gọi khi màn chuẩn bị sắp chạy [installed] (thư mục game đã chuyển đổi) cho file [source]. */
 	public static void remember(Context context, @Nullable String source, String title, String installed) {
 		if (source == null) return;
-		prefs(context).edit().putString(source, stamp(new File(source)) + "\n" + installed + "\n" + title).apply();
+		prefs(context).edit().putString(source, stamp(new File(source)) + "\n" + installed + "\n" + title).putLong(LAST_PLAYED, System.currentTimeMillis()).apply();
+	}
+
+	/** Lần gần nhất mở một game Java (giờ máy, ms); 0 khi chưa mở game nào. */
+	public static long lastPlayed(Context context) {
+		return prefs(context).getLong(LAST_PLAYED, 0);
 	}
 
 	/** Intent vào thẳng màn chơi; null khi file game mới, đã đổi, hoặc bản chuyển đổi không còn đủ. */
@@ -45,6 +51,7 @@ public final class MonikaReady {
 				&& (new File(installed, Config.MIDLET_DEX_ARCH).isFile() || new File(installed, Config.MIDLET_DEX_FILE).isFile())
 				&& new File(converted.getParentFile(), Config.MIDLET_CONFIGS_DIR + installed.getName() + Config.MIDLET_CONFIG_FILE).isFile();
 		if (!playable) return null;
+		prefs(context).edit().putLong(LAST_PLAYED, System.currentTimeMillis()).apply();
 		return new Intent(Intent.ACTION_DEFAULT, Uri.parse(parts[1]), context, MicroActivity.class)
 				.putExtra(Constants.KEY_MIDLET_NAME, parts[2]);
 	}

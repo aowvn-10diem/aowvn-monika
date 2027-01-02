@@ -94,6 +94,9 @@ public class LibretroDroid {
         String language
     );
 
+    /** Aow Monika: đưa file lõi vào bộ nhớ trước, gọi ở luồng nền. {@link #create} dùng lại phần đã nạp. */
+    public static native void preloadCore(String coreFilePath);
+
     public interface StartupListener { void onStage(String stage); }
     public static native void loadGameFromPath(String gameFilePath);
     public static native void loadGameFromPathWithProgress(String gameFilePath, StartupListener listener);

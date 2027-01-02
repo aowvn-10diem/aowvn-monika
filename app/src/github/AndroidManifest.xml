@@ -258,6 +258,10 @@
             android:name=".runner.GameWarmService"
             android:process=":game"
             android:exported="false" />
+        <service
+            android:name=".runner.JavaWarmService"
+            android:process=":midlet"
+            android:exported="false" />
 
         <service
             android:name=".download.BrowserDownloadService"

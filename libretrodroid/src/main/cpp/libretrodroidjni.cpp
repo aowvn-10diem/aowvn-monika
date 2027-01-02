@@ -446,6 +446,14 @@ JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_loadGameFr
     if (cls) env->DeleteLocalRef(cls);
 }
 
+JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_preloadCore(
+    JNIEnv* env,
+    jclass obj,
+    jstring coreFilePath
+) {
+    Core::preload(JniString(env, coreFilePath).stdString());
+}
+
 JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_loadGameFromPath(
     JNIEnv* env,
     jclass obj,

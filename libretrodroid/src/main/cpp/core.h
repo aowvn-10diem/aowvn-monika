@@ -53,6 +53,9 @@ public:
     Core(const std::string& soCorePath);
     ~Core();
 
+    /** Aow Monika: nạp trước file lõi ở luồng nền; lỗi thì bỏ qua, open() sẽ nạp lại và báo lỗi. */
+    static void preload(const std::string& soCorePath);
+
 private:
     void open(const std::string& soCorePath);
     void close();

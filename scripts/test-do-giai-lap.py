@@ -59,6 +59,25 @@ class DocSo(unittest.TestCase):
         self.assertEqual({"process": 210, "activity": 85, "core-check": 3, "core-load-game": 120, "done": 0, "total": 900}, mo_game.doc_chang("khác\n" + d))
         self.assertEqual({}, mo_game.doc_chang(""))
 
+    def test_hinh_dau_khong_tinh_luong_giao_dien(self):
+        d = ("10.000 1 2 I ActivityTaskManager: START u0 {cmp=x/RetroActivity}\n"
+             "{cho}11.200 1 2 I MonikaGame: startup process=0ms activity=30ms core-init=50ms picture=400ms done=0ms (hiện tại) total=1100ms\n"
+             "11.300 1 2 I MonikaGame: pad-ready")
+        self.assertEqual((800, 1300), tuple(mo_game.moc_libretro(d.replace("{cho}", ""), 1200, 10.0)[k] for k in ("mo", "phim")))
+        # Màn chờ đã hiện thì nó che hình game tới lúc được gỡ.
+        cho = "10.700 1 2 I MonikaGame: loading-shown\n"
+        self.assertEqual(1200, mo_game.moc_libretro(d.replace("{cho}", cho), 1200, 10.0)["mo"])
+        # Bản cũ không có mốc hình đầu và mốc phím.
+        self.assertEqual({"mo": 1200, "total": 900}, mo_game.moc_libretro("1.0 1 2 I MonikaGame: startup total=900ms", 1200, 10.0))
+
+    def test_do_thuan_khac_mau_giao_dien(self):
+        class Anh:
+            def __init__(self, p): self.p = p
+            def resize(self, *_): return self
+            def getdata(self): return [self.p] * 10
+        self.assertEqual(1, mo_game.do_thuan(Anh((255, 0, 0))))
+        self.assertEqual(0, mo_game.do_thuan(Anh((232, 64, 88))))
+
     def test_game_java_da_san(self):
         xml = '<map>\n    <string name="/data/do/java.jar">17:40&#10;/data/j2me/converted/Thu_1&#10;Thu</string>\n</map>'
         self.assertEqual("/data/j2me/converted/Thu_1", mo_game.java_da_san(xml, "/data/do/java.jar"))

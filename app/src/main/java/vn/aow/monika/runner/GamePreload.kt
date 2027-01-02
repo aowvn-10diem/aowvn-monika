@@ -35,6 +35,9 @@ object GamePreload {
 
     /** Chờ app dựng xong màn đầu, hoặc tiến trình của game vừa thoát tắt hẳn, rồi mới dựng sẵn tiến trình mới. */
     private const val IDLE_MS = 1_500L
+    /** Máy "3 GB" báo khoảng 2,7 tới 2,9 GiB. */
+    private const val WARM_MIN_RAM = 2_600L * 1024 * 1024
+    private const val JAVA_RECENT_MS = 7 * 24 * 3600_000L
 
     /**
      * Thoát game là tiến trình ":game" bị tắt để nhả sạch RAM của lõi, nên lần mở sau phải dựng lại từ đầu (chậm nhất trong các chặng).
@@ -44,7 +47,9 @@ object GamePreload {
         val handler = Handler(Looper.getMainLooper())
         val start = Runnable {
             // diag: bỏ qua lỗi dựng sẵn — app vừa ra nền thì Android không cho; bấm Chơi vẫn vào được như thường
-            if (AppGraph.prefs.preloadGame && !running(app)) runCatching { app.startService(Intent(app, GameWarmService::class.java)) }
+            if (AppGraph.prefs.preloadGame && !running(app, ":game")) runCatching { app.startService(Intent(app, GameWarmService::class.java)) }
+            // diag: bỏ qua lỗi dựng sẵn cho game Java, lý do như trên
+            if (AppGraph.prefs.preloadGame && playsJava(app) && !running(app, ":midlet")) runCatching { app.startService(Intent(app, JavaWarmService::class.java)) }
         }
         app.registerActivityLifecycleCallbacks(object : ActivityEvents {
             override fun onActivityResumed(activity: Activity) {
@@ -56,8 +61,22 @@ object GamePreload {
         })
     }
 
-    private fun running(app: Context): Boolean =
-        app.getSystemService(ActivityManager::class.java).runningAppProcesses.orEmpty().any { it.processName.endsWith(":game") }
+    private fun running(app: Context, process: String): Boolean =
+        app.getSystemService(ActivityManager::class.java).runningAppProcesses.orEmpty().any { it.processName.endsWith(process) }
+
+    /** Game Java chạy ở tiến trình riêng; chỉ dựng sẵn cho người vừa chơi game Java trong tuần, trên máy còn RAM. */
+    private fun playsJava(app: Context): Boolean =
+        System.currentTimeMillis() - ru.playsoftware.j2meloader.MonikaReady.lastPlayed(app) < JAVA_RECENT_MS && hasRoom(app)
+
+    /** Máy còn đủ RAM để giữ sẵn phần làm nóng. Máy ít RAM thì để dành cho game. */
+    internal fun hasRoom(context: Context): Boolean {
+        val manager = context.getSystemService(ActivityManager::class.java)
+        val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+        return hasRoom(memory.totalMem, memory.lowMemory, manager.isLowRamDevice)
+    }
+
+    internal fun hasRoom(totalMem: Long, lowMemory: Boolean, lowRamDevice: Boolean): Boolean =
+        !lowRamDevice && !lowMemory && totalMem >= WARM_MIN_RAM
 
     /**
      * Gọi khi tiến trình ":game" vừa có. Làm sẵn ở luồng nền việc mọi game đều cần: đọc cấu hình, nạp thư viện giả lập.
@@ -75,10 +94,21 @@ object GamePreload {
         }, "monika-prime").start()
         app.registerActivityLifecycleCallbacks(object : ActivityEvents {
             override fun onActivityCreated(activity: Activity, state: Bundle?) {
+                gameOpened = true
+                overlayWarmup?.close()
                 AppGraph.prefs.reread()
                 AppGraph.config.rereadIfChanged()
             }
         })
+    }
+
+    /** Trong tiến trình ":game": đã có màn chơi mở ra. */
+    var gameOpened = false
+        private set
+    private var overlayWarmup: OverlayWarmup? = null
+
+    internal fun warmOverlay(context: Context, done: () -> Unit) {
+        overlayWarmup = OverlayWarmup(context.applicationContext) { overlayWarmup = null; done() }.also { it.start() }
     }
 
     /** Chỉ cần ghi đè đúng sự kiện mình dùng. */
@@ -128,14 +158,16 @@ object GamePreload {
     }
 }
 
-/** Chạy trong tiến trình ":game": chỉ để tiến trình được dựng sẵn rồi tự tắt service (tiến trình vẫn còn trong bộ nhớ đệm). */
+/** Chạy trong tiến trình ":game": dựng sẵn tiến trình, vẽ thử lớp phím ảo rồi tự tắt (tiến trình vẫn còn trong bộ nhớ đệm). */
 class GameWarmService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // `MonikaApp` đã gọi [GamePreload.primeGameProcess] khi dựng tiến trình này; dịch vụ xong việc ngay.
+        // `MonikaApp` đã gọi [GamePreload.primeGameProcess] khi dựng tiến trình này.
+        // Máy ít RAM hoặc đang có màn chơi thì không vẽ thử. Dịch vụ còn chạy tới khi vẽ xong để Android không đóng băng tiến trình giữa chừng.
+        if (ran || GamePreload.gameOpened || !GamePreload.hasRoom(this)) stopSelf(startId)
+        else GamePreload.warmOverlay(this) { stopSelf() }
         ran = true
-        stopSelf(startId)
         return START_NOT_STICKY
     }
 
@@ -143,5 +175,27 @@ class GameWarmService : Service() {
         /** Tiến trình này được dựng sẵn từ trước, không phải dựng vội lúc bấm Chơi (chỉ để đọc số đo). */
         @Volatile var ran = false
             private set
+    }
+}
+
+/** Chạy trong tiến trình ":midlet": nạp sẵn các lớp của màn chơi game Java rồi tự tắt. */
+class JavaWarmService : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Thread({
+            // diag: bỏ qua lỗi làm nóng — màn chơi Java tự nạp lại và báo lỗi thật nếu có
+            CLASSES.forEach { runCatching { Class.forName(it) } }
+            stopSelf(startId)
+        }, "monika-prime").start()
+        return START_NOT_STICKY
+    }
+
+    private companion object {
+        val CLASSES = listOf(
+            "javax.microedition.shell.MicroActivity", "javax.microedition.shell.MicroLoader", "javax.microedition.shell.AppClassLoader",
+            "javax.microedition.lcdui.Canvas", "javax.microedition.lcdui.Graphics", "javax.microedition.lcdui.Image",
+            "javax.microedition.lcdui.Font", "javax.microedition.lcdui.keyboard.VirtualKeyboard", "javax.microedition.rms.RecordStore",
+        )
     }
 }

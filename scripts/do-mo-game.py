@@ -4,8 +4,9 @@
     do-mo-game.py --goc goc.apk --moi moi.apk --rom <thư mục từ choi-thu-rom.py> --out <thư mục> --he tat-ca --vong 2
 
 Tính từ lúc hệ thống nhận lệnh mở màn chơi (như bấm Chơi) tới hình đầu tiên CỦA GAME, không phải màn chờ:
-- hệ chạy lõi libretro: dòng log "loading-dismissed" (khung hình đầu đã vẽ);
-- Java, Flash, game web: ảnh màn hình đầu tiên có màu nền của game thử, sai số khoảng một lần chụp (0,1 tới 0,2 giây).
+- hệ chạy lõi libretro: lúc luồng vẽ xong khung hình đầu (chặng "picture" trong dòng "startup"); nếu màn chờ đã hiện thì tính tới
+  lúc màn chờ được gỡ ("loading-dismissed"), vì trước đó người chơi chưa thấy game. Cột phím: lúc phím ảo đã lên màn ("pad-ready");
+- Java, Flash, game web: ảnh màn hình đầu tiên có màu đỏ thuần của game thử, sai số khoảng một lần chụp (0,1 tới 0,2 giây).
 Hai kiểu: "đầu" = app đang mở ở Thư viện nhưng chưa chơi game nào; "lại" = vừa thoát game đó rồi mở lại.
 Lõi và trình chạy đã tải sẵn từ vòng làm nóng; không tính thời gian tải từ mạng.
 """
@@ -37,6 +38,21 @@ def doc_chang(text: str) -> dict[str, float]:
     return ra
 
 
+def moc_libretro(text: str, mo: float, bat: float) -> dict[str, float]:
+    """Từ lúc mở màn chơi: {"mo": ms thấy hình game, "phim": ms bấm được phím}. Bản cũ chưa có mốc "picture" thì giữ giờ gỡ màn chờ."""
+    chang = doc_chang(text)
+    if "loading-shown" not in text:
+        mo -= chang.get("picture", 0)
+    phim = do.lay_gio(text, "MonikaGame", "pad-ready", bat)
+    return {"mo": mo} | ({"phim": round((phim - bat) * 1000)} if phim else {}) | chang
+
+
+def do_thuan(anh) -> float:
+    """Phần màn hình đỏ thuần như nền game thử. Giao diện app cũng có màu đỏ hồng nên không dùng được cách nhận màu rộng của bài chơi thử."""
+    diem = list(anh.resize((90, 200), 0).getdata())
+    return sum(r > 190 and g < 50 and b < 50 for r, g, b in diem) / len(diem)
+
+
 def java_da_san(xml: str, game: str) -> str | None:
     """Thư mục game Java đã chuyển đổi mà app nhớ cho file [game] (MonikaReady.java); None khi bản này chưa có phần đó."""
     m = re.search(r'name="' + re.escape(game) + r'">[^&<\n]*(?:&#10;|\n)([^&<\n]+)', xml)
@@ -45,9 +61,9 @@ def java_da_san(xml: str, game: str) -> str | None:
 
 class Quay(threading.Thread):
     """Chụp màn liên tục; giữ giờ máy ảo và tỉ lệ màu của từng ảnh."""
-    def __init__(self, muon: str):
+    def __init__(self):
         super().__init__(daemon=True)
-        self.muon, self.thay, self.dung, self.so = muon, 0.0, False, 0
+        self.thay, self.dung, self.so = 0.0, False, 0
         self.tt = subprocess.Popen(["adb", "exec-out", "while true; do date +%s.%N; screencap; done"], stdout=subprocess.PIPE)
 
     def _doc(self, n: int) -> bytes:
@@ -68,8 +84,7 @@ class Quay(threading.Thread):
                 rong, cao = (int.from_bytes(dau[i:i + 4], "little") for i in (0, 4))
                 anh = Image.frombytes("RGBA", (rong, cao), self._doc(rong * cao * 4)).convert("RGB")
                 self.so += 1
-                mau = may.mau(anh)
-                if mau.get(self.muon, 0) >= 0.12 and max(mau, key=mau.get) == self.muon:
+                if do_thuan(anh) >= 0.12:
                     self.thay = gio
                     return
         except (EOFError, ValueError):
@@ -85,9 +100,10 @@ def mo(he, game: str) -> dict[str, float]:
     tu = float(sh("date +%s.%N").strip()[:17]) - 1
     if he.kieu == "libretro":
         ms = do.mo(he, game, 120)
-        time.sleep(0.5)
-        return {"mo": ms} | doc_chang(do.doc_log())
-    q = Quay("đỏ")
+        time.sleep(1)
+        text = do.doc_log()
+        return moc_libretro(text, ms, do.lay_gio(text, "START u0", "RetroActivity", tu))
+    q = Quay()
     q.start()
     time.sleep(0.6)
     if he.kieu == "web":
@@ -104,6 +120,8 @@ def mo(he, game: str) -> dict[str, float]:
     if s := may.sap(text):
         raise may.Hong("sập: " + s)
     bat = do.lay_gio(text, "START u0", PKG, tu)
+    if q.so == 1 or q.thay and q.thay < bat:
+        raise may.Hong("màn hình đã đỏ từ trước khi mở game, số đo không dùng được")
     if not q.thay or not bat:
         raise may.Hong(f"60 giây chưa thấy hình game ({q.so} ảnh)")
     return {"mo": round((q.thay - bat) * 1000)} | doc_chang(text)
@@ -135,6 +153,32 @@ def main() -> int:
         viec.append((ma, he, he.dat_game("do")))
     mau: dict = {}
     loi: list[str] = []
+    # Dreamcast đo riêng ở cuối: có lần nó làm sập cả máy ảo Android 14, mất luôn số đo của các hệ còn lại.
+    nhe, nang = [v for v in viec if v[0] != "dc"], [v for v in viec if v[0] == "dc"]
+    try:
+        for dot in (nhe, nang):
+            do_dot(a, dot, mau, loi)
+    except subprocess.TimeoutExpired as e:
+        loi.append(f"máy ảo không trả lời nữa: {' '.join(map(str, e.cmd))[:80]}")
+    (a.out / "so-do-mo.json").write_text(json.dumps({"api": api, "mau": mau, "loi": loi}, ensure_ascii=False, indent=1), encoding="utf-8")
+    note = may.ui.note
+    note(f"### Thời gian mở game tới hình đầu, Android API {api} (ms, máy ảo)\n")
+    note("| Hệ | Lần đầu: trước | sau | Mở lại: trước | sau | Mở lại, tới lúc bấm được phím | Chặng lâu nhất (bản sau, mở lại) |\n|---|---|---|---|---|---|---|")
+    for ma, b in mau.items():
+        v = {k: do.trung_vi(x) for k, x in b.items()}
+        o = [f"{v[k]['mo']:g}" if k in v else "–" for k in ("goc đầu", "moi đầu", "goc lại", "moi lại")]
+        sau = v.get("moi lại", {})
+        chang = sorted(((x, k) for k, x in sau.items() if k not in ("mo", "total", "phim")), reverse=True)[:4]
+        note(f"| {ma} | " + " | ".join(o) + f" | {sau.get('phim', '–')} | " + ", ".join(f"{k} {x:g}" for x, k in chang) + " |")
+    for d in loi:
+        note(f"- LỖI {d}")
+    return 1 if any(d.startswith("moi") for d in loi) else 0
+
+
+def do_dot(a, viec: list, mau: dict, loi: list[str]) -> None:
+    """Một vòng làm nóng (tải lõi, không tính) rồi [a.vong] vòng đo; hai bản thay phiên đi trước."""
+    if not viec:
+        return
     for vong in range(-1, a.vong):
         for nhan in ("goc", "moi") if vong % 2 == 0 else ("moi", "goc"):
             adb("install", "-r", "-g", getattr(a, nhan), check=True, timeout=300)
@@ -147,7 +191,7 @@ def main() -> int:
                     dau = mo(he, game)
                     time.sleep(2)
                     sh(f"am start -W -f 0x04000000 -n {app.MAN} --ez open_library true")  # về Thư viện: màn chơi phía trên bị đóng
-                    time.sleep(3)
+                    time.sleep(5)
                     lai = mo(he, game)
                     print(f"MO {nhan} vòng {vong} {ma} đầu={json.dumps(dau)} lại={json.dumps(lai)}", flush=True)
                     if vong >= 0:
@@ -158,18 +202,6 @@ def main() -> int:
                     if vong >= 0:
                         loi.append(f"{nhan} · {ma}: {e}")
             sh(f"am force-stop {PKG}")
-    (a.out / "so-do-mo.json").write_text(json.dumps({"api": api, "mau": mau, "loi": loi}, ensure_ascii=False, indent=1), encoding="utf-8")
-    note = may.ui.note
-    note(f"### Thời gian mở game tới hình đầu, Android API {api} (ms, máy ảo)\n")
-    note("| Hệ | Lần đầu: trước | sau | Mở lại: trước | sau | Chặng lâu nhất (bản sau, lần đầu) |\n|---|---|---|---|---|---|")
-    for ma, b in mau.items():
-        v = {k: do.trung_vi(x) for k, x in b.items()}
-        o = [f"{v[k]['mo']:g}" if k in v else "–" for k in ("goc đầu", "moi đầu", "goc lại", "moi lại")]
-        chang = sorted(((x, k) for k, x in v.get("moi đầu", {}).items() if k not in ("mo", "total")), reverse=True)[:4]
-        note(f"| {ma} | " + " | ".join(o) + " | " + ", ".join(f"{k} {x:g}" for x, k in chang) + " |")
-    for d in loi:
-        note(f"- LỖI {d}")
-    return 1 if any(d.startswith("moi") for d in loi) else 0
 
 
 if __name__ == "__main__":
