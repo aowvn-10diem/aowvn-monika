@@ -421,9 +421,7 @@ def _iso(tep: dict[str, bytes]) -> bytes:
     return bytes(16 * 2048) + dau + rom.place(2048, (0, b"\xFFCD001\x01")) + duong.ljust(2048, b"\0") + bytes(2048) + ra + khoi
 
 
-def psp() -> bytes:
-    goc = 0x08804000
-    m = Mips()
+def _ma_psp(m: Mips) -> None:
     Z, T0, T1, S0, S1, S2, S3, S4 = m.ZERO, m.T0, m.T1, m.S0, m.S1, m.S2, m.S3, m.S4
     A0, A1, A2, A3, V0 = 4, 5, 6, 7, 2
     m.li(A0, 0), m.li(A1, 480), m.li(A2, 272)
@@ -489,6 +487,13 @@ def psp() -> bytes:
         m.chuoi(ten, chu)
     m.o("phim")
     m(0, 0, 0, 0)
+
+
+def dia_psp(viet, ten_game: str = "Monika thu") -> bytes:
+    """Đĩa PSP có một chương trình; [viet] ghi mã của chương trình đó vào bộ hợp dịch."""
+    goc = 0x08804000
+    m = Mips()
+    viet(m)
     for thu_vien, ham in HAM.items():
         m.chuoi("ten-" + thu_vien, thu_vien.encode())
         m.o("nid-" + thu_vien)
@@ -506,8 +511,12 @@ def psp() -> bytes:
     elf = struct.pack("<16s2H5I6H", b"\x7FELF\1\1\1", 2, 8, 1, goc, 52, 0, 0x10A23001, 52, 32, 1, 40, 0, 0)
     elf += struct.pack("<8I", 1, 0x1000, goc, 0x1000 + o_module, len(than), len(than), 7, 16)
     elf = elf.ljust(0x1000, b"\0") + than
-    sfo = _sfo(BOOTABLE=1, CATEGORY="UG", DISC_ID="MONI00001", DISC_VERSION="1.00", PSP_SYSTEM_VER="6.60", TITLE="Monika thu")
+    sfo = _sfo(BOOTABLE=1, CATEGORY="UG", DISC_ID="MONI00001", DISC_VERSION="1.00", PSP_SYSTEM_VER="6.60", TITLE=ten_game)
     return _iso({"UMD_DATA.BIN": b"MONI-00001|0000000000000001|0001|G".ljust(48), "PSP_GAME/PARAM.SFO": sfo, "PSP_GAME/SYSDIR/EBOOT.BIN": elf})
+
+
+def psp() -> bytes:
+    return dia_psp(_ma_psp)
 
 
 # ---- Máy bốn nút đời cũ mà bản Windows không có: chỉ tô một màu đỏ ----

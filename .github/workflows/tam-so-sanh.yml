@@ -4,25 +4,38 @@ on:
     branches: [claude/project-thread-egpvtn]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: tam-so-sanh-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  liet-ke:
-    runs-on: ubuntu-latest
-    steps:
-      - env: {GH_TOKEN: "${{ github.token }}"}
-        run: |
-          for r in mgba-emu/mgba melonDS-emu/melonDS hrydgard/ppsspp Swordfish90/Lemuroid rafaelvcaetano/melonDS-android nikita36078/J2ME-Loader SourMesen/Mesen2 snes9xgit/snes9x skylersaleh/SkyEmu TASEmulators/BizHawk ares-emulator/ares GameTechDev/PresentMon; do
-            echo "== $r $(gh api repos/$r --jq '.license.spdx_id')"
-            gh api "repos/$r/releases?per_page=3" --jq '.[]|"\(.tag_name) pre=\(.prerelease) \(.published_at)", (.assets[]|"   \(.name) \(.size) \(.digest)")' || true
-          done
-          for u in https://buildbot.libretro.com/stable/1.22.2/android/ https://buildbot.libretro.com/stable/ https://www.ppsspp.org/download/; do echo "== $u"; curl -sSL -m 30 "$u" | grep -oE 'href="[^"]*"' | head -60; done
-  cua-so:
+  pc:
     runs-on: windows-latest
+    timeout-minutes: 60
+    env: {PYTHONUTF8: '1', GH_TOKEN: "${{ github.token }}"}
     steps:
-      - shell: pwsh
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/cache@v4
+        with: {path: goi, key: "so-sanh-pc-${{ hashFiles('scripts/so-sanh-pc.py') }}", restore-keys: so-sanh-pc-}
+      - shell: bash
         run: |
-          Get-CimInstance Win32_VideoController | Format-List Name,DriverVersion,CurrentHorizontalResolution,CurrentVerticalResolution,CurrentRefreshRate
-          Get-CimInstance Win32_Processor | Format-List Name,NumberOfCores,NumberOfLogicalProcessors
-          python --version; gcc --version | Select -First 1; whoami /groups | Select-String High
+          python -m pip install --quiet psutil==7.1.3 pillow==11.3.0
+          gh api repos/${{ github.repository }}/releases --jq '.[]|select(.tag_name=="pc-v0.3.0")|.assets[]|select(.name|endswith(".zip"))|.url' || true
+          gh run download 53313775265 -R ${{ github.repository }} -n MonikaPC-chay-thu -D monika
+          ls monika
+          python scripts/so-sanh-rom.py rom
+          python scripts/so-sanh-pc.py --goi goi --chi-tai
+      - shell: bash
+        run: |
+          app=$(dirname "$(find monika -name MonikaPC.exe | head -1)")
+          python scripts/so-sanh-pc.py --monika "$app" --goi goi --rom rom --ra ra --vong 1 --he gba,nds
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: so-sanh-pc
+          path: |
+            ra/*.png
+            ra/*.json
+            ra/*.md
+          retention-days: 7
