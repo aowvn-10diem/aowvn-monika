@@ -415,6 +415,43 @@ static void man_120hz_khong_giu_hinh_lai() {
     DUNG(loi().runs > 112 && loi().runs < 128, "game phải giữ 60 khung/giây, 2 giây chạy %d khung", loi().runs);
 }
 
+/** Bấm rồi nhả nhanh hơn một khung hình, lúc luồng vẽ đang chờ nhịp: game vẫn phải thấy phím đúng một khung. */
+static void cham_nhanh_hon_mot_khung_khong_mat() {
+    mo();
+    may().step();
+    may().onKeyEvent(0, AKEY_EVENT_ACTION_DOWN, AKEYCODE_BUTTON_A);
+    may().onKeyEvent(0, AKEY_EVENT_ACTION_UP, AKEYCODE_BUTTON_A);
+    may().onTouchEvent(0, 0);
+    may().onTouchEvent(10, 10);
+    may().step();
+    DUNG(may().handleSetInputState(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A) == 1, "khung đầu phải thấy phím A");
+    may().step();
+    DUNG(may().handleSetInputState(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A) == 0, "khung sau phải thấy đã nhả");
+    DUNG(may().handleSetInputState(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED) == 1, "chạm phải tới game");
+    may().step();
+    DUNG(may().handleSetInputState(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED) == 0, "rồi mới nhấc tay");
+}
+
+/** Game 30 hình/giây và màn chờ đứng yên: chỉ đưa lên màn hình thật sự mới, game vẫn đủ 60 khung/giây. */
+static void hinh_khong_doi_thi_khong_dua_len_man() {
+    loi().samePictureEvery = 2;
+    mo();
+    gia::screen.start(60);
+    auto dau = std::chrono::steady_clock::now();
+    int lan = 0;
+    while (std::chrono::steady_clock::now() - dau < 2s) { may().stepUntilPicture(); gia::screen.swap(); lan++; }
+    DUNG(lan > 50 && lan < 68, "2 giây game 30 hình/giây cần 60 lần đưa hình, thấy %d", lan);
+    DUNG(loi().runs > 108 && loi().runs < 130, "game phải giữ 60 khung/giây, thấy %d khung trong 2 giây", loi().runs);
+    loi().samePictureEvery = 1000000;
+    int veTruoc = gia::gl.draws;
+    lan = 0;
+    dau = std::chrono::steady_clock::now();
+    while (std::chrono::steady_clock::now() - dau < 1s) { may().stepUntilPicture(); gia::screen.swap(); lan++; }
+    gia::screen.stop();
+    DUNG(lan > 15 && lan < 26, "màn đứng yên 1 giây cần khoảng 20 lần, thấy %d", lan);
+    DUNG(gia::gl.draws - veTruoc >= lan, "lần nào đưa lên cũng phải vẽ lại, không được đưa bộ đệm cũ");
+}
+
 int main(int argc, char** argv) {
     std::map<std::string, std::function<void()>> ca {
 #define CA(t) { #t, t }
@@ -426,6 +463,7 @@ int main(int argc, char** argv) {
         CA(man_len_hinh_cham_ma_loi_nhe_thi_giu_toc_do),
         CA(may_qua_cham_thi_khong_chay_gap_doi), CA(nap_rom_khong_nhan_doi_ram), CA(nap_rom_loi_giu_ban_sao_khong_ton_ram), CA(rom_rong_va_rom_mat),
         CA(nap_truoc_loi_khong_giu_loi_lai), CA(man_60hz_khong_don_hinh), CA(man_120hz_khong_giu_hinh_lai),
+        CA(cham_nhanh_hon_mot_khung_khong_mat), CA(hinh_khong_doi_thi_khong_dua_len_man),
     };
     if (argc < 3) { for (auto& [ten, _] : ca) puts(ten.c_str()); return 0; }
     soPath = argv[1];

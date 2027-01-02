@@ -61,6 +61,7 @@ struct CoreControl {
     bool singleSamples = false;     // gửi tiếng bằng retro_audio_sample từng mẫu
     bool ignoreVideoEnable = false; // như PPSSPP, melonDS DS: không hỏi, khung nào cũng vẽ
     int dupeEvery = 0;              // như game 30 khung/giây: cứ ngần này lượt mới có hình mới, còn lại báo trùng (NULL)
+    int samePictureEvery = 1;       // gửi hình ở mọi khung nhưng ngần này khung hình mới đổi một lần
     int workUs = 0;                 // giả lõi chạy nặng khi có vẽ
     bool keepRomCopies = false;     // như melonDS DS: giữ hai bản ROM trong vùng mmap riêng, bản hai sửa một trang và đệm thêm
     // Quan sát

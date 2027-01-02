@@ -34,8 +34,8 @@ public:
     /** Số đo từ lần gọi trước. */
     Summary take();
 
-    /** Khung gần nhất đã lên màn mất bao lâu kể từ lúc đưa đi; 0 = chưa biết. Dùng để biết hàng đợi hình có dồn không. */
-    long long lastQueueUs() const { return queueUs; }
+    /** Hình chờ ít nhất bao lâu từ lúc đưa đi tới lúc lên màn, xét 16 khung đo gần nhất; 0 = chưa đủ số. Lớn nghĩa là hàng đợi hình đang dồn. */
+    long long takeShortestQueueUs();
 
     void reset();
 
@@ -59,7 +59,9 @@ private:
     std::deque<Frame> waiting;
     unsigned sinceSample = 0;
 
-    long long showTotal = 0, keyTotal = 0, queueUs = 0;
+    long long showTotal = 0, keyTotal = 0;
+    long long shortestQueueUs = 0;
+    unsigned queueSamples = 0;
     unsigned shown = 0, keys = 0;
 };
 

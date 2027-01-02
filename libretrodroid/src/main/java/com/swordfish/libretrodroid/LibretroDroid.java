@@ -142,8 +142,6 @@ public class LibretroDroid {
     public static native void onTouchEvent(float xAxis, float yAxis);
 
     public static native void onKeyEvent(int port, int action, int keyCode);
-    /** Aow Monika: phím vừa giao được bấm lúc nào (System.nanoTime), chỉ để đo độ trễ. */
-    public static native void noteInput(long pressedAtNanos);
 
     public static native void refreshAspectRatio();
 

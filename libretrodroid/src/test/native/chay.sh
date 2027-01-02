@@ -7,7 +7,7 @@ cpp="$day/../../main/cpp"
 ra=${MONIKA_NATIVE_OUT:-$(mktemp -d)}
 mkdir -p "$ra"
 nguon=(
-  "$day"/thu.cpp "$day"/gia.cpp
+  "$day"/thu.cpp "$day"/gia.cpp "$day"/vsyncgate.cpp
   "$cpp"/{libretrodroid,core,audio,video,environment,fpssync,input,rumble,rumblestate,shadermanager,immersivemode,videolayout,diag,presenttracker}.cpp
   "$cpp"/renderers/renderer.cpp "$cpp"/renderers/es3/{es3utils,framebufferrenderer,imagerendereres3}.cpp "$cpp"/renderers/es2/imagerendereres2.cpp
   "$cpp"/resamplers/linearresampler.cpp "$cpp"/utils/{utils,rect,libretrodroidexception}.cpp "$cpp"/errorcodes.cpp "$cpp"/vfs/{vfsfile,fdwrapper}.cpp

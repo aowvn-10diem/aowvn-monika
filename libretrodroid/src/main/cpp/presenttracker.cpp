@@ -1,5 +1,7 @@
 #include "presenttracker.h"
 
+#include <algorithm>
+
 #include "log.h"
 
 namespace libretrodroid {
@@ -65,7 +67,8 @@ void PresentTracker::collect(EGLDisplay display, EGLSurface surface) {
             Clock::time_point shownAt { std::chrono::nanoseconds(at) };
             showTotal += micros(shownAt - frame.sampledAt);
             shown++;
-            queueUs = micros(shownAt - frame.swappedAt);
+            long long queueUs = micros(shownAt - frame.swappedAt);
+            shortestQueueUs = queueSamples++ ? std::min(shortestQueueUs, queueUs) : queueUs;
             if (frame.pressedAt) {
                 keyTotal += micros(shownAt - *frame.pressedAt);
                 keys++;
@@ -85,11 +88,17 @@ PresentTracker::Summary PresentTracker::take() {
     return result;
 }
 
+long long PresentTracker::takeShortestQueueUs() {
+    if (queueSamples < 16) return 0;
+    queueSamples = 0;
+    return shortestQueueUs;
+}
+
 void PresentTracker::reset() {
     firstPress.reset();
     waiting.clear();
     preparedSurface = EGL_NO_SURFACE;
-    queueUs = 0;
+    queueSamples = 0;
     take();
 }
 

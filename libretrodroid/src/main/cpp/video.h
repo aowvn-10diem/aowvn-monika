@@ -75,7 +75,8 @@ public:
     void updateRotation(float rotation);
     void updateShaderType(ShaderManager::Config shaderConfig);
 
-    void renderFrame();
+    /** Vẽ hình lõi vừa đưa. Hình không đổi thì không vẽ gì và trả sai, trừ khi `force`. */
+    bool renderFrame(bool force = false);
 
     void onNewFrame(const void *data, unsigned width, unsigned height, size_t pitch);
 
@@ -90,6 +91,8 @@ public:
 private:
     void updateProgram();
 
+    bool sameAsLastPicture(const void* data, unsigned width, unsigned height, size_t pitch);
+
     float getScreenDensity();
     float getTextureWidth();
     float getTextureHeight();
@@ -103,6 +106,10 @@ private:
     std::optional<ShaderManager::Config> loadedShaderType = std::nullopt;
 
     bool isDirty = false;
+    // Aow Monika: bản sao hình gần nhất của lõi vẽ bằng CPU, để biết hình có đổi không.
+    std::vector<uint8_t> lastPicture;
+    unsigned lastPictureWidth = 0, lastPictureHeight = 0;
+    size_t bytesPerPixel = 2;
     bool skipDuplicateFrames = false;
 
     std::vector<ShaderChainEntry> shadersChain;

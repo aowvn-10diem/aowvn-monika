@@ -34,7 +34,17 @@ public:
 
     void reset();
     unsigned advanceFrames();
-    void wait();
+
+    // Aow Monika: khung kế tiếp nên bắt đầu lúc nào. Chờ TRƯỚC khi đọc phím chứ không chờ giữa lúc vẽ xong và lúc đưa hình đi.
+    struct Start {
+        enum class Kind { NOW, AT_TIME, AT_VSYNC } kind;
+        TimePoint at;
+    };
+    /** pictureQueued: lượt trước có đưa hình đi; không đưa thì hàng đợi hình không giữ nhịp hộ, phải tự chờ nhịp quét. */
+    Start nextStart(bool pictureQueued);
+    Duration getScreenInterval() const { return std::chrono::microseconds((long) (1000000 / screenRefreshRate)); }
+    /** Đúng một lần sau khi đổi từ xếp hàng sang không xếp hàng: cần bỏ vài nhịp để hàng đợi vơi. */
+    bool takeQueueDrain() { bool drain = queueDrain; queueDrain = false; return drain; }
     double getTimeStretchFactor();
     long long getFrameMicros() const { return sampleInterval.count(); }
     // Aow Monika: màn hình đang quét nhanh hơn hẳn mức máy khai báo, khớp vsync sẽ làm game chạy nhanh gấp rưỡi, gấp đôi.
@@ -46,6 +56,7 @@ public:
 
 private:
     unsigned advanceWithVSync(TimePoint now);
+    void watchLateSteps(double elapsed, double interval);
     bool canCatchUp() const;
 
     double screenRefreshRate;
@@ -70,6 +81,14 @@ private:
     // bắt vẽ gấp đôi mãi. Lõi vẽ bằng CPU mà nhẹ thì hồi đủ mỗi lượt: màn lên hình chậm, game vẫn giữ đúng tốc độ và đủ tiếng.
     double spareFrames = MAX_SPARE_FRAMES;
     static constexpr double MAX_SPARE_FRAMES = 4;
+
+    // Máy trễ nhịp nhiều thì cho xếp sẵn hình như cũ: trễ tay hơn nhưng không giật. Sau một quãng thì thử lại, quãng sau dài gấp đôi.
+    double missScore = 0;
+    unsigned vsyncSteps = 0;
+    TimePoint looseUntil = MIN_TIME;
+    std::chrono::seconds loosePeriod { 30 };
+    bool wasLoose = false;
+    bool queueDrain = false;
 };
 
 }
