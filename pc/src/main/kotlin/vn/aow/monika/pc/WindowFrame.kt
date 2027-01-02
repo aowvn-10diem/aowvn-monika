@@ -94,15 +94,7 @@ class WindowFrame private constructor(private val hwnd: Pointer) {
                 return done
             }
             WM_TIMER -> if (w == SETTLED) { if (--looks <= 0) U.KillTimer(hwnd, SETTLED); updateFlat(); return 0 }
-            WM_NCMOUSEMOVE -> {
-                hovered = button(w)
-                if (pressed != null && hovered != pressed) pressed = null
-                if (hovered != null) { U.TrackMouseEvent(TrackMouse(hwnd)); return 0 }
-            }
-            WM_NCMOUSELEAVE -> { hovered = null; pressed = null }
-            WM_NCLBUTTONDOWN, WM_NCLBUTTONDBLCLK -> button(w)?.let { pressed = it; return 0 }
-            WM_NCLBUTTONUP -> button(w)?.let { if (pressed == it) click(it); pressed = null; return 0 }
-            WM_NCRBUTTONUP -> if (w == HTCAPTION) { systemMenu(x(l), y(l)); return 0 }
+            WM_NCMOUSEMOVE, WM_NCMOUSELEAVE, WM_NCLBUTTONDOWN, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONUP, WM_NCRBUTTONUP -> return onCaptionMouse(msg, w, l)
             WM_SYSCOMMAND -> if (w and 0xFFF0 == SC_KEYMENU && l == ' '.code.toLong()) {
                 val r = rect() ?: return 0
                 systemMenu(r[0] + edge.toInt(), r[1] + caption.bottom.toInt())
@@ -110,6 +102,24 @@ class WindowFrame private constructor(private val hwnd: Pointer) {
             }
         }
         return null
+    }
+
+    /** Chuột trên ba nút và trên thanh tiêu đề; null là để Windows làm như thường. */
+    private fun onCaptionMouse(msg: Int, w: Long, l: Long): Long? {
+        val over = button(w)
+        when (msg) {
+            WM_NCMOUSEMOVE -> {
+                hovered = over
+                if (pressed != over) pressed = null
+                if (over == null) return null
+                U.TrackMouseEvent(TrackMouse(hwnd))
+            }
+            WM_NCMOUSELEAVE -> { hovered = null; pressed = null; return null }
+            WM_NCRBUTTONUP -> if (w == HTCAPTION) systemMenu(x(l), y(l)) else return null
+            WM_NCLBUTTONUP -> { if (over == null) return null; if (pressed == over) click(over); pressed = null }
+            else -> pressed = over ?: return null
+        }
+        return 0
     }
 
     /** Làm ở luồng của chính cửa sổ, để không lẫn với lúc Windows đang kéo hay đổi cỡ nó. */

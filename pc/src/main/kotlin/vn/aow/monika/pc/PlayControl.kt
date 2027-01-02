@@ -79,19 +79,27 @@ class PlayControl(val session: CoreSession, private val data: PcData, private va
         val first = e.type == KeyEventType.KeyDown && down.add(e.key)
         if (e.type == KeyEventType.KeyUp) down.remove(e.key)
         if (first && (e.key == Key.F11 || e.isAltPressed && e.key == Key.Enter)) { window.toggleFullscreen(); return true }
-        if (e.key == Key.Escape || e.key == Key.F1) { if (first) { if (sheet == null) open(Sheet.MAIN) else back() }; return true }
+        if (e.key == Key.Escape || e.key == Key.F1) {
+            if (first) { if (sheet == null) open(Sheet.MAIN) else back() }
+            return true
+        }
         if (sheet != null) {
             if (e.key == Key.Tab) shell.showFocus = true
             return false
         }
-        if (first && !inGame(e.key)) when (e.key) {
+        if (first && !inGame(e.key)) shortcut(e.key)
+        send()
+        return true
+    }
+
+    /** Phím tắt lúc chơi; phím nào game đang dùng thì không tới đây. */
+    private fun shortcut(key: Key) {
+        when (key) {
             Key.F2 -> if (!phone) save(0)
             Key.F4 -> if (!phone) load(0)
             Key.Spacebar -> changeSpeed(if (speed == 1) 2 else 1)
             else -> Unit
         }
-        send()
-        return true
     }
 
     /** Phím mà menu không dùng. */
