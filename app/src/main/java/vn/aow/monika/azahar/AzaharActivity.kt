@@ -12,6 +12,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -81,6 +82,49 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        setUpWindow()
+        clock = PlayClock(intent.getStringExtra(PlayClock.EXTRA_KEY))
+        gamePath = intent.getStringExtra(EXTRA_GAME) ?: return finish()
+        systemName = intent.getStringExtra(EXTRA_SYSTEM).orEmpty()
+        title = intent.getStringExtra(EXTRA_TITLE) ?: File(gamePath).nameWithoutExtension
+        // V205: `.cia` là gói cài đặt, không phải ROM. Đưa thẳng vào NativeLibrary.run thì engine thoát
+        // với core-error (hoặc sập native) → dẫn người chơi sang màn cài (CiaInstallWorker) rồi mới chơi.
+        if (AzaharCia.isCia(gamePath)) { installCia(File(gamePath)); return }
+        if (!lockSaves()) return
+        Diagnostics.begin(this, "azahar", "azahar", AppGraph.azahar.info(), File(gamePath).name, systemName)
+        AzaharBridge.portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        loadPadPrefs()
+
+        val status = TextView(this).apply {
+            text = "Đang chuẩn bị…"; setTextColor(Color.parseColor("#C8C5CB")); gravity = Gravity.CENTER; textSize = 14f
+        }
+        val loading = loadingView(status)
+        surface = SurfaceView(this).apply {
+            holder.addCallback(this@AzaharActivity)
+            setOnTouchListener { _, e -> touch(e); true }
+        }
+        root = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#141315"))
+            addView(surface, skinnedParams().also(::reportGameBottom))
+            addView(loading, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+        skinFrame = vn.aow.monika.runner.SkinFrame(root, ui, PadLayout.N3DS)
+        setContentView(root)
+        keepScreenLayout()
+        AzaharBridge.onExit = { runOnUiThread { finish() } }
+        AzaharBridge.onError = { Diagnostics.stage(this, "core-error: ${it.take(120)}") }
+        AzaharBridge.onFirstFrame = { markFirstFrame(loading) }
+        // Nạp engine ở luồng nền trước, rồi mới dựng phím và menu: hai việc chạy cùng lúc.
+        startEngine(status, loading)
+        val overlay = overlayView()
+        root.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        uiView = overlay
+        // Menu mở bằng cách nào cũng nhả nút đang giữ trong game.
+        lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { menuActive }.collect { if (it) releasePad() } }
+    }
+
+    /** Toàn màn hình, giữ sáng, vẽ tràn cả vùng camera. */
+    private fun setUpWindow() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (android.os.Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply {
@@ -90,36 +134,33 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
-        clock = PlayClock(intent.getStringExtra(PlayClock.EXTRA_KEY))
-        gamePath = intent.getStringExtra(EXTRA_GAME) ?: return finish()
-        systemName = intent.getStringExtra(EXTRA_SYSTEM).orEmpty()
-        title = intent.getStringExtra(EXTRA_TITLE) ?: File(gamePath).nameWithoutExtension
-        // V205: `.cia` là gói cài đặt, không phải ROM. Đưa thẳng vào NativeLibrary.run thì engine thoát
-        // với core-error (hoặc sập native) → dẫn người chơi sang màn cài (CiaInstallWorker) rồi mới chơi.
-        if (AzaharCia.isCia(gamePath)) { installCia(File(gamePath)); return }
+    }
+
+    /** Giữ kho save cho riêng lượt chơi này; kho đang bận (chuyển save) thì báo rồi đóng. */
+    private fun lockSaves(): Boolean {
         try {
             saveTransferLease = vn.aow.monika.library.GameSaveGate.acquire(filesDir)
         } catch (error: java.io.IOException) {
             if (error !is vn.aow.monika.library.SaveTransferException) Diagnostics.recordHandled(this,
                 "app:save-lock", "Không mở được kho save", java.io.IOException(error.javaClass.simpleName))
             android.widget.Toast.makeText(this, "Kho save đang bận. Hãy chuyển save xong rồi mở game.", android.widget.Toast.LENGTH_LONG).show()
-            finish(); return
+            finish()
+            return false
         }
-        val module = AppGraph.azahar
-        Diagnostics.begin(this, "azahar", "azahar", module.info(), File(gamePath).name, systemName)
-        AzaharBridge.portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        return true
+    }
 
+    private fun loadPadPrefs() {
         val prefs = AppGraph.prefs
         ui.opacity = prefs.padOpacity
         ui.scale = prefs.padScale
         ui.dpadOffset = prefs.padOffset("dpad").let { (x, y) -> androidx.compose.ui.geometry.Offset(x, y) }
         ui.faceOffset = prefs.padOffset("face").let { (x, y) -> androidx.compose.ui.geometry.Offset(x, y) }
         ui.setPadManualHidden(prefs.padHidden) // V162: nhớ lựa chọn ẩn/hiện phím ảo
+    }
 
-        val status = TextView(this).apply {
-            text = "Đang chuẩn bị…"; setTextColor(Color.parseColor("#C8C5CB")); gravity = Gravity.CENTER; textSize = 14f
-        }
-        val loading = android.widget.LinearLayout(this).apply {
+    private fun loadingView(status: TextView): View {
+        return android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setBackgroundColor(Color.parseColor("#141315"))
@@ -132,17 +173,30 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
             })
             addView(status.apply { setPadding(48, 24, 48, 0) })
         }
-        surface = SurfaceView(this).apply {
-            holder.addCallback(this@AzaharActivity)
-            setOnTouchListener { _, e -> touch(e); true }
+    }
+
+    /** Khung game theo giao diện tay cầm và theo cỡ cửa sổ thật. */
+    private fun keepScreenLayout() {
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            surface.layoutParams = skinnedParams().also(::reportGameBottom)
+            androidx.core.view.ViewCompat.onApplyWindowInsets(v, insets)
         }
-        root = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#141315"))
-            addView(surface, skinnedParams().also(::reportGameBottom))
-            addView(loading, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        lifecycleScope.launch {
+            androidx.compose.runtime.snapshotFlow { ui.padVisible to ui.skin }.collectLatest {
+                // Đang chụm đổi cỡ: chờ tay dừng rồi mới đổi khung, vì mỗi lần đổi cỡ là 3DS phải dựng lại mặt vẽ.
+                if (ui.editing) delay(80)
+                surface.layoutParams = skinnedParams().also(::reportGameBottom)
+            }
         }
-        skinFrame = vn.aow.monika.runner.SkinFrame(root, ui, PadLayout.N3DS)
-        val overlay = ComposeView(this).apply {
+        lifecycleScope.launch { ui.skin = withContext(Dispatchers.IO) { vn.aow.monika.skin.PadSkinStore.of(this@AzaharActivity).loadActive("n3ds") } }
+        root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+            if (r - l != or - ol || b - t != ob - ot) root.post { surface.layoutParams = skinnedParams().also(::reportGameBottom) }
+        }
+    }
+
+    /** Lớp phím ảo, menu và các bảng, nằm trên cùng. */
+    private fun overlayView(): ComposeView =
+        ComposeView(this).apply {
             setContent {
                 MonikaTheme {
                     androidx.compose.runtime.CompositionLocalProvider(vn.aow.monika.ui.theme.LocalGamepadMode provides vn.aow.monika.ui.theme.rememberGamepadMode()) {
@@ -162,9 +216,9 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
                                 AppGraph.prefs.padOpacity = ui.opacity
                             },
                             onEditDone = {
-                                prefs.padScale = ui.scale
-                                prefs.setPadOffset("dpad", ui.dpadOffset.x, ui.dpadOffset.y)
-                                prefs.setPadOffset("face", ui.faceOffset.x, ui.faceOffset.y)
+                                AppGraph.prefs.padScale = ui.scale
+                                AppGraph.prefs.setPadOffset("dpad", ui.dpadOffset.x, ui.dpadOffset.y)
+                                AppGraph.prefs.setPadOffset("face", ui.faceOffset.x, ui.faceOffset.y)
                                 showToast("Đã lưu giao diện phím")
                             },
                             onOptions = { ui.options = AzaharConfig.options(this@AzaharActivity, hardwareTier) },
@@ -196,31 +250,9 @@ class AzaharActivity : ComponentActivity(), SurfaceHolder.Callback, Choreographe
                 }
             }
         }
-        setContentView(root)
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            surface.layoutParams = skinnedParams().also(::reportGameBottom)
-            androidx.core.view.ViewCompat.onApplyWindowInsets(v, insets)
-        }
-        root.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        lifecycleScope.launch {
-            androidx.compose.runtime.snapshotFlow { ui.padVisible to ui.skin }.collectLatest {
-                // Đang chụm đổi cỡ: chờ tay dừng rồi mới đổi khung, vì mỗi lần đổi cỡ là 3DS phải dựng lại mặt vẽ.
-                if (ui.editing) delay(80)
-                surface.layoutParams = skinnedParams().also(::reportGameBottom)
-            }
-        }
-        lifecycleScope.launch { ui.skin = withContext(Dispatchers.IO) { vn.aow.monika.skin.PadSkinStore.of(this@AzaharActivity).loadActive("n3ds") } }
-        root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
-            if (r - l != or - ol || b - t != ob - ot) root.post { surface.layoutParams = skinnedParams().also(::reportGameBottom) }
-        }
-        uiView = overlay
-        // Menu mở bằng cách nào cũng nhả nút đang giữ trong game.
-        lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { menuActive }.collect { if (it) releasePad() } }
 
-        AzaharBridge.onExit = { runOnUiThread { finish() } }
-        AzaharBridge.onError = { Diagnostics.stage(this, "core-error: ${it.take(120)}") }
-        AzaharBridge.onFirstFrame = { markFirstFrame(loading) }
-
+    private fun startEngine(status: TextView, loading: View) {
+        val module = AppGraph.azahar
         lifecycleScope.launch {
             // V112: nạp engine 3DS là bước mở game → lỗi để lại op-fail (kèm bước đang làm), mất mạng chỉ ghi vệt.
             val ok = Diagnostics.opSuspend(this@AzaharActivity, Diagnostics.Op.OPEN_GAME, expected = Diagnostics::isOffline) {
