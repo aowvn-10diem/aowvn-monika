@@ -112,6 +112,8 @@ class Account(private val context: Context, private val http: OkHttpClient, priv
                 }
             }
             val o = res.getOrElse { return@withContext s.idToken } // Lỗi mạng: dùng tạm token cũ.
+            // Đang làm mới mà người dùng đã đăng xuất hoặc đổi tài khoản → không ghi đè bằng phiên cũ.
+            _session.value.let { now -> if (now?.refreshToken != s.refreshToken) return@withContext now?.idToken }
             if (o == null) { save(null); return@withContext null }
             val fresh = s.copy(
                 idToken = o["id_token"]!!.jsonPrimitive.content,
