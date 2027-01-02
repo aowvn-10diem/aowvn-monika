@@ -1,0 +1,60 @@
+name: Dựng APK thử (cài cạnh app thật)
+
+# Dựng APK thử từ mã trên main để mở trên điện thoại thật trước khi phát hành. Tên gói `com.aow.monika.thu` nên cài song song:
+# thư mục game cũng riêng; app thật, save và game của app thật không bị đụng. Ký bằng khóa debug, KHÔNG dùng khóa phát hành hay secret nào.
+# APK nằm trong một bản phát hành NHÁP (chỉ người có quyền ghi repo thấy), không tạo tag, không báo bản mới cho người chơi.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ban-thu
+  cancel-in-progress: true
+
+jobs:
+  dung:
+    name: Dựng APK thử
+    if: github.repository == 'aowvn-10diem/aowvn-monika' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 17}
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with: {cache-provider: basic}
+      - name: Dựng như bản phát hành (R8), ký khóa debug
+        run: |
+          set -euo pipefail
+          bash scripts/ci-tai-gradle.sh
+          bash scripts/ci-install-j2me-ndk.sh
+          ./gradlew :app:assembleGithubRelease -Pmonika.banThu=true --console=plain
+          cp app/build/outputs/apk/github/release/app-github-universal-release.apk "Monika-ban-thu-${GITHUB_SHA::8}.apk"
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -1)
+          "$AAPT" dump badging Monika-ban-thu-*.apk > "$RUNNER_TEMP/nhan.txt"
+          grep -q "^package: name='com.aow.monika.thu' " "$RUNNER_TEMP/nhan.txt" || { echo "::error::Tên gói không phải bản thử, cài vào sẽ đụng app thật"; exit 1; }
+      - uses: actions/upload-artifact@v7
+        with: {name: ban-thu, path: Monika-ban-thu-*.apk, retention-days: 3}
+
+  nhap:
+    name: Để vào bản phát hành nháp
+    if: github.repository == 'aowvn-10diem/aowvn-monika' && github.ref == 'refs/heads/main'
+    needs: dung
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {contents: write}
+    steps:
+      - uses: actions/download-artifact@v8
+        with: {name: ban-thu, path: ra}
+      - name: Tạo bản nháp
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          (cd ra && sha256sum ./*.apk | tee SHA256SUMS.txt)
+          printf 'APK thử dựng từ `%s`. Cài cạnh app thật, không thay app thật. Không đăng bản này cho người chơi.\n' "$GITHUB_SHA" > ghi-chu.md
+          gh release create "ban-thu-android-$GITHUB_RUN_NUMBER" ra/*.apk ra/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --draft --prerelease --latest=false --title "Monika Android bản thử $GITHUB_RUN_NUMBER" --notes-file ghi-chu.md

@@ -18,12 +18,18 @@ on:
         description: "Số vòng đo mỗi bản"
         required: false
         default: "3"
+      phan:
+        description: "Đo phần nào"
+        type: choice
+        options: [tất cả, game, app]
+        default: tất cả
   pull_request:
     paths:
       - libretrodroid/src/main/**
       - app/src/main/java/vn/aow/monika/runner/Retro*.kt
       - .github/workflows/do-giai-lap.yml
       - scripts/do-giai-lap*.py
+      - scripts/do-app.py
       - config/monika-config.json
 
 permissions:
@@ -95,6 +101,7 @@ jobs:
         env:
           HE: ${{ inputs.he || 'gba,nds,ps1,psp,snes,nes,genesis' }}
           VONG: ${{ inputs.vong || '3' }}
+          PHAN: ${{ inputs.phan || 'tất cả' }}
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
@@ -104,10 +111,13 @@ jobs:
           disk-size: 6G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
-          script: python3 scripts/do-giai-lap.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --he "$HE" --vong "$VONG" --quay 12 --rom-to --nang goi/nang
+          # Mỗi dòng chạy trong một shell riêng; dòng đầu hỏng thì dòng sau không chạy, nên phần app đi trước và không chặn phần game.
+          script: |
+            if [ "$PHAN" != game ]; then python3 scripts/do-app.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --vong "$VONG" || echo "::warning::Phần app đo chưa trọn"; fi
+            if [ "$PHAN" != app ]; then python3 scripts/do-giai-lap.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --he "$HE" --vong "$VONG" --quay 12 --rom-to --nang goi/nang; fi
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: so-do-android-${{ matrix.api }}
-          path: out/so-do.json
+          path: out/so-do*.json
           retention-days: 30

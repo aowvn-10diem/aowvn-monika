@@ -88,9 +88,9 @@ def trung_vi(mau: list[dict]) -> dict[str, float]:
     return {k: round(statistics.median([m[k] for m in mau if k in m]), 1) for k in khoa}
 
 
-def dong_bang(he: str, goc: dict, moi: dict) -> list[str]:
+def dong_bang(he: str, goc: dict, moi: dict, cot: list | None = None) -> list[str]:
     ra = []
-    for k, ten, dv, lon_tot in COT:
+    for k, ten, dv, lon_tot in cot or COT:
         if k not in moi and k not in goc:
             continue
         a, b = goc.get(k), moi.get(k)
