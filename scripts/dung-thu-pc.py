@@ -219,9 +219,10 @@ class NguoiChoi:
         self.chuot(*self.tim(mau, **k), bam=False)
         time.sleep(0.6)
 
-    def cuon(self, nac: int = -4) -> None:
-        t, r, p, d = self.khung()
-        u.SetCursorPos(t + (p - t) * 6 // 10, (r + d) // 2)
+    def cuon(self, nac: int = -4, tai_cho: bool = False) -> None:
+        if not tai_cho:
+            t, r, p, d = self.khung()
+            u.SetCursorPos(t + (p - t) * 6 // 10, (r + d) // 2)
         for _ in range(abs(nac)):
             u.mouse_event(0x0800, 0, 0, 120 if nac > 0 else ctypes.c_ulong(-120 & 0xFFFFFFFF), 0)
             time.sleep(0.08)
@@ -315,7 +316,16 @@ def di_vong(p: NguoiChoi, kho: Path) -> None:
     p.buoc("tim-theo-he", lambda: (p.phim(CTRL, 0x41, cho=0.2), go("nds"), time.sleep(1)))
     p.buoc("tim-khong-thay", lambda: (p.phim(CTRL, 0x41, cho=0.2), go("zelda"), time.sleep(1)))
     p.buoc("xoa-bo-loc", lambda: p.bam("Xóa bộ lọc"))
-    p.buoc("loc-he", lambda: p.bam("Nintendo DS", chon=lambda x, y: x > 0.2 and y < 0.35))
+    def loc_he():
+        hang = lambda x, y: x > 0.2 and y < 0.35
+        for _ in range(4):  # hàng hệ máy cuộn ngang: chưa thấy thì lăn chuột ngay trên hàng đó
+            try:
+                return p.bam("Nintendo DS", chon=hang)
+            except Exception:
+                p.re("Game Boy", chon=hang)
+                p.cuon(-3, tai_cho=True)
+        p.bam("Nintendo DS", chon=hang)
+    p.buoc("loc-he", loc_he)
     p.buoc("loc-het", lambda: p.bam("Tất cả", chon=giua), anh=False)
     p.buoc("xep-theo", lambda: p.bam("Xếp theo", chon=giua, diem=0.6))
     p.buoc("trang-game", lambda: p.bam("Cuộc phiêu lưu", chon=giua, cho=1.5))
@@ -338,6 +348,11 @@ def di_vong(p: NguoiChoi, kho: Path) -> None:
             time.sleep(1)
         p.buoc(f"{ten}-tim", vao, anh=False)
         def choi():
+            if ten == "nds":  # một game đi hết bằng bàn phím: gõ tên, xuống, Enter, Enter
+                p.phim(0x28)
+                p.phim(ENTER, cho=1.5)
+                p.phim(ENTER, cho=0.5)
+                return
             x, y = p.tim(tim, chon=lambda x, y: x > 0.2 and y > 0.33)
             p.chuot(x, y)
             time.sleep(1.2)
