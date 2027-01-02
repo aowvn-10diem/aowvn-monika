@@ -289,6 +289,13 @@ class PlayTest {
     }
 
     /** Bên ghi đóng giả khung.c; vùng nhớ chung ngoài Windows là một tệp, trên Windows thì kiem-khung-choi.py thử bằng game thật. */
+    /** Lõi Java khai là lưu nhanh được, nhưng game Java tự ghi save và ô lưu của nó không có chỗ cất. */
+    @Test fun javaGamesHaveNoSaveSlots() {
+        assertTrue(start("nds").canSave)
+        stop()
+        assertFalse(start(PcCatalog.systems(java = true).first { it.isJava }.id).canSave)
+    }
+
     @Test fun newestPictureComesThroughSharedMemory() {
         org.junit.Assume.assumeFalse(System.getProperty("os.name").startsWith("Windows"))
         val slot = 4096

@@ -193,7 +193,7 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
                 val told = data.decodeToString().lines().associate { it.substringBefore('=') to it.substringAfter('=') }
                 discs = told["disks"]?.toIntOrNull() ?: 0
                 disc = told["disk"]?.toIntOrNull() ?: 0
-                canSave = told["state"] == "1"
+                canSave = told["state"] == "1" && !game.system.isJava // game Java tự ghi save, không có ô lưu
                 started = true
             }
             'M' -> {
