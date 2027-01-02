@@ -16,6 +16,7 @@ internal object NativeApp {
         tell("jpackage.app-path", exe.path)
         tell("compose.application.resources.dir", File(home, "app/resources").path)
         tell("java.home", home)
+        System.setProperty("native.encoding", "UTF-8") // tờ khai trong .exe bảo Windows đưa mọi đường dẫn bằng bảng mã này
         for (library in listOf("skiko.library.path", "jna.boot.library.path", "sun.boot.library.path")) tell(library, home)
         javaClass.getResourceAsStream("/$BUILD_INFO")?.use { from -> Properties().apply { load(from) }.forEach { (name, value) -> tell("$name", "$value") } }
     }

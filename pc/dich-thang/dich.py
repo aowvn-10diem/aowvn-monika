@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Dịch Monika PC thành một tệp .exe chạy thẳng, không cần máy Java (GraalVM native-image). Chạy trên Windows, cần Visual Studio C++.
+"""Dịch Monika PC thành một tệp .exe chạy thẳng, không cần máy Java (GraalVM native-image). Chạy trên Windows, cần Visual Studio C++. Lý do và số đo: docs/dac-ta/V217.
 
-    dich.py ghi-nhan <gói MonikaPC> <thư mục có đúng một game thử>   mở app trên máy Java của GraalVM, đi qua các màn, ghi lại thứ được gọi bằng tên
-    dich.py thu <bản đã dịch> <thư mục có game thử> [tham số]       mở thử, in mọi lời báo lỗi
-    dich.py dich <gói MonikaPC> <nơi ra>                            chép gói, thay MonikaPC.exe bằng bản dịch thẳng
+    dich.py dich <gói MonikaPC>                                  thay MonikaPC.exe của gói bằng bản dịch thẳng; chạy sau tao-lop.py
+    dich.py thu <gói đã dịch> <thư mục có đúng một game thử>      dùng thử như người chơi, có lời báo lỗi nào là hỏng
+    dich.py ghi-nhan <gói chưa dịch> <thư mục có game thử> [...]  app gọi thêm thứ gì bằng tên thì chạy lại lệnh này để cập nhật khai/; có thêm tham số thì đưa cho app
 """
 import base64
 import gzip
@@ -22,10 +22,16 @@ from pathlib import Path
 O_DAY = Path(__file__).resolve().parent
 PC = O_DAY.parent
 TAI = PC / "build/tai-ve"
-KHAI = PC / "build/dich-thang/khai"  # thứ được gọi bằng tên: lớp, tệp đi kèm, hàm gọi từ mã C
+KHAI = O_DAY / "khai"  # thứ mã Java gọi bằng tên: lớp, tệp đi kèm. Thứ mã C gọi thì QuetDll.java tự tìm
 GRAAL = "graalvm-community-jdk-25.0.2_windows-x64_bin.zip"
 GRAAL_URL = f"https://github.com/graalvm/graalvm-ce-builds/releases/download/jdk-25.0.2/{GRAAL}"
 GRAAL_SHA256 = "72edc27ce2dd3c156332144a339c97995745cae291205ed2f9b5cc26aa9cb422"
+
+TUY_CHON = [
+    "-Os", "--gc=serial", "--no-fallback", "--enable-url-protocols=http,https", "--enable-native-access=ALL-UNNAMED", "-Djava.awt.headless=false",
+    "-R:MaxNewSize=4m",  # dọn thường xuyên hơn nhưng mỗi lần rất nhanh, RAM không phình theo lúc cuộn
+    "-H:+UnlockExperimentalVMOptions", "-H:NativeLinkerOption=/SUBSYSTEM:WINDOWS", "-H:NativeLinkerOption=/ENTRY:mainCRTStartup",
+]
 
 
 def graal() -> Path:
@@ -63,31 +69,95 @@ def thu_vien(app: Path, ra: Path) -> None:
                     (ra / "jnidispatch.dll").write_bytes(z.read(ten))
 
 
-def tao_lop():
-    spec = importlib.util.spec_from_file_location("lop", PC / "dong-goi/tao-lop.py")
-    lop = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(lop)
-    return lop
+def di_vong(p: subprocess.Popen, dong_luc_choi: bool = False) -> None:
+    """Dùng app như người chơi: chuột, chuột lăn, gõ chữ, phóng to, qua mọi trang, chơi, mở menu, rồi đóng."""
+    import ctypes
+    u = ctypes.windll.user32
+    u.FindWindowW.restype = ctypes.c_void_p
+
+    def go(*ma: int) -> None:
+        for m in ma:
+            u.keybd_event(m, u.MapVirtualKeyW(m, 0), 0, 0)
+            time.sleep(0.04)
+        for m in reversed(ma):
+            u.keybd_event(m, u.MapVirtualKeyW(m, 0), 2, 0)
+            time.sleep(0.04)
+        time.sleep(0.5)
+
+    def bam(x: int, y: int, *co: int) -> None:
+        u.SetCursorPos(40 + x, 20 + y)
+        time.sleep(0.1)
+        for c in co or (2, 4):
+            u.mouse_event(c, 0, 0, 0, 0)
+            time.sleep(0.06)
+        time.sleep(0.6)
+
+    def lan(x: int, y: int, nac: int) -> None:
+        u.SetCursorPos(40 + x, 20 + y)
+        for _ in range(abs(nac)):
+            u.mouse_event(0x0800, 0, 0, ctypes.c_uint((-120 if nac < 0 else 120) & 0xFFFFFFFF), 0)
+            time.sleep(0.05)
+        time.sleep(0.4)
+
+    het = time.time() + 60
+    while not (h := u.FindWindowW(None, "AowVN Monika")) or not u.IsWindowVisible(ctypes.c_void_p(h)):  # cửa sổ được tạo trước lúc hiện khá lâu
+        if time.time() > het or p.poll() is not None:
+            p.kill()
+            sys.exit("LỖI: app không mở được cửa sổ")
+        time.sleep(0.05)
+    time.sleep(3)
+    u.SetForegroundWindow(ctypes.c_void_p(h))
+    lan(450, 400, -5)
+    lan(450, 400, 5)
+    for trang in (0x33, 0x34, 0x35, 0x31, 0x32):  # Ctrl+3, 4, 5, 1 rồi Ctrl+2: Thư viện
+        go(0x11, trang)
+        lan(450, 400, -2)
+        lan(450, 400, 2)
+    u.ShowWindow(ctypes.c_void_p(h), 3)
+    time.sleep(0.8)
+    u.ShowWindow(ctypes.c_void_p(h), 9)
+    time.sleep(0.8)
+    go(0x11, 0x46)  # Ctrl+F
+    for chu in "AE":
+        go(ord(chu))
+    for _ in range(2):
+        go(0x08)
+    go(0x1B)
+    bam(200, 290, 8, 16)  # chuột phải
+    go(0x1B)
+    go(0x11, 0x32)
+    bam(200, 290)  # thẻ game đầu tiên
+    go(0x0D)
+    time.sleep(3)
+    for ma in (0x58, 0x26, 0x0D):
+        go(ma)
+    if not dong_luc_choi:
+        go(0x1B)  # Esc: menu trong game
+    u.PostMessageW(ctypes.c_void_p(h), 0x0010, 0, 0)
+
+
+def du_lieu_thu(tam: str, game: Path) -> Path:
+    du_lieu = Path(tam) / "AowVN Monika PC"
+    du_lieu.mkdir()
+    (du_lieu / "cai-dat.properties").write_text(f"thuMucGame={game.as_posix()}\nbaiViet=true\ncuaSo=40,20,900,640,false\n", encoding="utf-8")
+    return du_lieu
 
 
 def ghi_nhan(app: Path, game: Path) -> None:
-    lop = tao_lop()
-    KHAI.mkdir(parents=True, exist_ok=True)
+    """Thêm vào KHAI những gì app gọi bằng tên khi chạy trên máy Java. Không bao giờ bớt: chỗ nào lượt này không đi qua thì mục cũ vẫn còn."""
     thu = PC / "build/dich-thang/dll"
-    thu.mkdir(exist_ok=True)
+    thu.mkdir(parents=True, exist_ok=True)
     thu_vien(app, thu)
     for ve in ("DIRECT3D", "SOFTWARE_FAST"):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tam:
-            du_lieu = Path(tam) / "AowVN Monika PC"
-            du_lieu.mkdir()
-            (du_lieu / "cai-dat.properties").write_text(f"thuMucGame={game.as_posix()}\nbaiViet=true\ncuaSo={lop.TRAI},{lop.TREN},{lop.RONG},{lop.CAO},false\n", encoding="utf-8")
+            du_lieu = du_lieu_thu(tam, game)
             p = subprocess.Popen([graal() / "bin/java.exe", f"-agentlib:native-image-agent=config-merge-dir={KHAI}", f"-Dskiko.renderApi={ve}", f"-Dskiko.library.path={thu}", f"-Djna.boot.library.path={thu}",
-                                  f"-Dcompose.application.resources.dir={app / 'app/resources'}", *(f"-D{k}={v}" for k, v in thuoc_tinh(app).items()), "-cp", ";".join(map(str, jar(app))), "vn.aow.monika.pc.MainKt"],
+                                  f"-Dcompose.application.resources.dir={app / 'app/resources'}", *(f"-D{k}={v}" for k, v in thuoc_tinh(app).items()), "-cp", ";".join(map(str, jar(app))), "vn.aow.monika.pc.MainKt", *sys.argv[4:]],
                                  env=os.environ | {"LOCALAPPDATA": tam})
-            lop.dung_thu(p)
-            print(f"{ve}: mã thoát {p.wait(120)}, game {'đã' if (du_lieu / 'nhat-ky/lan-choi-cuoi.txt').is_file() else 'không'} mở", flush=True)
-    for f in KHAI.iterdir():
-        print("KHAI|" + base64.b64encode(gzip.compress(f.read_bytes())).decode())
+            if not sys.argv[4:]:
+                di_vong(p)
+            print(f"{ve}: mã thoát {p.wait(240)}, game {'đã' if (du_lieu / 'nhat-ky/lan-choi-cuoi.txt').is_file() else 'không'} mở", flush=True)
+    print("KHAI|" + base64.b64encode(gzip.compress((KHAI / "reachability-metadata.json").read_bytes())).decode())
 
 
 def sua_exe(exe: Path) -> None:
@@ -96,17 +166,19 @@ def sua_exe(exe: Path) -> None:
     subprocess.run([mt, "-nologo", "-manifest", PC / "dong-goi/utf8.manifest", f"-outputresource:{exe};#1"], check=True)
 
 
-def dich(app: Path, ra: Path) -> None:
-    shutil.rmtree(ra, ignore_errors=True)
-    shutil.copytree(app, ra)
-    subprocess.run(["attrib", "-R", str(ra / "*"), "/S"], check=True)
+def dich(app: Path) -> None:
+    """Thay MonikaPC.exe của gói bằng bản dịch thẳng. MonikaGame.exe và máy Java ở lại, chỉ để chạy game Java."""
     lam = PC / "build/dich-thang/lam"
     shutil.rmtree(lam, ignore_errors=True)
     (lam / "kem").mkdir(parents=True)
     (lam / "kem/ban-dung.properties").write_text("".join(f"{k}={v}\n" for k, v in thuoc_tinh(app).items()), encoding="utf-8")
-    lenh = ["-Os", "--gc=serial", "--enable-url-protocols=http,https", "-R:MaxNewSize=4m", "--no-fallback", "-H:+UnlockExperimentalVMOptions", "-H:+AddAllCharsets", f"-H:ConfigurationFileDirectories={KHAI.as_posix()}", "-H:IncludeResources=ban-dung.properties",
-            "-Djava.awt.headless=false", "--enable-native-access=ALL-UNNAMED", "-H:NativeLinkerOption=/SUBSYSTEM:WINDOWS", "-H:NativeLinkerOption=/ENTRY:mainCRTStartup",
-            "-cp", ";".join(p.as_posix() for p in [*jar(app), lam / "kem"]), "-o", (lam / "MonikaPC").as_posix(), "vn.aow.monika.pc.MainKt"]
+    subprocess.run(["attrib", "-R", str(app / "*"), "/S"], check=True)
+    thu_vien(app, app)
+    lop = ";".join(map(str, jar(app)))
+    subprocess.run([graal() / "bin/java.exe", O_DAY / "QuetDll.java", lam / "jni/reachability-metadata.json", lop, *(graal() / f"bin/{t}.dll" for t in ("awt", "fontmanager", "javajpeg", "lcms")),
+                    app / "skiko-windows-x64.dll", app / "jnidispatch.dll"], check=True)
+    lenh = [*TUY_CHON, f"-H:ConfigurationFileDirectories={KHAI.as_posix()},{(lam / 'jni').as_posix()}",
+            "-cp", f"{lop};{lam / 'kem'}".replace("\\", "/"), "-o", (lam / "MonikaPC").as_posix(), "vn.aow.monika.pc.MainKt"]
     (lam / "lenh.txt").write_text("\n".join(f'"{x}"' for x in lenh), encoding="utf-8")
     vs = subprocess.run([Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe", "-latest", "-products", "*", "-property", "installationPath"], capture_output=True, text=True, check=True).stdout.strip()
     bat = lam / "dich.bat"
@@ -114,45 +186,52 @@ def dich(app: Path, ra: Path) -> None:
     if subprocess.run(["cmd", "/c", str(bat)]).returncode:
         sys.exit("LỖI: không dịch được")
     for f in [lam / "MonikaPC.exe", *lam.glob("*.dll")]:
-        shutil.copy2(f, ra)
-    thu_vien(app, ra)
-    (ra / "bin").mkdir()
-    shutil.move(ra / "jawt.dll", ra / "bin")  # Skia chỉ tìm tệp này ở <java.home>/bin
-    sua_exe(ra / "MonikaPC.exe")
-    print("ĐẠT:", ", ".join(f"{f.name} {f.stat().st_size / 2**20:.1f} MB" for f in sorted(ra.iterdir()) if f.is_file()))
+        shutil.copy2(f, app)
+    (app / "bin").mkdir(exist_ok=True)
+    shutil.move(app / "jawt.dll", app / "bin/jawt.dll")  # Skia chỉ tìm tệp này ở <java.home>/bin
+    sua_exe(app / "MonikaPC.exe")
+    don(app)
+    print("ĐẠT:", ", ".join(f"{f.name} {f.stat().st_size / 2**20:.1f} MB" for f in sorted(app.iterdir()) if f.is_file()))
+
+
+def don(app: Path) -> None:
+    """Bỏ phần chỉ giao diện cần: từ nay nó nằm trong MonikaPC.exe. Tệp .jar nào có lớp mà game Java từng nạp thì ở lại."""
+    can = {d.split(" ")[0] + ".class" for d in (app / "app/lop-game.txt").read_text(encoding="utf-8").splitlines() if d and d[0] not in "#@"}
+    bo = [j for j in jar(app) if not can & set(zipfile.ZipFile(j).namelist())]
+    cfg = app / "app/MonikaGame.cfg"
+    cfg.write_text("\n".join(d for d in cfg.read_text(encoding="utf-8").splitlines() if not any(d.endswith(f"\\{j.name}") for j in bo)) + "\n", encoding="utf-8")
+    for f in [*bo, app / "app/MonikaPC.cfg", app / "app/lop-monika.txt", app / "app/skiko-windows-x64.dll", app / "app/icudtl.dat"]:
+        f.unlink(missing_ok=True)
+    print("còn lại cho game Java:", ", ".join(f"{j.name} {j.stat().st_size / 2**20:.1f} MB" for j in jar(app)))
 
 
 def thu(app: Path, game: Path) -> None:
-    """Mở bản chạy thẳng, đi qua các màn như lúc ghi nhận; in mọi thứ nó kể. Không có cửa sổ hay game không mở là hỏng."""
-    import ctypes
-    u = ctypes.windll.user32
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tam:
-        du_lieu = Path(tam) / "AowVN Monika PC"
-        du_lieu.mkdir()
-        (du_lieu / "cai-dat.properties").write_text(f"thuMucGame={game.as_posix()}\nbaiViet=true\ncuaSo=40,20,900,640,false\n", encoding="utf-8")
-        ke = Path(tam) / "ke.txt"
-        with open(ke, "wb") as f:
-            p = subprocess.Popen([app / "MonikaPC.exe", *sys.argv[4:]], env=os.environ | {"LOCALAPPDATA": tam}, stdout=f, stderr=f)
-            lop = tao_lop()
-            thay = False
-            for _ in range(75):
-                time.sleep(0.2)
-                thay = bool(u.FindWindowW(None, "AowVN Monika") and u.IsWindowVisible(ctypes.c_void_p(u.FindWindowW(None, "AowVN Monika"))))
-                if thay or p.poll() is not None:
-                    break
-            if thay:
-                lop.dung_thu(p)
-            else:
-                p.kill()
-            ma = p.wait(60)
-        print(ke.read_text(encoding="utf-8", errors="replace")[:20000])
-        mo = (du_lieu / "nhat-ky/lan-choi-cuoi.txt").is_file()
-        for f in sorted((du_lieu / "nhat-ky").glob("*.txt")) if (du_lieu / "nhat-ky").is_dir() else []:
-            print(f"-- {f.name}\n{f.read_text(encoding='utf-8', errors='replace')[-3000:]}")
-        print(f"{'ĐẠT' if thay and mo else 'LỖI'}: cửa sổ {thay}, game mở {mo}, mã thoát {ma}")
-        sys.exit(not (thay and mo))
+    """Mở bản chạy thẳng, dùng như người chơi hai lần, lần sau đóng app giữa lúc chơi; in mọi thứ nó kể. Lời báo lỗi nào cũng là hỏng."""
+    hong = []
+    for dong in (False, True):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tam:
+            du_lieu, ke = du_lieu_thu(tam, game), Path(tam) / "ke.txt"
+            with open(ke, "wb") as f:
+                p = subprocess.Popen([app / "MonikaPC.exe", *sys.argv[4:]], env=os.environ | {"LOCALAPPDATA": tam}, stdout=f, stderr=f)
+                di_vong(p, dong)
+                try:
+                    ma = p.wait(30)
+                except subprocess.TimeoutExpired:
+                    ma = "không chịu thoát"
+                    p.kill()
+            loi = ke.read_text(encoding="utf-8", errors="replace")
+            print(loi[:8000])
+            for f in sorted((du_lieu / "nhat-ky").glob("*.txt")):
+                print(f"-- {f.name}\n{f.read_text(encoding='utf-8', errors='replace')[-2500:]}")
+            choi = du_lieu / "nhat-ky/lan-choi-cuoi.txt"
+            dat = ma == 0 and "\tat " not in loi and choi.is_file() and "lượt hình" in choi.read_text(encoding="utf-8", errors="replace")
+            print(f"{'ĐẠT' if dat else 'LỖI'}: đóng {'giữa lúc chơi' if dong else 'khi đang mở menu'}, mã thoát {ma}")
+            hong += [] if dat else [dong]
+    sys.exit(bool(hong))
 
 
 if __name__ == "__main__":
-    viec, app, kia = sys.argv[1], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
-    {"ghi-nhan": ghi_nhan, "dich": dich, "thu": thu}[viec](app, kia)
+    if sys.argv[1] == "dich":
+        dich(Path(sys.argv[2]).resolve())
+    else:
+        {"ghi-nhan": ghi_nhan, "thu": thu}[sys.argv[1]](Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve())
