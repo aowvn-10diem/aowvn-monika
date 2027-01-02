@@ -44,13 +44,22 @@ jobs:
     needs: dung
     runs-on: windows-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        kieu: ['GBA 240x160', '640x480', 'Game Java', '1280x960,Hình đứng yên']
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: {persist-credentials: false}
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 21}
       - uses: actions/download-artifact@v8
         with: {path: 'D:/ban'}
       - shell: bash
         run: |
           python -m pip install --quiet pillow==11.3.0 psutil==6.1.1
-          python pc/dong-goi/test-khung.py
-          python pc/dong-goi/do-toc-do.py D:/do goc=D:/ban/ban-goc moi=D:/ban/ban-moi
+          M=D:/ban/ban-moi
+          python pc/dong-goi/do-toc-do.py D:/do goc=D:/ban/ban-goc moi=$M "vsync0=$M?-Dskiko.vsync.enabled=false" "cpu=$M?-Dskiko.renderApi=SOFTWARE_FAST" "gl=$M?-Dskiko.renderApi=OPENGL" --vong 2 --kieu '${{ matrix.kieu }}'
+      - if: matrix.kieu == '640x480'
+        shell: bash
+        run: python pc/dong-goi/test-khung.py
