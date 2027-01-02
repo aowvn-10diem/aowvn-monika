@@ -40,3 +40,4 @@ jobs:
           python -c "
           import sys, glob; sys.path.insert(0, 'pc/dich-thang'); import dich
           sys.exit(not dich.thu_hop(['java', '-Dskiko.renderApi=SOFTWARE', '-cp', ';'.join(glob.glob('D:/nen/app/*.jar')), 'vn.aow.monika.pc.MainKt']))"
+# lần 9

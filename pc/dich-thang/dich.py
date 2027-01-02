@@ -246,6 +246,13 @@ def don(app: Path) -> None:
     print("còn lại cho game Java:", ", ".join(f"{j.name} {j.stat().st_size / 2**20:.1f} MB" for j in jar(app)))
 
 
+def chu_trong(h: int) -> str:
+    import ctypes
+    ten = ctypes.create_unicode_buffer(300)
+    ctypes.windll.user32.SendMessageTimeoutW(ctypes.c_void_p(h), 0x000D, 300, ten, 2, 500, None)
+    return ten.value
+
+
 def cua_so(pid: int) -> list[str]:
     """Chữ trong mọi cửa sổ đang hiện của một chương trình, để biết nó đang chờ gì."""
     import ctypes
@@ -253,13 +260,12 @@ def cua_so(pid: int) -> list[str]:
 
     @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
     def xem(h, sau):
-        ai, ten, lop = ctypes.c_ulong(), ctypes.create_unicode_buffer(300), ctypes.create_unicode_buffer(60)
+        ai, lop = ctypes.c_ulong(), ctypes.create_unicode_buffer(60)
         u.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(ai))
         if ai.value == pid and u.IsWindowVisible(ctypes.c_void_p(h)):
-            u.SendMessageTimeoutW(ctypes.c_void_p(h), 0x000D, 300, ten, 2, 500, None)
             u.GetClassNameW(ctypes.c_void_p(h), lop, 60)
-            if ten.value:
-                chu.append(f"{lop.value}: {ten.value}")
+            if ten := chu_trong(h):
+                chu.append(f"{lop.value}: {ten}")
             if not sau:
                 u.EnumChildWindows(ctypes.c_void_p(h), xem, ctypes.c_void_p(1))
         return 1
@@ -299,7 +305,8 @@ def thu_hop(lenh: list) -> bool:
 
                 u.EnumChildWindows(ctypes.c_void_p(h), tim, None)
                 if o:
-                    u.SendMessageW(ctypes.c_void_p(o[-1]), 0x000C, None, ctypes.c_wchar_p(str(chu)))
+                    # hộp lưu có thêm ô tác giả, ô nhãn: ô tên tệp là ô đang có sẵn tên
+                    u.SendMessageW(ctypes.c_void_p(next((c for c in o if chu_trong(c).startswith("bản lưu")), o[-1])), 0x000C, None, ctypes.c_wchar_p(str(chu)))
             u.PostMessageW(ctypes.c_void_p(h), 0x0111, nut, None)
             time.sleep(0.7)
         try:
