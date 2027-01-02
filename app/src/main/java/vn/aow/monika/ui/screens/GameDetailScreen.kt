@@ -1,5 +1,8 @@
 package vn.aow.monika.ui.screens
 
+import vn.aow.monika.ui.theme.LocalGamepadMode
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalDensity
 import android.content.Context
@@ -120,6 +123,10 @@ internal fun GameDetailScreen(game: Game, onPlay: (Game) -> Unit, onBack: () -> 
     val leftScroll = rememberScrollState()
     val kind = LocalWindowKind.current
     val scope = rememberCoroutineScope()
+    // Tay cầm: mở trang là khung chọn nằm ở "Chơi", bấm A lần nữa là vào game (nút B đã là quay lại).
+    val playFocus = remember { FocusRequester() }
+    val gamepad = LocalGamepadMode.current
+    if (gamepad) LaunchedEffect(game.key) { runCatching { playFocus.requestFocus() } }
     var saveTop by remember(game.key) { mutableIntStateOf(0) }
     // Đỉnh khung cuộn chứa Save: trừ đi để không tính cả thanh tiêu đề vào quãng cuộn.
     var viewportTop by remember(game.key) { mutableIntStateOf(0) }
@@ -149,6 +156,7 @@ internal fun GameDetailScreen(game: Game, onPlay: (Game) -> Unit, onBack: () -> 
                     onPatch = if (canPatch(game)) ({ patch.start(game) }) else null,
                     patching = patch.busy,
                     external = game.external,
+                    playModifier = Modifier.focusRequester(playFocus),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -295,9 +303,10 @@ internal fun GameTaskBar(
     onPatch: (() -> Unit)? = null,
     patching: Boolean = false,
     external: Boolean = false,
+    playModifier: Modifier = Modifier,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        GradientButton("Chơi", onPlay, Modifier.fillMaxWidth(), icon = R.drawable.ic_fluent_play_24_filled)
+        GradientButton("Chơi", onPlay, playModifier.fillMaxWidth(), icon = R.drawable.ic_fluent_play_24_filled)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TaskAction("Save", R.drawable.ic_fluent_save_24_regular, onSave)
             if (onPatch != null) TaskAction(if (patching) "Đang vá…" else "Vá Việt hóa", R.drawable.ic_fluent_archive_24_regular, onPatch, enabled = !patching)

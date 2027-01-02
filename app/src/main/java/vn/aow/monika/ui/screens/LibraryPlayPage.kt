@@ -199,8 +199,9 @@ internal fun LibraryPlayPage(
                         // Điện thoại xoay ngang chỉ cao khoảng 400dp: gộp tìm và lọc vào một hàng để thấy game ngay.
                         if (kind == WindowKind.SHORT_LANDSCAPE) item(key = "chips", span = full) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                SearchBox(state.query, actions.onQuery, Modifier.weight(0.382f))
+                                // Chip đứng trước ô tìm: tay cầm đi xuống gặp chip, không rơi vào ô tìm rồi bật bàn phím.
                                 Box(Modifier.weight(0.618f)) { FilterChips(state, actions) }
+                                SearchBox(state.query, actions.onQuery, Modifier.weight(0.382f))
                                 arrange?.let { ArrangeButton(it) }
                             }
                         } else {

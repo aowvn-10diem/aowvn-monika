@@ -343,6 +343,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
                 )
             }
         }
+        LibraryHintStrip()
       }
 
         LibraryTaskBar(tasks, { taskSheet = true }, Modifier.align(Alignment.BottomCenter).padding(bottom = dockContentClearance()))
