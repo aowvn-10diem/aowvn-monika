@@ -1,5 +1,11 @@
 package vn.aow.monika.ui.screens
 
+import androidx.compose.ui.unit.dp
+import vn.aow.monika.ui.theme.LocalNavRailWidth
+import vn.aow.monika.ui.theme.GamepadHintHeight
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import android.view.KeyEvent
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
@@ -56,13 +62,19 @@ internal fun Modifier.openMenuKey(onMenu: () -> Unit): Modifier = onKeyEvent { e
     true
 }
 
-/** Thanh gợi ý nút nằm trên menu nổi (hoặc sát đáy khi không có menu nổi). Chỉ hiện ở chế độ tay cầm. */
+/** Màn ngang: thanh gợi ý có một dải riêng dưới danh sách, nếu không nó đè lên nút "Chơi" của hàng game. */
+@Composable
+internal fun LibraryHintStrip() {
+    if (LocalGamepadMode.current && LocalNavRailWidth.current > 0.dp) Spacer(Modifier.navigationBarsPadding().height(GamepadHintHeight))
+}
+
+/** Thanh gợi ý nút nằm trên menu nổi, hoặc trong dải riêng sát đáy khi xoay ngang. Chỉ hiện ở chế độ tay cầm. */
 @Composable
 internal fun BoxScope.LibraryHintBar(hasTasks: Boolean) {
     if (!LocalGamepadMode.current) return
     GamepadHintBar(
         listOfNotNull("A" to "Chọn", "☰" to "Menu", ("X" to "Tác vụ").takeIf { hasTasks }, "Y" to "Thêm", "LB/RB" to "Đổi mục"),
-        Modifier.align(Alignment.BottomCenter).padding(bottom = dockContentClearance()),
+        Modifier.align(Alignment.BottomCenter).then(if (LocalNavRailWidth.current > 0.dp) Modifier.navigationBarsPadding() else Modifier.padding(bottom = dockContentClearance())),
     )
 }
 

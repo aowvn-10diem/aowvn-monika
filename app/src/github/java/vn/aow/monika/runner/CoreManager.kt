@@ -3,6 +3,8 @@ package vn.aow.monika.runner
 import android.content.Context
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -84,112 +86,117 @@ class CoreManager(
     }
 
     /** Khóa theo tiến trình (Mutex) rồi khóa theo file (giữa tiến trình chính và tiến trình :game) → không ghi đè lõi của nhau. */
-    suspend fun ensureCore(id: String, onProgress: (CoreProgress) -> Unit = {}, onStatus: (String) -> Unit = {}): File = withContext(Dispatchers.IO) {
-        PackTransaction.locked(coreDir(id)) { ensureCoreLocked(id, onProgress, onStatus) }
+    suspend fun ensureCore(id: String, onProgress: (CoreProgress) -> Unit = {}): File = withContext(Dispatchers.IO) {
+        PackTransaction.locked(coreDir(id)) { ensureCoreLocked(id, onProgress) }
     }
 
-    private suspend fun ensureCoreLocked(id: String, onProgress: (CoreProgress) -> Unit, onStatus: (String) -> Unit): File = withContext(Dispatchers.IO) {
+    private suspend fun ensureCoreLocked(id: String, onProgress: (CoreProgress) -> Unit): File = withContext(Dispatchers.IO) {
         val def = configRepo.current.cores[id] ?: throw IOException("Cấu hình chưa có lõi '$id'")
-        if (!def.supportsAbi()) {
-            val allowed = if (def.artifacts.isEmpty()) def.abis else def.artifacts.keys.filter { def.abis.isEmpty() || it in def.abis }
-            // Máy không chạy được lõi (vd. 3DS chỉ có citra arm64): nói rõ máy này chưa chơi được hệ đó, không bảo "mở lại game".
-            val systems = configRepo.current.systems.filter { it.core == id || id in it.altCores }.map { it.name }
-            throw vn.aow.monika.ui.UserFacingIOException(vn.aow.monika.ui.UserErrorText.deviceNotSupported(systems, abi),
-                IOException("Lõi $id chỉ chạy trên ${allowed.joinToString(" / ")} (máy: $abi)"))
-        }
-        suspend fun emit(progress: CoreProgress) {
-            onProgress(progress)
-            withContext(Dispatchers.Main) { onStatus(progress.text) }
-        }
-        emit(CoreProgress("core-check"))
+        if (!def.supportsAbi()) throw unsupported(id, def)
+        onProgress(CoreProgress("core-check"))
         val wantedVersion = def.wantedVersion()
-        val artifact = def.artifacts[abi]
         val so = File(coreDir(id), "${id}_libretro_android.so")
         if (!so.isFile || so.length() == 0L || installedVersion(id) != wantedVersion) {
-            emit(CoreProgress("core-download"))
-            if (artifact == null) {
-                coreDir(id).mkdirs()
-                val tmp = File(coreDir(id), "download.tmp").apply { delete() }
-                val archive = File(coreDir(id), "download.zip")
-                var serverDate = ""
-                try {
-                    http.newCall(Request.Builder().url(def.url.replace("{abi}", abi)).build()).execute().use { response ->
-                        if (!response.isSuccessful) throw IOException("Tải lõi thất bại (HTTP ${response.code})")
-                        serverDate = response.header("Last-Modified").orEmpty()
-                        val body = response.body ?: throw IOException("Gói lõi không có nội dung")
-                        body.byteStream().use { input ->
-                            downloadCore(input, archive, body.contentLength()) { read, total -> emit(CoreProgress("core-download", read, total)) }
-                        }
-                    }
-                    emit(CoreProgress("core-unzip"))
-                    ZipInputStream(archive.inputStream().buffered()).use { zip ->
-                        while (true) {
-                            val entry = zip.nextEntry ?: throw IOException("Gói lõi không chứa file .so")
-                            if (entry.name.endsWith(".so")) {
-                                tmp.outputStream().use { zip.copyTo(it) }
-                                break
-                            }
-                        }
-                    }
-                } finally {
-                    archive.delete()
-                }
-                // Nhánh buildbot nightly không có sha256: vẫn phải chặn ZIP cắt cụt / .so sai ABI ở đây,
-                // nếu không nó được cài rồi `dlopen` lỗi → người chơi chỉ thấy `core-error` mã 0.
-                try {
-                    PackTransaction.validateElf(tmp, abi)
-                } catch (e: IOException) { // diag: bỏ qua lỗi không bị nuốt — ném lại kèm nguyên nhân, op mo-game đã ghi báo cáo
-                    // Giữ nguyên nhân gốc cho chẩn đoán, nhưng câu người chơi đọc phải nói đúng chuyện gì xảy ra.
-                    throw IOException("Gói lõi $id tải về hỏng hoặc sai ABI $abi — thử lại sau.", e)
-                }
-                if (!tmp.renameTo(so)) throw IOException("Không lưu được lõi $id")
-                versionFile(id).writeText(def.version)
-                runCatching { // diag: bỏ qua info.txt chỉ là thông tin phụ, ghi hỏng không được chặn mở game
-                    writeCoreInfo(coreDir(id), def.version, so, serverDate)
-                }
-            } else {
-                val url = artifact.url
-                val expectedHash = artifact.sha256
-                if (!expectedHash.matches(Regex("[a-fA-F0-9]{64}")) || wantedVersion.isBlank())
-                    throw IOException("Ảnh chụp lõi thiếu hash/version")
-                PackTransaction.install(coreDir(id), readOnly = true) { archive, candidate ->
-                    var serverDate = ""; var lastBytes = -1L; var lastPct = -1
-                    http.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                        if (!response.isSuccessful) throw IOException("Tải lõi thất bại (HTTP ${response.code})")
-                        serverDate = response.header("Last-Modified").orEmpty()
-                        val body = response.body ?: throw IOException("Gói lõi không có nội dung")
-                        val total = body.contentLength()
-                        body.byteStream().use { input ->
-                            PackTransaction.download(input, archive, expectedHash, total, onBytes = { read ->
-                                val pct = if (total > 0) (read * 100 / total).toInt().coerceIn(0, 100) else -1
-                                if (pct != lastPct || read - lastBytes >= 256 * 1024 || read == total) {
-                                    lastPct = pct; lastBytes = read
-                                    emit(CoreProgress("core-download", read, total))
-                                }
-                            }, wrapNetwork = vn.aow.monika.diag.Diagnostics::networkStream)
-                        }
-                    }
-                    emit(CoreProgress("core-unzip"))
-                    PackTransaction.unzip(archive, candidate)
-                    PackTransaction.validate(candidate, so.name, abi)
-                    File(candidate, "version").writeText(wantedVersion)
-                    writeCoreInfo(candidate, wantedVersion, File(candidate, so.name), serverDate)
-                }
-            }
+            onProgress(CoreProgress("core-download"))
+            val artifact = def.artifacts[abi]
+            if (artifact == null) installFromBuildbot(id, def, so, onProgress)
+            else installPinned(id, artifact, wantedVersion, so, onProgress)
         } else {
-            emit(CoreProgress("core-cache", so.length(), so.length()))
+            onProgress(CoreProgress("core-cache", so.length(), so.length()))
         }
         def.systemFiles?.let { url ->
             // Một số lõi (PPSSPP...) cần thêm file hệ thống: font, dữ liệu...
             val cache = SystemFilesCache(systemDir())
             if (!cache.ready(id, url, wantedVersion)) {
-                emit(CoreProgress("system-download"))
+                onProgress(CoreProgress("system-download"))
                 download(url) { cache.install(id, url, wantedVersion, it) }
             }
         }
         // Đánh dấu vừa dùng → bộ dọn bộ đệm không xóa lõi đang dùng thường xuyên.
         coreDir(id).setLastModified(System.currentTimeMillis())
         so
+    }
+
+    private fun unsupported(id: String, def: CoreDef): IOException {
+        val allowed = if (def.artifacts.isEmpty()) def.abis else def.artifacts.keys.filter { def.abis.isEmpty() || it in def.abis }
+        // Máy không chạy được lõi (vd. 3DS chỉ có citra arm64): nói rõ máy này chưa chơi được hệ đó, không bảo "mở lại game".
+        val systems = configRepo.current.systems.filter { it.core == id || id in it.altCores }.map { it.name }
+        return vn.aow.monika.ui.UserFacingIOException(vn.aow.monika.ui.UserErrorText.deviceNotSupported(systems, abi),
+            IOException("Lõi $id chỉ chạy trên ${allowed.joinToString(" / ")} (máy: $abi)"))
+    }
+
+    /** Lõi lấy theo link buildbot (không có sha256). */
+    private suspend fun installFromBuildbot(id: String, def: CoreDef, so: File, onProgress: (CoreProgress) -> Unit) {
+        coreDir(id).mkdirs()
+        val tmp = File(coreDir(id), "download.tmp").apply { delete() }
+        val archive = File(coreDir(id), "download.zip")
+        var serverDate = ""
+        try {
+            http.newCall(Request.Builder().url(def.url.replace("{abi}", abi)).build()).execute().use { response ->
+                if (!response.isSuccessful) throw IOException("Tải lõi thất bại (HTTP ${response.code})")
+                serverDate = response.header("Last-Modified").orEmpty()
+                val body = response.body ?: throw IOException("Gói lõi không có nội dung")
+                body.byteStream().use { input ->
+                    downloadCore(input, archive, body.contentLength()) { read, total -> onProgress(CoreProgress("core-download", read, total)) }
+                }
+            }
+            onProgress(CoreProgress("core-unzip"))
+            ZipInputStream(archive.inputStream().buffered()).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: throw IOException("Gói lõi không chứa file .so")
+                    if (entry.name.endsWith(".so")) {
+                        tmp.outputStream().use { zip.copyTo(it) }
+                        break
+                    }
+                }
+            }
+        } finally {
+            archive.delete()
+        }
+        // Nhánh buildbot nightly không có sha256: vẫn phải chặn ZIP cắt cụt / .so sai ABI ở đây,
+        // nếu không nó được cài rồi `dlopen` lỗi → người chơi chỉ thấy `core-error` mã 0.
+        try {
+            PackTransaction.validateElf(tmp, abi)
+        } catch (e: IOException) { // diag: bỏ qua lỗi không bị nuốt — ném lại kèm nguyên nhân, op mo-game đã ghi báo cáo
+            // Giữ nguyên nhân gốc cho chẩn đoán, nhưng câu người chơi đọc phải nói đúng chuyện gì xảy ra.
+            throw IOException("Gói lõi $id tải về hỏng hoặc sai ABI $abi — thử lại sau.", e)
+        }
+        if (!tmp.renameTo(so)) throw IOException("Không lưu được lõi $id")
+        versionFile(id).writeText(def.version)
+        runCatching { // diag: bỏ qua info.txt chỉ là thông tin phụ, ghi hỏng không được chặn mở game
+            writeCoreInfo(coreDir(id), def.version, so, serverDate)
+        }
+    }
+
+    /** Ảnh chụp lõi ghim theo sha256. */
+    private suspend fun installPinned(id: String, artifact: vn.aow.monika.config.CoreArtifact, wantedVersion: String, so: File, onProgress: (CoreProgress) -> Unit) {
+        val url = artifact.url
+        val expectedHash = artifact.sha256
+        if (!expectedHash.matches(Regex("[a-fA-F0-9]{64}")) || wantedVersion.isBlank())
+            throw IOException("Ảnh chụp lõi thiếu hash/version")
+        PackTransaction.install(coreDir(id), readOnly = true) { archive, candidate ->
+            var serverDate = ""; var lastBytes = -1L; var lastPct = -1
+            http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                if (!response.isSuccessful) throw IOException("Tải lõi thất bại (HTTP ${response.code})")
+                serverDate = response.header("Last-Modified").orEmpty()
+                val body = response.body ?: throw IOException("Gói lõi không có nội dung")
+                val total = body.contentLength()
+                body.byteStream().use { input ->
+                    PackTransaction.download(input, archive, expectedHash, total, onBytes = { read ->
+                        val pct = if (total > 0) (read * 100 / total).toInt().coerceIn(0, 100) else -1
+                        if (pct != lastPct || read - lastBytes >= 256 * 1024 || read == total) {
+                            lastPct = pct; lastBytes = read
+                            onProgress(CoreProgress("core-download", read, total))
+                        }
+                    }, wrapNetwork = vn.aow.monika.diag.Diagnostics::networkStream)
+                }
+            }
+            onProgress(CoreProgress("core-unzip"))
+            PackTransaction.unzip(archive, candidate)
+            PackTransaction.validate(candidate, so.name, abi)
+            File(candidate, "version").writeText(wantedVersion)
+            writeCoreInfo(candidate, wantedVersion, File(candidate, so.name), serverDate)
+        }
     }
 
     /**
@@ -213,6 +220,7 @@ class CoreManager(
             val buffer = ByteArray(64 * 1024)
             var read = 0L; var lastBytes = 0L; var lastPct = -1
             while (true) {
+                currentCoroutineContext().ensureActive() // người chơi rời màn thì thôi tải
                 val n = source.read(buffer)
                 if (n < 0) break
                 output.write(buffer, 0, n); read += n

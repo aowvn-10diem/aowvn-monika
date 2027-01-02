@@ -14,5 +14,9 @@ class GameSearchTest {
     @Test fun ignoresAccentAndCase() = assertEquals(listOf("Pokémon Emerald", "Pokemon Black"), GameSearch.filter(list, "POKEMON").map { it.name })
     @Test fun vietnameseD() = assertEquals(listOf("Đấu Trường Sinh Tử"), GameSearch.filter(list, "dau truong").map { it.name })
     @Test fun allWordsMustMatch() = assertEquals(listOf("Pokemon Black"), GameSearch.filter(list, "poke black").map { it.name })
+    @Test fun fileNameAlsoMatches() {
+        val renamed = Game(File("/x"), "MONIKATHU", null, File("/x/Cuoc Phieu Luu.gba"))
+        assertEquals(listOf(renamed), GameSearch.filter(list + renamed, "cuoc phieu"))
+    }
     @Test fun noMatch() = assertEquals(emptyList<Game>(), GameSearch.filter(list, "zelda"))
 }

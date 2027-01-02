@@ -8,7 +8,7 @@ Máy ảo x86_64 chạy lõi ARM qua lớp dịch: số ở đây CHỈ để so
 
 Số đo: thời gian mở (từ lệnh mở tới khung hình đầu), khung/giây và khoảng cách giữa hai khung (SurfaceFlinger), CPU của tiến trình game
 theo luồng (/proc), RAM (dumpsys meminfo, VmHWM), và dòng "perf" của LibretroDroid (perfstats.h).
-Thêm ba bài: tua nhanh 4x, ROM NDS 256 MB (--rom-to), và --quay: ra vào, xoay, tắt bật màn hình nhiều lần để tìm chỗ văng, treo.
+Thêm: tua nhanh 4x, ROM NDS 256 MB (--rom-to), game nặng ép mức "máy yếu" (--nang, ROM từ do-giai-lap-rom.py), và --quay: ra vào, xoay, tắt bật màn hình nhiều lần để tìm chỗ văng, treo.
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ _spec.loader.exec_module(may)
 sh, adb, PKG, DATA = may.sh, may.adb, may.PKG, may.DATA
 
 COT = [  # khóa, tên cột, đơn vị, True = càng lớn càng tốt
-    ("mo", "Mở game", "ms", False), ("fps", "Khung/giây", "", True), ("giat", "Khung trễ", "%", False),
+    ("mo", "Mở game", "ms", False), ("chay", "Tốc độ game: khung lõi/giây, đủ là 60", "", True), ("fps", "Khung lên màn/giây", "", True), ("giat", "Khung trễ", "%", False),
     ("cpu", "CPU tiến trình game", "ms/giây", False), ("cpu_gl", "CPU luồng vẽ", "ms/giây", False),
     ("cpu_ui", "CPU luồng giao diện", "ms/giây", False), ("luot", "Một lượt lõi", "µs", False), ("dinh", "Lượt lâu nhất", "µs", False),
     ("rè", "Mẫu âm thanh hụt", "/giây", False), ("pss", "RAM", "MB", False), ("hwm", "RAM đỉnh", "MB", False),
@@ -88,9 +88,9 @@ def trung_vi(mau: list[dict]) -> dict[str, float]:
     return {k: round(statistics.median([m[k] for m in mau if k in m]), 1) for k in khoa}
 
 
-def dong_bang(he: str, goc: dict, moi: dict) -> list[str]:
+def dong_bang(he: str, goc: dict, moi: dict, cot: list | None = None) -> list[str]:
     ra = []
-    for k, ten, dv, lon_tot in COT:
+    for k, ten, dv, lon_tot in cot or COT:
         if k not in moi and k not in goc:
             continue
         a, b = goc.get(k), moi.get(k)
@@ -208,13 +208,22 @@ def do_mot(he, game: str, co_tua: bool) -> dict[str, float]:
     kq = {"mo": mo(he, game)}
     time.sleep(4)
     kq |= do_choi(15)
-    kq.pop("chay", None)
     kq |= ram(pid_game())
     if co_tua:
         kq |= tua()
     if s := may.sap(doc_log()):
         raise may.Hong("sập: " + s)
     return kq
+
+
+def muc_may(muc: str) -> None:
+    """Ép mức hiệu năng như mục trong Cài đặt: auto, lite (máy yếu), full. Tiến trình game đọc lại lúc mở."""
+    sh(f"am force-stop {PKG}")
+    f = f"{DATA}/shared_prefs/monika.xml"
+    sh(f"sed -i -e 's#<string name=\"emu_perf\">[a-z]*</string>##' "
+       f"-e 's#</map>#<string name=\"emu_perf\">{muc}</string></map>#' {f}")
+    if f'name="emu_perf">{muc}<' not in sh(f"cat {f}"):
+        raise may.Hong(f"không đặt được mức {muc}")
 
 
 def quay(he, game: str, lan: int) -> str:
@@ -261,6 +270,7 @@ def main() -> int:
     p.add_argument("--vong", type=int, default=3)
     p.add_argument("--quay", type=int, default=0)
     p.add_argument("--rom-to", action="store_true", help="thêm bài ROM NDS 256 MB")
+    p.add_argument("--nang", type=Path, help="thư mục ROM nặng từ do-giai-lap-rom.py: đo thêm NDS 3D và PS1 ở mức máy yếu")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     may.CONFIG = json.loads((GOC / "config/monika-config.json").read_text(encoding="utf-8"))
@@ -282,6 +292,14 @@ def main() -> int:
         sh(f"cp {may.KHO}/do/nds/nds.nds {game}; dd if=/dev/urandom bs=1M count=255 >> {game} 2>/dev/null")
         may.chu(f"{DATA}/files")
         viec.append(("nds 256 MB", he, game, False))
+    for ma, tep in (("nds", "nds-3d.nds"), ("ps1", "ps1-nang/game.cue")) if a.nang else ():
+        if any(v[0] == ma for v in viec):
+            kho = f"{may.KHO}/do/nang-{ma}"
+            sh(f"rm -rf /data/local/tmp/nang; mkdir -p /data/local/tmp/nang {kho}")
+            adb("push", *(str(f) for f in sorted((a.nang / tep).parent.glob(f"{ma}*" if ma == "nds" else "*"))), "/data/local/tmp/nang/", check=True, timeout=120)
+            sh(f"cp /data/local/tmp/nang/* {kho}/")
+            may.chu(f"{DATA}/files")
+            viec.append((f"{ma} nặng, máy yếu", may.MotHe(ma, a.rom, a.out), f"{kho}/{Path(tep).name}", False))
     mau: dict = {}
     loi: list[str] = []
     for vong in range(-1, a.vong):  # vòng -1 để tải lõi và làm nóng, không tính
@@ -290,6 +308,7 @@ def main() -> int:
             sh(f"cmd package compile -m speed -f {PKG}", timeout=300)
             for ma, he, game, co_tua in viec:
                 try:
+                    muc_may("lite" if "máy yếu" in ma else "auto")
                     k = do_mot(he, game, co_tua and vong >= 0)
                     print(f"DO {nhan} vòng {vong} {ma} {json.dumps(k, ensure_ascii=False)}", flush=True)
                     if vong >= 0:
@@ -299,7 +318,7 @@ def main() -> int:
                     loi.append(f"{nhan} · {ma}: {e}")
             if vong == a.vong - 1:
                 for ma, he, game, _ in viec[: len(viec) if a.quay else 0]:
-                    if ma == "nds 256 MB":
+                    if " " in ma:  # bài thêm của cùng hệ
                         continue
                     try:
                         print(f"QUAY {nhan} {ma} {quay(he, game, a.quay)}", flush=True)

@@ -24,7 +24,7 @@ namespace libretrodroid {
 void Rumble::fetchFromEnvironment() {
     auto environmentStates = Environment::getInstance().getLastRumbleStates();
 
-    for (int i = 0; i < environmentStates.size(); ++i) {
+    for (size_t i = 0; i < environmentStates.size(); ++i) {
         if (rumbleStates[i] == environmentStates[i]) {
             continue;
         }
@@ -35,7 +35,7 @@ void Rumble::fetchFromEnvironment() {
 }
 
 void Rumble::handleRumbleUpdates(const std::function<void(int, float, float)>& handler) {
-    for (int i = 0; i < rumbleStates.size(); ++i) {
+    for (size_t i = 0; i < rumbleStates.size(); ++i) {
         if (!dirtyStates[i]) {
             continue;
         }

@@ -99,6 +99,13 @@ object Windows {
         real
     }.getOrDefault(true)
 
+    /** Dọn rác rồi trả phần nhớ đang thừa cho Windows: cả của máy Java lẫn của Skia và các thư viện viết bằng C. */
+    fun giveBackMemory() {
+        System.gc()
+        if (!isWindows) return
+        runCatching { function("kernel32", "HeapCompact")?.invokeLong(arrayOf(function("kernel32", "GetProcessHeap")?.invokePointer(emptyArray()), 0)) }
+    }
+
     private val foreground by lazy { function("user32", "GetForegroundWindow") }
     private val windowProcess by lazy { function("user32", "GetWindowThreadProcessId") }
 

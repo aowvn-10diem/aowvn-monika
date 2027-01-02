@@ -44,9 +44,11 @@ internal fun runJavaGame(runner: File, game: File, data: File, width: Int, heigh
         e.printStackTrace()
         exitProcess(code)
     }
+    val began = sinceOpened()
     if (inFrame) System.setProperty("java.awt.headless", "true") // đặt trước khi chạm tới AWT
     val stage = if (inFrame) JavaStage() else null
     val main = try { fence(runner, game, data) } catch (e: Throwable) { stop(JavaPlayer.NO_FENCE, e) }
+    System.err.println("[java] mở game: máy Java $began ms, dựng rào ${sinceOpened() - began} ms") // System.err vì stdout đang chở hình
     try {
         if (stage != null) stage.play(main.declaringClass.classLoader, game, width, height) else play(main, game, width, height)
     } catch (e: Throwable) {

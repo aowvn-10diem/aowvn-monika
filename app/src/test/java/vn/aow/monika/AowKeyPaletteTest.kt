@@ -11,7 +11,7 @@ class AowKeyPaletteTest {
         val theme = java.io.File("src/main/java/vn/aow/monika/ui/theme/Theme.kt").readText()
         assertTrue(theme.contains("val controlSurface: Color = Color(${hex(AowKeyPalette.DECK)})"))
         assertTrue(theme.contains("val controlInk: Color = Color(${hex(AowKeyPalette.INK)})"))
-        val gradient = theme.substringAfter("fun primaryGradient").substringBefore("\n")
+        val gradient = theme.substringAfter("val PrimaryStops").substringBefore("\n")
         for (stop in listOf(AowKeyPalette.SUNRISE_START, AowKeyPalette.SUNRISE_MID, AowKeyPalette.SUNRISE_END)) {
             assertTrue(gradient.contains("Color(${hex(stop)})"))
         }

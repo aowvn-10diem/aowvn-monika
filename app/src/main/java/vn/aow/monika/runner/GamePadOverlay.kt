@@ -352,6 +352,8 @@ fun InGameOverlay(
         MonikaMenuSheet(
             state.menuOpen, { state.menuOpen = false },
             title = title, subtitle = system,
+            // Màn ngang thấp: bảy cột để mọi nút, kể cả "Thoát game", nằm gọn không phải cuộn.
+            columns = if (landscape) 7 else 4,
             header = {
                 // Chọn ô lưu: chấm = ô đã có dữ liệu.
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -428,7 +430,7 @@ private fun OptionRow(option: CoreOption, screen: vn.aow.monika.config.CoreScree
             option.label,
             trailing = {
                 Text(
-                    option.display(), style = Monika.type.bodyStrong, color = Color.White, maxLines = 1,
+                    option.display(), style = Monika.type.bodyStrong, color = Monika.colors.onGradient, maxLines = 1,
                     modifier = Modifier.padding(start = 10.dp).clip(Radius.pill).background(primaryGradient()).padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             },
@@ -522,7 +524,7 @@ private fun GlassCircle(@DrawableRes icon: Int, desc: String, onClick: () -> Uni
             .border(1.dp, Color(0x24FFFFFF), Radius.pill)
             .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(); val up = awaitRelease(); if (up) onClick() } },
         contentAlignment = Alignment.Center,
-    ) { Icon(painterResource(icon), desc, Modifier.size(24.dp), tint = Color.White) }
+    ) { Icon(painterResource(icon), desc, Modifier.size(24.dp), tint = if (active) Monika.colors.onGradient else Color.White) }
 }
 
 /** Chờ nhả tay; true nếu nhả (không bị hủy). */
@@ -588,7 +590,8 @@ internal fun VirtualPad(layout: PadLayout, state: InGameState, send: (Int, Int) 
                     if (useStick) AnalogStick { x, y -> motion(STICK_LEFT, x, y) } else DPad(send)
                     if (layout.hasStick) {
                         Spacer(Modifier.height(if (tight) 4.dp else 12.dp))
-                        val chipAlpha = autoHideAlpha(chipVisible)
+                        // Nằm trên mặt máy (không che game) thì luôn hiện: PSP, PS1 mở ra là cần, ẩn nút này thì không biết đổi sang D-pad ở đâu.
+                        val chipAlpha = autoHideAlpha(chipVisible || below)
                         SwapPill(if (useStick) "Cần → D-pad" else "D-pad → Cần", chipAlpha) {
                             state.stickMode = !useStick
                             // Đổi chế độ khi đang nghiêng cần → nhả cần để game không bị kẹt hướng.
@@ -805,7 +808,7 @@ private fun PadToggle(hidden: Boolean, onClick: () -> Unit, modifier: Modifier =
             Icon(
                 painterResource(R.drawable.ic_fluent_keyboard_24_regular),
                 if (hidden) "Hiện phím ảo" else "Ẩn phím ảo",
-                Modifier.size(18.dp), tint = Color.White,
+                Modifier.size(18.dp), tint = if (hidden) Monika.colors.onGradient else Color.White,
             )
         }
     }
@@ -840,7 +843,7 @@ fun GameMenuButton(active: Boolean, onClick: () -> Unit, modifier: Modifier = Mo
                 .border(1.dp, Color(0x24FFFFFF), Radius.pill)
                 .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(); if (awaitRelease()) onClick() } },
             contentAlignment = Alignment.Center,
-        ) { Icon(painterResource(R.drawable.ic_fluent_grid_24_regular), "Menu", Modifier.size(22.dp), tint = Color.White) }
+        ) { Icon(painterResource(R.drawable.ic_fluent_grid_24_regular), "Menu", Modifier.size(22.dp), tint = if (active) Monika.colors.onGradient else Color.White) }
     } else {
         // Đang ẩn: vùng chạm vô hình ở đúng góc nút để hiện lại.
         RevealEdge(auto, modifier.windowInsetsPadding(SafeTop).size(MENU_REVEAL_DP))

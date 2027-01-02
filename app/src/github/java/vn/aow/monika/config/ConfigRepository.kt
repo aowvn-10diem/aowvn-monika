@@ -43,14 +43,28 @@ class ConfigRepository(
     /** true khi cấu hình đang chạy đến từ máy chủ (bản cache đã tải hoặc vừa tải), false khi chỉ có bản đóng trong APK. */
     private val _remoteApplied = MutableStateFlow(false)
     val remoteApplied: StateFlow<Boolean> = _remoteApplied
+    /** Dấu của tệp cấu hình đã tải, lúc đọc nó: để biết tiến trình khác vừa thay bản mới hay chưa. */
+    private var readStamp = stamp()
     private val _config = MutableStateFlow(loadLocal())
     val config: StateFlow<MonikaConfig> = _config
     val current: MonikaConfig get() = _config.value
 
+    private fun stamp(): Pair<Long, Long> = cacheFile.lastModified() to cacheFile.length()
+
+    /** Tiến trình ":game" dựng sẵn từ trước: app vừa tải cấu hình mới thì đọc lại, tránh chạy theo phiên bản lõi cũ. */
+    @Synchronized fun rereadIfChanged() {
+        val now = stamp()
+        if (now == readStamp) return
+        readStamp = now
+        _config.value = loadLocal()
+    }
+
     private fun loadLocal(): MonikaConfig {
         // `assets/monika-config.json` nằm trong APK: tin theo kênh phân phối (chữ ký APK/chứng thư đã kiểm),
         // không verify chữ ký config ở đây — kẻ tấn công đổi được asset là đã đổi được cả APK.
-        val bundled = parse(context.assets.open(ASSET_NAME).bufferedReader().use { it.readText() })
+        val text = context.assets.open(ASSET_NAME).bufferedReader().use { it.readText() }
+        // Chỉ dựng bản trong APK khi thật sự dùng tới: thường bản đã tải về mới hơn, đọc cả hai là tốn gấp đôi lúc mở app và mở game.
+        val bundled by lazy { parse(text) }
         if (!cacheFile.exists() && !File(cacheFile.path + ".bak").exists()) return bundled
         val bytes = runCatching { atomicCache.readFully() }.onFailure { reportInvalid(it) }.getOrNull()
             ?: return bundled
@@ -64,7 +78,7 @@ class ConfigRepository(
             ConfigValidation.parse(String(bytes, Charsets.UTF_8), minimumVersion = 0)
         }.onFailure { reportInvalid(it) }.getOrNull() ?: return bundled
         // Vừa cập nhật app: bản đã tải trước đó cũ hơn bản đóng trong APK. Bình thường, chỉ ghi vệt (#904).
-        if (remote.configVersion < bundled.configVersion) {
+        if (remote.configVersion < (versionOf(text) ?: bundled.configVersion)) {
             Diagnostics.crumb(context, "config", "Cache cấu hình ${remote.configVersion} cũ hơn bản trong APK ${bundled.configVersion}, bỏ qua")
             return bundled
         }
@@ -111,7 +125,8 @@ class ConfigRepository(
     suspend fun refresh(force: Boolean = false): Result<MonikaConfig> = withContext(Dispatchers.IO) {
         refreshLock.withLock {
             // V112: tải cấu hình từ xa là thao tác → lỗi thật thành op-fail (mất mạng/hủy chỉ ghi vệt); hủy coroutine được ném lại.
-            Diagnostics.opSuspend(context, Diagnostics.Op.FETCH_CONFIG) {
+            // Đang dùng bản trong APK mà máy chủ cũ hơn: app mới ra trước cấu hình, bình thường. Máy chủ lùi so với bản đã tải về thì vẫn báo.
+            Diagnostics.opSuspend(context, Diagnostics.Op.FETCH_CONFIG, expected = { it is OlderConfigException && !_remoteApplied.value }) {
                 if (!force && System.currentTimeMillis() - checkedFile.lastModified() < MIN_REFRESH_MS) return@opSuspend current
                 step("tai-pages")
                 // V181: Pages trước (giảm lượt gọi Worker); lỗi mạng/HTTP/JSON/phiên bản mới thử Worker.
@@ -190,6 +205,11 @@ class ConfigRepository(
         /** V206: tệp dấu xác nhận cache (sha256) — chỉ dùng nội bộ, không phải config. */
         const val VERIFIED_MARKER = "config.verified"
         val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+        private val VERSION = Regex("\"configVersion\"\\s*:\\s*(\\d+)")
+
+        /** Số phiên bản ghi ở đầu tệp cấu hình, đọc mà không dựng cả cấu hình. */
+        internal fun versionOf(text: String): Int? = VERSION.find(text)?.groupValues?.get(1)?.toIntOrNull()
+
         fun parse(text: String): MonikaConfig = json.decodeFromString(MonikaConfig.serializer(), text)
     }
 }

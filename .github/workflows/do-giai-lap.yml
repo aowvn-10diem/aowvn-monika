@@ -18,12 +18,20 @@ on:
         description: "Số vòng đo mỗi bản"
         required: false
         default: "3"
+      phan:
+        description: "Đo phần nào"
+        type: choice
+        options: [tất cả, game, app, mở game]
+        default: tất cả
   pull_request:
     paths:
       - libretrodroid/src/main/**
       - app/src/main/java/vn/aow/monika/runner/Retro*.kt
       - .github/workflows/do-giai-lap.yml
-      - scripts/do-giai-lap.py
+      - scripts/do-giai-lap*.py
+      - scripts/do-app.py
+      - scripts/do-mo-game.py
+      - config/monika-config.json
 
 permissions:
   contents: read
@@ -80,6 +88,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/choi-thu-rom.py goi/rom
+          python3 scripts/do-giai-lap-rom.py goi/nang
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           keytool -genkeypair -keystore "$RUNNER_TEMP/mot-lan.jks" -storepass android -keypass android -alias thu -keyalg RSA -validity 2 -dname CN=thu 2> /dev/null
           for b in goc moi; do "$BT/apksigner" sign --ks "$RUNNER_TEMP/mot-lan.jks" --ks-key-alias thu --ks-pass pass:android "goi/$b.apk"; done
@@ -93,6 +102,7 @@ jobs:
         env:
           HE: ${{ inputs.he || 'gba,nds,ps1,psp,snes,nes,genesis' }}
           VONG: ${{ inputs.vong || '3' }}
+          PHAN: ${{ inputs.phan || 'tất cả' }}
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
@@ -102,10 +112,14 @@ jobs:
           disk-size: 6G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
-          script: python3 scripts/do-giai-lap.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --he "$HE" --vong "$VONG" --quay 12 --rom-to
+          # Mỗi dòng chạy trong một shell riêng; dòng đầu hỏng thì dòng sau không chạy, nên phần app đi trước và không chặn phần game.
+          script: |
+            if [ "$PHAN" = app ] || [ "$PHAN" = "tất cả" ]; then python3 scripts/do-app.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --vong "$VONG" || echo "::warning::Phần app đo chưa trọn"; fi
+            if [ "$PHAN" = "mở game" ] || [ "$PHAN" = "tất cả" ]; then python3 scripts/do-mo-game.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --vong 2 || echo "::warning::Phần mở game đo chưa trọn"; fi
+            if [ "$PHAN" = game ] || [ "$PHAN" = "tất cả" ]; then python3 scripts/do-giai-lap.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --he "$HE" --vong "$VONG" --quay 12 --rom-to --nang goi/nang; fi
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: so-do-android-${{ matrix.api }}
-          path: out/so-do.json
+          path: out/so-do*.json
           retention-days: 30

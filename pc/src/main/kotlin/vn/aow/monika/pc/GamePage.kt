@@ -67,37 +67,7 @@ internal fun GamePage(game: PcGame, played: PlayLog.Played, savesOf: (PcGame) ->
                 error?.let { Text(it, style = Monika.type.body, color = c.danger) }
             }
         }
-        MonikaCard {
-            Text("Save của game này", style = Monika.type.cardTitle, color = c.text)
-            val list = saves
-            when {
-                list == null -> Text("Đang xem", style = Monika.type.body, color = c.textSecondary)
-                list.isEmpty() -> Text("Chưa có save nào.", style = Monika.type.body, color = c.textSecondary)
-                else -> {
-                    list.take(MAX_SAVES).forEach { InfoRow(saveKind(it), dayAndTime(it.lastModified()) + " · " + sizeText(it.length())) }
-                }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (!list.isNullOrEmpty()) SoftButton("Mở thư mục save") { onOpenFolder(list.first().parentFile) }
-                if (transfer != null) {
-                    if (list.orEmpty().any { it.extension.equals("srm", ignoreCase = true) }) SoftButton("Xuất save") { run(transfer.export) }
-                    SoftButton("Nhập save") { run(transfer.import) }
-                }
-            }
-            if (transfer != null) Text(
-                if (working) "Đang làm, chờ một chút" else "Chuyển save giữa máy tính và điện thoại: xuất ở máy này, chép tệp sang máy kia, mở đúng game đó rồi nhập.",
-                style = Monika.type.caption, color = c.textSecondary,
-            )
-            note?.let { n ->
-                // Cửa sổ thấp thì kết quả nằm dưới mép: tự cuộn tới.
-                val seen = remember { BringIntoViewRequester() }
-                LaunchedEffect(n) { withFrameNanos {}; seen.bringIntoView() } // chờ dòng này có chỗ rồi mới cuộn
-                Column(Modifier.bringIntoViewRequester(seen), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(n.text, style = Monika.type.body, color = if (n.failed) c.danger else c.text)
-                    n.folder?.let { SoftButton(n.folderLabel) { onOpenFolder(it) } }
-                }
-            }
-        }
+        SavesCard(saves, transfer, working, note, run = ::run, onOpenFolder)
         MonikaCard {
             Text("Tệp game", style = Monika.type.cardTitle, color = c.text)
             InfoRow("Tên tệp", game.file.name)
@@ -105,6 +75,45 @@ internal fun GamePage(game: PcGame, played: PlayLog.Played, savesOf: (PcGame) ->
             InfoRow("Dung lượng", sizeText(game.file.length()))
             SoftButton("Mở thư mục chứa game") { game.file.parentFile?.let(onOpenFolder) }
         }
+    }
+}
+
+/** Các tệp save đang có và nút chuyển save. [list] null là còn đang xem. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SavesCard(list: List<File>?, transfer: SaveButtons?, working: Boolean, note: SaveNote?, run: (suspend (PcGame) -> SaveNote?) -> Unit, onOpenFolder: (File) -> Unit) {
+    val c = Monika.colors
+    MonikaCard {
+        Text("Save của game này", style = Monika.type.cardTitle, color = c.text)
+        when {
+            list == null -> Text("Đang xem", style = Monika.type.body, color = c.textSecondary)
+            list.isEmpty() -> Text("Chưa có save nào.", style = Monika.type.body, color = c.textSecondary)
+            else -> list.take(MAX_SAVES).forEach { InfoRow(saveKind(it), dayAndTime(it.lastModified()) + " · " + sizeText(it.length())) }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!list.isNullOrEmpty()) SoftButton("Mở thư mục save") { onOpenFolder(list.first().parentFile) }
+            if (transfer != null) {
+                if (list.orEmpty().any { it.extension.equals("srm", ignoreCase = true) }) SoftButton("Xuất save") { run(transfer.export) }
+                SoftButton("Nhập save") { run(transfer.import) }
+            }
+        }
+        if (transfer != null) Text(
+            if (working) "Đang làm, chờ một chút" else "Chuyển save giữa máy tính và điện thoại: xuất ở máy này, chép tệp sang máy kia, mở đúng game đó rồi nhập.",
+            style = Monika.type.caption, color = c.textSecondary,
+        )
+        if (note != null) SaveResult(note, onOpenFolder)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SaveResult(n: SaveNote, onOpenFolder: (File) -> Unit) {
+    // Cửa sổ thấp thì kết quả nằm dưới mép: tự cuộn tới.
+    val seen = remember { BringIntoViewRequester() }
+    LaunchedEffect(n) { withFrameNanos {}; seen.bringIntoView() } // chờ dòng này có chỗ rồi mới cuộn
+    Column(Modifier.bringIntoViewRequester(seen), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(n.text, style = Monika.type.body, color = if (n.failed) Monika.colors.danger else Monika.colors.text)
+        n.folder?.let { SoftButton(n.folderLabel) { onOpenFolder(it) } }
     }
 }
 

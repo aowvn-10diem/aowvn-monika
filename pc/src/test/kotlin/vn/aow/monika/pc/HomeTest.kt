@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -139,6 +140,24 @@ class HomeTest {
         canvas.clear(hue.rgb)
         canvas.drawOval(Rect.makeXYWH(90f, 40f, 220f, 220f), Paint().apply { color4f = Color4f(1f, 1f, 1f, 0.35f) })
         makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes
+    }
+
+    /** Trong RAM chỉ có bản vừa cho ô; ô to ra thì lấy lại từ đĩa, không tải lại. */
+    @Test fun imagesAreKeptOnlyAsBigAsTheirPlace() = runBlocking {
+        var calls = 0
+        val images = Images(tmp.newFolder()) { calls++; picture(it.hashCode() and 0xFFFF) }
+        fun size(image: androidx.compose.ui.graphics.ImageBitmap?) = image!!.width to image.height
+        assertEquals("phủ kín ô 128 x 128 với ảnh 4:3", 171 to 128, size(images.load("https://x/a", IntSize(100, 120))))
+        assertEquals("nhích vài điểm thì dùng lại", 171 to 128, size(images.ready("https://x/a", IntSize(128, 128))))
+        assertNull("ô to hơn thì chưa đủ nét", images.ready("https://x/a", IntSize(300, 200)))
+        assertEquals(400 to 300, size(images.load("https://x/a", IntSize(900, 900))))
+        assertEquals("ảnh gốc thì ô nào cũng đủ", 400 to 300, size(images.ready("https://x/a", IntSize(2_000, 2_000))))
+        assertEquals(1, calls)
+        for (i in 0 until 400) images.load("https://x/$i", IntSize(320, 240))
+        assertNull("đệm có giới hạn, ảnh lâu không xem bị bỏ trước", images.ready("https://x/0"))
+        assertNotNull(images.ready("https://x/399"))
+        images.clear()
+        assertNull(images.ready("https://x/399"))
     }
 
     @Test fun imagesAreCachedOnDiskAndBadOnesAreSkipped() = runBlocking {

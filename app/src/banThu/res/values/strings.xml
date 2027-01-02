@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tên riêng để phân biệt với app thật khi cài song song (-Pmonika.banThu=true). -->
+    <string name="app_name">Monika bản thử</string>
+</resources>

@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -30,6 +31,7 @@ import com.swordfish.libretrodroid.Variable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -52,6 +54,8 @@ import java.io.File
  */
 class RetroActivity : ComponentActivity() {
     private var retroView: GLRetroView? = null
+    /** Khung game đã gắn vào màn từ đầu; [retroView] chỉ có giá trị khi dữ liệu đã đủ và lõi bắt đầu nạp. */
+    private var gameFrame: GLRetroView? = null
     private var saveTransferLease: java.io.Closeable? = null
     private lateinit var sramFile: File
     /** #714: có tệp .srm nhưng đọc không được → báo người chơi sau khi game đã lên khung hình đầu. */
@@ -62,6 +66,14 @@ class RetroActivity : ComponentActivity() {
     private lateinit var skinFrame: SkinFrame
     private val ui = InGameState()
     private var ready by mutableStateOf(false)
+    private lateinit var startup: StartupState
+    private var loading: View? = null
+    private var failureHandled = false
+    /** Game đã vẽ hình đầu (ghi từ luồng vẽ): màn chờ dựng sau lúc này chỉ che mất hình. */
+    @Volatile private var pictureShown = false
+    /** Mốc đo: lúc màn chơi được dựng và thời gian phần đồng bộ của `onCreate`. */
+    private var createdAt = 0L
+    private var activityMs = 0L
     private lateinit var cheats: CheatController
 
     // RetroAchievements: raWanted = đã cấu hình hardcore; raActive = game đã nhận diện + hardcore → khóa nạp state/cheat.
@@ -104,9 +116,62 @@ class RetroActivity : ComponentActivity() {
     private var intScale = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        createdAt = SystemClock.elapsedRealtime()
         super.onCreate(savedInstanceState)
         // t0 của phép đo pause (#350/#318, docs/loi/melondsds-anr-1313.md §5.2) đăng ký ở onStart —
         // xem pauseOriginGate: onCreate ném giữa đường thì onDestroy không chạy, đăng ký ở đây sẽ rò rỉ.
+        setUpWindow()
+        clock = PlayClock(intent.getStringExtra(PlayClock.EXTRA_KEY))
+        val run = GameRun.from(intent) ?: return finish()
+        if (!lockSaves()) return
+        // Ghi "phiên chơi" để nếu lõi native sập thì lần mở Monika kế tiếp có đủ thông tin lập báo cáo (xem Diagnostics).
+        Diagnostics.begin(this, "libretro", run.coreId, AppGraph.cores.info(run.coreId), run.game.name, run.systemName)
+        // #714: lỗi Java lúc dựng giao diện trước đây vẫn mang bước "start" nên báo cáo không nói được
+        // chết ở đâu. Đặt bước ngay sau `begin` để mọi exception từ đây tới lúc chuẩn bị lõi đều đọc được.
+        Diagnostics.stage(this, "retro:dung-giao-dien")
+        padLayout = run.layout
+        loadScreenPrefs(run.coreId)
+        locateSaves(run)
+        val progress = StartupProgress(SystemClock::elapsedRealtime) { message -> Diagnostics.crumb(this, "libretro-startup", message) }
+        startup = StartupState(progress)
+        // Kiểm tệp, kiểm lõi, đọc save… chạy ở luồng nền ngay từ đây, song song với lúc dựng giao diện và chỗ vẽ.
+        val data = GLRetroViewData(this).apply { initializeOnGlThread = true; startLater = true }
+        val prepared = lifecycleScope.async(Dispatchers.IO) { prepare(run, data) }
+        // Tệp nhỏ thì lõi đọc hết vào RAM: đọc trước song song để lúc đó khỏi chờ đĩa.
+        if (run.game.length() <= START_READAHEAD) lifecycleScope.launch(Dispatchers.IO) { runCatching { GamePreload.readahead(run.game) } } // diag: bỏ qua lỗi đọc trước, lõi đọc lại và tự báo lỗi
+        activityMs = SystemClock.elapsedRealtime() - createdAt
+        buildRoot(run)
+        attachFrame(data)
+        Diagnostics.stage(this, "retro:chuan-bi-loi") // #714: lỗi Java của đoạn chuẩn bị/tải lõi báo đúng bước này
+        lifecycleScope.launch {
+            // Game lên hình nhanh thì người chơi không thấy màn chờ; chỉ dựng nó khi phải chờ thật.
+            delay(LOADING_DELAY_MS)
+            if (!pictureShown) {
+                showLoading(run)
+                addOverlay(run) // lõi nạp lâu: vẫn có nút menu để thoát
+            }
+            if (startup.progress.awaitSoftTimeout() && !loadingGone) {
+                startup.slow = true
+                Diagnostics.crumb(this@RetroActivity, "libretro-startup", "soft-timeout\n" + startup.progress.describe())
+            }
+        }
+        lifecycleScope.launch {
+            when (val result = prepared.await()) {
+                is Prepared.Ready -> openGame(run)
+                is Prepared.Blocked -> showBlock(run, result.why)
+                is Prepared.CoreMissing -> {
+                    startup.progress.finish()
+                    startup.text = AppGraph.cores.failureText(result.error) // V212: câu theo từng bản; bản Play không khuyên kiểm tra mạng
+                    Diagnostics.stage(this@RetroActivity, "core-download-failed")
+                    showLoading(run)
+                    addOverlay(run)
+                }
+            }
+        }
+    }
+
+    /** Toàn màn hình, giữ sáng, vẽ tràn cả vùng camera. */
+    private fun setUpWindow() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // Máy có hỗ trợ: giữ xung CPU/GPU ổn định khi chơi lâu (đỡ nóng rồi tụt xung đột ngột). Máy không hỗ trợ thì bỏ qua.
         runCatching { if (android.os.Build.VERSION.SDK_INT >= 24) window.setSustainedPerformanceMode(true) }
@@ -119,10 +184,10 @@ class RetroActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
+    }
 
-        clock = PlayClock(intent.getStringExtra(PlayClock.EXTRA_KEY))
-        val coreId = intent.getStringExtra(EXTRA_CORE) ?: return finish()
-        val gamePath = intent.getStringExtra(EXTRA_GAME) ?: return finish()
+    /** Giữ kho save cho riêng lượt chơi này; kho đang bận (chuyển save) thì báo rồi đóng. */
+    private fun lockSaves(): Boolean {
         try {
             saveTransferLease = vn.aow.monika.library.GameSaveGate.acquire(filesDir)
         } catch (error: java.io.IOException) {
@@ -130,23 +195,17 @@ class RetroActivity : ComponentActivity() {
                 "app:save-lock", "Không mở được kho save", java.io.IOException(error.javaClass.simpleName))
             android.widget.Toast.makeText(this, "Kho save đang bận hoặc chưa mở được. Hãy thử lại sau khi chuyển save xong.", android.widget.Toast.LENGTH_LONG).show()
             finish()
-            return
+            return false
         }
-        val systemName = intent.getStringExtra(EXTRA_SYSTEM).orEmpty()
-        // Ghi "phiên chơi" để nếu lõi native sập thì lần mở Monika kế tiếp có đủ thông tin lập báo cáo (xem Diagnostics).
-        Diagnostics.begin(this, "libretro", coreId, AppGraph.cores.info(coreId), File(gamePath).name, systemName)
-        // #714: lỗi Java lúc dựng giao diện trước đây vẫn mang bước "start" nên báo cáo không nói được
-        // chết ở đâu. Đặt bước ngay sau `begin` để mọi exception từ đây tới lúc chuẩn bị lõi đều đọc được.
-        Diagnostics.stage(this, "retro:dung-giao-dien")
-        val title = intent.getStringExtra(EXTRA_TITLE) ?: File(gamePath).nameWithoutExtension
-        val layout = padFor(coreId, intent.getStringExtra(EXTRA_PAD))
-        padLayout = layout
+        return true
+    }
+
+    /** Kiểu hiển thị, độ mờ và chỗ đặt phím: lựa chọn của người chơi trước, rồi tới config. */
+    private fun loadScreenPrefs(coreId: String) {
         // V160: bố cục + độ trong suốt tay cầm ảo lấy từ config (không hard-code).
-        val screenCfg = AppGraph.config.current.cores[coreId]?.screen
-        overlayPad = screenCfg?.overlayPad == true
+        overlayPad = AppGraph.config.current.cores[coreId]?.screen?.overlayPad == true
         aspect = AppGraph.config.current.cores[coreId]?.aspectRatio ?: DEFAULT_ASPECT[coreId] ?: 4f / 3f
         val prefs = AppGraph.prefs
-        val tier = EmuTier.detect(this, prefs.emuPerf)
         core = coreId
         display = AppGraph.config.current.cores[coreId]?.display
         // EXTRA_DISPLAY chỉ để CI/gỡ lỗi ép kiểu khi chụp ảnh; bình thường dùng lựa chọn đã lưu của người chơi.
@@ -161,91 +220,332 @@ class RetroActivity : ComponentActivity() {
         ui.dpadOffset = prefs.padOffset("dpad").let { (x, y) -> androidx.compose.ui.geometry.Offset(x, y) }
         ui.faceOffset = prefs.padOffset("face").let { (x, y) -> androidx.compose.ui.geometry.Offset(x, y) }
         ui.setPadManualHidden(prefs.padHidden) // V162: nhớ lựa chọn ẩn/hiện phím ảo
+    }
 
-        val key = "${File(gamePath).nameWithoutExtension}-${gamePath.hashCode()}"
+    private fun locateSaves(run: GameRun) {
+        val key = "${run.game.nameWithoutExtension}-${run.game.path.hashCode()}"
         // Cheat chung của Monika: nhận diện game theo tên → tự thêm mã từ kho libretro-database (mặc định tắt).
-        cheats = CheatController(this, key, intent.getStringExtra(EXTRA_SYSTEM_ID).orEmpty(), listOf(title, File(gamePath).nameWithoutExtension),
-            LibretroCheats(coreId, { retroView }, onTooLong = { showToast("$it mã cheat quá dài nên chưa bật được", 3000) }))
+        cheats = CheatController(this, key, run.systemId, listOf(run.title, run.game.nameWithoutExtension),
+            LibretroCheats(run.coreId, { retroView }, onTooLong = { showToast("$it mã cheat quá dài nên chưa bật được", 3000) }))
         // Lõi melondsds lưu riêng (không dùng lẫn file save/state của lõi cũ như desmume): định dạng không đảm bảo giống nhau,
         // ghi đè nhầm có thể làm mất tiến trình. Đổi lại lõi cũ thì save cũ vẫn còn nguyên.
-        val profile = AppGraph.config.current.saveTransfer.systems[intent.getStringExtra(EXTRA_SYSTEM_ID)]
-        sramFile = vn.aow.monika.library.GameSavePaths.ram(filesDir, gamePath, coreId, profile)
-        stateFile = vn.aow.monika.library.GameSavePaths.state(filesDir, gamePath, coreId, profile)
+        val profile = AppGraph.config.current.saveTransfer.systems[run.systemId]
+        sramFile = vn.aow.monika.library.GameSavePaths.ram(filesDir, run.game.path, run.coreId, profile)
+        stateFile = vn.aow.monika.library.GameSavePaths.state(filesDir, run.game.path, run.coreId, profile)
         sramFile.parentFile!!.mkdirs()
         stateFile.parentFile!!.mkdirs()
         refreshSlots()
+    }
 
-        val startup = StartupProgress(android.os.SystemClock::elapsedRealtime) { message ->
-            Diagnostics.crumb(this, "libretro-startup", message)
+    private sealed interface Prepared {
+        data object Ready : Prepared
+        class Blocked(val why: StartBlock) : Prepared
+        class CoreMissing(val error: Throwable) : Prepared
+    }
+
+    /** Mọi việc đọc đĩa trước khi dựng khung game. Chạy ở luồng IO, không đụng giao diện và không ghi `Diagnostics.stage`. */
+    private suspend fun prepare(run: GameRun, data: GLRetroViewData): Prepared {
+        val saveDir = sramFile.parentFile!!
+        StartChecks.first(run.coreId, run.game, saveDir, { discFolderLabel(run.game.path) }) { tag, text -> Diagnostics.crumb(this, tag, text) }
+            ?.let { return Prepared.Blocked(it) }
+        // V112: tải/chuẩn bị lõi là bước mở game → lỗi thật để lại op-fail; mất mạng chỉ ghi vệt.
+        // V212: lỗi tự khai là chuyện thường ([vn.aow.monika.diag.KnownFailure], vd. hủy tải lõi bản Play) cũng chỉ ghi vệt.
+        val core = Diagnostics.opSuspend(this, Diagnostics.Op.OPEN_GAME, expected = Diagnostics::isOffline) {
+            step("tai-loi:${run.coreId}")
+            AppGraph.cores.ensureCore(run.coreId, onProgress = { updateStartup(it.stage, it.text) })
+        }.getOrElse { return Prepared.CoreMissing(it) }
+        // citra không khai `systemFiles` nên app không tải hộ `shared_font.bin`; lõi vẫn nạp game
+        // (tự tạo thư mục `sysdata` rỗng) → KHÔNG chặn, chỉ để lại một vệt đọc được khi lập báo cáo.
+        CoreSystemFiles.crumb(run.coreId, filesDir, AppGraph.cores.systemDir(), saveDir, CoreOptions.locked(run.coreId)[CitraSaveDir.SAVE_PATH_OPTION])
+            ?.let { Diagnostics.crumb(this, "core-sysdata", it) }
+        updateStartup("game-prepare", "Đang chuẩn bị ROM: ${megabytes(run.game.length())}")
+        // Nạp file lõi ngay ở luồng này trong lúc khung game còn đang dựng; luồng vẽ dùng lại phần đã nạp.
+        lifecycleScope.launch(Dispatchers.IO) { com.swordfish.libretrodroid.LibretroDroid.preloadCore(core.absolutePath) }
+        fillData(data, run, core)
+        return Prepared.Ready
+    }
+
+    private fun fillData(data: GLRetroViewData, run: GameRun, core: File) {
+        val tier = EmuTier.detect(this, AppGraph.prefs.emuPerf)
+        data.apply {
+            startupListener = com.swordfish.libretrodroid.LibretroDroid.StartupListener { stage ->
+                val message = when (stage) {
+                    "core-init" -> "Lõi đang khởi tạo (retro_init)…"
+                    "rom-read" -> "Đang nạp ROM: ${megabytes(run.game.length())}"
+                    "core-load-game" -> "Lõi đang khởi tạo game (retro_load_game) · ROM ${megabytes(run.game.length())}"
+                    "core-after-load" -> "Đang chuẩn bị âm thanh và thành tựu…"
+                    "core-video" -> "Đang khởi tạo hình ảnh…"
+                    "picture" -> { pictureShown = true; root.post { onPicture(run) }; "Game đã lên hình" }
+                    else -> "Đang chờ khung hình đầu tiên…"
+                }
+                updateStartup(stage, message)
+            }
+            coreFilePath = core.absolutePath
+            gameFilePath = run.game.path
+            // Thành tựu RetroAchievements: chỉ khi đã bật trong game + hệ máy hỗ trợ (xem achievements/RaInGame).
+            achievements = vn.aow.monika.achievements.RaInGame.config(
+                run.systemId, run.game, AppGraph.ra.hardcore, raListener,
+            )?.also { raWanted = AppGraph.ra.hardcore }
+            systemDirectory = AppGraph.cores.systemDir().absolutePath
+            savesDirectory = sramFile.parentFile!!.absolutePath
+            // #714 (phòng ngừa): đọc .srm lỗi (mất quyền, đang bị ghi, tệp bị thay bằng thư mục) trước đây
+            // ném ra coroutine không có CoroutineExceptionHandler → báo cáo `java`, giết tiến trình lúc mở game.
+            // Giờ lỗi thành vệt chẩn đoán + vào game với bộ nhớ save trống, không chặn người chơi.
+            when (val sram = SramLoad.read(sramFile)) {
+                is SramLoad.Outcome.Loaded -> {
+                    saveRAMState = sram.bytes
+                    sramSink.loaded(sram.bytes)
+                    // Lõi từ chối tệp (dài hơn SRAM của lõi) = save trống như không đọc được: giữ tệp cũ khi ghi.
+                    onSaveRamRejected = {
+                        Diagnostics.crumb(this@RetroActivity, "sram-read", "bước=nap-sram · lõi từ chối ${sram.bytes.size} byte")
+                        sramWarning = true
+                        sramSink.unread = true
+                    }
+                }
+                SramLoad.Outcome.Absent -> Unit
+                is SramLoad.Outcome.Unreadable -> {
+                    Diagnostics.crumb(this@RetroActivity, "sram-read", "bước=doc-sram · " + sram.reason)
+                    sramWarning = true
+                    sramSink.unread = true
+                }
+            }
+            // Bộ lọc hình + âm thanh độ trễ thấp theo config (hệ điểm ảnh dùng "sharp" cho nét, không nhòe).
+            shader = shaderFor(style?.shader ?: AppGraph.config.current.cores[run.coreId]?.shader)
+            val def = AppGraph.config.current.cores[run.coreId]
+            // Máy yếu luôn dùng bộ đệm âm thanh thường (đỡ rè khi CPU chưa kịp); máy khác theo config của lõi.
+            preferLowLatencyAudio = (def?.lowLatencyAudio ?: true) && tier != EmuTier.LITE
+            skipDuplicateFrames = true // Không vẽ lại khung giống hệt khung trước (tiết kiệm GPU/pin).
+            // Mặc định config → đè bằng bộ theo sức máy (lite/full) → đè bằng lựa chọn của người chơi (CoreOptions.initial).
+            val tierOptions = def?.perf?.get(tier.key).orEmpty()
+            // Thứ tự đè: config → bộ theo sức máy → kiểu hiển thị → lựa chọn tay của người chơi (CoreOptions.initial).
+            val options = CoreOptions.initial(this@RetroActivity, run.coreId, def?.options.orEmpty() + tierOptions + CitraShaderGuard.defaults(this@RetroActivity, run.coreId) + style?.options.orEmpty())
+            stackedScreens = GripFrame.isStacked(options[GripFrame.N3DS_LAYOUT_OPTION])
+            variables = options
+                .map { (k, v) -> Variable(k, v) }.toTypedArray()
         }
-        var startupText by mutableStateOf(startup.text())
-        var slowStartup by mutableStateOf(false)
-        var halted by mutableStateOf(false) // đã dừng chủ động (thiếu tệp đĩa…) → không quay vòng chờ vô nghĩa
-        var fallbackText by mutableStateOf<String?>(null)
-        var fallbackAction: () -> Unit = {}
-        val loading = ComposeView(this).apply {
+    }
+
+    /** Gắn khung game (còn đen) ngay lúc dựng màn, để Android tạo chỗ vẽ trong lúc lõi và save đang được chuẩn bị. */
+    private fun attachFrame(data: GLRetroViewData) {
+        val view = GLRetroView(this, data)
+        root.addView(view, 0, skinnedParams().also(::reportGameBottom)) // Dưới màn chờ; màn chờ bỏ đi khi có khung hình đầu.
+        gameFrame = view
+        // Lưới LCD nằm ngay trên khung game, dưới màn chờ và lớp giao diện.
+        gridView = LcdGridView(this).also { root.addView(it, 1, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+    }
+
+    /** Lõi đã sẵn sàng: cho khung game nạp lõi. Lớp phím và menu thêm sau hình đầu ([onPicture]). */
+    private fun openGame(run: GameRun) {
+        val view = gameFrame ?: return
+        Diagnostics.coreInfo(this, AppGraph.cores.info(run.coreId))
+        Diagnostics.stage(this, "core-ready")
+        updateStartup("surface-wait", "Đang chuẩn bị khung game…")
+        Diagnostics.stage(this, "loading-game") // lõi nạp file game ngay sau dòng này — chết ở đây = lõi hoặc file game hỏng
+        // Cầu nối chẩn đoán (t1–t3) đã gán sink trong onStart (pauseOriginGate); t0 cũng ở đó.
+        lifecycle.addObserver(view)
+        retroView = view
+        applyScreenLayout(resources.configuration.orientation)
+        applyLayout()
+        Diagnostics.stage(this, "view-created")
+        watchGame(run, view)
+        view.start() // sau cùng: tùy chọn lõi ở trên phải tới trước khi lõi được dựng
+    }
+
+    /** Khung hình đầu, lỗi lõi, mã cheat, nhịp lưu save trong lúc chơi. */
+    private fun watchGame(run: GameRun, view: GLRetroView) {
+        lifecycleScope.launch {
+            // #714 (phòng ngừa): tự tìm/tải mã cheat là việc phụ; lỗi Java ở đây (mạng, đệm .cht hỏng)
+            // trước đây thoát ra coroutine không có CoroutineExceptionHandler → giết tiến trình. Lỗi = vào game không mã.
+            // diag: bỏ qua lỗi tìm mã cheat tại đây — việc phụ, ghi vệt "cheat-prepare" ngay dưới rồi vào game không mã.
+            val added = runCatching { cheats.prepare() }.getOrElse { error ->
+                Diagnostics.crumb(this@RetroActivity, "cheat-prepare", "bước=tu-tim-ma · " + error.javaClass.simpleName + ": " + error.message.orEmpty().take(120))
+                false
+            }
+            if (added) showToast("Đã tìm thấy mã cheat cho game này (Menu → Mã cheat)", 2800)
+        }
+        lifecycleScope.launch { while (true) { delay(15_000); Diagnostics.heartbeat(this@RetroActivity) } }
+        lifecycleScope.launch {
+            var wait = SramPacing.BASE_MS
+            while (true) {
+                delay(wait)
+                wait = autoSaveSram(view, wait) ?: break
+            }
+        }
+        lifecycleScope.launch {
+            view.getGLRetroEvents().collect { e ->
+                if (e is GLRetroView.GLRetroEvents.FrameRendered && !firstFrame) {
+                    firstFrame = true
+                    ready = true
+                    hintPadMenu()
+                    view.queueEvent { vn.aow.monika.diag.GameEnvironment.cacheGl(this@RetroActivity) }
+                    Diagnostics.stage(this@RetroActivity, "first-frame")
+                    // Lõi đã nạp game → áp các mã đang bật (hardcore: không áp cheat). Mã đọc từ đĩa ở luồng khác nên phải chờ đọc xong.
+                    if (!raWanted) lifecycleScope.launch { cheats.loaded.await(); cheats.applyAll() }
+                }
+                if (e is GLRetroView.GLRetroEvents.FrameRendered) {
+                    dismissLoading()
+                    if (sramWarning) {
+                        sramWarning = false
+                        showToast("Không đọc được tệp lưu cũ — game đang chạy với bộ nhớ save trống", 4000)
+                    }
+                }
+            }
+        }
+        lifecycleScope.launch {
+            view.getGLRetroErrors().collect { code ->
+                Diagnostics.stage(this@RetroActivity, "core-error-$code")
+                android.util.Log.w(LOG_TAG, "error code=$code core=${run.coreId}")
+                // Báo cáo phải trả lời được "vì sao": mã + nghĩa, lõi, hệ suy từ đuôi ROM, bước đang chạy.
+                // Trước bản này báo cáo chỉ có câu "lõi báo lỗi mã N" nên không ai đọc được nguyên nhân.
+                val diag = CoreLoadError.diagnose(coreErrorFacts(code, run.coreId, run.game.path, startup.progress.stage()))
+                // Vệt chỉ giữ 200 ký tự/dòng → ghi bản tóm tắt; khối đầy đủ đi vào detail của báo cáo.
+                Diagnostics.crumb(this@RetroActivity, "core-error", diag.summary)
+                // Lỗi khi nạp game: ghi thẳng lên màn chờ (không chỉ thông báo nhanh) để người chơi biết vì sao không vào được.
+                if (!loadingGone) startup.text = diag.text
+                showToast(diag.short, 4000)
+                onCoreFailure(run, "lõi báo lỗi mã $code: ${diag.cause}",
+                    "error code=$code core=${run.coreId}\n" + diag.report, biosReset = diag.resetBiosMode)
+            }
+        }
+    }
+
+    private fun updateStartup(stage: String, text: String) {
+        startup.progress.update(stage, text)
+        lifecycleScope.launch { if (!loadingGone) startup.text = startup.progress.text() }
+    }
+
+    private fun buildRoot(run: GameRun) {
+        root = FrameLayout(this)
+        skinFrame = SkinFrame(root, ui, run.layout)
+        setContentView(root)
+        // Ẩn/hiện phím (người chơi bấm, cắm/rút tay cầm) thì tính lại khung game: ngang không còn tay cầm thì game phủ màn.
+        // Giao diện tay cầm đổi (nạp xong, đang chỉnh) cũng vậy.
+        lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { ui.padVisible to ui.skin }.collect { applyLayout() } }
+        lifecycleScope.launch { ui.skin = withContext(Dispatchers.IO) { vn.aow.monika.skin.PadSkinStore.of(this@RetroActivity).loadActive(run.layout.skinKey) } }
+        // Cỡ cửa sổ thật chỉ biết sau khi bày xong (và đổi khi xoay máy) → tính lại khung đặt theo tỉ lệ màn.
+        root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) root.post { applyLayout() } }
+        // Biết vùng camera/cutout rồi mới đặt lại vị trí khung game.
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            applyLayout()
+            androidx.core.view.ViewCompat.onApplyWindowInsets(v, insets)
+        }
+        // Menu mở bằng cách nào cũng nhả nút đang giữ trong game.
+        lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { menuActive }.collect { if (it) releasePad() } }
+    }
+
+    /** Màn chờ: nằm trên khung game, dưới lớp phím và menu. */
+    private fun showLoading(run: GameRun) {
+        if (loadingGone || loading != null) return
+        val view = ComposeView(this).apply {
             setContent { MonikaTheme {
-                RetroStartup(title, startupText, slowStartup, halted = halted, onCopy = {
-                    val detail = "Lõi: $coreId\nROM: ${megabytes(File(gamePath).length())}\n" +
-                        AppGraph.cores.info(coreId) + "\n" + startup.describe()
+                RetroStartup(run.title, startup.text, startup.slow, halted = startup.halted, onCopy = {
+                    val detail = "Lõi: ${run.coreId}\nROM: ${megabytes(run.game.length())}\n" +
+                        AppGraph.cores.info(run.coreId) + "\n" + startup.progress.describe()
                     val text = Diagnostics.startupInfo(this@RetroActivity, detail)
                     val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Chẩn đoán khởi động", text))
                     showToast("Đã sao chép chẩn đoán")
-                }, fallback = fallbackText, onFallback = { fallbackAction() })
+                }, fallback = startup.fallback, onFallback = { startup.onFallback() })
             } }
         }
-        fun updateStartup(stage: String, text: String) {
-            startup.update(stage, text)
-            lifecycleScope.launch { if (!loadingGone) startupText = startup.text() }
-        }
-        var failureHandled = false
-        fun onCoreFailure(what: String, detail: String, biosReset: Boolean = false) {
-            if (failureHandled || loadingGone) return
-            failureHandled = true
-            startup.finish()
-            slowStartup = false
+        loading = view
+        android.util.Log.i(LOG_TAG, "loading-shown") // hình game bị che tới khi có dòng loading-dismissed
+        root.addView(view, uiView?.let(root::indexOfChild) ?: -1, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+
+    /** Gỡ màn chờ đúng một lần, ở khung hình đầu của game. */
+    private fun dismissLoading() {
+        if (loadingGone) return
+        loadingGone = true
+        startup.progress.finish()
+        android.util.Log.i(LOG_TAG, "loading-dismissed core=$core") // CI (scripts/ci-emulator-games.sh) đọc dòng này để biết game đã lên hình
+        // Từng chặng mở game, tính bằng ms; scripts/do-mo-game.py đọc dòng này.
+        val processMs = if (GameWarmService.ran) 0 else createdAt - android.os.Process.getStartElapsedRealtime()
+        android.util.Log.i(LOG_TAG, "startup process=${processMs}ms activity=${activityMs}ms " + startup.progress.describe().replace('\n', ' '))
+        loading?.let(root::removeView)
+        loading = null
+    }
+
+    private fun showBlock(run: GameRun, why: StartBlock) {
+        startup.halt(why.message, "Quay lại") { finish() }
+        Diagnostics.stage(this, why.stage)
+        why.save?.let { problem ->
+            val report = Diagnostics.recordHandled(this, "app:save", "3DS không ghi được thư mục save: ${problem.code}", problem.cause)
             val cr = AppGraph.config.current.crash
-            val rep = Diagnostics.recordCoreFailure(this@RetroActivity, what, detail)
-            Diagnostics.autoSend(this@RetroActivity, AppGraph.http, rep, cr.endpoint, cr.autoSend, AppGraph.prefs.autoSendCrash)
-            val sid = intent.getStringExtra(EXTRA_SYSTEM_ID).orEmpty()
-            val sentNote = if (cr.autoSend && AppGraph.prefs.autoSendCrash) "\n(Đã tự gửi báo lỗi về AowVN, có thể tắt trong Cài đặt.)" else ""
-            if (biosReset) {
-                // Lỗi xảy ra trước khung hình đầu nên menu "Tùy chọn giả lập" trong game không mở được:
-                // nút dưới là lối thoát duy nhất, và chỉ bỏ đúng khoá BIOS của lõi (không xoá lựa chọn khác).
-                startupText = startupText + "\n\nBấm nút dưới để lõi dùng lại BIOS/Firmware có sẵn rồi mở lại game." + sentNote
-                fallbackText = "Dùng BIOS có sẵn trong lõi và mở lại"
-                fallbackAction = {
-                    CoreOptions.remove(this@RetroActivity, coreId, listOf(CoreLoadError.BIOS_MODE_OPTION))
-                    start(this@RetroActivity, coreId, File(gamePath), systemName, title,
-                        intent.getStringExtra(EXTRA_PAD), intent.getStringExtra(PlayClock.EXTRA_KEY), sid)
-                    finish()
-                }
-                return
+            Diagnostics.autoSend(this, AppGraph.http, report, cr.endpoint, cr.autoSend, AppGraph.prefs.autoSendCrash)
+        }
+        showLoading(run)
+        addOverlay(run)
+    }
+
+    private fun onCoreFailure(run: GameRun, what: String, detail: String, biosReset: Boolean = false) {
+        if (failureHandled || loadingGone) return
+        failureHandled = true
+        startup.progress.finish()
+        startup.slow = false
+        showLoading(run)
+        addOverlay(run)
+        val cr = AppGraph.config.current.crash
+        val rep = Diagnostics.recordCoreFailure(this, what, detail)
+        Diagnostics.autoSend(this, AppGraph.http, rep, cr.endpoint, cr.autoSend, AppGraph.prefs.autoSendCrash)
+        val sentNote = if (cr.autoSend && AppGraph.prefs.autoSendCrash) "\n(Đã tự gửi báo lỗi về AowVN, có thể tắt trong Cài đặt.)" else ""
+        if (biosReset) {
+            // Lỗi xảy ra trước khung hình đầu nên menu "Tùy chọn giả lập" trong game không mở được:
+            // nút dưới là lối thoát duy nhất, và chỉ bỏ đúng khoá BIOS của lõi (không xoá lựa chọn khác).
+            startup.text += "\n\nBấm nút dưới để lõi dùng lại BIOS/Firmware có sẵn rồi mở lại game." + sentNote
+            startup.offer("Dùng BIOS có sẵn trong lõi và mở lại") {
+                CoreOptions.remove(this, run.coreId, listOf(CoreLoadError.BIOS_MODE_OPTION))
+                reopen(run, run.coreId)
             }
-            val alt = AppGraph.config.current.systems.firstOrNull { it.id == sid }?.altCores
-                ?.firstOrNull { it != coreId && it in AppGraph.config.current.cores && AppGraph.cores.supports(it) }
-            if (alt != null) {
-                startupText = startupText + "\n\nLõi $coreId chưa chạy được game này. Bạn có muốn thử lõi $alt không?" + sentNote
-                fallbackText = "Đổi sang lõi $alt và mở lại"
-                fallbackAction = {
-                    AppGraph.prefs.setCoreOverride(sid, alt)
-                    start(this@RetroActivity, alt, File(gamePath), systemName, title, intent.getStringExtra(EXTRA_PAD), intent.getStringExtra(PlayClock.EXTRA_KEY), sid)
-                    finish()
-                }
+            return
+        }
+        val alt = AppGraph.config.current.systems.firstOrNull { it.id == run.systemId }?.altCores
+            ?.firstOrNull { it != run.coreId && it in AppGraph.config.current.cores && AppGraph.cores.supports(it) }
+        if (alt != null) {
+            startup.text += "\n\nLõi ${run.coreId} chưa chạy được game này. Bạn có muốn thử lõi $alt không?" + sentNote
+            startup.offer("Đổi sang lõi $alt và mở lại") {
+                AppGraph.prefs.setCoreOverride(run.systemId, alt)
+                reopen(run, alt)
             }
         }
-        root = FrameLayout(this).apply {
-            addView(loading, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        }
-        skinFrame = SkinFrame(root, ui, layout)
-        val overlay = ComposeView(this).apply {
+    }
+
+    /** Mở lại đúng game này bằng lõi [coreId]. */
+    private fun reopen(run: GameRun, coreId: String) {
+        start(this, coreId, run.game, run.systemName, run.title, intent.getStringExtra(EXTRA_PAD), intent.getStringExtra(PlayClock.EXTRA_KEY), run.systemId)
+        finish()
+    }
+
+    /**
+     * Hình đầu vừa vẽ xong ở luồng vẽ. Android chỉ cho thấy khung game sau khi luồng giao diện vẽ lại một nhịp, nên dựng phím ảo
+     * (việc nặng nhất lúc mở game) trước nhịp đó là hình đến trễ theo.
+     */
+    private fun onPicture(run: GameRun) {
+        val frames = android.view.Choreographer.getInstance()
+        root.invalidate()
+        frames.postFrameCallback { frames.postFrameCallback {
+            android.util.Log.i(LOG_TAG, "picture-visible") // scripts/do-mo-game.py
+            addOverlay(run)
+            frames.postFrameCallback { frames.postFrameCallback { android.util.Log.i(LOG_TAG, "pad-ready overlay-warmup=${OverlayWarmup.lastResult}") } }
+        } }
+    }
+
+    /** Lớp phím ảo, menu và các bảng, nằm trên cùng. */
+    private fun addOverlay(run: GameRun) {
+        if (uiView != null || isDestroyed) return
+        val overlay = overlayView(run)
+        root.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        uiView = overlay
+    }
+
+    private fun overlayView(run: GameRun): ComposeView =
+        ComposeView(this).apply {
             setContent {
                 MonikaTheme {
                     androidx.compose.runtime.CompositionLocalProvider(vn.aow.monika.ui.theme.LocalGamepadMode provides vn.aow.monika.ui.theme.rememberGamepadMode()) {
                     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
                     InGameOverlay(
-                        state = ui, system = systemName, title = title, layout = layout, showPad = ready,
+                        state = ui, system = run.systemName, title = run.title, layout = run.layout, showPad = ready,
                         send = { action, k -> if (ready) retroView?.sendPadKey(action, k) },
                         onBack = { finish() },
                         onSave = { saveState() },
@@ -256,25 +556,25 @@ class RetroActivity : ComponentActivity() {
                             AppGraph.prefs.padOpacity = ui.opacity
                         },
                         onEditDone = {
-                            prefs.padScale = ui.scale
-                            prefs.setPadOffset("dpad", ui.dpadOffset.x, ui.dpadOffset.y)
-                            prefs.setPadOffset("face", ui.faceOffset.x, ui.faceOffset.y)
+                            AppGraph.prefs.padScale = ui.scale
+                            AppGraph.prefs.setPadOffset("dpad", ui.dpadOffset.x, ui.dpadOffset.y)
+                            AppGraph.prefs.setPadOffset("face", ui.faceOffset.x, ui.faceOffset.y)
                             showToast("Đã lưu giao diện phím")
                         },
-                        onOptions = { if (ready) openOptions(coreId) },
-                        screen = screenCfg,
-                        onAsk = { askGroup(title, systemName) },
+                        onOptions = { if (ready) openOptions(run.coreId) },
+                        screen = AppGraph.config.current.cores[run.coreId]?.screen,
+                        onAsk = { askGroup(run.title, run.systemName) },
                         onMotion = { src, x, y ->
                             if (ready) retroView?.sendMotionEvent(if (src == STICK_RIGHT) GLRetroView.MOTION_SOURCE_ANALOG_RIGHT else GLRetroView.MOTION_SOURCE_ANALOG_LEFT, x, y, 0)
                         },
                         onOptionChange = { o, v ->
                             retroView?.updateVariables(Variable(o.key, v))
-                            CoreOptions.save(this@RetroActivity, coreId, o.key, v)
+                            CoreOptions.save(this@RetroActivity, run.coreId, o.key, v)
                             if (o.key == GripFrame.N3DS_LAYOUT_OPTION) { stackedScreens = GripFrame.isStacked(v); applyLayout() }
                             ui.options = ui.options?.map { if (it.key == o.key) it.copy(value = v) else it }
                         },
                         onOptionsReset = {
-                            CoreOptions.reset(this@RetroActivity, coreId)
+                            CoreOptions.reset(this@RetroActivity, run.coreId)
                             ui.options = null
                             showToast("Đã về mặc định. Mở lại game để áp dụng hết.", 2600)
                         },
@@ -300,235 +600,6 @@ class RetroActivity : ComponentActivity() {
                 }
             }
         }
-        // Gỡ màn chờ ĐÚNG 1 LẦN. (Lỗi cũ: mỗi khung hình lại gọi animate() làm hoạt ảnh mờ dần bị hủy liên tục → màn chờ không bao giờ gỡ,
-        // game chạy phía sau nhưng vẫn thấy "đang khởi động".) Có thêm bước gỡ cứng phòng khi hệ thống bỏ hoạt ảnh.
-        fun dismissLoading() {
-            if (loadingGone) return
-            loadingGone = true
-            startup.finish()
-            android.util.Log.i(LOG_TAG, "loading-dismissed core=$coreId") // CI (scripts/ci-emulator-games.sh) đọc dòng này để biết game đã lên hình
-            root.removeView(loading)
-        }
-        setContentView(root)
-        // Ẩn/hiện phím (người chơi bấm, cắm/rút tay cầm) thì tính lại khung game: ngang không còn tay cầm thì game phủ màn.
-        // Giao diện tay cầm đổi (nạp xong, đang chỉnh) cũng vậy.
-        lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { ui.padVisible to ui.skin }.collect { applyLayout() } }
-        lifecycleScope.launch { ui.skin = withContext(Dispatchers.IO) { vn.aow.monika.skin.PadSkinStore.of(this@RetroActivity).loadActive(layout.skinKey) } }
-        // Cỡ cửa sổ thật chỉ biết sau khi bày xong (và đổi khi xoay máy) → tính lại khung đặt theo tỉ lệ màn.
-        root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) root.post { applyLayout() } }
-        // Biết vùng camera/cutout rồi mới đặt lại vị trí khung game.
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            applyLayout()
-            androidx.core.view.ViewCompat.onApplyWindowInsets(v, insets)
-        }
-        root.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        uiView = overlay
-        // Menu mở bằng cách nào cũng nhả nút đang giữ trong game.
-        lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { menuActive }.collect { if (it) releasePad() } }
-
-        lifecycleScope.launch {
-            if (startup.awaitSoftTimeout() && !loadingGone) {
-                slowStartup = true
-                Diagnostics.crumb(this@RetroActivity, "libretro-startup", "soft-timeout\n" + startup.describe())
-            }
-        }
-        lifecycleScope.launch {
-            // Bộ đĩa thiếu tệp (.cue/.m3u trỏ tới tệp không có) thì lõi chắc chắn không nạp được game → báo rõ
-            // tên tệp còn thiếu rồi dừng, không nạp lõi. Không kiểm BIOS: các lõi đang dùng tự lo BIOS/firmware.
-            // Đọc tệp danh sách + dò tệp là I/O → chạy trên luồng IO, không chặn khung hình đầu.
-            val discSuspicion = withContext(Dispatchers.IO) {
-                vn.aow.monika.library.DiscSet.inspect(File(gamePath)) { discFolderLabel(gamePath) }
-            }
-            if (discSuspicion != null) {
-                Diagnostics.crumb(this@RetroActivity, "disc-set", "certain=${discSuspicion.certain}\n" + discSuspicion.message)
-                if (discSuspicion.certain) {
-                    startup.finish()
-                    halted = true
-                    startupText = discSuspicion.message
-                    fallbackText = "Quay lại"
-                    fallbackAction = { finish() }
-                    Diagnostics.stage(this@RetroActivity, "disc-set-incomplete")
-                    return@launch
-                }
-            }
-            // ROM Nintendo DS: lõi `melondsds` trả `retro_load_game() == false` khi tệp là save, rỗng, quá nhỏ,
-            // sai logo/địa chỉ ARM9 hoặc bị cắt cụt (mã nguồn v1.4.0: core.cpp:926-936, console.cpp:676-708).
-            // Chặn ở đây để người chơi thấy đúng tệp sai ở đâu thay vì "mã lỗi 1" (#567). Đọc header là I/O.
-            if (vn.aow.monika.library.NdsContent.appliesTo(coreId)) {
-                val romProblem = withContext(Dispatchers.IO) { vn.aow.monika.library.NdsContent.inspect(File(gamePath)) }
-                if (romProblem != null) {
-                    Diagnostics.crumb(this@RetroActivity, "nds-rom", "certain=${romProblem.certain} · ${romProblem.cause}")
-                    if (romProblem.certain) {
-                        startup.finish()
-                        halted = true
-                        startupText = romProblem.message
-                        fallbackText = "Quay lại"
-                        fallbackAction = { finish() }
-                        Diagnostics.stage(this@RetroActivity, "nds-rom-invalid")
-                        return@launch
-                    }
-                }
-            }
-            // #783: lõi citra tự sập nếu không tạo được thư mục dữ liệu trong thư mục save → kiểm trước, không nạp lõi.
-            if (coreId == CitraSaveDir.CORE) {
-                val problem = withContext(Dispatchers.IO) { CitraSaveDir.check(sramFile.parentFile!!) }
-                if (problem != null) {
-                    startup.finish()
-                    halted = true
-                    startupText = problem.message
-                    fallbackText = "Quay lại"
-                    fallbackAction = { finish() }
-                    Diagnostics.stage(this@RetroActivity, "citra-save-blocked")
-                    val report = Diagnostics.recordHandled(this@RetroActivity, "app:save", "3DS không ghi được thư mục save: ${problem.code}", problem.cause)
-                    val cr = AppGraph.config.current.crash
-                    Diagnostics.autoSend(this@RetroActivity, AppGraph.http, report, cr.endpoint, cr.autoSend, AppGraph.prefs.autoSendCrash)
-                    return@launch
-                }
-            }
-            // V112: tải/chuẩn bị lõi là bước mở game → lỗi thật để lại op-fail; mất mạng chỉ ghi vệt.
-            // V212: lỗi tự khai là chuyện thường ([vn.aow.monika.diag.KnownFailure], vd. hủy tải lõi bản Play) cũng chỉ ghi vệt.
-            // #714: bước riêng cho đoạn chuẩn bị/tải lõi — lỗi Java ở đây (mạng, giải nén, ghi đĩa) trước
-            // đây vẫn báo "start", giờ báo đúng bước; lỗi riêng của core vẫn do `core-download-failed` ghi sau.
-            Diagnostics.stage(this@RetroActivity, "retro:chuan-bi-loi")
-            val core = Diagnostics.opSuspend(this@RetroActivity, Diagnostics.Op.OPEN_GAME, expected = Diagnostics::isOffline) {
-                step("tai-loi:$coreId")
-                AppGraph.cores.ensureCore(coreId, onProgress = { updateStartup(it.stage, it.text) })
-            }.getOrElse {
-                startup.finish()
-                startupText = AppGraph.cores.failureText(it) // V212: câu theo từng bản; bản Play không khuyên kiểm tra mạng
-                Diagnostics.stage(this@RetroActivity, "core-download-failed")
-                return@launch
-            }
-            Diagnostics.coreInfo(this@RetroActivity, AppGraph.cores.info(coreId))
-            Diagnostics.stage(this@RetroActivity, "core-ready")
-            // citra không khai `systemFiles` nên app không tải hộ `shared_font.bin`; lõi vẫn nạp game
-            // (tự tạo thư mục `sysdata` rỗng) → KHÔNG chặn, chỉ để lại một vệt đọc được khi lập báo cáo.
-            CoreSystemFiles.crumb(coreId, filesDir, AppGraph.cores.systemDir(), sramFile.parentFile, CoreOptions.locked(coreId)[CitraSaveDir.SAVE_PATH_OPTION])
-                ?.let { Diagnostics.crumb(this@RetroActivity, "core-sysdata", it) }
-            updateStartup("game-prepare", "Đang chuẩn bị ROM: ${megabytes(File(gamePath).length())}")
-            val data = GLRetroViewData(this@RetroActivity).apply {
-                initializeOnGlThread = true
-                startupListener = com.swordfish.libretrodroid.LibretroDroid.StartupListener { stage ->
-                    val message = when (stage) {
-                        "core-init" -> "Lõi đang khởi tạo (retro_init)…"
-                        "rom-read" -> "Đang nạp ROM: ${megabytes(File(gamePath).length())}"
-                        "core-load-game" -> "Lõi đang khởi tạo game (retro_load_game) · ROM ${megabytes(File(gamePath).length())}"
-                        "core-after-load" -> "Đang chuẩn bị âm thanh và thành tựu…"
-                        "core-video" -> "Đang khởi tạo hình ảnh…"
-                        else -> "Đang chờ khung hình đầu tiên…"
-                    }
-                    updateStartup(stage, message)
-                }
-                coreFilePath = core.absolutePath
-                gameFilePath = gamePath
-                // Thành tựu RetroAchievements: chỉ khi đã bật trong game + hệ máy hỗ trợ (xem achievements/RaInGame).
-                achievements = vn.aow.monika.achievements.RaInGame.config(
-                    intent.getStringExtra(EXTRA_SYSTEM_ID).orEmpty(), File(gamePath), AppGraph.ra.hardcore, raListener,
-                )?.also { raWanted = AppGraph.ra.hardcore }
-                systemDirectory = AppGraph.cores.systemDir().absolutePath
-                savesDirectory = sramFile.parentFile!!.absolutePath
-                // #714 (phòng ngừa): đọc .srm lỗi (mất quyền, đang bị ghi, tệp bị thay bằng thư mục) trước đây
-                // ném ra coroutine không có CoroutineExceptionHandler → báo cáo `java`, giết tiến trình lúc mở game.
-                // Giờ lỗi thành vệt chẩn đoán + vào game với bộ nhớ save trống, không chặn người chơi.
-                when (val sram = SramLoad.read(sramFile)) {
-                    is SramLoad.Outcome.Loaded -> {
-                        saveRAMState = sram.bytes
-                        sramSink.loaded(sram.bytes)
-                        // Lõi từ chối tệp (dài hơn SRAM của lõi) = save trống như không đọc được: giữ tệp cũ khi ghi.
-                        onSaveRamRejected = {
-                            Diagnostics.crumb(this@RetroActivity, "sram-read", "bước=nap-sram · lõi từ chối ${sram.bytes.size} byte")
-                            sramWarning = true
-                            sramSink.unread = true
-                        }
-                    }
-                    SramLoad.Outcome.Absent -> Unit
-                    is SramLoad.Outcome.Unreadable -> {
-                        Diagnostics.crumb(this@RetroActivity, "sram-read", "bước=doc-sram · " + sram.reason)
-                        sramWarning = true
-                        sramSink.unread = true
-                    }
-                }
-                // Bộ lọc hình + âm thanh độ trễ thấp theo config (hệ điểm ảnh dùng "sharp" cho nét, không nhòe).
-                shader = shaderFor(style?.shader ?: AppGraph.config.current.cores[coreId]?.shader)
-                val def = AppGraph.config.current.cores[coreId]
-                // Máy yếu luôn dùng bộ đệm âm thanh thường (đỡ rè khi CPU chưa kịp); máy khác theo config của lõi.
-                preferLowLatencyAudio = (def?.lowLatencyAudio ?: true) && tier != EmuTier.LITE
-                skipDuplicateFrames = true // Không vẽ lại khung giống hệt khung trước (tiết kiệm GPU/pin).
-                // Mặc định config → đè bằng bộ theo sức máy (lite/full) → đè bằng lựa chọn của người chơi (CoreOptions.initial).
-                val tierOptions = def?.perf?.get(tier.key).orEmpty()
-                // Thứ tự đè: config → bộ theo sức máy → kiểu hiển thị → lựa chọn tay của người chơi (CoreOptions.initial).
-                val options = CoreOptions.initial(this@RetroActivity, coreId, def?.options.orEmpty() + tierOptions + CitraShaderGuard.defaults(this@RetroActivity, coreId) + style?.options.orEmpty())
-                stackedScreens = GripFrame.isStacked(options[GripFrame.N3DS_LAYOUT_OPTION])
-                variables = options
-                    .map { (k, v) -> Variable(k, v) }.toTypedArray()
-            }
-            updateStartup("surface-wait", "Đang chuẩn bị khung game…")
-            Diagnostics.stage(this@RetroActivity, "loading-game") // lõi nạp file game ngay sau dòng này — chết ở đây = lõi hoặc file game hỏng
-            val view = GLRetroView(this@RetroActivity, data)
-            // Cầu nối chẩn đoán (t1–t3) đã gán sink trong onStart (pauseOriginGate); t0 cũng ở đó.
-            lifecycle.addObserver(view)
-            root.addView(view, 0, skinnedParams().also(::reportGameBottom)) // Dưới màn chờ; màn chờ bỏ đi khi có khung hình đầu.
-            retroView = view
-            applyScreenLayout(resources.configuration.orientation)
-            // Lưới LCD nằm ngay trên khung game, dưới màn chờ và lớp giao diện.
-            gridView = LcdGridView(this@RetroActivity).also { root.addView(it, 1, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
-            applyLayout()
-            Diagnostics.stage(this@RetroActivity, "view-created")
-            launch {
-                // #714 (phòng ngừa): tự tìm/tải mã cheat là việc phụ; lỗi Java ở đây (mạng, đệm .cht hỏng)
-                // trước đây thoát ra coroutine không có CoroutineExceptionHandler → giết tiến trình. Lỗi = vào game không mã.
-                // diag: bỏ qua lỗi tìm mã cheat tại đây — việc phụ, ghi vệt "cheat-prepare" ngay dưới rồi vào game không mã.
-                val added = runCatching { cheats.prepare() }.getOrElse { error ->
-                    Diagnostics.crumb(this@RetroActivity, "cheat-prepare", "bước=tu-tim-ma · " + error.javaClass.simpleName + ": " + error.message.orEmpty().take(120))
-                    false
-                }
-                if (added) showToast("Đã tìm thấy mã cheat cho game này (Menu → Mã cheat)", 2800)
-            }
-            launch { while (true) { delay(15_000); Diagnostics.heartbeat(this@RetroActivity) } }
-            launch {
-                var wait = SramPacing.BASE_MS
-                while (true) {
-                    delay(wait)
-                    wait = autoSaveSram(view, wait) ?: break
-                }
-            }
-            launch {
-                view.getGLRetroEvents().collect { e ->
-                    if (e is GLRetroView.GLRetroEvents.FrameRendered && !firstFrame) {
-                        firstFrame = true
-                        ready = true
-                        hintPadMenu()
-                        view.queueEvent { vn.aow.monika.diag.GameEnvironment.cacheGl(this@RetroActivity) }
-                        Diagnostics.stage(this@RetroActivity, "first-frame")
-                        if (!raWanted) cheats.applyAll() // lõi đã nạp game → áp các mã đang bật (hardcore: không áp cheat)
-                    }
-                    if (e is GLRetroView.GLRetroEvents.FrameRendered) {
-                        dismissLoading()
-                        if (sramWarning) {
-                            sramWarning = false
-                            showToast("Không đọc được tệp lưu cũ — game đang chạy với bộ nhớ save trống", 4000)
-                        }
-                    }
-                }
-            }
-            launch {
-                view.getGLRetroErrors().collect { code ->
-                    Diagnostics.stage(this@RetroActivity, "core-error-$code")
-                    android.util.Log.w(LOG_TAG, "error code=$code core=$coreId")
-                    // Báo cáo phải trả lời được "vì sao": mã + nghĩa, lõi, hệ suy từ đuôi ROM, bước đang chạy.
-                    // Trước bản này báo cáo chỉ có câu "lõi báo lỗi mã N" nên không ai đọc được nguyên nhân.
-                    val diag = CoreLoadError.diagnose(coreErrorFacts(code, coreId, gamePath, startup.stage()))
-                    // Vệt chỉ giữ 200 ký tự/dòng → ghi bản tóm tắt; khối đầy đủ đi vào detail của báo cáo.
-                    Diagnostics.crumb(this@RetroActivity, "core-error", diag.summary)
-                    // Lỗi khi nạp game: ghi thẳng lên màn chờ (không chỉ thông báo nhanh) để người chơi biết vì sao không vào được.
-                    if (!loadingGone) startupText = diag.text
-                    showToast(diag.short, 4000)
-                    onCoreFailure("lõi báo lỗi mã $code: ${diag.cause}",
-                        "error code=$code core=$coreId\n" + diag.report, biosReset = diag.resetBiosMode)
-                }
-            }
-        }
-    }
 
     /**
      * Dữ kiện để [CoreLoadError] đọc được lỗi nạp game: chỉ lấy từ config, tên tệp và danh sách tên trong thư mục
@@ -623,7 +694,7 @@ class RetroActivity : ComponentActivity() {
     private fun applyLayout() {
         val lp = skinnedParams()
         reportGameBottom(lp)
-        retroView?.layoutParams = lp
+        gameFrame?.layoutParams = lp
         gridView?.let { g ->
             g.layoutParams = FrameLayout.LayoutParams(lp)
             g.set(intScale, style?.grid ?: 0f)
@@ -1072,8 +1143,24 @@ class RetroActivity : ComponentActivity() {
         android.util.Log.i(LOG_TAG, "sram-capture core=$core bytes=$bytes us=${nanos / 1_000}")
     }
 
+    /** Game và lõi của lượt mở này, đọc từ Intent. */
+    private class GameRun(val coreId: String, val game: File, val systemId: String, val systemName: String, val title: String, val layout: PadLayout) {
+        companion object {
+            fun from(intent: Intent): GameRun? {
+                val coreId = intent.getStringExtra(EXTRA_CORE) ?: return null
+                val game = File(intent.getStringExtra(EXTRA_GAME) ?: return null)
+                return GameRun(coreId, game, intent.getStringExtra(EXTRA_SYSTEM_ID).orEmpty(), intent.getStringExtra(EXTRA_SYSTEM).orEmpty(),
+                    intent.getStringExtra(EXTRA_TITLE) ?: game.nameWithoutExtension, padFor(coreId, intent.getStringExtra(EXTRA_PAD)))
+            }
+        }
+    }
+
     companion object {
         private const val LOG_TAG = "MonikaGame"
+        /** Mở nhanh hơn mức này thì không dựng màn chờ. */
+        private const val LOADING_DELAY_MS = 600L
+        /** Tệp game nhỏ hơn mức này thì đọc trước trong lúc dựng giao diện. */
+        private const val START_READAHEAD = 32L * 1024 * 1024
         /** Nhãn crumb mốc `t0` (`onActivityPrePaused`) của phép đo pause (#350/#318). */
         private const val T0 = "t0"
         /** V202 PR3: hạn chờ chụp SRAM (dưới ngưỡng pause timeout nhưng đủ cho khung nặng). */

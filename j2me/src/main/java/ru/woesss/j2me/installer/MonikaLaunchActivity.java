@@ -109,6 +109,8 @@ public class MonikaLaunchActivity extends AppCompatActivity {
 				ru.playsoftware.j2meloader.config.MonikaScreenDefaults.EXTRA_SCREEN_WIDTH, 0);
 		int screenHeight = getIntent().getIntExtra(
 				ru.playsoftware.j2meloader.config.MonikaScreenDefaults.EXTRA_SCREEN_HEIGHT, 0);
+		ru.playsoftware.j2meloader.MonikaReady.remember(this, getIntent().getStringExtra(ru.playsoftware.j2meloader.MonikaReady.EXTRA_SOURCE),
+				app.getTitle(), app.getPathExt());
 		Config.startApp(this, app.getTitle(), app.getPathExt(), screenWidth, screenHeight);
 		finish();
 		overridePendingTransition(0, 0);
@@ -182,7 +184,7 @@ public class MonikaLaunchActivity extends AppCompatActivity {
 		back = new Button(this);
 		back.setText("Về Aow Monika");
 		back.setAllCaps(false);
-		back.setTextColor(Color.WHITE);
+		back.setTextColor(0xFF181719);
 		GradientDrawable btn = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFFFFB052, 0xFFFF7F78, 0xFFE95CC8});
 		btn.setCornerRadius(dp(999));
 		back.setBackground(btn);

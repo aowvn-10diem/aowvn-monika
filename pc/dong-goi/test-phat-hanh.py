@@ -18,9 +18,10 @@ class ReleaseTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.app = Path(temp.name, "MonikaPC")
         self.put("MonikaPC.exe")
-        for f in ("MonikaGame.exe", "app/MonikaGame.cfg", "app/resources/chao/chao.png", "khung/monika-khung.exe"):
+        for f in ("MonikaGame.exe", "bin/jawt.dll", "app/lop-game.txt", "runtime/bin/server/classes.jsa", "app/resources/chao/chao.png", "khung/monika-khung.exe"):
             self.put(f)
-        self.put("app/MonikaPC.cfg", "[JavaOptions]\njava-options=-Dmonika.maPhienBan=2\njava-options=-Dmonika.chinhChu=true\njava-options=-Djava.security.manager=allow\n")
+        self.put("app/MonikaPC.cfg", "[JavaOptions]\njava-options=-Dmonika.maPhienBan=2\njava-options=-Dmonika.chinhChu=true\n")
+        self.put("app/MonikaGame.cfg", "[JavaOptions]\njava-options=-Djava.security.manager=allow\n")
         for f in ("retroarch/retroarch.exe", "retroarch/cores/mgba_libretro.dll", "giay-phep/DOC-TRUOC.txt", "giay-phep/AowVN-Monika-GPLv3.txt",
                   "java/freej2me.jar", "giay-phep/freej2me/SUA-DOI.txt"):
             self.put(f"app/resources/{f}")
@@ -71,7 +72,7 @@ class ReleaseTest(unittest.TestCase):
             m.check_app(self.app, 2, ("mgba",))
 
     def test_java_runner_needs_its_fence_and_its_license(self):
-        self.put("app/MonikaPC.cfg", "java-options=-Dmonika.maPhienBan=2\njava-options=-Dmonika.chinhChu=true\n")
+        self.put("app/MonikaGame.cfg", "[JavaOptions]\n")
         (self.app / "app/resources/giay-phep/freej2me/SUA-DOI.txt").unlink()
         with self.assertRaisesRegex(ValueError, "thiếu SUA-DOI.txt.*java.security.manager"):
             m.check_app(self.app, 2, ("mgba",))
@@ -80,6 +81,12 @@ class ReleaseTest(unittest.TestCase):
         self.put("app/resources/thu.GBA")
         (self.app / "app/resources/giay-phep/DOC-TRUOC.txt").unlink()
         with self.assertRaisesRegex(ValueError, "thiếu DOC-TRUOC.txt.*có tệp game"):
+            m.check_app(self.app, 2, ("mgba",))
+
+    def test_class_lists_ship_but_archives_of_the_build_machine_do_not(self):
+        (self.app / "app/lop-game.txt").unlink()
+        self.put("app/monika.jsa")
+        with self.assertRaisesRegex(ValueError, "thiếu lop-game.txt.*kho lớp không được đóng gói app.monika.jsa"):
             m.check_app(self.app, 2, ("mgba",))
 
     def test_notes_carry_hash_source_and_config_sample(self):

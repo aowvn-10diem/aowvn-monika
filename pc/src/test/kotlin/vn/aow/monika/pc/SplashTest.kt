@@ -27,10 +27,10 @@ class SplashTest {
     private fun Image.hash() = Bitmap.makeFromImage(this).readPixels().contentHashCode()
 
     /** Chạy màn chào thật theo đồng hồ giả, trả về mili giây mà nó tự đóng. */
-    private fun play(motion: Boolean, each: (Int, Image) -> Unit = { _, _ -> }): Int {
+    private fun play(motion: Boolean, seenFor: Long = 0, each: (Int, Image) -> Unit = { _, _ -> }): Int {
         var done = -1
         var now = 0
-        val scene = ImageComposeScene(600, 400, Density(1f)) { MonikaTheme(true) { Box(Modifier.fillMaxSize()) { Splash(motion) { if (done < 0) done = now } } } }
+        val scene = ImageComposeScene(600, 400, Density(1f)) { MonikaTheme(true) { Box(Modifier.fillMaxSize()) { Splash(motion, seenFor = seenFor) { if (done < 0) done = now } } } }
         try {
             val start = System.nanoTime()
             while (done < 0 && now < 5_000) {
@@ -44,6 +44,7 @@ class SplashTest {
 
     @Test fun leavesByItselfQuickly() {
         assertTrue("có hiệu ứng", play(motion = true) in 1_000..3_000)
+        assertTrue("máy mở chậm, tranh đã hiện đủ lâu thì chỉ thoáng qua", play(motion = true, seenFor = 3_000) in 400..1_200)
         assertTrue("giảm chuyển động", play(motion = false) in 500..2_000)
     }
 
@@ -56,18 +57,15 @@ class SplashTest {
         assertTrue("bình thường thì tranh có chuyển động", seen.size > 2)
     }
 
-    @Test fun startPicturesMatchWindowsScalesAndHaveRoundCorners() {
+    @Test fun stillPictureHasRoundCorners() {
         val dir = tmp.newFolder("chao")
-        drawSplashImages(dir)
-        for ((name, width) in listOf("chao.png" to 720, "chao@125pct.png" to 900, "chao@150pct.png" to 1080, "chao@200pct.png" to 1440)) {
-            val image = ImageIO.read(File(dir, name))
-            assertEquals(name, width, image.width)
-            assertEquals(name, width * 450 / 720, image.height)
-            for (x in listOf(0, image.width - 1)) for (y in listOf(0, image.height - 1)) assertEquals("$name: góc phải trong suốt", 0, image.getRGB(x, y) ushr 24)
-            assertEquals("$name: giữa tranh phải đặc", 255, image.getRGB(image.width / 2, image.height / 2) ushr 24)
-            val colors = (0 until image.width step 9).flatMap { x -> (0 until image.height step 9).map { image.getRGB(x, it) } }.toSet()
-            assertTrue("$name: tranh trống", colors.size > 200)
-        }
+        drawSplashImage(dir)
+        val image = ImageIO.read(File(dir, "chao.png"))
+        assertEquals(720 to 450, image.width to image.height)
+        for (x in listOf(0, image.width - 1)) for (y in listOf(0, image.height - 1)) assertEquals("góc phải trong suốt", 0, image.getRGB(x, y) ushr 24)
+        assertEquals("giữa tranh phải đặc", 255, image.getRGB(image.width / 2, image.height / 2) ushr 24)
+        val colors = (0 until image.width step 9).flatMap { x -> (0 until image.height step 9).map { image.getRGB(x, it) } }.toSet()
+        assertTrue("tranh trống", colors.size > 200)
     }
 
     @Test fun titleStaysReadableInSmallAndLargeWindows() {

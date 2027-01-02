@@ -194,7 +194,7 @@ internal fun PlayInviteTile(onAdd: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         ) {
             Box(Modifier.size(52.dp).clip(Radius.pill).background(primaryGradient()), contentAlignment = Alignment.Center) {
-                MonikaIcon(R.drawable.ic_fluent_folder_add_24_regular, null, Modifier.size(24.dp), tint = c.textOnDark)
+                MonikaIcon(R.drawable.ic_fluent_folder_add_24_regular, null, Modifier.size(24.dp), tint = c.onGradient)
             }
             Text(ADD_GAME, style = Monika.type.bodyStrong, color = c.text, textAlign = TextAlign.Center)
             Text(INVITE_SUBTITLE, style = Monika.type.caption, color = c.textSecondary, textAlign = TextAlign.Center)

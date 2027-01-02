@@ -46,6 +46,11 @@ Name: "desktop"; Description: "Tạo lối tắt trên màn hình nền"
 Type: filesandordirs; Name: "{app}\app"; Check: CoBanCu
 Type: filesandordirs; Name: "{app}\runtime"; Check: CoBanCu
 
+[UninstallDelete]
+; Kho lớp Java do --ghi-kho tạo ra sau khi chép tệp, hoặc do app ghi lại khi bị dời chỗ.
+Type: files; Name: "{app}\app\*.jsa*"
+Type: files; Name: "{app}\app\kho-lop*.txt"
+
 [Files]
 Source: "{#Nguon}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -54,6 +59,8 @@ Name: "{autoprograms}\AowVN Monika"; Filename: "{app}\MonikaPC.exe"
 Name: "{autodesktop}\AowVN Monika"; Filename: "{app}\MonikaPC.exe"; Tasks: desktop
 
 [Run]
+; Dựng kho lớp Java ngay tại chỗ cài (ClassArchive.kt), nhờ vậy lần mở đầu tiên cũng nhanh. Hỏng thì app vẫn chạy, chỉ mở chậm hơn.
+Filename: "{app}\MonikaGame.exe"; Parameters: "--ghi-kho"; StatusMsg: "Đang chuẩn bị để Monika mở nhanh..."; Flags: runhidden
 Filename: "{app}\MonikaPC.exe"; Description: "Mở AowVN Monika"; Flags: nowait postinstall skipifsilent
 
 [Messages]

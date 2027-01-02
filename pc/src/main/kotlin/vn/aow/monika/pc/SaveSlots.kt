@@ -72,6 +72,15 @@ class SaveSlots(private val data: PcData) {
     /** Thư mục riêng của một game Java; mọi thứ game ghi đều nằm trong đó. */
     fun javaDir(game: PcGame, library: List<PcGame>) = File(File(File(data.saves, slotOf(game, library)), game.system.coreFolder), game.saveFolder)
 
+    /** Như [javaDir] nhưng không giữ chỗ cho game: null khi phải chơi thật mới biết save nằm đâu. */
+    @Synchronized
+    fun knownJavaDir(game: PcGame, library: List<PcGame>): File? {
+        val book = load()
+        val path = game.file.absolutePath
+        val slot = book.find { it.path == path }?.slot ?: "".takeIf { book.none { it.name == game.saveName } && library.none { it.saveName == game.saveName && it.file.absolutePath != path } } ?: return null
+        return File(File(File(data.saves, slot), game.system.coreFolder), game.saveFolder)
+    }
+
     /** Một game Java có thể chia save ra nhiều kho: lấy kho ghi sau cùng. */
     private fun javaSaves(root: File, name: String): File? =
         javaDirs(root, name).flatMap { File(it, "rms").walk() }.filter { it.isFile && it.extension == "rms" }.maxByOrNull { it.lastModified() }

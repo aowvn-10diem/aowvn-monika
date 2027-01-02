@@ -2,19 +2,16 @@ package vn.aow.monika.ui.screens
 
 import android.content.Intent
 import androidx.compose.runtime.collectAsState
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.launch
+import androidx.compose.ui.unit.dp
 import vn.aow.monika.AppGraph
 import vn.aow.monika.achievements.GameAchievementsSheet
 import vn.aow.monika.R
@@ -45,17 +42,7 @@ internal fun androidx.compose.foundation.layout.BoxScope.GameMenuSheet(
     var raGameId by remember(g?.key, raCreds) { mutableStateOf<Int?>(null) }
     LaunchedEffect(g?.key, raCreds) { raGameId = if (g == null || raCreds == null) null else runCatching { AppGraph.raIndex.gameIdFor(g) }.getOrNull() }
     var raOpen by remember { mutableStateOf<Int?>(null) }
-    // Vá Việt hóa: chọn file bản vá (IPS/BPS/UPS/xdelta…, nhận theo chữ ký tệp) → tạo bản "(Việt hóa)" cạnh ROM gốc, không đụng ROM gốc.
-    val scope = rememberCoroutineScope()
-    var patchTarget by remember { mutableStateOf<Game?>(null) }
-    val patchPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val target = patchTarget; patchTarget = null
-        if (uri != null && target != null && !vn.aow.monika.patch.PatchFlow.handOffToGhep(context, uri)) scope.launch {
-            val msg = vn.aow.monika.patch.PatchFlow.run(context, target.entry!!, uri)
-            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-            onPatched()
-        }
-    }
+    val patch = rememberPatchAction(onPatched)
     MonikaMenuSheet(
         game != null, onDismiss,
         title = g?.name,
@@ -70,8 +57,9 @@ internal fun androidx.compose.foundation.layout.BoxScope.GameMenuSheet(
             if (g.system != null && !g.locked && !g.evicted) add(SheetAction("Chơi", R.drawable.ic_fluent_play_24_filled, highlight = true) { onPlay(g) })
             if (g.system != null && !g.locked && !g.evicted) add(SheetAction("Trang game", R.drawable.ic_fluent_open_24_regular) { openPage(g) })
             if (g.needsExtract) add(SheetAction("Giải nén", R.drawable.ic_fluent_archive_24_regular) { onExtract(g) })
-            if (g.entry?.isFile == true && !g.needsExtract && g.system?.runner == "libretro")
-                add(SheetAction("Vá Việt hóa (IPS/BPS/UPS/xdelta)", R.drawable.ic_fluent_archive_24_regular) { patchTarget = g; patchPicker.launch(arrayOf("*/*")) })
+            if (canPatch(g)) add(
+                SheetAction(if (patch.busy) "Đang vá…" else "Vá Việt hóa", R.drawable.ic_fluent_archive_24_regular, enabled = !patch.busy) { patch.start(g) }
+            )
             if (g.meta != null && !g.external && !g.evicted) add(
                 SheetAction(if (g.key in pinned) "Bỏ giữ lại" else "Giữ lại", if (g.key in pinned) R.drawable.ic_fluent_heart_24_filled else R.drawable.ic_fluent_heart_24_regular) { onTogglePin(g) }
             )
@@ -79,14 +67,15 @@ internal fun androidx.compose.foundation.layout.BoxScope.GameMenuSheet(
             if (g.locked) add(SheetAction("Chọn lại tệp", R.drawable.ic_fluent_folder_open_24_regular, onClick = onRequestAccess))
             add(SheetAction(if (g.external) "Ẩn khỏi Thư viện" else "Xóa game", R.drawable.ic_fluent_delete_24_regular) { onDelete(g) })
         },
-        header = if (g == null) null else ({
-            Column {
+        // Việc hay làm nhất (Chơi, Trang game) nằm ngay đầu menu; chuyển save và đường dẫn tệp xuống dưới.
+        footer = if (g == null) null else ({
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GameSaveButtons(vn.aow.monika.library.GameSaveTransfer.supported(g, AppGraph.config.current),
+                    saveActions.busy, saveActions.onExport, saveActions.onImport)
                 SheetRow(
                     (g.entry ?: g.dir).path, subtitle = if (g.external) "Game có sẵn trong máy" else "Thư mục game của Monika",
                     icon = R.drawable.ic_fluent_folder_open_24_regular,
                 )
-                GameSaveButtons(vn.aow.monika.library.GameSaveTransfer.supported(g, AppGraph.config.current),
-                    saveActions.busy, saveActions.onExport, saveActions.onImport)
             }
         }),
     )

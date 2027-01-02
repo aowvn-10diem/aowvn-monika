@@ -97,6 +97,9 @@ val playOfficialCert: String = run {
     match.groupValues[1]
 }
 
+// `-Pmonika.banThu=true`: bản thử cài song song với app thật. Chỉ ban-thu.yml truyền cờ này; mọi build khác giữ nguyên.
+val banThu = providers.gradleProperty("monika.banThu").orNull == "true"
+
 android {
     namespace = "vn.aow.monika"
     // V152: Android 16 (API 36). targetSdk 36 → bắt buộc edge-to-edge, màn lớn bỏ khoá xoay, predictive back mặc định.
@@ -125,6 +128,7 @@ android {
         )
         // [A65] flavor `play` (V150) đặt false: màn "Cần cập nhật" chỉ ghi "Cập nhật trên Google Play", không mở link APK ngoài.
         buildConfigField("boolean", "APK_DOWNLOAD_ALLOWED", "true")
+        buildConfigField("String", "GAME_FOLDER", if (banThu) "\"Monika ban thu\"" else "\"AowVN Monika\"")
     }
 
     flavorDimensions += "distribution"
@@ -169,6 +173,12 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Bản thử (workflow ban-thu.yml): tên gói, tên app và thư mục game riêng nên cài cạnh app thật mà không đụng save, game của app thật
+            // (dùng chung thư mục thì phần dọn bộ nhớ của bản thử có thể xóa game mà nó chưa thấy chơi bao giờ).
+            if (banThu) {
+                applicationIdSuffix = ".thu"
+                versionNameSuffix = "-thu"
+            }
         }
         debug {
             // V196/A85: host tải bổ sung CHỈ cho bản test/CI. CI đặt biến môi trường
@@ -240,6 +250,7 @@ android {
     // Ghi công, cheat và script RGSS dùng chung; chỉ catalog gốc dành cho GitHub.
     sourceSets["main"].assets.srcDir("src/main/assets")
     sourceSets["github"].assets.srcDir("../config")
+    if (banThu) sourceSets["release"].res.srcDir("src/banThu/res")
     sourceSets["androidTest"].java.setSrcDirs(emptyList<String>())
     sourceSets["androidTestGithub"].java.srcDir("src/androidTest/java")
     sourceSets["androidTestGithub"].assets.srcDirs("src/androidTest/assets", layout.buildDirectory.dir("generated/v56-assets"))

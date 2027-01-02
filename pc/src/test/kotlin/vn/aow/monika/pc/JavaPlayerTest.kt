@@ -90,6 +90,18 @@ class JavaPlayerTest {
         assertEquals("mở lại vẫn đúng chỗ", dirs, library.map { SaveSlots(data).javaDir(it, library) })
     }
 
+    /** Mở sẵn lúc mới xem trang game thì không được giữ chỗ save: game nào chơi trước mới được chỗ cũ. */
+    @Test fun lookingAtAGameDoesNotClaimItsSaves() {
+        val a = game(jar("A/Rồng.jar"))
+        val b = game(jar("B/rồng.JAR", more = arrayOf("khac.txt" to code)))
+        val slots = SaveSlots(data)
+        assertEquals(File(data.saves, "Java/Rồng"), slots.knownJavaDir(a, listOf(a)))
+        assertNull("trùng tên, chưa biết game nào chơi trước", slots.knownJavaDir(a, listOf(a, b)))
+        val dir = slots.javaDir(b, listOf(a, b))
+        assertEquals(dir, slots.knownJavaDir(b, listOf(a, b)))
+        assertNull(slots.knownJavaDir(a, listOf(a)))
+    }
+
     @Test fun identicalJavaGameBringsItsSavesAlong() {
         val a = game(jar("A/Rồng.jar"))
         val slots = SaveSlots(data)

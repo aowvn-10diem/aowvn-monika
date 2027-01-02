@@ -306,7 +306,7 @@ internal fun LibraryFileRow(entry: LibraryFileEntry, onOpen: () -> Unit, onDelet
                 Modifier.size(44.dp).clip(Radius.thumb).background(primaryGradient()),
                 contentAlignment = Alignment.Center,
             ) {
-                MonikaIcon(entry.kind.icon, null, Modifier.size(22.dp), tint = c.textOnDark)
+                MonikaIcon(entry.kind.icon, null, Modifier.size(22.dp), tint = c.onGradient)
             }
             Column(
                 Modifier.weight(1f).padding(start = 12.dp, end = 8.dp),

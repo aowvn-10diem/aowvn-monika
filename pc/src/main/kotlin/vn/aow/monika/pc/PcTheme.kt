@@ -40,7 +40,7 @@ data class MonikaColors(
 internal val LightColors = MonikaColors(
     bg = Color(0xFFF4F5F2), surface = Color(0xFFFFFFFF), surfaceSoft = Color(0xFFF1F2EF),
     chip = Color(0xFFECEDEA), chipText = Color(0xFF353337),
-    text = Color(0xFF181719), textSecondary = Color(0xFF737077), track = Color(0xFFE1E1DE), isDark = false,
+    text = Color(0xFF181719), textSecondary = Color(0xFF69666D), track = Color(0xFFE1E1DE), isDark = false,
 )
 internal val DarkColors = MonikaColors(
     bg = Color(0xFF141315), surface = Color(0xFF1E1D1F), surfaceSoft = Color(0xFF29272A),
@@ -93,6 +93,20 @@ object Monika {
 
 /** Gradient chính cam, san hô, hồng ở góc 110°, cùng công thức với Android. */
 fun primaryGradient(): Brush = angled(110.0, 0f to Color(0xFFFFB052), 0.5f to Color(0xFFFF7F78), 1f to Color(0xFFE95CC8))
+
+/** Màu ô game chưa có bìa: mỗi hệ một màu cố định, cùng cách chọn với Android nên cùng hệ là cùng màu trên hai máy. Không dùng cam vì trùng nút "Chơi". */
+fun systemGradient(systemId: String): Brush {
+    val (from, to) = SYSTEM_COLORS[(systemId.hashCode() and 0x7fffffff) % SYSTEM_COLORS.size]
+    return angled(135.0, 0f to from, 1f to to)
+}
+
+internal val SYSTEM_COLORS = listOf(
+    Color(0xFF9975FF) to Color(0xFF638EFF), // tím, lam
+    Color(0xFF63D68A) to Color(0xFF66CFF3), // lục, lam nhạt
+    Color(0xFF638EFF) to Color(0xFF66CFF3), // lam, lam nhạt
+    Color(0xFF9975FF) to Color(0xFFED62B7), // tím, hồng
+)
+
 fun secondaryGradient(): Brush = angled(135.0, 0f to Color(0xFF8076FF), 1f to Color(0xFF628DF4))
 
 private fun angled(degrees: Double, vararg stops: Pair<Float, Color>): Brush {

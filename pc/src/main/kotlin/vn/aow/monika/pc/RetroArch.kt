@@ -5,7 +5,6 @@ import vn.aow.monika.library.NdsContent
 import vn.aow.monika.library.SaveTransferException
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
-import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
@@ -145,29 +144,33 @@ class RetroArch(
         "opt.melonds_show_current_layout" to "disabled", // lõi NDS hiện chữ "Layout 1/2" đè lên hình mỗi lần mở game
     ) + CoreSession.readOptions(files.options).mapKeys { "opt.${it.key}" }
 
+    private val unpacked = Unpacked(File(data.dir, "tam"))
+    internal fun romFile(game: PcGame): File = unpacked.rom(game)
+
     /**
-     * Game trong .zip: giải nén ra thư mục tạm, đặt theo tên tệp .zip vì RetroArch đặt tên save theo tên ROM.
-     * Lấy tên bên trong thì hai tệp nén cùng chứa game.gba sẽ đè save của nhau.
+     * Người chơi vừa mở trang của [game]: làm trước phần lâu nhất của việc mở game, để bấm Chơi là vào. Game trong .zip thì giải nén; còn lại thì
+     * đọc qua lõi và game một lượt cho Windows giữ sẵn trong bộ đệm đĩa, máy dùng ổ cứng cơ đỡ chờ. Gọi ở luồng nền, chặn tới khi xong.
      */
-    internal fun romFile(game: PcGame): File {
-        val entryName = game.inZip ?: return game.file
-        val temp = File(data.dir, "tam").apply { deleteRecursively(); mkdirs() }
-        val target = File(temp, "${game.file.nameWithoutExtension}.${entryName.substringAfterLast('.')}")
-        // Game đĩa gồm nhiều tệp: lấy cả gói, vì tệp danh sách trỏ tới các tệp còn lại.
-        if (target.extension.lowercase() in DISC_LISTS) return unpackDisc(game.file, entryName, temp, target.name)
-        openZip(game.file).use { zip -> zip.getInputStream(zip.getEntry(entryName)).use { input -> target.outputStream().use { input.copyTo(it) } } }
-        return target
+    fun prepare(game: PcGame?, library: List<PcGame>) {
+        unpacked.prepare(game)
+        if (game?.system?.isJava != true) java.forget()
+        if (game == null) return
+        if (game.system.isJava) return prepareJava(game, library)
+        val core = File(home, "cores/${game.system.core}_libretro.dll")
+        (listOf(core, host) + listOfNotNull(game.file.takeIf { game.inZip == null && it.length() < READ_AHEAD })).forEach { runCatching { readThrough(it) } }
     }
 
-    private fun unpackDisc(zip: File, list: String, temp: File, name: String): File = openZip(zip).use { z ->
-        z.entries().asSequence().filter { !it.isDirectory }.forEach { entry ->
-            val out = File(temp, entry.name)
-            if (!out.canonicalFile.toPath().startsWith(temp.canonicalFile.toPath())) throw IOException("tệp nén có đường dẫn lạ")
-            out.parentFile.mkdirs()
-            z.getInputStream(entry).use { input -> out.outputStream().use { input.copyTo(it) } }
-        }
-        val from = File(temp, list)
-        File(from.parentFile, name).also { if (it != from && !from.renameTo(it)) throw IOException("không đổi được tên tệp") }
+    /** Game Java: mở sẵn cả tiến trình, vì máy Java và trình chạy mất tới nửa giây mới sẵn sàng. Chưa chắc save nằm đâu thì để lúc bấm Chơi mới tính. */
+    private fun prepareJava(game: PcGame, library: List<PcGame>) {
+        if (data.playInside && JavaPlayer.RUNNER.isFile) slots.knownJavaDir(game, library)?.let { dir -> runCatching { java.prepare(romFile(game), dir) } }
+    }
+
+    /** Monika sắp tắt. */
+    fun forgetPrepared() = java.forget()
+
+    private fun readThrough(file: File) = file.inputStream().use { input ->
+        val block = ByteArray(1 shl 16)
+        while (input.read(block) >= 0) if (Thread.interrupted()) return
     }
 
     internal fun writeConfigs(slot: String) {
@@ -207,7 +210,7 @@ class RetroArch(
         /** Mã thoát của monika-khung: không nạp được lõi, lõi không nhận game. */
         private const val CORE_MISSING = 3
         private const val GAME_REFUSED = 4
-        private val DISC_LISTS = setOf("cue", "gdi", "m3u")
+        private const val READ_AHEAD = 600L shl 20
         private val TRACK = Regex("""^\s*\d+\s+\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(\S+(?: \S+)*?))(?:\s+-?\d+)?\s*$""")
 
         fun render(values: Map<String, String>) = values.entries.joinToString("\n", postfix = "\n") { (k, v) -> "$k = \"$v\"" }

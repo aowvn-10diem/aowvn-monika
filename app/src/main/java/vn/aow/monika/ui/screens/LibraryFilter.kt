@@ -49,7 +49,6 @@ import vn.aow.monika.ui.theme.MonikaMenuSheet
 import vn.aow.monika.ui.theme.Radius
 import vn.aow.monika.ui.theme.SheetChip
 import vn.aow.monika.ui.theme.SheetColors
-import vn.aow.monika.ui.theme.SheetRow
 import vn.aow.monika.ui.theme.WindowKind
 import vn.aow.monika.ui.theme.focusRing
 import java.text.Collator
@@ -77,7 +76,7 @@ internal fun letterOf(name: String): String =
 
 /**
  * Lọc theo mọi trạng thái đang bật rồi sắp xếp. [LibrarySort.ADDED] giữ nguyên thứ tự đầu vào
- * (mới thêm trước, hoặc thứ tự riêng của chip "Chơi gần đây" / "Chơi thường xuyên").
+ * (mới thêm trước, hoặc thứ tự riêng của chip "Gần đây" / "Hay chơi").
  */
 internal fun arrangeGames(
     games: List<Game>,
@@ -185,6 +184,11 @@ internal fun BoxScope.LibraryFilterSheet(
                     val on = arrange.status
                     LibraryStatus.values().forEach { s -> SheetChip(s.label, s in on) { arrange.toggle(s) } }
                 }
+                // Cách xếp đứng trước hệ máy: máy nhiều hệ thì danh sách hệ dài, đẩy phần dưới nó ra khỏi màn.
+                SheetHeading("Sắp xếp")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LibrarySort.values().forEach { option -> SheetChip(option.label, arrange.sort == option) { arrange.sort = option } }
+                }
                 if (systems.isNotEmpty()) {
                     SheetHeading("Hệ máy")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -192,19 +196,9 @@ internal fun BoxScope.LibraryFilterSheet(
                         systems.forEach { (name, count) -> SheetChip("$name · $count", system == name) { onSystem(name) } }
                     }
                 }
-                SheetHeading("Sắp xếp")
-                LibrarySort.values().forEach { option ->
-                    SheetRow(
-                        option.label,
-                        trailing = if (arrange.sort == option) ({
-                            Icon(painterResource(R.drawable.ic_fluent_checkmark_circle_24_filled), "Đang chọn", Modifier.size(20.dp), tint = SheetColors.text)
-                        }) else null,
-                        onClick = { arrange.sort = option },
-                    )
-                }
             }
         },
-        footer = {
+        pinned = {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 SheetChip("Xóa lọc", false) { onClear() }
                 GradientButton(

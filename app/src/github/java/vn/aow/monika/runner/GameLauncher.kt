@@ -73,13 +73,14 @@ class GameLauncher(private val configRepo: ConfigRepository) {
                 LaunchResult.Started
             }
             "j2me" -> {
-                // J2ME Loader nhúng sẵn: lần đầu cài (chuyển .jar → .dex), các lần sau chạy luôn.
+                // J2ME Loader nhúng sẵn: lần đầu cài (chuyển .jar → .dex), các lần sau vào thẳng màn chơi.
+                ru.playsoftware.j2meloader.MonikaReady.intentFor(activity, entry)?.let { activity.startActivity(it); return LaunchResult.Started }
                 // V135: đoán màn hình từ JAD/manifest/ảnh trong jar; J2ME Loader chỉ áp khi game chưa có config.
                 val screen = J2meScreenDetector.detect(entry.takeIf { it.isFile }, configRepo.current.j2meScreen)
                 activity.startActivity(
                     ru.playsoftware.j2meloader.J2meRuntime.openGameIntent(
                         activity, Installer.uriFor(activity, entry), screen.width, screen.height,
-                    )
+                    ).putExtra(ru.playsoftware.j2meloader.MonikaReady.EXTRA_SOURCE, entry.path)
                 )
                 LaunchResult.Started
             }

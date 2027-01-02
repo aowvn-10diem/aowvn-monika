@@ -18,6 +18,7 @@
 #include "log.h"
 
 #include "audio.h"
+#include <algorithm>
 #include <cmath>
 #include <memory>
 
@@ -32,9 +33,24 @@ Audio::Audio(int32_t sampleRate, double refreshRate, bool preferLowLatencyAudio)
     initializeStream();
 }
 
+// Aow Monika: dựng bộ đệm trước khi mở loa, để loa không mở được thì game vẫn chạy (không tiếng) thay vì ghi vào con trỏ rỗng.
+// Cỡ không đổi thì giữ nguyên bộ đệm và tiếng đang có. Bộ đệm mới đổ sẵn nửa bình im lặng: đúng mức giữ bình thường, nên lúc đầu
+// không rè và lõi không tưởng nhầm là máy đang hụt tiếng.
+void Audio::prepareFifo() {
+    uint32_t size = computeAudioBufferSize();
+    if (fifoBuffer && fifoBuffer->getBufferCapacityInFrames() == size) return;
+
+    fifoBuffer = std::make_unique<oboe::FifoBuffer>(2, size);
+    std::vector<int16_t> silence(roundToEven(size / 2), 0);
+    fifoBuffer->write(silence.data(), silence.size());
+    errorIntegral = 0.0;
+    framesToSubmit = 0.0;
+}
+
 bool Audio::initializeStream() {
     LOGI("Using low latency stream: %d", audioLatencySettings->useLowLatencyStream);
 
+    prepareFifo();
     int32_t audioBufferSize = computeAudioBufferSize();
 
     oboe::AudioStreamBuilder builder;
@@ -53,8 +69,6 @@ bool Audio::initializeStream() {
     oboe::Result result = builder.openManagedStream(stream);
     if (result == oboe::Result::OK) {
         baseConversionFactor = (double) inputSampleRate / stream->getSampleRate();
-        fifoBuffer = std::make_unique<oboe::FifoBuffer>(2, audioBufferSize);
-        temporaryAudioBuffer = std::unique_ptr<int16_t[]>(new int16_t[audioBufferSize]);
         latencyTuner = std::make_unique<oboe::LatencyTuner>(*stream);
         return true;
     } else {
@@ -82,23 +96,57 @@ int32_t Audio::computeAudioBufferSize() {
 
 double Audio::computeMaximumLatency() const {
     double maxLatency = (audioLatencySettings->bufferSizeInVideoFrames / contentRefreshRate) * 1000;
-    return std::max(maxLatency, 32.0);
+    return std::max({ maxLatency, 32.0, minimumLatency * 2.0 }); // Bộ đệm giữ trung bình một nửa.
 }
 
 void Audio::start() {
+    std::unique_lock<std::shared_mutex> lock(configLock);
     startRequested = true;
+    // Aow Monika: lần trước loa không mở được (máy đang đổi thiết bị phát, app khác giữ) thì thử lại khi người chơi quay vào game.
+    if (stream == nullptr) initializeStream();
     if (stream != nullptr)
         stream->requestStart();
 }
 
 void Audio::stop() {
+    std::unique_lock<std::shared_mutex> lock(configLock);
     startRequested = false;
     if (stream != nullptr)
         stream->requestStop();
 }
 
 void Audio::write(const int16_t *data, size_t frames) {
+    std::shared_lock<std::shared_mutex> lock(configLock);
     fifoBuffer->write(data, frames * 2);
+}
+
+void Audio::setInput(int32_t sampleRate, double refreshRate) {
+    std::unique_lock<std::shared_mutex> lock(configLock);
+    if (sampleRate == inputSampleRate && refreshRate == contentRefreshRate) return;
+
+    LOGI("Audio input changed to sample rate %d, refresh rate %f", sampleRate, refreshRate);
+    inputSampleRate = sampleRate;
+    contentRefreshRate = refreshRate;
+    if (stream != nullptr) {
+        baseConversionFactor = (double) inputSampleRate / stream->getSampleRate();
+    }
+    prepareFifo();
+}
+
+void Audio::setMinimumLatency(unsigned milliseconds) {
+    std::unique_lock<std::shared_mutex> lock(configLock);
+    minimumLatency = std::min(milliseconds, 512u); // Trần của libretro.h.
+    prepareFifo();
+}
+
+bool Audio::isPlaying() const {
+    std::shared_lock<std::shared_mutex> lock(configLock);
+    return startRequested && stream != nullptr;
+}
+
+unsigned Audio::getOccupancy() const {
+    std::shared_lock<std::shared_mutex> lock(configLock);
+    return fifoBuffer->getFullFramesAvailable() * 100 / std::max(fifoBuffer->getBufferCapacityInFrames(), 1u);
 }
 
 void Audio::setPlaybackSpeed(const double newPlaybackSpeed) {
@@ -106,6 +154,15 @@ void Audio::setPlaybackSpeed(const double newPlaybackSpeed) {
 }
 
 oboe::DataCallbackResult Audio::onAudioReady(oboe::AudioStream *oboeStream, void *audioData, int32_t numFrames) {
+    auto outputArray = reinterpret_cast<int16_t *>(audioData);
+
+    // Aow Monika: luồng loa không được chờ. Đang dựng lại bộ đệm thì phát im lặng một nhịp.
+    std::shared_lock<std::shared_mutex> lock(configLock, std::try_to_lock);
+    if (!lock.owns_lock()) {
+        std::fill_n(outputArray, numFrames * 2, 0);
+        return oboe::DataCallbackResult::Continue;
+    }
+
     double dynamicBufferFactor = computeDynamicBufferConversionFactor(0.001 * numFrames);
     double finalConversionFactor = baseConversionFactor * dynamicBufferFactor * playbackSpeed;
 
@@ -115,13 +172,21 @@ oboe::DataCallbackResult Audio::onAudioReady(oboe::AudioStream *oboeStream, void
     int32_t currentFramesToSubmit = std::round(framesToSubmit);
     framesToSubmit -= currentFramesToSubmit;
 
-    int32_t samplesRead = fifoBuffer->readNow(temporaryAudioBuffer.get(), currentFramesToSubmit * 2);
+    if (currentFramesToSubmit <= 0) {
+        std::fill_n(outputArray, numFrames * 2, 0);
+        return oboe::DataCallbackResult::Continue;
+    }
+
+    // Aow Monika: tua nhanh, tần số lõi cao hay loa bluetooth xin cụm lớn đều có thể cần nhiều hơn cỡ bộ đệm.
+    size_t samplesToSubmit = (size_t) currentFramesToSubmit * 2;
+    if (temporaryAudioBuffer.size() < samplesToSubmit) temporaryAudioBuffer.resize(samplesToSubmit);
+
+    int32_t samplesRead = fifoBuffer->readNow(temporaryAudioBuffer.data(), currentFramesToSubmit * 2);
     if (samplesRead < currentFramesToSubmit * 2) missingSamples += currentFramesToSubmit * 2 - samplesRead;
 
-    auto outputArray = reinterpret_cast<int16_t *>(audioData);
-    resampler.resample(temporaryAudioBuffer.get(), currentFramesToSubmit, outputArray, numFrames);
+    resampler.resample(temporaryAudioBuffer.data(), currentFramesToSubmit, outputArray, numFrames);
 
-    latencyTuner->tune();
+    if (latencyTuner) latencyTuner->tune();
 
     return oboe::DataCallbackResult::Continue;
 }
@@ -163,9 +228,9 @@ void Audio::onErrorAfterClose(oboe::AudioStream* oldStream, oboe::Result result)
     if (result != oboe::Result::ErrorDisconnected)
         return;
 
-    initializeStream();
-    if (startRequested) {
-        start();
+    std::unique_lock<std::shared_mutex> lock(configLock);
+    if (initializeStream() && startRequested) {
+        stream->requestStart();
     }
 }
 

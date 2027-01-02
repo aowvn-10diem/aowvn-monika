@@ -94,6 +94,9 @@ public class LibretroDroid {
         String language
     );
 
+    /** Aow Monika: đưa file lõi vào bộ nhớ trước, gọi ở luồng nền. {@link #create} dùng lại phần đã nạp. */
+    public static native void preloadCore(String coreFilePath);
+
     public interface StartupListener { void onStage(String stage); }
     public static native void loadGameFromPath(String gameFilePath);
     public static native void loadGameFromPathWithProgress(String gameFilePath, StartupListener listener);
@@ -113,6 +116,7 @@ public class LibretroDroid {
 
     public static native void setRumbleEnabled(boolean enabled);
     public static native void setFrameSpeed(int speed);
+    public static native void setRefreshRate(float refreshRate);
     public static native void setAudioEnabled(boolean enabled);
     public static native void setShaderConfig(GLRetroShader shader);
     public static native void setViewport(float x, float y, float width, float height);

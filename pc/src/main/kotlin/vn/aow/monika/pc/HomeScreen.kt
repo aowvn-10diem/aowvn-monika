@@ -40,7 +40,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -96,42 +95,50 @@ fun HomeScreen(ui: HomeUi, actions: HomeActions) {
 
 private fun LazyListScope.section(section: HomeSection, ui: HomeUi, latest: HomeList, shelves: List<HomeSection>, actions: HomeActions) {
     fun title(default: String) = section.title.ifBlank { default }
-    val hero = ui.config.heroCount
-    val size = ui.config.shelfSize
     when (section.type) {
-        "hero" -> if (ui.feedOn) item(key = "hero") {
-            LaunchedEffect(Unit) { actions.load(null) }
-            val posts = latest.posts
-            when {
-                !posts.isNullOrEmpty() -> Hero(posts.take(hero), actions.openPost)
-                latest.failed || posts != null -> Notice("fluent3d_globe_with_meridians", "Chưa tải được bài viết", "Kiểm tra mạng rồi thử lại. Game trong máy vẫn chơi được.", "Thử lại", actions.retry)
-                else -> Box(Modifier.padding(horizontal = SIDE).fillMaxWidth().height(HERO_HEIGHT).background(Monika.colors.chip, Radius.hero))
-            }
-        }
-        "chips" -> if (ui.feedOn && ui.labels.isNotEmpty()) item(key = "chips") { LabelChips(ui.labels, actions.openLabel) }
         "continue" -> ui.continueGame?.let { game -> item(key = "continue") { ContinueCard(title("Tiếp tục chơi"), game, !ui.playing) { actions.play(game) } } }
-        "latest" -> {
-            val posts = latest.posts.orEmpty().drop(hero).take(size)
-            if (ui.feedOn && posts.isNotEmpty()) item(key = "latest") {
-                PostShelf(title("Mới đăng"), posts, ShelfStyle.COVER, actions.openPost) { actions.openLabel(null) }
-            }
-        }
-        "daily" -> if (ui.feedOn) ui.daily?.let { post -> item(key = "daily") { DailyCard(title("Hôm nay chơi gì"), post, actions.nextDaily) { actions.openPost(post) } } }
-        "shelf" -> {
-            val position = shelves.indexOf(section)
-            val list = ui.list(section.label)
-            // Kệ hỏng hoặc rỗng thì không có mục nào, không để khung trống.
-            if (ui.feedOn && position in 0 until ui.config.maxShelves && !list.failed && list.posts?.isEmpty() != true) item(key = "shelf:${section.label}") {
-                LaunchedEffect(section.label) { actions.load(section.label) }
-                PostShelf(title(shortLabel(section.label)), list.posts?.take(size), shelfStyle(section.style, position), actions.openPost) { actions.openLabel(section.label) }
-            }
-        }
         "unplayed" -> if (ui.unplayed.isNotEmpty()) item(key = "unplayed") {
             Shelf(title("Có trong máy, chưa chơi"), "Thư viện", { actions.openLibrary(null) }) {
                 items(ui.unplayed, key = { it.file.path }) { g -> GameCover(g) { actions.openLibrary(g) } }
             }
         }
         "community" -> if (ui.channels.isNotEmpty()) item(key = "community") { Community(title("Cộng đồng AowVN"), ui.channels, actions.openChannel) }
+        else -> if (ui.feedOn) postSection(section, ui, latest, shelves.indexOf(section), ::title, actions)
+    }
+}
+
+/** Các mục lấy từ bài viết trên aow.vn, chỉ có khi người chơi bật bài viết. */
+private fun LazyListScope.postSection(section: HomeSection, ui: HomeUi, latest: HomeList, position: Int, title: (String) -> String, actions: HomeActions) {
+    val hero = ui.config.heroCount
+    val size = ui.config.shelfSize
+    when (section.type) {
+        "hero" -> item(key = "hero") {
+            LaunchedEffect(Unit) { actions.load(null) }
+            HeroOrNotice(latest, hero, actions)
+        }
+        "chips" -> if (ui.labels.isNotEmpty()) item(key = "chips") { LabelChips(ui.labels, actions.openLabel) }
+        "latest" -> latest.posts.orEmpty().drop(hero).take(size).takeIf { it.isNotEmpty() }?.let { posts ->
+            item(key = "latest") { PostShelf(title("Mới đăng"), posts, ShelfStyle.COVER, actions.openPost) { actions.openLabel(null) } }
+        }
+        "daily" -> ui.daily?.let { post -> item(key = "daily") { DailyCard(title("Hôm nay chơi gì"), post, actions.nextDaily) { actions.openPost(post) } } }
+        "shelf" -> {
+            val list = ui.list(section.label)
+            val empty = list.failed || list.posts?.isEmpty() == true // không có mục nào, không để khung trống
+            if (!empty && position in 0 until ui.config.maxShelves) item(key = "shelf:${section.label}") {
+                LaunchedEffect(section.label) { actions.load(section.label) }
+                PostShelf(title(shortLabel(section.label)), list.posts?.take(size), shelfStyle(section.style, position), actions.openPost) { actions.openLabel(section.label) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroOrNotice(latest: HomeList, count: Int, actions: HomeActions) {
+    val posts = latest.posts
+    when {
+        !posts.isNullOrEmpty() -> Hero(posts.take(count), actions.openPost)
+        latest.failed || posts != null -> Notice("fluent3d_globe_with_meridians", "Chưa tải được bài viết", "Kiểm tra mạng rồi thử lại. Game trong máy vẫn chơi được.", "Thử lại", actions.retry)
+        else -> Box(Modifier.padding(horizontal = SIDE).fillMaxWidth().height(HERO_HEIGHT).background(Monika.colors.chip, Radius.hero))
     }
 }
 
@@ -153,7 +160,7 @@ private fun placeholder(seed: String) = if (seed.hashCode() and 1 == 0) primaryG
 
 @Composable
 private fun Emoji(name: String, size: Dp) =
-    Image(painterResource("emoji/${name.takeIf { EMOJI.matches(it) && HomeUi::class.java.getResource("/emoji/$it.webp") != null } ?: "fluent3d_speech_balloon"}.webp"), null, Modifier.size(size))
+    Image(picture("emoji/${name.takeIf { EMOJI.matches(it) && hasPicture("emoji/$it.webp") } ?: "fluent3d_speech_balloon"}.webp"), null, Modifier.size(size))
 
 /** Tên emoji lấy từ config nên chỉ nhận đúng dạng tên tệp. */
 private val EMOJI = Regex("fluent3d_[a-z0-9_]+")
@@ -233,7 +240,7 @@ private fun Arrow(label: String, angle: Float, enabled: Boolean, onClick: () -> 
     Box(
         Modifier.focusProperties { canFocus = false }.size(32.dp).background(c.chip, Radius.pill).tap(Radius.pill, label = label, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(painterResource("icon/ic_fluent_chevron_right_24_regular.xml"), label, Modifier.size(18.dp).rotate(angle), tint = if (enabled) c.chipText else c.textSecondary.copy(alpha = 0.4f)) }
+    ) { Icon(picture("icon/ic_fluent_chevron_right_24_regular.xml"), label, Modifier.size(18.dp).rotate(angle), tint = if (enabled) c.chipText else c.textSecondary.copy(alpha = 0.4f)) }
 }
 
 /** @param posts null là đang tải: giữ chỗ đúng chiều cao để các kệ dưới chưa bị tính là sắp hiện. */
@@ -288,7 +295,7 @@ private fun Tile(post: Post, width: Dp, onClick: () -> Unit) {
 
 @Composable
 private fun GameCover(game: PcGame, onClick: () -> Unit) = CardFrame(156.dp, 0.8f, game.title, game.system.name, 2, onClick) {
-    Box(Modifier.fillMaxSize().background(placeholder(game.title)), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(systemGradient(game.system.id)), contentAlignment = Alignment.Center) {
         Emoji("fluent3d_video_game", 72.dp)
         RemoteImage(LocalCovers.current?.get(game), Modifier.fillMaxSize())
     }
@@ -303,7 +310,7 @@ private fun ContinueCard(title: String, game: PcGame, enabled: Boolean, onPlay: 
             Modifier.fillMaxWidth().background(c.surface, Radius.medium).border(1.dp, c.track, Radius.medium).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Box(Modifier.size(64.dp).clip(Radius.thumb).background(placeholder(game.title)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(64.dp).clip(Radius.thumb).background(systemGradient(game.system.id)), contentAlignment = Alignment.Center) {
                 Emoji("fluent3d_video_game", 40.dp)
                 RemoteImage(LocalCovers.current?.get(game), Modifier.fillMaxSize())
             }
@@ -353,7 +360,10 @@ private fun Community(title: String, channels: List<PcChannel>, onOpen: (PcChann
                     Modifier.background(c.surface, Radius.pill).border(1.dp, c.track, Radius.pill).tap(Radius.pill, label = "Mở ${channel.name}") { onOpen(channel) }.padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Emoji(channel.emoji, 24.dp)
+                    // Hình kênh có cái màu tím than, có cái trắng: nền tối thì lót một đốm tím vừa.
+                    Box(Modifier.size(32.dp).background(if (c.isDark) Color(0xFF9975FF) else Color.Transparent, Radius.pill), contentAlignment = Alignment.Center) {
+                        Emoji(channel.emoji, 24.dp)
+                    }
                     Text(channel.name, style = Monika.type.bodyStrong, color = c.text, maxLines = 1)
                 }
             }

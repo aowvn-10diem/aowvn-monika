@@ -141,26 +141,22 @@ class CoreManager(
      * Trả tệp lõi đóng sẵn; lõi phát qua module chưa cài thì xin Google Play cài (Play tự tải, app không mở kết nối
      * nào); giải tệp hệ thống từ assets nếu lõi cần.
      */
-    suspend fun ensureCore(id: String, onProgress: (CoreProgress) -> Unit = {}, onStatus: (String) -> Unit = {}): File = withContext(Dispatchers.IO) {
+    suspend fun ensureCore(id: String, onProgress: (CoreProgress) -> Unit = {}): File = withContext(Dispatchers.IO) {
         val def = configRepo.current.cores[id] ?: throw IOException(UNSUPPORTED)
-        suspend fun emit(progress: CoreProgress) {
-            onProgress(progress)
-            withContext(Dispatchers.Main) { onStatus(progress.text) }
-        }
         val so = locate(id) ?: run {
             val module = moduleFor(id) ?: throw IOException(UNSUPPORTED)
-            if (module !in modules.installedModules()) installModule(module) { emit(it) }
+            if (module !in modules.installedModules()) installModule(module, onProgress)
             withContext(Dispatchers.Main) { modules.afterInstall() }
             locate(id) ?: throw CoreModuleException(MODULE_NOT_READY)
         }
-        emit(CoreProgress("core-cache", so.length(), so.length()))
+        onProgress(CoreProgress("core-cache", so.length(), so.length()))
         systemAssetSource(id)?.let { (asset, assets) ->
             val key = ASSET_SCHEME + asset
             // Khóa giữa tiến trình chính (chuẩn bị trước) và tiến trình :game (mở game) như bản GitHub.
             PackTransaction.locked(File(context.filesDir, "cores/$id")) {
                 val cache = SystemFilesCache(systemDir())
                 if (!cache.ready(id, key, def.version)) {
-                    emit(CoreProgress("core-check"))
+                    onProgress(CoreProgress("core-check"))
                     assets.open(asset).use { input ->
                         ZipInputStream(input.buffered()).use { zip -> cache.install(id, key, def.version, zip) }
                     }
@@ -171,15 +167,15 @@ class CoreManager(
     }
 
     /** Xin Play cài [module], đổi từng trạng thái thành tiến độ màn chơi hiện; hủy/lỗi ném câu lời thường. */
-    private suspend fun installModule(module: String, emit: suspend (CoreProgress) -> Unit) {
+    private suspend fun installModule(module: String, onProgress: (CoreProgress) -> Unit) {
         var asked = false
         val last = modules.install(module).first { update ->
             when (update) {
-                ModuleUpdate.Pending -> emit(CoreProgress("core-play-wait"))
-                is ModuleUpdate.Downloading -> emit(CoreProgress("core-download", update.bytes, update.total))
-                ModuleUpdate.Installing -> emit(CoreProgress("core-play-install"))
+                ModuleUpdate.Pending -> onProgress(CoreProgress("core-play-wait"))
+                is ModuleUpdate.Downloading -> onProgress(CoreProgress("core-download", update.bytes, update.total))
+                ModuleUpdate.Installing -> onProgress(CoreProgress("core-play-install"))
                 is ModuleUpdate.NeedsConfirmation -> {
-                    emit(CoreProgress("core-play-confirm"))
+                    onProgress(CoreProgress("core-play-confirm"))
                     if (!asked) {
                         asked = true
                         withContext(Dispatchers.Main) { modules.confirm(update.sessionId) }

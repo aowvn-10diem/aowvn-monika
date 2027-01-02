@@ -52,7 +52,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -120,7 +119,7 @@ private fun SheetCard(title: String, subtitle: String, onClose: () -> Unit, cont
                 Text(subtitle, style = Monika.type.caption, color = SheetColors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Box(Modifier.size(36.dp).background(SheetColors.tile, Radius.pill).tap(Radius.pill, label = "Đóng", onClick = onClose), contentAlignment = Alignment.Center) {
-                Icon(painterResource("icon/ic_fluent_dismiss_24_regular.xml"), "Đóng", Modifier.size(18.dp), tint = SheetColors.text)
+                Icon(picture("icon/ic_fluent_dismiss_24_regular.xml"), "Đóng", Modifier.size(18.dp), tint = SheetColors.text)
             }
         }
         content()
@@ -214,7 +213,7 @@ private fun Tile(label: String, icon: String?, modifier: Modifier, highlight: Bo
         Box(
             Modifier.size(52.dp).then(if (highlight) Modifier.background(primaryGradient(), Radius.pill) else Modifier.background(SheetColors.tile, Radius.pill)).border(1.dp, Color(0x1FFFFFFF), Radius.pill),
             contentAlignment = Alignment.Center,
-        ) { Icon(painterResource(if (icon == null) FULLSCREEN_ICON else "icon/ic_fluent_${icon}_24_regular.xml"), null, Modifier.size(22.dp), tint = Color.White) }
+        ) { Icon(picture(if (icon == null) FULLSCREEN_ICON else "icon/ic_fluent_${icon}_24_regular.xml"), null, Modifier.size(22.dp), tint = if (highlight) Monika.colors.controlInk else Color.White) }
         Text(label, style = Monika.type.caption, color = SheetColors.text, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
     }
 }

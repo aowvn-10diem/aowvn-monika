@@ -1,5 +1,6 @@
 package vn.aow.monika.ui.screens
 
+import vn.aow.monika.ui.theme.StatusBarCover
 import vn.aow.monika.ui.theme.MonikaIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -134,7 +134,7 @@ fun SearchScreen(onOpenPost: (Post) -> Unit, onOpenLibrary: () -> Unit) {
                         MonikaIcon(R.drawable.ic_fluent_search_24_regular, null, Modifier.size(22.dp), tint = c.accentCoral)
                         Spacer(Modifier.width(10.dp))
                         Box(Modifier.weight(1f)) {
-                            if (text.isEmpty()) Text("Tên game, hệ máy, bài hướng dẫn…", style = Monika.type.body, color = c.textTertiary)
+                            if (text.isEmpty()) Text("Tên game, hệ máy, bài hướng dẫn…", style = Monika.type.body, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             BasicTextField(
                                 text, { text = it; if (it.isBlank()) submitted = "" }, singleLine = true,
                                 textStyle = Monika.type.body.copy(color = c.text), cursorBrush = SolidColor(c.accentCoral),
@@ -202,6 +202,7 @@ fun SearchScreen(onOpenPost: (Post) -> Unit, onOpenLibrary: () -> Unit) {
                 }
             }
         }
+        StatusBarCover()
     }
 }
 
@@ -285,7 +286,7 @@ private fun GameRow(g: Game, onPlay: () -> Unit) {
         Box(Modifier.size(56.dp).clip(Radius.thumb).background(vn.aow.monika.ui.theme.primaryGradient()), contentAlignment = Alignment.Center) {
             val cover = g.meta?.cover
             if (cover != null) AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            else MonikaIcon(R.drawable.ic_fluent_games_24_regular, null, Modifier.size(26.dp), tint = Color.White)
+            else MonikaIcon(R.drawable.ic_fluent_games_24_regular, null, Modifier.size(26.dp), tint = c.onGradient)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -294,7 +295,7 @@ private fun GameRow(g: Game, onPlay: () -> Unit) {
             Text(g.system?.name ?: "Trong Thư viện", style = Monika.type.caption, color = c.textSecondary)
         }
         Box(Modifier.size(40.dp).clip(Radius.pill).background(vn.aow.monika.ui.theme.primaryGradient()), contentAlignment = Alignment.Center) {
-            MonikaIcon(R.drawable.ic_fluent_play_24_filled, "Chơi", Modifier.size(20.dp), tint = Color.White)
+            MonikaIcon(R.drawable.ic_fluent_play_24_filled, "Chơi", Modifier.size(20.dp), tint = c.onGradient)
         }
     }
 }

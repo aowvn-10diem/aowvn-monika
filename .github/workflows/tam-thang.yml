@@ -1,0 +1,77 @@
+name: Tạm thử bản chạy thẳng
+# Chỉ sống trên nhánh này, xóa trước khi gộp. Lấy gói 0.2.2 đã dựng, thay .jar bằng mã của nhánh rồi dịch thẳng: khỏi dựng lại RetroArch và trình chạy.
+on:
+  push:
+    branches: [claude/pc-khong-java-1798885065]
+    paths: ['.github/workflows/tam-thang.yml']
+permissions: {contents: read, actions: read}
+concurrency: {group: tam-thang, cancel-in-progress: true}
+env: {PYTHONUTF8: '1'}
+jobs:
+  dung:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 21}
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with: {cache-provider: basic}
+      - uses: actions/download-artifact@v8
+        with: {name: MonikaPC-chay-thu, path: 'D:/ban-moi', run-id: 53280110767, github-token: '${{ github.token }}'}
+      - uses: actions/cache@v4
+        with:
+          path: pc/build/tai-ve
+          key: graal-${{ hashFiles('pc/dich-thang/dich.py') }}
+          restore-keys: graal-
+      - shell: bash
+        run: |
+          python -m pip install --quiet pillow==11.3.0
+          python pc/dong-goi/tao-rom-thu.py D:/rom-thu > /dev/null
+          mkdir -p D:/rom && cp D:/rom-thu/*.gbc D:/rom/
+          ./gradlew.bat -p pc proguardReleaseJars --console=plain | grep -v "^w:\|^Note\|^> Task"
+          test ${PIPESTATUS[0]} = 0
+          cp -r D:/ban-moi/MonikaPC D:/nen && rm D:/nen/app/*.jar && cp pc/build/compose/tmp/main-release/proguard/*.jar D:/nen/app/
+      - shell: bash
+        run: python pc/dich-thang/dich.py ghi-nhan D:/nen D:/rom
+      - shell: bash
+        run: |
+          mkdir -p D:/thang && cp -r D:/nen D:/thang/MonikaPC
+          python -c "from PIL import Image; Image.open('app/src/main/res/drawable-nodpi/monika_logo.webp').convert('RGBA').save('pc/build/monika.ico', sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])"
+          python pc/dich-thang/dich.py dich D:/thang/MonikaPC
+          python pc/dich-thang/dich.py thu D:/thang/MonikaPC D:/rom || echo "::error::thu hong"
+      - uses: actions/upload-artifact@v7
+        with: {name: ban-thang, path: D:/thang/MonikaPC, retention-days: 3}
+  goc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with: {name: ban-goc, path: ban-goc, run-id: 53242084014, github-token: '${{ github.token }}'}
+      - uses: actions/upload-artifact@v7
+        with: {name: ban-goc, path: ban-goc, retention-days: 60}
+  do:
+    needs: [dung, goc]
+    runs-on: windows-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        viec: ['--kieu "Mở app"', '--kieu "GBA 240x160"']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 21}
+      - uses: actions/download-artifact@v8
+        with: {pattern: 'ban-*', path: 'D:/ban'}
+      - uses: actions/download-artifact@v8
+        with: {name: MonikaPC-chay-thu, path: 'D:/ban/ban-moi', run-id: 53280110767, github-token: '${{ github.token }}'}
+      - shell: bash
+        run: |
+          python -m pip install --quiet pillow==11.3.0 psutil==6.1.1
+          X() { dirname "$(find D:/ban/$1 -name MonikaPC.exe)"; }
+          python pc/dong-goi/do-toc-do.py D:/do goc=$(X ban-goc) moi=$(X ban-moi) thang=$(X ban-thang) --vong 2 ${{ matrix.viec }}
+# lần 4
+# lần 6
+# lần 7

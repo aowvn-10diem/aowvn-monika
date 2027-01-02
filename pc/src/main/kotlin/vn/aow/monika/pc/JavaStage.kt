@@ -41,6 +41,7 @@ internal class JavaStage {
         val phone = platform.getConstructor(int, int).newInstance(width, height)
         // Hàm báo đổi cài đặt: không có bảng cài đặt nào nên dùng một Thread rỗng, chạy thì không làm gì.
         mobile.getMethod("setPlatform", platform, Runnable::class.java).invoke(null, phone, Thread())
+        mark("dựng máy")
         check(platform.getMethod("load", String::class.java).invoke(phone, game.toURI().toString()) == true) { "Trình chạy không nạp được game" }
         @Suppress("UNCHECKED_CAST")
         val settings = mobile.getField("config").get(null).let { it.javaClass.getField("settings").get(it) as MutableMap<String, String> }
@@ -54,6 +55,8 @@ internal class JavaStage {
         fun running() = midlet.get(null) != null
         fun ended() = terminated.getBoolean(null)
         running(); ended() // nạp hai lớp này ở đây: hai luồng cùng nạp lần đầu thì có thể chờ nhau mãi
+        mark("nạp game")
+        waitForStart()
         packet('R', "fps=60\nrate=0\ndisks=0\ndisk=0\nstate=0".toByteArray())
         thread(name = "MIDlet") { platform.getMethod("runJar").invoke(phone) }
         thread(isDaemon = true, name = "hinh") { pump(phone, platform, ::ended) }
@@ -70,6 +73,7 @@ internal class JavaStage {
         var sent = IntArray(0) // hình vừa gửi, đúng như trong game
         var solid = IntArray(0) // thêm độ đặc cho bên vẽ
         var size = 0 to 0
+        var first = true
         var bytes = ByteBuffer.allocate(0)
         while (!ended()) {
             val picture = front.invoke(phone)
@@ -92,6 +96,7 @@ internal class JavaStage {
                     .putShort(w.toShort()).putShort(h.toShort()).put(1).put(0).putShort(PlayStats.stampOf(System.nanoTime()).toShort()).putFloat(w.toFloat() / h)
                 bytes.asIntBuffer().put(solid)
                 synchronized(this) { out.write(bytes.array()) }
+                if (first) { first = false; mark("hình đầu") }
                 Thread.sleep(13)
             } else Thread.sleep(3)
         }
@@ -99,6 +104,20 @@ internal class JavaStage {
         Thread.sleep(500)
         exitProcess(0)
     }
+
+    /**
+     * Mọi việc trên đây không cần người chơi, nên Monika cho làm từ lúc họ mở trang của game ([JavaPlayer.prepare]), rồi đứng chờ ở đây. Lệnh đầu tiên
+     * (gói 'O' của [CoreSession]) là lúc bấm Chơi. Ống đóng là họ đã đi chỗ khác, hoặc Monika đã tắt.
+     */
+    private fun waitForStart() {
+        val head = ByteArray(5)
+        if (input.readNBytes(head, 0, 5) < 5) exitProcess(0)
+        input.skipNBytes(ByteBuffer.wrap(head).order(ByteOrder.LITTLE_ENDIAN).getInt(1).toLong())
+        mark("bắt đầu")
+    }
+
+    /** Ghi vào nhật ký lần chơi: xong việc [what] sau bao lâu kể từ lúc tiến trình này được mở. */
+    private fun mark(what: String) = System.err.println("[java] $what: ${sinceOpened()} ms")
 
     @Synchronized
     private fun packet(type: Char, data: ByteArray) {

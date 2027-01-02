@@ -159,7 +159,7 @@ void Video::renderFrame() {
     }
 
     updateProgram();
-    for (int i = 0; i < shadersChain.size(); ++i) {
+    for (size_t i = 0; i < shadersChain.size(); ++i) {
         auto shader = shadersChain[i];
         auto passData = renderer->getPassData(i);
         auto isLastPass = i == shadersChain.size() - 1;

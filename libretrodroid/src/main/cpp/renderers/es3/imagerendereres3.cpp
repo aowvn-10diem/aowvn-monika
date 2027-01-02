@@ -116,7 +116,7 @@ void ImageRendererES3::setPixelFormat(int pixelFormat) {
 void ImageRendererES3::convertDataFrom0RGB1555(const void *data, unsigned int width, unsigned int height, size_t pitch) const {
     auto castData = (uint16_t*) data;
 
-    for (int i = 0; i < height * pitch / bytesPerPixel; ++i) {
+    for (size_t i = 0; i < height * pitch / bytesPerPixel; ++i) {
         castData[i] = ((0x1Fu) & castData[i])
             | (((0x1Fu << 5) & castData[i]) << 1)
             | (((0x1Fu << 10) & castData[i]) << 1);

@@ -36,8 +36,6 @@ import vn.aow.monika.ui.ghep.GhepText
 import java.awt.Desktop
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
-import javax.swing.JFileChooser
-import javax.swing.filechooser.FileNameExtensionFilter
 
 /** Màn ghép đang ở bước nào. */
 sealed interface PackStep {
@@ -91,20 +89,13 @@ fun PackScreen(
     }
 
     fun pickFile() {
-        val chooser = JFileChooser(data.gameDir).apply { dialogTitle = GhepText.PICK_FILE }
-        chooser.fileFilter = FileNameExtensionFilter("Tệp game", *(pack.extensions + "zip").toTypedArray())
-        if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return
-        val file = chooser.selectedFile
+        val file = Dialogs.file(GhepText.PICK_FILE, "Tệp game", pack.extensions + "zip", data.gameDir) ?: return
         step = PackStep.Scanning
         run { result(pack.check(file)) }
     }
 
     fun pickFolder() {
-        val chooser = JFileChooser(data.gameDir).apply {
-            fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-            dialogTitle = GhepText.PICK_FOLDER
-        }
-        if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) search(listOf(chooser.selectedFile))
+        Dialogs.folder(GhepText.PICK_FOLDER, data.gameDir)?.let { search(listOf(it)) }
     }
 
     fun apply(rom: PcRom) {
@@ -185,52 +176,63 @@ internal fun PackContent(
             Text(GhepText.TITLE + version, style = Monika.type.body, color = c.textSecondary)
             if (pack.entry.note.isNotBlank()) Text(pack.entry.note, style = Monika.type.body, color = c.text)
 
-            when (step) {
-                is PackStep.Need -> {
-                    if (games.size > 1) MonikaCard {
-                        Text("Gói này có ${games.size} game, chọn game muốn ghép", style = Monika.type.bodyStrong, color = c.text)
-                        games.forEach { g ->
-                            val name = g.entry.title + if (g in done) " · đã ghép" else ""
-                            if (g === pack) PrimaryButton(name) {} else SoftButton(name, onClick = { onSelect(g) })
-                        }
-                    }
-                    Need(pack, step, onSearch, onPickFile, onPickFolder)
-                }
-                PackStep.Scanning -> MonikaCard {
-                    Text(GhepText.SCANNING, style = Monika.type.bodyStrong, color = c.text)
-                    LinearProgressIndicator()
-                    SoftButton(GhepText.STOP_SCAN, onClick = onStop)
-                }
-                is PackStep.Found -> MonikaCard {
-                    Text(GhepText.READY_TITLE, style = Monika.type.sectionTitle, color = c.text)
-                    Text(GhepText.READY_BODY, style = Monika.type.body, color = c.text)
-                    step.roms.forEach { rom ->
-                        Text(rom.name, style = Monika.type.caption, color = c.textSecondary)
-                        PrimaryButton(GhepText.APPLY) { onApply(rom) }
-                    }
-                }
-                is PackStep.Patching -> MonikaCard {
-                    Text(GhepText.PATCHING, style = Monika.type.bodyStrong, color = c.text)
-                    LinearProgressIndicator({ step.percent / 100f })
-                }
-                is PackStep.Done -> MonikaCard {
-                    Text(GhepText.DONE_TITLE, style = Monika.type.sectionTitle, color = c.text)
-                    val where = if (PcCatalog.forExtension(step.out.extension) != null)
-                        "Game \"${step.out.parentFile.name}\" đã có trong Thư viện" else "Bản ghép nằm ở đường dẫn dưới đây"
-                    Text("Đã ghép bản Việt hóa. $where, ROM gốc giữ nguyên.", style = Monika.type.body, color = c.text)
-                    Text(step.out.path, style = Monika.type.caption, color = c.textSecondary)
-                    if (play != null) PrimaryButton("Chơi ngay") { play(step.out) }
-                    SoftButton("Mở thư mục") { onOpenFolder(step.out) }
-                }
-                is PackStep.Failed -> MonikaCard {
-                    Text(GhepText.FAILED_TITLE, style = Monika.type.sectionTitle, color = c.danger)
-                    Text(step.message, style = Monika.type.body, color = c.text)
-                    PrimaryButton(GhepText.RETRY, onClick = onRetry)
-                }
-            }
+            if (step is PackStep.Need) {
+                if (games.size > 1) PackChoice(pack, games, done, onSelect)
+                Need(pack, step, onSearch, onPickFile, onPickFolder)
+            } else MonikaCard { PackStepCard(step, onStop, onApply, onRetry, onOpenFolder, play) }
             SoftButton(GhepText.CLOSE, onClick = onClose)
         }
         MonikaScrollbar(rememberScrollbarAdapter(scroll))
+    }
+}
+
+/** Gói có nhiều game: chọn game muốn ghép. */
+@Composable
+private fun PackChoice(pack: PcPack, games: List<PcPack>, done: List<PcPack>, onSelect: (PcPack) -> Unit) = MonikaCard {
+    Text("Gói này có ${games.size} game, chọn game muốn ghép", style = Monika.type.bodyStrong, color = Monika.colors.text)
+    games.forEach { g ->
+        val name = g.entry.title + if (g in done) " · đã ghép" else ""
+        if (g === pack) PrimaryButton(name) {} else SoftButton(name, onClick = { onSelect(g) })
+    }
+}
+
+/** Từ lúc bắt đầu tìm ROM tới lúc ghép xong. */
+@Composable
+private fun PackStepCard(step: PackStep, onStop: () -> Unit, onApply: (PcRom) -> Unit, onRetry: () -> Unit, onOpenFolder: (File) -> Unit, play: ((File) -> Unit)?) {
+    val c = Monika.colors
+    when (step) {
+        is PackStep.Need -> Unit
+        PackStep.Scanning -> {
+            Text(GhepText.SCANNING, style = Monika.type.bodyStrong, color = c.text)
+            LinearProgressIndicator()
+            SoftButton(GhepText.STOP_SCAN, onClick = onStop)
+        }
+        is PackStep.Found -> {
+            Text(GhepText.READY_TITLE, style = Monika.type.sectionTitle, color = c.text)
+            Text(GhepText.READY_BODY, style = Monika.type.body, color = c.text)
+            step.roms.forEach { rom ->
+                Text(rom.name, style = Monika.type.caption, color = c.textSecondary)
+                PrimaryButton(GhepText.APPLY) { onApply(rom) }
+            }
+        }
+        is PackStep.Patching -> {
+            Text(GhepText.PATCHING, style = Monika.type.bodyStrong, color = c.text)
+            LinearProgressIndicator({ step.percent / 100f })
+        }
+        is PackStep.Done -> {
+            Text(GhepText.DONE_TITLE, style = Monika.type.sectionTitle, color = c.text)
+            val where = if (PcCatalog.forExtension(step.out.extension) != null)
+                "Game \"${step.out.parentFile.name}\" đã có trong Thư viện" else "Bản ghép nằm ở đường dẫn dưới đây"
+            Text("Đã ghép bản Việt hóa. $where, ROM gốc giữ nguyên.", style = Monika.type.body, color = c.text)
+            Text(step.out.path, style = Monika.type.caption, color = c.textSecondary)
+            if (play != null) PrimaryButton("Chơi ngay") { play(step.out) }
+            SoftButton("Mở thư mục") { onOpenFolder(step.out) }
+        }
+        is PackStep.Failed -> {
+            Text(GhepText.FAILED_TITLE, style = Monika.type.sectionTitle, color = c.danger)
+            Text(step.message, style = Monika.type.body, color = c.text)
+            PrimaryButton(GhepText.RETRY, onClick = onRetry)
+        }
     }
 }
 
