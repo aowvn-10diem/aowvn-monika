@@ -74,8 +74,8 @@ class GameDetailTest {
 
     /**
      * Mục Save đọc danh sách save trên luồng IO, nên khung đầu còn "Đang đọc save…". Chờ đúng nó
-     * đọc xong rồi mới assert. Nhãn "Sắp có" của nút Bản vá thì có ngay từ khung đầu nên **không**
-     * dùng làm mốc chờ được — đó là lý do #572 đỏ trên CI Linux (máy nhanh kịp, máy chậm thì chưa).
+     * đọc xong rồi mới assert. Nút và tên game có ngay từ khung đầu nên **không** dùng làm mốc chờ
+     * được — đó là lý do #572 đỏ trên CI Linux (máy nhanh kịp, máy chậm thì chưa).
      */
     private fun settleSaveSection() = settleUntil {
         rule.onAllNodesWithText("Đang đọc save", substring = true).fetchSemanticsNodes().isEmpty()
@@ -339,12 +339,12 @@ class GameDetailTest {
     private fun landscapeDetail(shot: String) {
         val g = game()
         rule.setContent { MonikaTheme { WindowKindProvider { GameDetailScreen(g, {}, {}) } } }
-        // Nút này có ngay từ khung đầu: bố cục không phụ thuộc việc đọc save trên luồng IO.
-        settle("Nhập save từ tệp")
+        // Hệ "test" không chuyển được save: cột phải chỉ có câu giải thích, không có nút.
+        settleSaveSection()
         rule.shot(shot)
         rule.onNodeWithText("Chơi").assertIsDisplayed()
         val play = rule.onNodeWithText("Chơi").fetchSemanticsNode().boundsInRoot
-        val save = rule.onNodeWithText("Nhập save từ tệp").fetchSemanticsNode().boundsInRoot
+        val save = rule.onNodeWithText("Hệ này chưa hỗ trợ", substring = true).fetchSemanticsNode().boundsInRoot
         val xoa = rule.onNodeWithText("Xóa").fetchSemanticsNode().boundsInRoot
         assertTrue("save phải nằm ở cột phải", save.left > xoa.right && save.left > play.right)
     }
@@ -363,7 +363,7 @@ class GameDetailTest {
     fun tappingSaveInLandscapeKeepsTheSaveTitleOnScreen() {
         val g = game()
         rule.setContent { MonikaTheme { WindowKindProvider { GameDetailScreen(g, {}, {}) } } }
-        settle("Nhập save từ tệp")
+        settleSaveSection()
         // "Save" xuất hiện hai lần: nút trên thanh Tác vụ (bấm được) và tiêu đề mục ở cột phải.
         fun title() = rule.onAllNodes(hasText("Save") and hasNoClickAction()).onFirst()
         val before = title().fetchSemanticsNode().positionInRoot.y
