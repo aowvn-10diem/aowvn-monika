@@ -89,7 +89,7 @@ def dich(app: Path, ra: Path) -> None:
     shutil.rmtree(lam, ignore_errors=True)
     (lam / "kem").mkdir(parents=True)
     (lam / "kem/ban-dung.properties").write_text("".join(f"{k}={v}\n" for k, v in thuoc_tinh(app).items()), encoding="utf-8")
-    lenh = ["-Os", "--gc=serial", "--no-fallback", "-H:+UnlockExperimentalVMOptions", f"-H:ConfigurationFileDirectories={KHAI.as_posix()}", "-H:IncludeResources=ban-dung.properties",
+    lenh = ["-Os", "--gc=serial", "-R:MaxNewSize=4m", "--no-fallback", "-H:+UnlockExperimentalVMOptions", f"-H:ConfigurationFileDirectories={KHAI.as_posix()}", "-H:IncludeResources=ban-dung.properties",
             "-Djava.awt.headless=false", "--enable-native-access=ALL-UNNAMED", "-H:NativeLinkerOption=/SUBSYSTEM:WINDOWS", "-H:NativeLinkerOption=/ENTRY:mainCRTStartup",
             "-cp", ";".join(p.as_posix() for p in [*jar(app), lam / "kem"]), "-o", (lam / "MonikaPC").as_posix(), "vn.aow.monika.pc.MainKt"]
     (lam / "lenh.txt").write_text("\n".join(f'"{x}"' for x in lenh), encoding="utf-8")
