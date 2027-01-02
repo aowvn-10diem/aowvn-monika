@@ -151,12 +151,22 @@ class RetroArch(
      * Người chơi vừa mở trang của [game]: làm trước phần lâu nhất của việc mở game, để bấm Chơi là vào. Game trong .zip thì giải nén; còn lại thì
      * đọc qua lõi và game một lượt cho Windows giữ sẵn trong bộ đệm đĩa, máy dùng ổ cứng cơ đỡ chờ. Gọi ở luồng nền, chặn tới khi xong.
      */
-    fun prepare(game: PcGame?) {
+    fun prepare(game: PcGame?, library: List<PcGame>) {
         unpacked.prepare(game)
+        if (game?.system?.isJava != true) java.forget()
         if (game == null) return
-        val core = if (game.system.isJava) JavaPlayer.RUNNER else File(home, "cores/${game.system.core}_libretro.dll")
+        if (game.system.isJava) return prepareJava(game, library)
+        val core = File(home, "cores/${game.system.core}_libretro.dll")
         (listOf(core, host) + listOfNotNull(game.file.takeIf { game.inZip == null && it.length() < READ_AHEAD })).forEach { runCatching { readThrough(it) } }
     }
+
+    /** Game Java: mở sẵn cả tiến trình, vì máy Java và trình chạy mất tới nửa giây mới sẵn sàng. Chưa chắc save nằm đâu thì để lúc bấm Chơi mới tính. */
+    private fun prepareJava(game: PcGame, library: List<PcGame>) {
+        if (data.playInside && JavaPlayer.RUNNER.isFile) slots.knownJavaDir(game, library)?.let { dir -> runCatching { java.prepare(romFile(game), dir) } }
+    }
+
+    /** Monika sắp tắt. */
+    fun forgetPrepared() = java.forget()
 
     private fun readThrough(file: File) = file.inputStream().use { input ->
         val block = ByteArray(1 shl 16)

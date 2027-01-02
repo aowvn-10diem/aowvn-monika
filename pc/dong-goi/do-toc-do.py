@@ -338,7 +338,7 @@ def co_hinh(x: int, tren: int, duoi: int) -> bool:
     for y in (tren, duoi):
         c = g.GetPixel(man, x, y)
         m = sorted((c & 255, c >> 8 & 255, c >> 16 & 255))
-        if m[2] > 150 and m[1] < 125 and m[2] - m[1] > 70:
+        if m[2] > 100 and m[1] < 125 and m[2] - m[1] > 60:
             return True
     return False
 
@@ -385,7 +385,7 @@ def do_game(app: Path, java: str, ten: str, ra: Path, anh: Path | None) -> dict:
                 return so
             time.sleep(2)
             for dong in nhat_ky.read_text(encoding="utf-8", errors="replace").splitlines():
-                if "mở game" in dong:
+                if "mở game" in dong or "[java]" in dong:
                     print(f"    {lan}: {dong}", flush=True)
             go(ESC)
             time.sleep(0.6)

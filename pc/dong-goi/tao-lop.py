@@ -100,6 +100,8 @@ def lop_java(app: Path) -> None:
         with open(goc / "nhat-ky.txt", "w", encoding="utf-8") as nhat_ky:
             p = mo(app / "MonikaGame.exe", goc, f"-Dfile.encoding=ISO_8859_1 -XX:DumpLoadedClassList={tho}",
                    "--choi-java", str(trinh_chay), str(goc / "thu.jar"), str(nha), "240", "320", "khung", cwd=nha, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=nhat_ky)
+            p.stdin.write(b"O\0\0\0\0")  # lời dặn đầu ván của CoreSession.kt: nhận được mới chạy game
+            p.stdin.flush()
             nhan = len(p.stdout.read(1_000_000))
             p.stdin.write(b"K\2\0\0\0\x35\1K\2\0\0\0\x35\0")  # bấm rồi thả phím 5
             p.stdin.flush()

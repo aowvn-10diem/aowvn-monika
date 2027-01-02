@@ -56,7 +56,9 @@ internal fun runApp() {
                 BackgroundWork(app, window)
                 PlayEffects(app, window)
                 MonikaTheme(dark) {
-                    MonikaFrame(app.frame, onArt = app.splash || app.playing != null) { AppContent(app, motion) }
+                    CompositionLocalProvider(LocalSlowGraphics provides app.slowGraphics) {
+                        MonikaFrame(app.frame, onArt = app.splash || app.playing != null) { AppContent(app, motion) }
+                    }
                 }
             }
         }
@@ -105,7 +107,8 @@ private fun BackgroundWork(app: AppState, window: ComposeWindow) {
         withContext(Dispatchers.IO) { ClassArchive.ofThisApp()?.takeIf { it.isMissing() }?.write() }
     }
     val viewed = app.viewedGame
-    LaunchedEffect(viewed) { if (app.state.playing == null) runInterruptible(Dispatchers.IO) { app.retroArch.prepare(viewed) } }
+    val playing = app.state.playing != null
+    LaunchedEffect(viewed, playing) { if (!playing) runInterruptible(Dispatchers.IO) { app.retroArch.prepare(viewed, app.state.games) } }
     LaunchedEffect(app.state.games, app.feedOn) { app.covers.resolve(app.state.games, app.feedOn) }
 }
 
@@ -122,10 +125,7 @@ private fun PlayEffects(app: AppState, window: ComposeWindow) {
 
 @Composable
 private fun BoxScope.AppContent(app: AppState, motion: Boolean) {
-    app.playing?.let { play ->
-        CompositionLocalProvider(LocalSlowGraphics provides app.slowGraphics) { PlayScreen(play, app.frame, fullscreen = app.fullscreen) }
-        return
-    }
+    app.playing?.let { play -> return PlayScreen(play, app.frame, fullscreen = app.fullscreen) }
     if (app.packing) Box(Modifier.fillMaxSize().padding(top = LocalTitleBar.current)) {
         PackGate(app.packs, app.data, app.shell, app::play, onPatched = app::reloadFolders) { app.packs = Result.success(emptyList()) }
     } else CompositionLocalProvider(LocalImages provides app.images, LocalCovers provides app.covers) {

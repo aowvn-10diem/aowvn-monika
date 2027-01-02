@@ -237,7 +237,8 @@ fun ShellFrame(shell: Shell, content: @Composable (Page) -> Unit) {
             Row(Modifier.fillMaxSize()) {
                 NavPane(shell, wide)
                 Box(Modifier.weight(1f).fillMaxHeight().padding(top = LocalTitleBar.current).focusRequester(shell.content).focusGroup()) {
-                    Crossfade(shell.page, animationSpec = tween(Monika.motion.fast)) { content(it) }
+                    // Vẽ bằng CPU thì chuyển mờ chỉ kịp vài hình rồi thôi, mà phải vẽ cả hai trang: đổi thẳng cho nhanh.
+                    if (LocalSlowGraphics.current) content(shell.page) else Crossfade(shell.page, animationSpec = tween(Monika.motion.fast)) { content(it) }
                     if (shell.padConnected) PadHints(Modifier.align(Alignment.BottomCenter))
                 }
             }
