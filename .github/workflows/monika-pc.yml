@@ -97,9 +97,10 @@ jobs:
         run: |
           app=pc/build/compose/binaries/main-release/app/MonikaPC
           mkdir -p pc/build/rom-mau && cp pc/build/rom-thu/*.gbc pc/build/rom-mau/
-          python pc/dich-thang/dich.py thu "$app" pc/build/rom-mau
-          # Người dùng giải nén hay cài vào đâu thì kho lớp dựng ở đó, kể cả thư mục có dấu.
+          # Không mở app ngay trong gói: nó tự dựng kho lớp ở đó, mà kho ghi đường dẫn của máy này. Người dùng giải nén hay cài vào đâu
+          # thì kho dựng ở đó, kể cả thư mục có dấu.
           mkdir -p 'D:/Kho thử' && cp -r "$app" 'D:/Kho thử/Monika' && python pc/dong-goi/tao-lop.py 'D:/Kho thử/Monika' --kiem
+          python pc/dich-thang/dich.py thu 'D:/Kho thử/Monika' pc/build/rom-mau
       - name: Tự chạy thử bằng tệp .exe
         shell: pwsh
         run: |

@@ -444,7 +444,7 @@ def main() -> None:
     spec = importlib.util.spec_from_file_location("dung", GOC / "pc/dong-goi/dung-freej2me.py")
     dung = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(dung)
-    trinh_chay = next(Path(chu[1].partition("=")[2].partition("?")[0]).rglob("freej2me.jar"))
+    trinh_chay = shutil.copy(next(Path(chu[1].partition("=")[2].partition("?")[0]).rglob("freej2me.jar")), ra)  # javac không đọc được đường dẫn có dấu
     dung.dong_jar(ra / "do.jar", dung.bien_dich([GOC / "pc/dong-goi/thu-java/do/DoToc.java"], ra / "lop", "-cp", str(trinh_chay)),
                   "MIDlet-1: Do,,DoToc\nMIDlet-Name: Do\nMIDlet-Vendor: Monika\nMIDlet-Version: 1.0\nMicroEdition-Configuration: CLDC-1.1\nMicroEdition-Profile: MIDP-2.0")
     ban = {}
