@@ -17,7 +17,7 @@ permissions:
 
 concurrency:
   group: dung-thu-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false # đẩy thêm commit không làm mất lượt chụp đang chạy
 
 jobs:
   dung:
