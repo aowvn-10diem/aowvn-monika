@@ -91,6 +91,11 @@ def khong_dau(s: str) -> str:
     return re.sub(r"[^a-z0-9 ]+", "", "".join(c for c in s if not unicodedata.combining(c)).lower()).strip()
 
 
+def cam_hong(man: Image.Image, x: int, y: int) -> bool:
+    h, s, v = man.getpixel((min(max(x, 0), man.width - 1), min(max(y, 0), man.height - 1)))
+    return s > 90 and v > 200 and (h < 36 or h > 215)
+
+
 # ---------- Người chơi ----------
 
 class NguoiChoi:
@@ -166,8 +171,8 @@ class NguoiChoi:
         dong = json.loads(kq.stdout)
         return [[(w[0], t + w[1] // 2, r + w[2] // 2, w[3] // 2, w[4] // 2) for w in d] for d in dong if d]
 
-    def tim(self, mau: str, giay: float = 8, ca_man: bool = False, chon=None, diem: float = 0.72):
-        """Chỗ giữa của cụm chữ giống [mau] nhất. [chon]: lọc theo (x, y) trong cửa sổ, tính 0..1."""
+    def tim(self, mau: str, giay: float = 8, ca_man: bool = False, chon=None, diem: float = 0.72, nut: bool = False):
+        """Chỗ giữa của cụm chữ giống [mau] nhất. [chon]: lọc theo (x, y) trong cửa sổ, tính 0..1. [nut]: chữ nằm trên nút cam hồng."""
         can = khong_dau(mau)
         so_tu = len(can.split())
         het = time.time() + giay
@@ -175,6 +180,7 @@ class NguoiChoi:
             t, r, p, d = self.khung(ca_man)
             hay = []
             dong = self.chu(ca_man)
+            man = ImageGrab.grab().convert("HSV") if nut else None
             for ds in dong:
                 for n in {so_tu, so_tu + 1, max(1, so_tu - 1)}:
                     for i in range(len(ds) - n + 1):
@@ -182,6 +188,8 @@ class NguoiChoi:
                         giong = difflib.SequenceMatcher(None, can, khong_dau(" ".join(w[0] for w in cum))).ratio()
                         x = (cum[0][1] + cum[-1][1] + cum[-1][3]) / 2
                         y = sum(w[2] + w[4] / 2 for w in cum) / n
+                        if nut and not cam_hong(man, int(cum[0][1]) - 5, int(y)):
+                            continue
                         if giong >= diem and (chon is None or chon((x - t) / (p - t), (y - r) / (d - r))):
                             hay.append((giong, x, y))
             if hay:
@@ -312,7 +320,7 @@ def di_vong(p: NguoiChoi, kho: Path) -> None:
     p.buoc("xep-theo", lambda: p.bam("Xếp theo", chon=giua, diem=0.6))
     p.buoc("trang-game", lambda: p.bam("Cuộc phiêu lưu", chon=giua, cho=1.5))
     p.buoc("trang-game-cuon", lambda: p.cuon(-8))
-    if p.buoc("gba-dang-mo", lambda: (p.cuon(20), p.bam("Chơi", chon=lambda x, y: x > 0.3 and 0.15 < y < 0.6, cho=0.4))):
+    if p.buoc("gba-dang-mo", lambda: (p.cuon(20), p.bam("Chơi", nut=True, chon=giua, cho=0.4))):
         trong_game(p, "gba", day_du=True)
     p.buoc("trang-chu-sau-choi", lambda: p.bam("Trang chủ", chon=trai, cho=3))
     p.buoc("choi-tiep", lambda: p.bam("Chơi tiếp", chon=giua, cho=0.5), anh=False)
@@ -330,7 +338,7 @@ def di_vong(p: NguoiChoi, kho: Path) -> None:
             x, y = p.tim(tim, chon=lambda x, y: x > 0.2 and y > 0.3)
             p.chuot(x, y)
             time.sleep(1.2)
-            p.bam("Chơi", chon=lambda x, y: x > 0.3 and 0.15 < y < 0.6, cho=0.5)
+            p.bam("Chơi", nut=True, chon=giua, cho=0.5)
         if p.buoc(f"{ten}-dang-mo", choi):
             trong_game(p, ten, day_du=False)
     p.buoc("phim-bam", lambda: p.bam("Phím bấm", chon=trai))
