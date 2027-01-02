@@ -26,6 +26,10 @@ on:
       loi_luot:
         description: "Mã lượt chạy build-cores.yml: thay lõi tự dựng ở đó vào bản mới (trống = lõi app tự tải)"
         required: false
+      loi_ten:
+        description: "Tên lõi lấy từ lượt đó; lõi khác vẫn dùng bản app tự tải"
+        required: false
+        default: melondsds
   pull_request:
     paths:
       - libretrodroid/src/main/**
@@ -92,7 +96,7 @@ jobs:
         if: inputs.loi_luot != ''
         uses: actions/download-artifact@v8
         with:
-          pattern: "source-build-*-arm64-v8a"
+          pattern: "source-build-${{ inputs.loi_ten }}-arm64-v8a"
           path: goi/loi-tho
           run-id: ${{ inputs.loi_luot }}
           github-token: ${{ github.token }}
