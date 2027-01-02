@@ -296,7 +296,7 @@ private fun Tile(post: Post, width: Dp, onClick: () -> Unit) {
 
 @Composable
 private fun GameCover(game: PcGame, onClick: () -> Unit) = CardFrame(156.dp, 0.8f, game.title, game.system.name, 2, onClick) {
-    Box(Modifier.fillMaxSize().background(placeholder(game.title)), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(systemGradient(game.system.id)), contentAlignment = Alignment.Center) {
         Emoji("fluent3d_video_game", 72.dp)
         RemoteImage(LocalCovers.current?.get(game), Modifier.fillMaxSize())
     }
@@ -311,7 +311,7 @@ private fun ContinueCard(title: String, game: PcGame, enabled: Boolean, onPlay: 
             Modifier.fillMaxWidth().background(c.surface, Radius.medium).border(1.dp, c.track, Radius.medium).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Box(Modifier.size(64.dp).clip(Radius.thumb).background(placeholder(game.title)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(64.dp).clip(Radius.thumb).background(systemGradient(game.system.id)), contentAlignment = Alignment.Center) {
                 Emoji("fluent3d_video_game", 40.dp)
                 RemoteImage(LocalCovers.current?.get(game), Modifier.fillMaxSize())
             }
@@ -361,7 +361,10 @@ private fun Community(title: String, channels: List<PcChannel>, onOpen: (PcChann
                     Modifier.background(c.surface, Radius.pill).border(1.dp, c.track, Radius.pill).tap(Radius.pill, label = "Mở ${channel.name}") { onOpen(channel) }.padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Emoji(channel.emoji, 24.dp)
+                    // Hình kênh có cái màu tím than, có cái trắng: nền tối thì lót một đốm tím vừa.
+                    Box(Modifier.size(32.dp).background(if (c.isDark) Color(0xFF9975FF) else Color.Transparent, Radius.pill), contentAlignment = Alignment.Center) {
+                        Emoji(channel.emoji, 24.dp)
+                    }
                     Text(channel.name, style = Monika.type.bodyStrong, color = c.text, maxLines = 1)
                 }
             }

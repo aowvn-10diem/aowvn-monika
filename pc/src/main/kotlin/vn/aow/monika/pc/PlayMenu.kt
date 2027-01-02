@@ -214,7 +214,7 @@ private fun Tile(label: String, icon: String?, modifier: Modifier, highlight: Bo
         Box(
             Modifier.size(52.dp).then(if (highlight) Modifier.background(primaryGradient(), Radius.pill) else Modifier.background(SheetColors.tile, Radius.pill)).border(1.dp, Color(0x1FFFFFFF), Radius.pill),
             contentAlignment = Alignment.Center,
-        ) { Icon(painterResource(if (icon == null) FULLSCREEN_ICON else "icon/ic_fluent_${icon}_24_regular.xml"), null, Modifier.size(22.dp), tint = Color.White) }
+        ) { Icon(painterResource(if (icon == null) FULLSCREEN_ICON else "icon/ic_fluent_${icon}_24_regular.xml"), null, Modifier.size(22.dp), tint = if (highlight) Monika.colors.controlInk else Color.White) }
         Text(label, style = Monika.type.caption, color = SheetColors.text, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
     }
 }

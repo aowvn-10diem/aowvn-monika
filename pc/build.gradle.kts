@@ -90,6 +90,7 @@ tasks.test {
     // Test so token giao diện với Theme.kt của Android nên phải chạy lại khi tệp đó đổi.
     val theme = file("$android/java/vn/aow/monika/ui/theme/Theme.kt")
     inputs.file(theme)
+    inputs.file(file("$android/java/vn/aow/monika/ui/screens/GamePlaceholder.kt"))
     systemProperty("themeAndroid", theme.path)
     val saveMau = file("../app/src/test/resources/save")
     inputs.dir(saveMau)
