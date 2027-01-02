@@ -326,3 +326,15 @@ Game đọc nút ở lượt này nhưng thường một tới vài lượt sau 
 | Tiếng có tiếng nổ lách tách không (bước nhảy lớn mỗi triệu mẫu, tắt và bật) | như nhau | như nhau |
 
 **Chưa kiểm.** [CHƯA KIỂM] game thương mại và cảm giác tay trên máy thật.
+
+### 15. Mở game lớn trong tệp .zip (0.4.0)
+
+Lần đầu mở đĩa PS1 600 MB nằm trong .zip mất hơn 3 giây, gần hết là giải nén. Giờ một tiến trình nhỏ (`khung/giai-nen.c`, dựng bằng `dung-giai-nen.py`) làm việc đó bằng libdeflate (MIT, ghim commit): tệp nén và tệp ra đều ánh xạ thẳng vào bộ nhớ, đĩa nhiều tệp thì giải nhiều tệp cùng lúc.
+
+| Đĩa 600 MB trong .zip, máy ảo Linux 2,1 GHz | Máy Java → libdeflate |
+|---|---|
+| Thời gian giải nén (ms) | 3.350 → 1.780 |
+
+**An toàn.** Monika đưa sẵn thứ tự, cỡ và mã kiểm của từng mục; tiến trình kiểm lại với mục lục và với ruột vừa giải ra, sai là thoát. Nó hỏng, thiếu, hay gặp kiểu nén lạ thì Monika giải nén bằng cách cũ. Game dưới 8 MB vẫn làm bằng cách cũ vì mở thêm tiến trình còn lâu hơn.
+
+**Đã thử mà không dùng được:** vừa giải nén vừa chơi. Lõi PS1 đang ghim không đọc đĩa qua lớp tệp của libretro, nên không có cách nào bảo nó chờ phần chưa giải xong. Muốn làm thì phải tự dựng lõi PS1.

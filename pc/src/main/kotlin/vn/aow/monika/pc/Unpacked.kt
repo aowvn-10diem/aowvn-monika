@@ -5,6 +5,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.HexFormat
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 
@@ -14,8 +15,10 @@ import java.util.zip.ZipFile
  *
  * Mỗi game một thư mục con của [root], tên tính từ tệp `.zip`; thư mục chỉ mang tên đó khi đã giải nén trọn vẹn. Chỗ này chỉ là bản chép: save
  * không bao giờ nằm ở đây, xóa lúc nào cũng được.
+ *
+ * Game lớn do [helper] giải nén (pc/khung/giai-nen.c), nhanh hơn máy Java khoảng hai lần. Thiếu nó hay nó không nhận tệp thì làm bằng cách cũ.
  */
-internal class Unpacked(private val root: File, private val limit: Long = LIMIT) {
+internal class Unpacked(private val root: File, private val limit: Long = LIMIT, private val helper: File? = null, private val big: Long = BIG) {
     /** Game đang cần; đổi là việc chuẩn bị cho game khác dừng lại. */
     @Volatile private var wanted: String? = null
 
@@ -58,18 +61,34 @@ internal class Unpacked(private val root: File, private val limit: Long = LIMIT)
 
     private fun unpack(zip: ZipFile, game: PcGame, to: File, stopped: () -> Boolean) {
         val rom = zip.getEntry(game.inZip) ?: throw IOException("mục trong tệp nén đã mất")
-        val entries = if (isDisc(game)) zip.entries().asSequence().filter { !it.isDirectory }.toList() else listOf(rom)
-        makeRoom(entries.sumOf { it.size.coerceAtLeast(0) })
+        val disc = isDisc(game)
+        val parts = zip.entries().asSequence().withIndex().filter { (_, entry) -> if (disc) !entry.isDirectory else entry.name == rom.name }
+            .map { (at, entry) -> Part(at, entry, if (disc) placeOf(entry, to) else File(to, romName(game))) }.toList()
+        makeRoom(parts.sumOf { it.entry.size.coerceAtLeast(0) })
         to.mkdirs()
-        if (!isDisc(game)) return zip.getInputStream(rom).use { copy(it, File(to, romName(game)), stopped) }
-        for (entry in entries) {
-            val out = placeOf(entry, to)
-            out.parentFile.mkdirs()
-            zip.getInputStream(entry).use { copy(it, out, stopped) }
-        }
+        parts.forEach { it.out.parentFile?.mkdirs() }
+        if (!fast(game.file, parts, stopped)) for (part in parts) zip.getInputStream(part.entry).use { copy(it, part.out, stopped) }
+        if (!disc) return
         val out = placeOf(rom, to)
         val named = File(out.parentFile, romName(game))
         if (out != named && !out.renameTo(named)) throw IOException("không đổi được tên tệp")
+    }
+
+    /** Mục thứ [at] trong mục lục của tệp nén, đưa ra [out]. */
+    private class Part(val at: Int, val entry: ZipEntry, val out: File)
+
+    /** false là phải làm bằng cách cũ. */
+    private fun fast(zip: File, parts: List<Part>, stopped: () -> Boolean): Boolean {
+        val tool = helper?.takeIf { it.isFile } ?: return false
+        if (parts.sumOf { it.entry.size } < big || parts.any { it.entry.size < 0 || it.entry.crc < 0 }) return false
+        val process = runCatching { ProcessBuilder(tool.path).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start() }.getOrElse { return false }
+        try {
+            val told = runCatching { process.outputStream.use { it.write((zip.path + "\n" + parts.joinToString("") { p -> "${p.at}\t${p.entry.size}\t${p.entry.crc}\t${p.out.path}\n" }).toByteArray()) } }
+            while (!process.waitFor(20, TimeUnit.MILLISECONDS)) if (stopped()) throw IOException("thôi không cần nữa")
+            return told.isSuccess && process.exitValue() == 0
+        } finally {
+            process.destroyForcibly().waitFor() // còn chạy thì còn giữ tệp, không dọn được thư mục dở
+        }
     }
 
     private fun placeOf(entry: ZipEntry, to: File) = File(to, entry.name).also {
@@ -105,6 +124,7 @@ internal class Unpacked(private val root: File, private val limit: Long = LIMIT)
 
     private companion object {
         const val LIMIT = 2L shl 30
+        const val BIG = 8L shl 20 // nhỏ hơn thì mở thêm một tiến trình còn lâu hơn giải nén
         val KEY = Regex("[0-9a-f]{20}")
         val DISC_LISTS = setOf("cue", "gdi", "m3u")
     }

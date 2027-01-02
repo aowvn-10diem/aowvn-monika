@@ -10,6 +10,7 @@ AowVN Monika PC dùng các phần mềm mã nguồn mở sau. Mỗi phần chạ
   Mã nguồn, các dòng đã sửa và giấy phép của từng phần: thư mục freej2me.
 - nano_j2me 0.6.5 (trình chạy game Java không cần máy Java, thư mục nano): MIT. AowVN dựng lại từ mã nguồn và có sửa vài dòng.
   Mã nguồn, các dòng đã sửa và giấy phép của từng phần: thư mục nano_j2me.
+- libdeflate 1.25 (giải nén game trong tệp .zip, nằm trong khung/monika-giai-nen.exe): MIT. AowVN dựng lại từ mã nguồn, không sửa gì. Giấy phép: thư mục libdeflate.
 - Compose Multiplatform và Skia: Apache-2.0 và BSD-3-Clause. Mã nguồn: https://github.com/JetBrains/compose-multiplatform
 - JNA 5.15.0: Apache-2.0, toàn văn trong Apache-2.0.txt. Mã nguồn: https://github.com/java-native-access/jna
 - Fluent UI System Icons và Fluent Emoji của Microsoft: MIT. Toàn văn trong Fluent-Icons-MIT.txt.

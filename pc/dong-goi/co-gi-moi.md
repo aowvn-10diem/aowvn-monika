@@ -3,6 +3,7 @@
 ## 0.4.0
 - Game Java cho điện thoại có trình chạy mới: bấm Chơi là vào gần như ngay và tốn ít bộ nhớ hơn khoảng mười lần.
 - Bấm phím là nhân vật đáp nhanh hơn một tới vài khung hình ở Game Boy, GBA, NES và các máy đời cũ. Tắt được ở Cài đặt, mục Chơi game.
+- Game lớn nằm trong tệp .zip (nhất là đĩa PS1) mở lần đầu nhanh gần gấp đôi.
 - Save cũ của game Java được chuyển sang tự động, bản gốc vẫn được giữ lại.
 - Game nào trình chạy mới không mở được thì Monika tự dùng máy Java như trước. Game chạy sai hình hay sai tiếng thì bấm đổi ở trang của game, mục Cách chạy game Java.
 - Game Java có thêm nút chỉnh âm lượng và chơi lại từ đầu trong menu.
