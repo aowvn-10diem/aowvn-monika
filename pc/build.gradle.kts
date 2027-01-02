@@ -115,6 +115,8 @@ compose.desktop.application {
     mainClass = "vn.aow.monika.pc.MainKt"
     jvmArgs("-Dmonika.maPhienBan=$maPhienBan")
     jvmArgs("-splash:\$APPDIR/resources/chao/chao.png")
+    // Máy Java tự để dành bộ nhớ theo cỡ RAM của máy; app này không cần. Đo trên Windows lúc chơi: 316 MB còn 172 MB, hình vẫn đều như cũ.
+    jvmArgs("-XX:+UseSerialGC", "-Xms48m")
     jvmArgs("-Djava.security.manager=allow") // chỉ là cho phép dựng rào khi chạy game Java (JavaGame.kt), app thường không bật
     // CI của kho chính đặt biến này; bản tự dựng thì không (V193: bài viết tắt mặc định).
     if (System.getenv("MONIKA_CHINH_CHU") == "true") jvmArgs("-Dmonika.chinhChu=true")

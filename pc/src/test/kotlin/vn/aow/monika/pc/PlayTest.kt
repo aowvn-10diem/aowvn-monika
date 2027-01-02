@@ -322,6 +322,19 @@ class PlayTest {
         s.cheats("còn sống"); sent("c còn sống")
     }
 
+    @Test fun windowShadowFadesOutBeforeTheEdge() {
+        for (active in listOf(true, false)) for (density in listOf(1f, 1.5f, 2f)) {
+            val margin = (14 * density).toInt()
+            val patch = Bitmap.makeFromImage(shadowPatch(14 * density, margin, density, active))
+            fun alpha(x: Int, y: Int) = patch.getColor(x, y) ushr 24
+            val middle = patch.width / 2
+            val down = (0..margin).map { alpha(middle, patch.height - 1 - it) }
+            assertEquals("càng xa cửa sổ càng nhạt", down.sorted(), down)
+            assertTrue("hết bóng ở mép: $down", down.first() <= 3 && down.last() > 20)
+            assertTrue("bóng đổ xuống dưới", alpha(middle, margin / 2) < alpha(middle, patch.height - 1 - margin / 2))
+        }
+    }
+
     /** waitForScreen sửa thẳng hai ô này; nâng bản Compose mà chúng đổi tên thì phải biết ngay. */
     @Test fun skikoStillHasTheVsyncSwitch() {
         val settings = org.jetbrains.skiko.SkiaLayer::class.java.getDeclaredField("properties").type
