@@ -39,7 +39,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with: {name: khai, path: pc/build/dich-thang/khai, retention-days: 14}
       - shell: bash
-        run: python pc/dich-thang/dich.py dich D:/nen D:/thang/MonikaPC
+        run: |
+          python pc/dich-thang/dich.py dich D:/nen D:/thang/MonikaPC
+          python pc/dich-thang/dich.py thu D:/thang/MonikaPC D:/rom
       - uses: actions/upload-artifact@v7
         with: {name: ban-thang, path: D:/thang/MonikaPC, retention-days: 3}
   goc:
@@ -71,3 +73,4 @@ jobs:
           python -m pip install --quiet pillow==11.3.0 psutil==6.1.1
           X() { dirname "$(find D:/ban/$1 -name MonikaPC.exe)"; }
           python pc/dong-goi/do-toc-do.py D:/do goc=$(X ban-goc) moi=$(X ban-moi) thang=$(X ban-thang) --vong 2 ${{ matrix.viec }}
+# lần 4
