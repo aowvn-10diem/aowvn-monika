@@ -14,6 +14,7 @@ import java.awt.Frame
 import java.awt.Toolkit
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /** Hộp chọn tệp, thư mục và hộp hỏi của chính Windows. Null là người dùng bấm Hủy. Gọi ở luồng giao diện. */
@@ -46,14 +47,17 @@ object Dialogs {
     private fun <T> await(ask: () -> T): T {
         val loop = Toolkit.getDefaultToolkit().systemEventQueue.createSecondaryLoop()
         var answer: Result<T>? = null
-        thread(name = "hop-thoai") {
+        val left = AtomicBoolean()
+        val asking = thread(name = "hop-thoai") {
             answer = runCatching {
                 function("ole32", "CoInitializeEx").invokeInt(arrayOf(null, SINGLE_THREADED))
                 try { ask() } finally { function("ole32", "CoUninitialize").invokeVoid(emptyArray()) }
             }
-            while (!loop.exit()) Thread.sleep(5) // hộp đóng trước khi luồng giao diện kịp vào vòng chờ
+            while (!loop.exit() && !left.get()) Thread.sleep(5) // hộp đóng trước khi luồng giao diện kịp vào vòng chờ
         }
         loop.enter()
+        left.set(true)
+        asking.join() // không có cửa sổ nào thì vòng chờ của Java thôi sớm
         return checkNotNull(answer).getOrThrow()
     }
 
