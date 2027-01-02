@@ -11,6 +11,11 @@ on:
         required: true
   # Chỉ tao-trang-ghep.yml gọi: cùng đầu vào `goi` trong tệp sự kiện, cùng điều kiện nhánh main.
   workflow_call:
+    inputs:
+      goi_san:
+        description: "Artifact trang-ghep của lượt này đã có gói .monikapatch: lấy tệp vá trong đó, không tải lại"
+        type: boolean
+        default: false
     secrets:
       MONIKA_KEYSTORE_BASE64: {required: true}
       MONIKA_KEYSTORE_PASSWORD: {required: true}
@@ -33,8 +38,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@v8
+        if: inputs.goi_san
+        with:
+          name: trang-ghep
+          path: ${{ runner.temp }}/trang
       - name: Kiểm thông tin gói, tải và kiểm tệp bản vá
-        run: python3 scripts/build-pack.py prepare --event "$GITHUB_EVENT_PATH" --out "$RUNNER_TEMP/vao/monika-pack.json" --patches "$RUNNER_TEMP/vao/va"
+        env:
+          GOI_SAN: ${{ inputs.goi_san && 'co' || '' }}
+        run: |
+          python3 scripts/build-pack.py prepare --event "$GITHUB_EVENT_PATH" --out "$RUNNER_TEMP/vao/monika-pack.json" --patches "$RUNNER_TEMP/vao/va" \
+            ${GOI_SAN:+--goi-san "$RUNNER_TEMP/trang/ban-va.monikapatch"}
       - uses: actions/upload-artifact@v7
         with:
           name: monika-pack-vao
