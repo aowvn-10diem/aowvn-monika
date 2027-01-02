@@ -49,12 +49,14 @@ def thuoc_tinh(app: Path) -> dict[str, str]:
 
 
 def thu_vien(app: Path, ra: Path) -> None:
-    """Hai thư viện viết bằng C mà bản Java gói trong .jar rồi bung ra thư mục tạm mỗi lần mở: để sẵn cạnh .exe."""
+    """Thư viện viết bằng C của app: Skia nằm sẵn trong gói, còn của JNA thì bản Java gói trong .jar rồi bung ra thư mục tạm mỗi lần mở. Để cả hai cạnh .exe."""
+    for ten in ("skiko-windows-x64.dll", "icudtl.dat"):
+        shutil.copy2(app / "app" / ten, ra)
     for j in jar(app):
         with zipfile.ZipFile(j) as z:
             for ten in z.namelist():
-                if ten in ("skiko-windows-x64.dll", "icudtl.dat", "com/sun/jna/win32-x86-64/jnidispatch.dll"):
-                    (ra / ten.split("/")[-1]).write_bytes(z.read(ten))
+                if ten == "com/sun/jna/win32-x86-64/jnidispatch.dll":
+                    (ra / "jnidispatch.dll").write_bytes(z.read(ten))
 
 
 def ghi_nhan(app: Path, game: Path) -> None:
