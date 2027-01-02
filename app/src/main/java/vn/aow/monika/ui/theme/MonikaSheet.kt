@@ -1,5 +1,7 @@
 package vn.aow.monika.ui.theme
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInHorizontally
@@ -303,6 +305,7 @@ fun SheetChip(text: String, on: Boolean, modifier: Modifier = Modifier, enabled:
             .background(if (on) primaryGradient() else Brush.linearGradient(listOf(SheetColors.tile, SheetColors.tile)))
             .focusRing(Radius.pill)
             .clickable(enabled, role = Role.Button, onClick = onClick)
+            .semantics { selected = on }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, style = Monika.type.bodyStrong, color = Color.White, maxLines = 1) }
