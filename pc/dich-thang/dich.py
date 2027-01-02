@@ -211,7 +211,7 @@ def dich(app: Path) -> None:
     subprocess.run(["attrib", "-R", str(app / "*"), "/S"], check=True)
     thu_vien(app, app)
     lop = ";".join(map(str, jar(app)))
-    subprocess.run([graal() / "bin/java.exe", O_DAY / "QuetDll.java", lam / "jni/reachability-metadata.json", lop, *(graal() / f"bin/{t}.dll" for t in ("awt", "fontmanager", "javajpeg", "lcms")),
+    subprocess.run([graal() / "bin/java.exe", "-Dstdout.encoding=UTF-8", O_DAY / "QuetDll.java", lam / "jni/reachability-metadata.json", lop, *(graal() / f"bin/{t}.dll" for t in ("awt", "fontmanager", "javajpeg", "lcms")),
                     app / "skiko-windows-x64.dll", app / "jnidispatch.dll"], check=True)
     lenh = [*TUY_CHON, f"-H:NativeLinkerOption={vo_exe(app, lam).as_posix()}", f"-H:ConfigurationFileDirectories={KHAI.as_posix()},{(lam / 'jni').as_posix()}",
             "-cp", f"{lop};{lam / 'kem'}".replace("\\", "/"), "-o", (lam / "MonikaPC").as_posix(), "vn.aow.monika.pc.MainKt"]
