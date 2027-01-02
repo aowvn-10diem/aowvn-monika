@@ -1,6 +1,6 @@
 {
   "documentExtensions": ["pdf", "doc", "docx", "txt", "epub"],
-  "configVersion": 91,
+  "configVersion": 92,
   "_huong_dan": "Sửa file này rồi push lên nhánh main là app tự cập nhật (không cần phát hành APK mới). Chi tiết: docs/CAP-NHAT.md",
   "app": {
     "latestVersionCode": 82,
@@ -876,11 +876,6 @@
       "url": "https://buildbot.libretro.com/nightly/android/latest/{abi}/melonds_libretro_android.so.zip",
       "options": {
         "melonds_threaded_renderer": "enabled"
-      },
-      "perf": {
-        "lite": {
-          "melonds_threaded_renderer": "disabled"
-        }
       }
     },
     "mgba": {
@@ -1176,11 +1171,6 @@
         "melonds_screen_layout1": "top-bottom",
         "melonds_hybrid_ratio": "2",
         "melonds_screen_gap": "0"
-      },
-      "perf": {
-        "lite": {
-          "melonds_threaded_renderer": "disabled"
-        }
       },
       "lowLatencyAudio": false,
       "screen": {

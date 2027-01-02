@@ -48,6 +48,8 @@ class EmuPerfTest {
             assertTrue("lõi $id có bậc lạ: ${def.perf.keys}", def.perf.keys.all { it == "lite" || it == "full" })
             def.perf.values.forEach { opts -> assertTrue(opts.isNotEmpty() && opts.all { (k, v) -> k.isNotBlank() && v.isNotBlank() }) }
         }
+        // NDS: luồng vẽ 3D riêng nhanh hơn 1,5 lần kể cả khi chỉ có một nhân (đo 02/01/2027, scripts/do-giai-lap-rom.py), máy yếu càng cần.
+        listOf("melonds", "melondsds").forEach { assertEquals(it, "enabled", (cfg.cores.getValue(it).options + cfg.cores.getValue(it).perf["lite"].orEmpty())["melonds_threaded_renderer"]) }
         // Lõi nặng không dùng âm thanh độ trễ thấp.
         listOf("ppsspp", "flycast", "mupen64plus_next_gles3", "citra").forEach { assertEquals("$it", false, cfg.cores[it]?.lowLatencyAudio) }
     }
