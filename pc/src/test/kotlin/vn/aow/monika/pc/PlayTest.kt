@@ -340,7 +340,7 @@ class PlayTest {
         val settings = org.jetbrains.skiko.SkiaLayer::class.java.getDeclaredField("properties").type
         assertEquals(Boolean::class.javaPrimitiveType, settings.getDeclaredField("isVsyncEnabled").type)
         assertFalse("không có cửa sổ thì thôi, không hỏng", waitForScreen(java.awt.Panel(), true))
-        assertTrue("ngoài Windows coi như có card", Windows.hasGraphicsCard())
+        if (!System.getProperty("os.name").startsWith("Windows")) assertTrue("không hỏi được thì coi như có card", Windows.hasGraphicsCard())
     }
 
     @Test fun crashOfTheCoreOnlyEndsTheGame() {

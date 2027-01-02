@@ -46,9 +46,51 @@ Trình chạy lõi là `pc/khung/khung.c`, dùng lại đúng lõi và `SDL2.dll
 | 1 | Đặc tả này | — | #997 |
 | 2 | Màn chào, cửa sổ bo góc | 1 | #998 |
 | 3 | Trình chạy lõi, khung chơi cho các hệ giả lập và game Java, Monika PC 0.2.0 | 2 | #999 |
+| 4 | Tối ưu tốc độ khung chơi, Monika PC 0.2.1 | 3 | #1006 |
 
 ### 8. Rủi ro
 - Save: trình chạy mới ghi đúng tệp `.srm` mà RetroArch đang dùng, ghi qua tệp tạm rồi mới thay. Save nhanh mới ghi cùng định dạng để RetroArch mở lại được.
 - Máy quá yếu hoặc card đồ họa lạ: chọn lại RetroArch hoặc khung của Windows trong Cài đặt.
 - Không gọi Worker.
 - Chưa kiểm được trên CI: nghe tiếng thật, tay cầm thật, nhiều màn hình, Windows 10 bản dành cho máy bàn [CHƯA KIỂM].
+
+### 9. Tốc độ (0.2.1)
+
+Đo bằng `pc/dong-goi/do-toc-do.py` trên máy Windows của GitHub: không card đồ họa, màn 1024x768 ở 64 Hz, không loa. Hai bản chạy xen kẽ trên cùng một máy, lõi đo là `pc/khung/loi-do.c`. Lượt đo: Actions 53236133450. Mỗi ô là **0.2.0 → 0.2.1**.
+
+| Số đo | 240x160 | 640x480 | 1280x960 | Game Java |
+|---|---|---|---|---|
+| Từ lúc bấm phím tới lúc vẽ hình, giữa (ms) | 100,2 → 37,1 | 89,7 → 36,9 | 86,6 → 35,3 | 63,3 → 42,3 |
+| Khoảng cách giữa hai hình, 95% (ms) | 47,2 → 17,0 | 45,6 → 17,0 | 40,2 → 17,0 | 41,2 → 36,0 |
+| CPU của Monika (% một nhân) | 121,6 → 57,4 | 89,3 → 46,3 | 83,3 → 46,3 | 52,7 → 24,1 |
+| CPU của trình chạy game (% một nhân) | 3,6 → 0,8 | 5,1 → 0,8 | 9,1 → 2,0 | 2,7 → 1,7 |
+| RAM của Monika (MB) | 412 → 172 | 412 → 173 | 2499 → 171 | 332 → 159 |
+| RAM của trình chạy game (MB) | 1,3 → 1,7 | 6,2 → 4,5 | 20,9 → 12,2 | 422 → 90 |
+| Mở game (ms) | 266 → 183 | 181 → 418 (*) | 195 → 166 | 902 → 671 |
+| CPU của trình chạy game lúc dừng (% một nhân) | 5,2 → 0 | 5,7 → 0 | 5,2 → 0 | 0,3 → 0,3 |
+
+(*) Trung bình hai lần mở, 151 ms và 684 ms. Chưa rõ vì sao lần kia chậm, nên ô này không tính là nhanh hơn hay chậm hơn.
+
+Hình đứng yên: CPU của Monika 91 → 0,9%. Game có nhịp đúng bằng màn hình (64 Hz): hình cách nhau 95% dưới 46,5 → 16,0 ms, bấm phím tới hình 106,1 → 38,3 ms. Tiếng không bị ngắt ở cả hai bản, đệm tiếng 33 → 31 ms.
+
+**Đã chốt.**
+
+| Việc | Cách làm |
+|---|---|
+| Đưa hình | Ba ô nhớ dùng chung giữa trình chạy game và Monika thay cho ống dữ liệu. Không mở được ô nhớ chung thì tự về ống như cũ |
+| Nhịp | Nhịp game lệch nhịp màn không quá 1,2% thì chạy theo màn, tiếng co giãn tối đa 0,5% quanh nhịp đó. Lệch hơn, hoặc có từ hai màn hình, thì chạy theo đồng hồ riêng |
+| Tay cầm | Đọc ở luồng riêng, không đợi lượt hình |
+| Máy không có card đồ họa | Vẽ bằng CPU (`SOFTWARE_FAST`), phóng hình theo cách nhẹ, bóng đổ của khung vẽ sẵn một lần |
+| Trong game | Tắt lần chờ màn hình của bộ vẽ, ra menu thì bật lại |
+| Bộ nhớ | Bộ dọn rác Serial cho Monika và cho game Java |
+
+**Đã thử, không dùng.**
+
+| Cách | Kết quả |
+|---|---|
+| Giữ Direct3D trên máy không card | Bấm phím tới hình 50–73 ms, hình cách nhau khoảng 31 ms |
+| OpenGL | Máy đo không có, tự rơi về vẽ bằng CPU |
+| Chỉnh bộ dọn rác G1 | Vẫn nhiều RAM hơn Serial |
+| Đưa hình 16 bit thẳng cho bộ vẽ | 4,7 ms mỗi hình, đổi sang 32 bit trước còn 0,17 ms |
+
+**Cần máy thật [CHƯA KIỂM].** Máy có card đồ họa rời hoặc card trong CPU, màn 60 và 144 Hz, hai màn hình, loa thật, tay cầm thật. Số đo trên không suy ra được cho các máy này.
