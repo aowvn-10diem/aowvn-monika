@@ -67,6 +67,8 @@ def dat_game(rom: Path) -> None:
     ghi("Kiem khach bien Dong.sfc", lay("snes.sfc"))
     ghi("Nhim chay nhanh.md", lay("genesis.md"))
     ghi("Bong da duong pho.gbc", lay("gbc.gbc"))
+    ghi("Xe tang sa mac.cue", lay("ps1/game.cue"))
+    ghi("game.bin", lay("ps1/game.bin"))
     for ten in ("Vuon rau cua Min", "Thi tran trong suong", "Dao giau vang", "Ky si cuoi cung"):
         ghi(f"{ten}.gba", ui.gba_rom(ten[:12].upper()))
     ghi("Game hong.nds", bytes(range(256)) * 400)
@@ -388,6 +390,34 @@ def choi(p: NguoiChoi, tim: str, ten: str, day_du: bool) -> None:
     p.buoc(f"{ten}-thoat", lambda: (p.bam("^Thoát game$", cuon=3), time.sleep(4)))
 
 
+def tuy_chon(p: NguoiChoi, tim: str, ten: str) -> None:
+    """Mở bảng tùy chọn giả lập của một hệ rồi cuộn tới hết, in mọi chữ ra log để dò chỗ còn tiếng Anh."""
+    vao = lambda: (p.ve_thu_vien(), p.bam("^Tìm game trong máy$"), sh(f"input text {tim}"), time.sleep(1.5), p.lui())
+    def mo():
+        vao()
+        hits = [n for n in ui.dump().walk() if n.label == "Chơi"]
+        if not hits:
+            raise Ket("không có nút Chơi")
+        x, y = max(hits, key=lambda n: n.box[1]).center
+        sh(f"input tap {x} {y}")
+        time.sleep(1.5)
+        if ui.find(ui.dump(), "thử nghiệm|Thử nghiệm"):
+            p.bam("^Vẫn chơi|^Chơi thử|^Tiếp tục|^Chơi$", sau_cung=True)
+        vao_game()
+    if not p.buoc(f"{ten}-trong-game", mo, anh=False):
+        return
+    if not p.buoc(f"{ten}-tuy-chon-1", lambda: (p.lui(), p.bam("^Tùy chọn giả lập$", cuon=3), time.sleep(1))):
+        return
+    chu: list[str] = []
+    for trang in range(2, 60):
+        moi = [n.label for n in ui.dump().walk() if n.label and n.label not in chu]
+        if not moi:
+            break
+        chu += moi
+        p.buoc(f"{ten}-tuy-chon-{trang}", lambda: p.vuot(phan=0.4), anh=trang <= 5)
+    print(f"TUYCHON {ten} {json.dumps(chu, ensure_ascii=False)}", flush=True)
+
+
 def game_khac(p: NguoiChoi) -> None:
     """Game Java và Flash: màn chơi riêng, không phải lớp phủ libretro."""
     for tim, ten in (("ninja", "java"), ("ban%sbong.swf", "flash")):
@@ -533,6 +563,10 @@ def chay(nhan: str, apk: str, cach: str, rom: Path, ra: Path) -> list[dict]:
         p.giu_ngang = True
         tay_cam(p)
         return p.bang
+    if cach == "tuychon":
+        for tim, ten in (("cuoc", "gba"), ("duong%sdua", "psp"), ("thung", "nds"), ("xe%stang", "ps1")):
+            tuy_chon(p, tim, ten)
+        return p.bang
     thu_vien(p)
     trang_game(p)
     them_game(p)
@@ -552,7 +586,7 @@ def chay(nhan: str, apk: str, cach: str, rom: Path, ra: Path) -> list[dict]:
 
 def main() -> int:
     a = argparse.ArgumentParser()
-    a.add_argument("cach", choices=["doc", "toi", "chu", "ngang", "taycam"])
+    a.add_argument("cach", choices=["doc", "toi", "chu", "ngang", "taycam", "tuychon"])
     a.add_argument("apk", nargs="+")
     a.add_argument("--rom", type=Path, default=Path("ra/rom"))
     a.add_argument("--ra", type=Path, default=Path("anh"))
