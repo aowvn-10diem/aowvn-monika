@@ -232,7 +232,7 @@ private fun GameCard(game: PcGame, onOpen: () -> Unit, onPlay: () -> Unit) {
 
 /** Ảnh bìa game; chưa có thì là ô màu ghi tên hệ. */
 @Composable
-internal fun SystemArt(game: PcGame, modifier: Modifier) = Box(modifier.clip(Radius.thumb).background(primaryGradient()), contentAlignment = Alignment.Center) {
+internal fun SystemArt(game: PcGame, modifier: Modifier) = Box(modifier.clip(Radius.thumb).background(systemGradient(game.system.id)), contentAlignment = Alignment.Center) {
     Text(game.system.id.uppercase(), style = Monika.type.sectionTitle, color = Monika.colors.controlInk)
     RemoteImage(LocalCovers.current?.get(game), Modifier.matchParentSize())
 }
