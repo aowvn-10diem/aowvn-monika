@@ -246,7 +246,29 @@ def don(app: Path) -> None:
     print("còn lại cho game Java:", ", ".join(f"{j.name} {j.stat().st_size / 2**20:.1f} MB" for j in jar(app)))
 
 
-def thu_hop(app: Path) -> bool:
+def cua_so(pid: int) -> list[str]:
+    """Chữ trong mọi cửa sổ đang hiện của một chương trình, để biết nó đang chờ gì."""
+    import ctypes
+    u, chu = ctypes.windll.user32, []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
+    def xem(h, sau):
+        ai, ten, lop = ctypes.c_ulong(), ctypes.create_unicode_buffer(300), ctypes.create_unicode_buffer(60)
+        u.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(ai))
+        if ai.value == pid and u.IsWindowVisible(ctypes.c_void_p(h)):
+            u.SendMessageTimeoutW(ctypes.c_void_p(h), 0x000D, 300, ten, 2, 500, None)
+            u.GetClassNameW(ctypes.c_void_p(h), lop, 60)
+            if ten.value:
+                chu.append(f"{lop.value}: {ten.value}")
+            if not sau:
+                u.EnumChildWindows(ctypes.c_void_p(h), xem, ctypes.c_void_p(1))
+        return 1
+
+    u.EnumWindows(xem, None)
+    return chu
+
+
+def thu_hop(lenh: list) -> bool:
     """Chọn tệp, lưu tệp, chọn thư mục, rồi trả lời Có và Không, như người dùng; tên có dấu."""
     import ctypes
     u = ctypes.windll.user32
@@ -255,12 +277,15 @@ def thu_hop(app: Path) -> bool:
         cho = Path(tam).resolve() / "Thư mục thử"
         (cho / "con").mkdir(parents=True)
         (cho / "ghi chú.txt").write_text("x")
-        p = subprocess.Popen([app / "MonikaPC.exe", "--tu-kiem-hop", cho, cho / "ket-qua"], stderr=subprocess.PIPE)
+        p = subprocess.Popen([*lenh, "--tu-kiem-hop", cho, cho / "ket-qua"], stderr=subprocess.PIPE)
         for ten, chu, nut in (("Thử chọn tệp", cho / "ghi chú.txt", 1), ("Thử lưu tệp", cho / "của tôi", 1), ("Thử chọn thư mục", cho / "con", 1), ("Thử hỏi", None, 6), ("Thử hỏi", None, 7)):
             het = time.time() + 20
             while not ((h := u.FindWindowW("#32770", ten)) and u.IsWindowVisible(ctypes.c_void_p(h))) and time.time() < het and p.poll() is None:
                 time.sleep(0.05)
             time.sleep(1)
+            if not h:
+                print(f"Không thấy hộp '{ten}', đang mở: {cua_so(p.pid)}")
+                break
             if chu:
                 o: list[int] = []
 
@@ -280,6 +305,7 @@ def thu_hop(app: Path) -> bool:
         try:
             p.wait(10)
         except subprocess.TimeoutExpired:
+            print(f"Còn treo, cửa sổ đang mở: {cua_so(p.pid)}")
             p.kill()
         loi = p.stderr.read().decode("utf-8", "replace")
         duoc = (cho / "ket-qua").read_text(encoding="utf-8").splitlines() if (cho / "ket-qua").is_file() else []
@@ -310,7 +336,7 @@ def thu(app: Path, game: Path) -> None:
             dat = du and ma == 0 and "\tat " not in loi and choi.is_file() and "lượt hình" in choi.read_text(encoding="utf-8", errors="replace")
             print(f"{'ĐẠT' if dat else 'LỖI'}: đóng {'giữa lúc chơi' if dong else 'khi đang mở menu'}, mã thoát {ma}")
             hong += [] if dat else [dong]
-    sys.exit(not thu_hop(app) or bool(hong))
+    sys.exit(not thu_hop([app / "MonikaPC.exe"]) or bool(hong))
 
 
 if __name__ == "__main__":
