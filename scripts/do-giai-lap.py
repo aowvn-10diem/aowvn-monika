@@ -28,7 +28,7 @@ _spec.loader.exec_module(may)
 sh, adb, PKG, DATA = may.sh, may.adb, may.PKG, may.DATA
 
 COT = [  # khóa, tên cột, đơn vị, True = càng lớn càng tốt
-    ("mo", "Mở game", "ms", False), ("fps", "Khung/giây", "", True), ("giat", "Khung trễ", "%", False),
+    ("mo", "Mở game", "ms", False), ("chay", "Tốc độ game: khung lõi/giây, đủ là 60", "", True), ("fps", "Khung lên màn/giây", "", True), ("giat", "Khung trễ", "%", False),
     ("cpu", "CPU tiến trình game", "ms/giây", False), ("cpu_gl", "CPU luồng vẽ", "ms/giây", False),
     ("cpu_ui", "CPU luồng giao diện", "ms/giây", False), ("luot", "Một lượt lõi", "µs", False), ("dinh", "Lượt lâu nhất", "µs", False),
     ("rè", "Mẫu âm thanh hụt", "/giây", False), ("pss", "RAM", "MB", False), ("hwm", "RAM đỉnh", "MB", False),
@@ -208,7 +208,6 @@ def do_mot(he, game: str, co_tua: bool) -> dict[str, float]:
     kq = {"mo": mo(he, game)}
     time.sleep(4)
     kq |= do_choi(15)
-    kq.pop("chay", None)
     kq |= ram(pid_game())
     if co_tua:
         kq |= tua()

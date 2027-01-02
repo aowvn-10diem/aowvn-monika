@@ -263,6 +263,22 @@ static void khung_khung_thi_duoi_kip() {
     DUNG(loi().runs - truoc <= 9, "không được chạy vọt: %d khung trong 6 lượt", loi().runs - truoc);
 }
 
+static void man_len_hinh_cham_ma_loi_nhe_thi_giu_toc_do() {
+    for (bool hw : { false, true }) {
+        loi() = {};
+        loi().hw = hw;
+        mo();
+        khung(20);
+        auto batDau = std::chrono::steady_clock::now();
+        int truoc = loi().runs;
+        for (int i = 0; i < 100; i++) { may().step(); std::this_thread::sleep_until(batDau + (i + 1) * 28ms); } // đẩy hình lên màn mất 28 ms
+        double tocDo = (loi().runs - truoc) / std::chrono::duration<double>(std::chrono::steady_clock::now() - batDau).count();
+        if (hw) DUNG(tocDo < 42, "lõi vẽ bằng GPU thì chạy thêm khung là thêm việc cho GPU đang nghẽn: %.0f khung/giây", tocDo);
+        else DUNG(tocDo > 55, "lõi còn dư sức mà game chỉ chạy %.0f khung/giây vì màn lên hình chậm", tocDo);
+        may().destroy();
+    }
+}
+
 static void may_qua_cham_thi_khong_chay_gap_doi() {
     loi().workUs = 25000; // lõi cần 25 ms cho khung 16,7 ms và không bỏ vẽ được
     mo();
@@ -310,6 +326,7 @@ int main(int argc, char** argv) {
         CA(bao_muc_dem_am_thanh_cho_loi), CA(loi_xin_dem_dai_hon), CA(tua_nhanh_chi_ve_khung_cuoi), CA(tua_nhanh_khong_mat_hinh_khi_khung_cuoi_trung),
         CA(may_120hz_qua_cham_khong_mat_nua_so_hinh), CA(man_60hz_lech_nhe_khong_thua_khung), CA(man_tu_len_120hz_khong_lam_game_chay_gap_doi),
         CA(khung_khung_thi_duoi_kip),
+        CA(man_len_hinh_cham_ma_loi_nhe_thi_giu_toc_do),
         CA(may_qua_cham_thi_khong_chay_gap_doi), CA(nap_rom_khong_nhan_doi_ram), CA(rom_rong_va_rom_mat),
     };
     if (argc < 3) { for (auto& [ten, _] : ca) puts(ten.c_str()); return 0; }

@@ -18,7 +18,7 @@ Module `:libretrodroid` lấy source làm nền từ Swordfish90/LibretroDroid t
 - V89 (#204, merge `be45e327b6448c939f1bc185ffe307dc31c3a776`): thêm tiến độ `loadGameFromPath` qua callback native/JNI (`libretrodroid.cpp`, `libretrodroid.h`, `libretrodroidjni.cpp`, `LibretroDroid.java`); `GLRetroView`/`GLRetroViewData` hỗ trợ callback trạng thái và khởi tạo tùy chọn trên GL thread, rồi xếp việc destroy sau khi nạp. Bằng chứng: [PR #204](https://github.com/aowvn-10diem/aowvn-monika/pull/204).
 - Tối ưu 02/01/2027 (PR mượt và ít văng):
   - **Tiếng** (`audio.*`): bộ đệm có khóa riêng và dựng trước khi mở loa; rút tai nghe, loa không mở được, tua 4x không còn làm văng game. Lõi đổi tần số tiếng giữa game (`SET_SYSTEM_AV_INFO`) được theo. Lõi gửi tiếng từng mẫu nghe được.
-  - **Nhịp** (`fpssync.*`): màn 60 Hz khựng thì đuổi lại giờ thật nếu máy dư sức; màn 90, 120 Hz quá tải không còn bỏ nửa số hình; màn đổi tần số quét lúc đang chơi thì nhịp đổi theo (`setRefreshRate`).
+  - **Nhịp** (`fpssync.*`): màn 60 Hz khựng thì đuổi lại giờ thật nếu máy dư sức; màn lên hình chậm mà lõi nhẹ thì game vẫn đủ tốc độ và đủ tiếng; màn 90, 120 Hz quá tải không còn bỏ nửa số hình; màn đổi tần số quét lúc đang chơi thì nhịp đổi theo (`setRefreshRate`).
   - **Bỏ hình thừa**: tua nhanh chỉ vẽ khung cuối và báo lõi qua `GET_AUDIO_VIDEO_ENABLE`. `SET_AUDIO_BUFFER_STATUS_CALLBACK` và `SET_MINIMUM_AUDIO_LATENCY` cho lõi tự bỏ hình khi sắp hụt tiếng (PS1 ở mức máy yếu).
   - **RAM**: ROM từ 16 MB trở lên ánh xạ thẳng từ tệp (`Utils::GameData`), không còn hai bản trong RAM lúc nạp.
   - **Khóa**: phím, cần và chạm giữ `coreLock` như `step()`, hết đọc vùng nhớ đã trả khi bấm đúng lúc game tạm dừng.

@@ -41,7 +41,8 @@ public:
     bool isScreenFasterThanDeclared() const { return earlySteps >= 30; }
 
     // Aow Monika: một khung của lõi vừa tốn bao lâu, để biết máy có dư sức chạy thêm khung đuổi hay không.
-    void reportFrameCost(Duration cost);
+    // hiddenGpuWork: lõi vẽ bằng GPU, phần việc GPU của một khung không nằm trong số đo này.
+    void reportFrameCost(Duration cost, bool hiddenGpuWork);
 
 private:
     unsigned advanceWithVSync(TimePoint now);
@@ -59,12 +60,14 @@ private:
     Duration sampleInterval;
 
     double averageCost = 0; // µs một khung, trung bình trượt
+    bool gpuWorkHidden = true;
 
     // Chỉ dùng khi khớp vsync: game đang chậm hơn giờ thật bao nhiêu µs, và đã chậm bao nhiêu lượt liền.
     double lag = 0;
     unsigned lateSteps = 0;
     unsigned earlySteps = 0;
-    // Số khung được chạy thêm, hồi 0,1 mỗi lượt: đủ xóa các lần khựng lẻ, nhưng máy nghẽn GPU thì không bị bắt vẽ gấp đôi mãi.
+    // Số khung được chạy thêm, hồi 0,1 mỗi lượt: đủ xóa các lần khựng lẻ, nhưng lõi vẽ bằng GPU trên máy nghẽn GPU thì không bị
+    // bắt vẽ gấp đôi mãi. Lõi vẽ bằng CPU mà nhẹ thì hồi đủ mỗi lượt: màn lên hình chậm, game vẫn giữ đúng tốc độ và đủ tiếng.
     double spareFrames = MAX_SPARE_FRAMES;
     static constexpr double MAX_SPARE_FRAMES = 4;
 };

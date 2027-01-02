@@ -626,7 +626,9 @@ void LibretroDroid::step() {
 
     // Aow Monika: đo trước khi chờ nhịp, để biết lõi cần bao lâu cho một lượt.
     auto stepEnd = PerfStats::Clock::now();
-    if (fpsSync) fpsSync->reportFrameCost(std::chrono::duration_cast<Duration>(stepEnd - stepBegin) / coreFrames);
+    if (fpsSync) {
+        fpsSync->reportFrameCost(std::chrono::duration_cast<Duration>(stepEnd - stepBegin) / coreFrames, !video || video->rendersInVideoCallback());
+    }
     auto perfLine = perfStats.onStep(
         stepBegin,
         stepEnd,

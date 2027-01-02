@@ -15,7 +15,6 @@
  *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-
 #include <algorithm>
 #include <cmath>
 #include "fpssync.h"
@@ -62,7 +61,8 @@ unsigned FPSSync::advanceWithVSync(TimePoint now) {
 
     // Hàng đợi hình của Android tự nuốt được một khung trễ rồi trả lại ngay ở các lượt sau: chờ xem có còn trễ thật không.
     lateSteps = lag > interval * 0.85 ? lateSteps + 1 : 0;
-    spareFrames = std::min(spareFrames + 0.1, MAX_SPARE_FRAMES);
+    bool cheapFrame = !gpuWorkHidden && averageCost < 0.5 * sampleInterval.count();
+    spareFrames = std::min(spareFrames + (cheapFrame ? 1 : 0.1), MAX_SPARE_FRAMES);
     if (lateSteps < 3 || spareFrames < 1 || !canCatchUp()) return 1;
 
     spareFrames -= 1;
@@ -74,7 +74,8 @@ bool FPSSync::canCatchUp() const {
     return averageCost < 0.8 * sampleInterval.count();
 }
 
-void FPSSync::reportFrameCost(Duration cost) {
+void FPSSync::reportFrameCost(Duration cost, bool hiddenGpuWork) {
+    gpuWorkHidden = hiddenGpuWork;
     averageCost = averageCost == 0 ? cost.count() : averageCost * 0.9 + cost.count() * 0.1;
 }
 
