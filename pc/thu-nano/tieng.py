@@ -35,7 +35,7 @@ if len(sys.argv) == 5:  # một lượt: <lõi> <rom> <kiểu> <ra>
         co = L.retro_serialize_size()
         if kieu != "thuong" and i > 60:
             if i % 4 == 0 and truoc and truoc[1] == co:
-                L.retro_unserialize(truoc[0], co); lay[0] = False; L.retro_run(); lay[0] = True; n += 1
+                L.retro_unserialize(truoc[0], co); lay[0] = False; giua = phim[0]; phim[0] = truoc[2]; L.retro_run(); phim[0] = giua; lay[0] = True; n += 1
             truoc = (C.create_string_buffer(co), co); L.retro_serialize(truoc[0], co); truoc = truoc + (phim[0],)
         L.retro_run()
     (np.concatenate(tieng) if tieng else np.zeros(2, np.int16)).tofile(ra); sys.exit()
