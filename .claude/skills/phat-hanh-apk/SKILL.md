@@ -9,6 +9,8 @@ Phát hành mặc định qua `release.yml` trên CI (lần thật đầu là V4
 
 **Luật cứng:** không commit keystore/mật khẩu ký/token; không in chúng ra log hay chat. Mỗi phiên bản chỉ phát hành **1 APK: bản universal** (`AowVN-Monika-<tag>.apk`, quyết định của sếp). Bản chưa có kết quả máy thật luôn là prerelease.
 
+**APK thử cho điện thoại thật, chưa phát hành:** chạy `ban-thu.yml` trên `main`. APK có tên gói `com.aow.monika.thu`, tên "Monika bản thử", cài cạnh app thật nên không đụng save; ký khóa debug (mỗi lượt một khóa, cài bản thử mới thì gỡ bản thử cũ); nằm trong bản phát hành nháp, không báo người chơi.
+
 ## Cấu hình build (R8 + tách APK)
 Bản release bật R8, build tách APK theo chip (arm64-v8a, armeabi-v7a, universal; bỏ x86) nhưng chỉ phát hành universal. Thêm thư viện có JNI/reflection → thêm luật `-keep` vào `app/proguard-rules.pro`, rồi kiểm lớp còn trong dex bằng `build-tools/*/dexdump`. Kiểm mapping R8 không đổi tên lớp hệ thống: `python3 scripts/check-r8-mapping.py app/build/outputs/mapping/release/mapping.txt`.
 
