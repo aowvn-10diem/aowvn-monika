@@ -1,5 +1,12 @@
 package vn.aow.monika.ui.screens
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.draw.rotate
+import androidx.compose.animation.core.animateFloatAsState
 import vn.aow.monika.ui.theme.MonikaIcon
 import vn.aow.monika.ui.theme.dockContentClearance
 import android.content.Context
@@ -332,7 +339,13 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
     if (officialOpen) vn.aow.monika.official.OfficialDistributionSheet(cfg.official, cfg.security, cfg.account.donate, { officialOpen = false })
 }
 
+/** Mục cài đặt mà nơi khác muốn mở sẵn, vd. "Nhận thông báo" ở menu app. Màn Cài đặt mở mục đó rồi quên đi. */
+internal object SettingsRequest {
+    val group = mutableStateOf<String?>(null)
+}
+
 /** Mục cài đặt dạng thẻ, bấm để mở rộng (hiệu ứng mở/đóng theo cấu hình máy). */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SettingGroup(
     id: String, open: String?, onToggle: (String?) -> Unit,
@@ -342,7 +355,18 @@ private fun SettingGroup(
     val c = Monika.colors
     val motion = Monika.motion
     val expanded = open == id
-    MonikaCard(Modifier.fillMaxWidth(), shape = Radius.medium, padding = PaddingValues(14.dp), onClick = { onToggle(if (expanded) null else id) }) {
+    val turn by animateFloatAsState(if (expanded) 90f else 0f, tween(if (motion.enabled) motion.normal else 0), label = "chevron")
+    // Mở từ menu thẳng tới mục này: cuộn cho thấy cả mục sau khi nó mở xong.
+    val wanted = SettingsRequest.group.value == id
+    val intoView = remember { BringIntoViewRequester() }
+    LaunchedEffect(wanted) {
+        if (!wanted) return@LaunchedEffect
+        if (!expanded) onToggle(id)
+        delay(motion.normal + 50L)
+        intoView.bringIntoView()
+        SettingsRequest.group.value = null
+    }
+    MonikaCard(Modifier.fillMaxWidth().bringIntoViewRequester(intoView), shape = Radius.medium, padding = PaddingValues(14.dp), onClick = { onToggle(if (expanded) null else id) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(Radius.pill).background(iconBrush), contentAlignment = Alignment.Center) {
                 MonikaIcon(icon, null, Modifier.size(24.dp), tint = Color.White)
@@ -351,7 +375,8 @@ private fun SettingGroup(
                 Text(title, style = Monika.type.cardTitle, color = c.text)
                 Text(subtitle, style = Monika.type.caption, color = c.textSecondary)
             }
-            MonikaIcon(R.drawable.ic_fluent_chevron_right_24_regular, null, Modifier.size(22.dp), tint = c.textSecondary)
+            // Mũi tên chỉ xuống khi mục đang mở.
+            MonikaIcon(R.drawable.ic_fluent_chevron_right_24_regular, null, Modifier.size(22.dp).rotate(turn), tint = c.textSecondary)
         }
         AnimatedVisibility(
             expanded,
