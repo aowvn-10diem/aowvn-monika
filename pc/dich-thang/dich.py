@@ -90,6 +90,12 @@ def ghi_nhan(app: Path, game: Path) -> None:
         print("KHAI|" + base64.b64encode(gzip.compress(f.read_bytes())).decode())
 
 
+def sua_exe(exe: Path) -> None:
+    """Cùng tờ khai với bản Java: đọc đường dẫn có dấu, và để Windows không phóng mờ cửa sổ."""
+    mt = sorted(Path(os.environ["ProgramFiles(x86)"]).glob("Windows Kits/10/bin/*/x64/mt.exe"))[-1]
+    subprocess.run([mt, "-nologo", "-manifest", PC / "dong-goi/utf8.manifest", f"-updateresource:{exe};#1"], check=True)
+
+
 def dich(app: Path, ra: Path) -> None:
     shutil.rmtree(ra, ignore_errors=True)
     shutil.copytree(app, ra)
@@ -110,6 +116,9 @@ def dich(app: Path, ra: Path) -> None:
     for f in [lam / "MonikaPC.exe", *lam.glob("*.dll")]:
         shutil.copy2(f, ra)
     thu_vien(app, ra)
+    (ra / "bin").mkdir()
+    shutil.move(ra / "jawt.dll", ra / "bin")  # Skia chỉ tìm tệp này ở <java.home>/bin
+    sua_exe(ra / "MonikaPC.exe")
     print("ĐẠT:", ", ".join(f"{f.name} {f.stat().st_size / 2**20:.1f} MB" for f in sorted(ra.iterdir()) if f.is_file()))
 
 
