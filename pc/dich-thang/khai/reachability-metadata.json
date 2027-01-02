@@ -43,6 +43,12 @@
       "type": "androidx.compose.ui.text.AtomicReference"
     },
     {
+      "type": "byte[]"
+    },
+    {
+      "type": "char[]"
+    },
+    {
       "type": "com.sun.crypto.provider.AESCipher$General",
       "methods": [
         {
@@ -678,6 +684,9 @@
       ]
     },
     {
+      "type": "java.awt.Image"
+    },
+    {
       "type": "java.awt.Insets",
       "jniAccessible": true,
       "fields": [
@@ -1288,6 +1297,9 @@
       ]
     },
     {
+      "type": "java.io.InputStream"
+    },
+    {
       "type": "java.io.OutputStream",
       "jniAccessible": true,
       "methods": [
@@ -1304,6 +1316,9 @@
           ]
         }
       ]
+    },
+    {
+      "type": "java.io.Reader"
     },
     {
       "type": "java.lang.Boolean",
@@ -1513,6 +1528,40 @@
       ]
     },
     {
+      "type": "java.lang.String",
+      "serializable": true,
+      "jniAccessible": true,
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "byte[]"
+          ]
+        },
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "byte[]",
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "getBytes",
+          "parameterTypes": []
+        },
+        {
+          "name": "getBytes",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "toCharArray",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "java.lang.String[]"
     },
     {
@@ -1585,6 +1634,9 @@
           "parameterTypes": []
         }
       ]
+    },
+    {
+      "type": "java.net.URL"
     },
     {
       "type": "java.nio.Buffer",
@@ -1725,6 +1777,9 @@
           "parameterTypes": []
         }
       ]
+    },
+    {
+      "type": "java.util.List"
     },
     {
       "type": "java.util.Locale",
@@ -2827,6 +2882,16 @@
     },
     {
       "type": "sun.awt.windows.WCanvasPeer"
+    },
+    {
+      "type": "sun.awt.windows.WClipboard",
+      "jniAccessible": true,
+      "methods": [
+        {
+          "name": "lostSelectionOwnershipImpl",
+          "parameterTypes": []
+        }
+      ]
     },
     {
       "type": "sun.awt.windows.WComponentPeer",
@@ -4182,40 +4247,6 @@
           ]
         }
       }
-    },
-    {
-      "type": "java.lang.String",
-      "serializable": true,
-      "jniAccessible": true,
-      "methods": [
-        {
-          "name": "<init>",
-          "parameterTypes": [
-            "byte[]"
-          ]
-        },
-        {
-          "name": "<init>",
-          "parameterTypes": [
-            "byte[]",
-            "java.lang.String"
-          ]
-        },
-        {
-          "name": "getBytes",
-          "parameterTypes": []
-        },
-        {
-          "name": "getBytes",
-          "parameterTypes": [
-            "java.lang.String"
-          ]
-        },
-        {
-          "name": "toCharArray",
-          "parameterTypes": []
-        }
-      ]
     }
   ],
   "resources": [
