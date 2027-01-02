@@ -485,7 +485,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
                         if (!ok) info = "Chưa xóa được \"${entry.name}\". Kiểm tra quyền đọc tệp rồi thử lại."
                         reloadKey++
                     }
-                }, height = 44.dp)
+                }, height = 52.dp)
             },
             dismissButton = { DarkButton("Hủy", { fileToDelete = null }) },
             containerColor = c.surface, shape = Radius.large,
@@ -503,7 +503,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
                     if (!ok) info = "Chưa xóa được tài liệu. Kiểm tra quyền đọc tệp rồi thử lại."
                     reloadKey++
                 }
-            }, height = 44.dp) },
+            }, height = 52.dp) },
             dismissButton = { DarkButton("Hủy", { documentToDelete = null }) },
             containerColor = c.surface, shape = Radius.large,
         )
@@ -511,7 +511,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
     info?.let {
         AlertDialog(
             onDismissRequest = { info = null },
-            confirmButton = { GradientButton("OK", { info = null }, height = 44.dp) },
+            confirmButton = { GradientButton("OK", { info = null }, height = 52.dp) },
             text = { Text(it, style = Monika.type.body, color = c.text) },
             containerColor = c.surface, shape = Radius.large,
         )
@@ -542,7 +542,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
                         if (r.error == null) Toast.makeText(context, "Giải nén xong", Toast.LENGTH_SHORT).show() else info = r.error
                         reloadKey++
                     }
-                }, height = 44.dp)
+                }, height = 52.dp)
             },
             dismissButton = { DarkButton("Hủy", { toExtractKey = null }) },
             containerColor = c.surface, shape = Radius.large,
@@ -569,7 +569,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
                             "Chọn lại tệp (thẻ đầu Thư viện) rồi xóa lại, hoặc xóa thư mục bằng trình quản lý file:\n${game.dir.absolutePath}"
                         reloadKey++
                     }
-                }, height = 44.dp)
+                }, height = 52.dp)
             },
             dismissButton = { DarkButton("Hủy", { toDeleteKey = null }) },
             containerColor = c.surface, shape = Radius.large,

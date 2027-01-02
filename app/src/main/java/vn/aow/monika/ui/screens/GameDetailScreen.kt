@@ -1,5 +1,7 @@
 package vn.aow.monika.ui.screens
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
@@ -232,7 +234,7 @@ internal fun GameDetailScreen(game: Game, onPlay: (Game) -> Unit, onBack: () -> 
             }
         },
         confirmButton = {
-            GradientButton(if (game.external) "Ẩn" else "Xóa game", { confirmDelete = false; onDelete(game) }, height = 44.dp)
+            GradientButton(if (game.external) "Ẩn" else "Xóa game", { confirmDelete = false; onDelete(game) }, height = 52.dp)
         },
         dismissButton = { DarkButton("Hủy", { confirmDelete = false }) },
         containerColor = c.surface, shape = Radius.large,
@@ -269,8 +271,10 @@ private fun GameArtwork(game: Game, modifier: Modifier) {
 @Composable
 private fun DetailRow(label: String, value: String) {
     val c = Monika.colors
+    // Cột nhãn nở theo cỡ chữ hệ thống để nhãn không dính vào giá trị khi người chơi phóng chữ.
+    val labelWidth = with(LocalDensity.current) { 76.sp.toDp() } + 16.dp
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-        Text(label, style = Monika.type.caption, color = c.textSecondary, modifier = Modifier.width(96.dp))
+        Text(label, style = Monika.type.caption, color = c.textSecondary, modifier = Modifier.width(labelWidth))
         Text(value, style = Monika.type.body, color = c.text, modifier = Modifier.weight(1f), maxLines = 4, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -549,7 +553,7 @@ fun GameDetailRoute(gameKey: String, onBack: () -> Unit) {
         }
         AlertDialog(
             onDismissRequest = close,
-            confirmButton = { GradientButton("OK", close, height = 44.dp) },
+            confirmButton = { GradientButton("OK", close, height = 52.dp) },
             // Bản sao lưu nằm trong filesDir (vùng riêng của app): cho gửi/lưu ra Drive, Zalo, Files…
             dismissButton = backupToShare?.let { file ->
                 { DarkButton("Chia sẻ bản sao lưu", { GameSaveBackup.share(context, file)?.let { message = it } }) }

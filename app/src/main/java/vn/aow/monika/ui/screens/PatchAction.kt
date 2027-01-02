@@ -63,7 +63,7 @@ internal fun rememberPatchAction(
             onDismissRequest = { result = null },
             title = { Text("Vá Việt hóa", style = Monika.type.cardTitle) },
             text = { Text(text, style = Monika.type.body, color = Monika.colors.text) },
-            confirmButton = { GradientButton("OK", { result = null }, height = 48.dp) },
+            confirmButton = { GradientButton("OK", { result = null }, height = 52.dp) },
             containerColor = Monika.colors.surface, shape = Radius.large,
         )
     }

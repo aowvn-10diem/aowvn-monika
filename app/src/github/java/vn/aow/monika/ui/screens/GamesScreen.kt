@@ -154,7 +154,7 @@ fun GamesScreen(onOpen: (Post) -> Unit, focusSearch: Boolean = false, vm: FeedVi
                         MonikaIcon(R.drawable.ic_fluent_search_24_regular, null, Modifier.size(22.dp), tint = c.text)
                         Spacer(Modifier.width(10.dp))
                         Box(Modifier.weight(1f)) {
-                            if (text.isEmpty()) Text("Tìm game, hướng dẫn, tin tức…", style = Monika.type.body, color = c.textTertiary)
+                            if (text.isEmpty()) Text("Tìm game, hướng dẫn, tin tức…", style = Monika.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis, color = c.textSecondary)
                             BasicTextField(
                                 text, { text = it }, singleLine = true,
                                 textStyle = Monika.type.body.copy(color = c.text), cursorBrush = SolidColor(c.accentCoral),
@@ -235,7 +235,7 @@ private fun ArticleRow(p: Post, onClick: () -> Unit) {
                     Text(shortLabel(it).uppercase(), style = Monika.type.caption, color = c.accentCoral, maxLines = 1)
                 }
                 Text(p.title, style = Monika.type.bodyStrong, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(formatDate(p.published), style = Monika.type.caption, color = c.textTertiary)
+                Text(formatDate(p.published), style = Monika.type.caption, color = c.textSecondary)
             }
         }
     }

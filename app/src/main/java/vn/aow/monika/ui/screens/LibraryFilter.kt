@@ -204,7 +204,7 @@ internal fun BoxScope.LibraryFilterSheet(
                 }
             }
         },
-        footer = {
+        pinned = {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 SheetChip("Xóa lọc", false) { onClear() }
                 GradientButton(

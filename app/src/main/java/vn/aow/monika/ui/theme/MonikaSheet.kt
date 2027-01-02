@@ -111,6 +111,8 @@ fun BoxScope.MonikaMenuSheet(
     header: (@Composable ColumnScope.() -> Unit)? = null,
     /** Nội dung dưới lưới nút (vd. danh sách thông báo). */
     footer: (@Composable ColumnScope.() -> Unit)? = null,
+    /** Nút chốt luôn nằm yên dưới đáy thẻ, không trôi theo nội dung (vd. "Xem 12 game"). */
+    pinned: (@Composable ColumnScope.() -> Unit)? = null,
     /** true = bảng trượt từ mép phải (màn ngang), false = thẻ trượt từ dưới lên. */
     side: Boolean = false,
 ) {
@@ -136,13 +138,13 @@ fun BoxScope.MonikaMenuSheet(
         enter = if (motion.enabled) slideInHorizontally(tween(motion.slow, easing = motion.easing)) { it / 2 } + fadeIn(tween(motion.normal)) else fadeIn(tween(0)),
         exit = if (motion.enabled) slideOutHorizontally(tween(motion.normal, easing = motion.easing)) { it / 2 } + fadeOut(tween(motion.fast)) else fadeOut(tween(0)),
     ) {
-        SheetCard(visible, onDismiss, actions, title, subtitle, columns, header, footer, Modifier.width(360.dp).fillMaxHeight().padding(top = 12.dp))
+        SheetCard(visible, onDismiss, actions, title, subtitle, columns, header, footer, pinned, Modifier.width(360.dp).fillMaxHeight().padding(top = 12.dp))
     } else AnimatedVisibility(
         visible, Modifier.align(Alignment.BottomCenter),
         enter = if (motion.enabled) slideInVertically(tween(motion.slow, easing = motion.easing)) { it / 2 } + fadeIn(tween(motion.normal)) else fadeIn(tween(0)),
         exit = if (motion.enabled) slideOutVertically(tween(motion.normal, easing = motion.easing)) { it / 2 } + fadeOut(tween(motion.fast)) else fadeOut(tween(0)),
     ) {
-        SheetCard(visible, onDismiss, actions, title, subtitle, columns, header, footer, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = 620.dp))
+        SheetCard(visible, onDismiss, actions, title, subtitle, columns, header, footer, pinned, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = 620.dp))
     }
 }
 
@@ -157,6 +159,7 @@ private fun SheetCard(
     columns: Int,
     header: (@Composable ColumnScope.() -> Unit)?,
     footer: (@Composable ColumnScope.() -> Unit)?,
+    pinned: (@Composable ColumnScope.() -> Unit)?,
     size: Modifier,
 ) {
     val shape = Radius.hero
@@ -178,7 +181,6 @@ private fun SheetCard(
                 // Chạm vào thẻ không làm đóng menu.
                 .pointerInput(Unit) { detectTapGestures {} }
                 .then(trap)
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             Box(Modifier.align(Alignment.CenterHorizontally).width(40.dp).height(4.dp).clip(Radius.pill).background(Color(0x40FFFFFF)))
@@ -192,20 +194,29 @@ private fun SheetCard(
                     SheetClose(onDismiss)
                 }
             }
-            if (header != null) {
-                Spacer(Modifier.height(12.dp))
-                header()
-            }
-            Spacer(Modifier.height(14.dp))
-            actions.chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-                    row.forEach { a -> SheetTile(a, onDismiss, Modifier.weight(1f)) }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            // Tiêu đề, nút đóng và nút chốt đứng yên; chỉ phần giữa cuộn khi thẻ dài hơn màn.
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                if (header != null) {
+                    Spacer(Modifier.height(12.dp))
+                    header()
+                }
+                Spacer(Modifier.height(14.dp))
+                actions.chunked(columns).forEach { row ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                        row.forEach { a -> SheetTile(a, onDismiss, Modifier.weight(1f)) }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                if (footer != null) {
+                    Spacer(Modifier.height(4.dp))
+                    footer()
+                    Spacer(Modifier.height(6.dp))
                 }
             }
-            if (footer != null) {
-                Spacer(Modifier.height(4.dp))
-                footer()
+            if (pinned != null) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(SheetColors.tile))
+                Spacer(Modifier.height(12.dp))
+                pinned()
                 Spacer(Modifier.height(6.dp))
             }
         }

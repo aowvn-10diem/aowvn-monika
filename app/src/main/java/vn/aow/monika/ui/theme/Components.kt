@@ -1,5 +1,6 @@
 package vn.aow.monika.ui.theme
 
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -161,7 +162,8 @@ fun GradientButton(
             Spacer(Modifier.width(10.dp))
         }
         Column {
-            Text(text, style = Monika.type.button, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Tắt: chữ trắng trên nền xám nhạt không đọc được.
+            Text(text, style = Monika.type.button, color = if (enabled) Color.White else c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, style = Monika.type.caption, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
         }
     }
@@ -183,7 +185,7 @@ fun DarkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
             Spacer(Modifier.width(8.dp))
         }
         Column {
-            Text(text, style = Monika.type.button, color = if (enabled) Color.White else c.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text, style = Monika.type.button, color = if (enabled) Color.White else c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, style = Monika.type.caption, color = c.textOnDarkSecondary, maxLines = 1)
         }
     }
@@ -362,8 +364,8 @@ fun EmptyState(@DrawableRes image: Int, title: String, message: String, action: 
     val c = Monika.colors
     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Illustration(image, Modifier.size(96.dp))
-        Text(title, style = Monika.type.cardTitle, color = c.text)
-        Text(message, style = Monika.type.body, color = c.textSecondary)
+        Text(title, style = Monika.type.cardTitle, color = c.text, textAlign = TextAlign.Center)
+        Text(message, style = Monika.type.body, color = c.textSecondary, textAlign = TextAlign.Center)
         action?.invoke()
     }
 }

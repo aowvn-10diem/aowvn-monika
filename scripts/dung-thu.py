@@ -56,8 +56,13 @@ def dat_game(rom: Path) -> None:
     ghi("Cuoc phieu luu cua Cao Nho (Việt hóa).gba", lay("gba.gba"))
     ghi("Thung lung trang - Ban Viet hoa day du phan mot.nds", lay("nds.nds"))
     ghi("Duong dua dem.iso", lay("psp.iso"))
-    ghi("Ninja 2010.jar", lay("java.jar"))
-    ghi("Ban bong.swf", lay("flash.swf"))
+    # App bỏ qua tệp dưới 8 KB khi dò máy; game thật luôn lớn hơn, nên độn game mẫu cho đủ cỡ.
+    don = bytes((i * 197 + i // 251) % 256 for i in range(12 * 1024))
+    jar = io.BytesIO(lay("java.jar"))
+    with zipfile.ZipFile(jar, "a", zipfile.ZIP_STORED) as z:
+        z.writestr("don.bin", don)
+    ghi("Ninja 2010.jar", jar.getvalue())
+    ghi("Ban bong.swf", lay("flash.swf") + don)
     ghi("Rung xanh.nes", lay("nes.nes"))
     ghi("Kiem khach bien Dong.sfc", lay("snes.sfc"))
     ghi("Nhim chay nhanh.md", lay("genesis.md"))
@@ -139,6 +144,7 @@ class NguoiChoi:
         self.mat_do = 2.625
         self.bang: list[dict] = []
         self.pad = None
+        self.giu_ngang = False
 
     # ---- Nhìn ----
 
@@ -195,7 +201,8 @@ class NguoiChoi:
         a, b = int(h * 0.75), int(h * (0.75 - phan))
         if not len_tren:
             a, b = b, a
-        sh(f"input swipe {w // 2} {a} {w // 2} {b} 450")
+        x = w // 2 if h > w else w * 4 // 5  # màn ngang: bảng lọc và menu nằm bên phải
+        sh(f"input swipe {x} {a} {x} {b} 450")
         time.sleep(1.0)
 
     def lui(self) -> None:
@@ -227,6 +234,10 @@ class NguoiChoi:
     def mo_app(self, them: str = "") -> None:
         sh(f"am start -W -n {MAIN} {them}")
         time.sleep(4)
+        if self.giu_ngang:
+            w, h = ui.screen_size()
+            if w < h:  # màn hệ thống hoặc game dọc vừa qua làm máy ảo quay về dọc
+                ui.make_landscape()
 
     def ve_thu_vien(self) -> None:
         sh(f"am force-stop {PKG}")
@@ -268,6 +279,7 @@ def lan_dau(p: NguoiChoi, ngang: bool) -> None:
         p.tim("Tìm game trong máy", 60)
         if ngang:
             ui.make_landscape()
+            p.giu_ngang = True
             time.sleep(2)
     p.buoc("chao", mo)
     p.buoc("chao-cuon", lambda: p.vuot())
@@ -436,13 +448,24 @@ def phan_con_lai(p: NguoiChoi) -> None:
         p.mo_app()
         time.sleep(10)
     p.buoc("trang-chu", nha)
+    if ui.find(ui.dump(), "^Bật bài viết$"):
+        def bat():
+            p.bam("^Bật bài viết$")
+            time.sleep(2)
+            if n := ui.find(ui.dump(), "^Allow$|^Cho phép$"):
+                sh("input tap %d %d" % n.center)
+            time.sleep(10)
+        p.buoc("trang-chu-co-bai", bat)
     for i in (1, 2, 3):
         p.buoc(f"trang-chu-cuon-{i}", lambda: p.vuot())
     p.buoc("tab-game", lambda: (p.bam("^Game$"), time.sleep(4)))
     p.buoc("bai-viet", lambda: _mo_bai(p))
     p.buoc("bai-viet-cuon", lambda: p.vuot())
     p.buoc("tab-tim", lambda: (p.lui(), p.bam("^Tìm kiếm$"), time.sleep(2)))
-    p.buoc("menu-app", lambda: p.bam("^Menu$"))
+    def dong_ban_phim():
+        if "mInputShown=true" in sh("dumpsys input_method"):  # bàn phím che menu nổi
+            p.lui()
+    p.buoc("menu-app", lambda: (dong_ban_phim(), p.bam("^Menu$")))
     p.buoc("tai-xuong", lambda: p.bam("^Tải xuống$"))
     p.buoc("cai-dat", lambda: (p.bam("^Menu$"), p.bam("^Cài đặt$"), time.sleep(1)))
     p.buoc("cai-dat-tay-cam", lambda: p.bam("^Tay cầm ảo$", cuon=2))
@@ -497,10 +520,9 @@ def chay(nhan: str, apk: str, cach: str, rom: Path, ra: Path) -> list[dict]:
     lan_dau(p, cach == "ngang")
     if cach == "taycam":
         ui.make_landscape()
+        p.giu_ngang = True
         tay_cam(p)
         return p.bang
-    if cach == "ngang":
-        ui.make_landscape()
     thu_vien(p)
     trang_game(p)
     them_game(p)

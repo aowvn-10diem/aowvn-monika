@@ -307,7 +307,7 @@ private fun ActiveRow(r: DownloadRow, onCancel: () -> Unit) {
                         DownloadManager.STATUS_PAUSED -> "Tạm dừng (chờ mạng)"
                         else -> "Đang tải… ${mb(r.speed)}/s" + if (eta >= 0) " • Còn ${formatEta(eta)}" else ""
                     },
-                    style = Monika.type.caption, color = c.textTertiary,
+                    style = Monika.type.caption, color = c.textSecondary,
                 )
             }
             CircleButton(R.drawable.ic_fluent_dismiss_24_regular, "Hủy tải", onCancel, size = 44.dp)

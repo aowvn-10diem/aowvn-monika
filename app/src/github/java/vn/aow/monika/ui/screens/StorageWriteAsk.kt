@@ -70,7 +70,7 @@ fun rememberStorageWriteAsk(): (then: () -> Unit) -> Unit {
                     vn.aow.monika.diag.Diagnostics.recordHandled(context, "quyen-bo-nho", "Không mở được hộp hỏi quyền ghi", e)
                     go()
                 }
-            }, height = 44.dp)
+            }, height = 52.dp)
         },
         dismiss = { DarkButton("Để sau", { showNote = false; later = true; go() }) },
     ) { Text(STORAGE_WRITE_NOTE, style = Monika.type.body, color = Monika.colors.textSecondary) }

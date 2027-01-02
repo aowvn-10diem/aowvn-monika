@@ -134,7 +134,7 @@ fun SearchScreen(onOpenPost: (Post) -> Unit, onOpenLibrary: () -> Unit) {
                         MonikaIcon(R.drawable.ic_fluent_search_24_regular, null, Modifier.size(22.dp), tint = c.accentCoral)
                         Spacer(Modifier.width(10.dp))
                         Box(Modifier.weight(1f)) {
-                            if (text.isEmpty()) Text("Tên game, hệ máy, bài hướng dẫn…", style = Monika.type.body, color = c.textTertiary)
+                            if (text.isEmpty()) Text("Tên game, hệ máy, bài hướng dẫn…", style = Monika.type.body, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             BasicTextField(
                                 text, { text = it; if (it.isBlank()) submitted = "" }, singleLine = true,
                                 textStyle = Monika.type.body.copy(color = c.text), cursorBrush = SolidColor(c.accentCoral),

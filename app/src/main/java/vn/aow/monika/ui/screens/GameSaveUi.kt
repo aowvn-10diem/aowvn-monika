@@ -90,7 +90,6 @@ internal fun GameSaveSection(
     modifier: Modifier = Modifier,
 ) {
     val c = Monika.colors
-    val actionsEnabled = !busy && state !is SaveListState.Unsupported
     MonikaCard(modifier.fillMaxWidth(), shape = Radius.large, padding = PaddingValues(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Save", style = Monika.type.cardTitle, color = c.text, modifier = Modifier.weight(1f))
@@ -114,10 +113,14 @@ internal fun GameSaveSection(
                 state.saves.forEach { SaveRow(it) }
             }
         }
+        // Hệ không chuyển được save: chỉ giữ câu giải thích, không bày nút bấm không được.
+        if (state is SaveListState.Unsupported) return@MonikaCard
         Spacer(Modifier.height(12.dp))
-        GradientButton("Chia sẻ save", onExport, Modifier.fillMaxWidth(), enabled = actionsEnabled)
-        Spacer(Modifier.height(8.dp))
-        DarkButton("Nhập save từ tệp", onImport, Modifier.fillMaxWidth(), enabled = actionsEnabled)
+        if (state is SaveListState.Ready && state.saves.isNotEmpty()) {
+            DarkButton("Chia sẻ save", onExport, Modifier.fillMaxWidth(), enabled = !busy)
+            Spacer(Modifier.height(8.dp))
+        }
+        DarkButton("Nhập save từ tệp", onImport, Modifier.fillMaxWidth(), enabled = !busy)
         Spacer(Modifier.height(8.dp))
         Text(
             if (busy) "Đang chuyển save…" else "Save cũ luôn được sao lưu trong app trước khi ghi đè. Game không bị xóa.",

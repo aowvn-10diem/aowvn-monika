@@ -38,7 +38,7 @@ internal fun ExperimentalGameWarning(systemName: String, onContinue: () -> Unit,
         title = { Text("$systemName · Thử nghiệm", style = Monika.type.sectionTitle, color = c.text) },
         text = { Text("$systemName đang thử nghiệm, có thể chưa chạy được game của bạn. Gặp lỗi hãy bấm Báo lỗi",
             style = Monika.type.body, color = c.textSecondary) },
-        confirmButton = { GradientButton("Tiếp tục", onContinue, height = 44.dp) },
+        confirmButton = { GradientButton("Tiếp tục", onContinue, height = 52.dp) },
         dismissButton = { DarkButton("Hủy", onCancel) },
         containerColor = c.surface, shape = Radius.large,
     )
