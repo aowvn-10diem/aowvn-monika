@@ -24,6 +24,11 @@ SUA = [
     (CONG, 'if (known && sscanf(v, "%dx%d", &w, &h) == 2 &&\n            w >= 128 && w <= 640 && h >= 128 && h <= 640) {', '(void)known;\n        if (sscanf(v, "%dx%d", &w, &h) == 2 &&\n            w >= 64 && w <= 800 && h >= 64 && h <= 800) {'),
     # Phông mặc định là phông Trung: nặng 38 MB RAM mà thiếu chữ Việt. Arial có trên mọi máy Windows, đủ dấu, và là phông máy Java vẫn dùng.
     (CONG, '"Fonts/msyh.ttc", "Fonts/simsun.ttc", "Fonts/segoeui.ttf"', '"Fonts/arial.ttf", "Fonts/tahoma.ttf", "Fonts/segoeui.ttf"'),
+    # Chờ game vẽ xong lượt này rồi mới đưa hình ra (nhiều nhất 4 ms, game ngủ thì thôi ngay): bản gốc luôn đưa hình của lượt trước nên phím trễ thêm một lượt.
+    (CONG, "static void lr_sleep_ms(void *ud, nj_u4 ms)\n{", "static unsigned long long vm_ngu_toi;\nstatic void lr_sleep_ms(void *ud, nj_u4 ms)\n{"),
+    (CONG, "            lr_cond_broadcast(&s->cond);\n#endif\n            lr_cond_wait(&s->cond, &s->lock);\n#if NJ_LIBRETRO_HW\n            s->hw.parked = 0;\n#endif\n        }\n        lr_mutex_unlock(&s->lock);\n        return;\n    }\n\n    /* Teardown",
+     "#endif\n            vm_ngu_toi = target;\n            lr_cond_broadcast(&s->cond);\n            lr_cond_wait(&s->cond, &s->lock);\n            vm_ngu_toi = 0;\n#if NJ_LIBRETRO_HW\n            s->hw.parked = 0;\n#endif\n        }\n        lr_mutex_unlock(&s->lock);\n        return;\n    }\n\n    /* Teardown"),
+    (CONG, "    lr_cond_broadcast(&s->cond);\n#if NJ_LIBRETRO_HW\n    if (hw_active) {\n        lr_mutex_unlock(&s->lock);", "    lr_cond_broadcast(&s->cond);\n    for (int cho = 0; cho < 4 && !s->fastforward && s->posted <= s->consumed && vm_ngu_toi <= lr_virtual_ms(s); cho++) {\n        (void)lr_cond_wait_ms(&s->cond, &s->lock, 1u);\n    }\n#if NJ_LIBRETRO_HW\n    if (hw_active) {\n        lr_mutex_unlock(&s->lock);"),
 ]
 CUA_WINDOWS = {"kernel32.dll", "msvcrt.dll"}
 

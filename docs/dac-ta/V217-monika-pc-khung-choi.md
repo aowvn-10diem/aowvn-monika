@@ -263,6 +263,7 @@ Sếp chốt ngày 02/01/2027: chạy song song hai trình. Mặc định là na
 | Tự quay về | Lõi không nhận game, hoặc game hỏng trong 15 giây đầu: đổi sang máy Java, mở lại ngay và nhớ từ đó. Hỏng muộn hơn thì báo và chỉ chỗ đổi |
 | Save | `JavaSaves.kt` chuyển hai chiều, bên nào mới hơn thì theo bên đó. Save của trình kia không bị đụng; bản bị thay cất vào `save-cu`. Kho không đọc được thì game ở lại máy Java |
 | Chữ | Arial của Windows, phông mà máy Java vẫn dùng. Để mặc định thì nano_j2me lấy phông Trung: nặng thêm 38 MB và mất chữ Việt |
+| Độ trễ phím | Bản gốc luôn đưa ra hình của lượt trước. Sửa để chờ game vẽ xong ngay trong lượt (nhiều nhất 4 ms, game ngủ thì thôi): từ 35 còn 16 ms, tính tới lúc `monika-khung` có hình |
 | Bộ nhớ, nhịp hình | 32 MB cho game, tối đa 60 hình mỗi giây. Cỡ màn lấy từ `J2meScreenDetector` như trước |
 
 **Kiểm.** `test-khung.py` cho lõi giả phá rào, có và không có rào. `kiem-java.py` chơi game thử bằng cả hai trình, đổi qua lại và xem save có theo sang. `JavaSavesTest.kt` kiểm từng byte của hai kiểu save.
