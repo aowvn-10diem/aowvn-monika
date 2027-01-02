@@ -44,6 +44,11 @@ static bool RETRO_CALLCONV moi_truong(unsigned lenh, void *d) {
     case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT: dang = *(enum retro_pixel_format *)d; return true;
     case RETRO_ENVIRONMENT_GET_LOG_INTERFACE: ((struct retro_log_callback *)d)->log = ghi; return true;
     case RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK: ban_phim = ((struct retro_keyboard_callback *)d)->callback; return true;
+    case RETRO_ENVIRONMENT_GET_VARIABLE: { /* MAY_CHU_CHON="khóa=giá trị" đổi một tùy chọn của lõi */
+        struct retro_variable *b = d; const char *e = getenv("MAY_CHU_CHON"); size_t n = strlen(b->key);
+        b->value = e && !strncmp(e, b->key, n) && e[n] == '=' ? e + n + 1 : NULL;
+        return b->value != NULL;
+    }
     case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE: *(bool *)d = false; return true;
     case RETRO_ENVIRONMENT_SHUTDOWN: dung_lai = true; return true;
     default: return false;
@@ -54,8 +59,10 @@ static void RETRO_CALLCONV hinh(const void *d, unsigned w, unsigned h, size_t p)
     if (!d || d == RETRO_HW_FRAME_BUFFER_VALID) return;
     size_t cua = 17 + 4 * (size_t)w * h;
     uint32_t *o;
-    if (cua != cua_truoc) { truoc = realloc(truoc, cua); goi = realloc(goi, cua); memset(truoc, 1, cua); cua_truoc = cua; }
-    o = (uint32_t *)(goi + 17);
+    if (cua != cua_truoc) { truoc = realloc(truoc, cua); goi = realloc(goi, cua + 3) ; memset(truoc, 1, cua); cua_truoc = cua; }
+    static uint32_t *tam; static size_t co_tam;
+    if (co_tam != cua) tam = realloc(tam, cua), co_tam = cua;
+    o = tam;
     for (unsigned y = 0; y < h; y++) {
         const uint8_t *s = (const uint8_t *)d + y * p;
         for (unsigned x = 0; x < w; x++, o++) {
@@ -63,6 +70,7 @@ static void RETRO_CALLCONV hinh(const void *d, unsigned w, unsigned h, size_t p)
             else { unsigned v = ((const uint16_t *)s)[x]; *o = 0xFF000000u | ((v >> 11) * 255 / 31) << 16 | ((v >> 5 & 63) * 255 / 63) << 8 | (v & 31) * 255 / 31; }
         }
     }
+    memcpy(goi + 17, tam, cua - 17);
     if (!memcmp(goi + 17, truoc + 17, cua - 17)) return;
     memcpy(truoc + 17, goi + 17, cua - 17);
     uint32_t n = (uint32_t)(cua - 5); uint16_t a = (uint16_t)w, b = (uint16_t)h; float ti = (float)w / h;
