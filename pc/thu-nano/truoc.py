@@ -18,7 +18,7 @@ def mot(rom):
         p = subprocess.Popen([khung], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         def gui(k, d):
             try: p.stdin.write(k + struct.pack("<I", len(d)) + d); p.stdin.flush()
-            except OSError: pass
+            except (OSError, ValueError): pass
         duoi = rom.suffix.lower()
         gui(b"O", f"core={loi / (LOI[duoi] + '_libretro.so')}\nrom={rom}\nsystem={t}\nsavedir={t}\nsave={t}/s.srm\nchung=1\nmax_frames=12000\nnhanh=1".encode())
         r = random.Random(rom.name); het = time.time() + 100
@@ -28,8 +28,10 @@ def mot(rom):
                 gui(b"I", struct.pack("<HBhh", 1 << k, 1, 0, 0)); time.sleep(r.choice([.01, .03, .05]))
                 gui(b"I", struct.pack("<HBhh", 0, 1, 0, 0)); time.sleep(r.choice([.01, .03]))
         threading.Thread(target=bam, daemon=True).start()
-        try: loi_ra = p.communicate(timeout=110)[1].decode("utf-8", "replace")
-        except subprocess.TimeoutExpired: p.kill(); return f"{duoi} {rom.parent.name}: QUÁ GIỜ"
+        ra = []; doc = threading.Thread(target=lambda: ra.append(p.stderr.read())); doc.start()
+        try: p.wait(110)
+        except subprocess.TimeoutExpired: p.kill()
+        doc.join(); loi_ra = ra[0].decode("utf-8", "replace")
         d = " | ".join(x[8:] for x in loi_ra.splitlines() if "chạy trước" in x or "lượt hình" in x)
         return f"{duoi} {rom.parent.name}: mã {p.returncode} {d}"
 chon = [r for k in theo for r in random.Random(3).sample(theo[k], min(moi, len(theo[k])))]
