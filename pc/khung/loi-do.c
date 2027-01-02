@@ -105,6 +105,7 @@ RETRO_API void retro_run(void) {
   poll_keys();
   int down = state(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A);
   if (down) ram[0]++;
+  if (lag) ++*(uint32_t *)(ram + 4); /* save không nằm trong trạng thái: phải đếm đúng số lượt người chơi thấy */
   memmove(past + 1, past, sizeof past - 1);
   past[0] = (uint8_t)(down != 0);
   down = past[lag];

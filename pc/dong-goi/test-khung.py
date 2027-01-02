@@ -518,6 +518,19 @@ class TestKhung(unittest.TestCase):
             self.assertIn(f"mỗi lần bớt {float(tre)} lượt", chu) if tre else self.assertIn("chạy trước: 0 lần bấm", chu)
             self.assertAlmostEqual(tre, sum(thuong[2:]) / 10 - sum(nhanh[2:]) / 10, delta=0.5, msg=f"{thuong} {nhanh} {chu}")
 
+    def test_chay_truoc_khong_dung_vao_save(self) -> None:
+        """Lượt chạy thử và chạy lại không được để dấu vết trong save: bộ đếm trong save phải đúng bằng số lượt người chơi thấy."""
+        save = T / "dem.srm"
+        v = Van("240 160 16 60 tre3", them=f"save={save}")
+        v.cho("R")
+        time.sleep(0.8)
+        for i in range(6):
+            self.giu_a(v, i % 2 == 0)
+            time.sleep(0.15)
+        chu = v.thoat()
+        self.assertIn("mỗi lần bớt 3.0 lượt", chu)
+        self.assertIn(f"sau {struct.unpack_from('<I', save.read_bytes(), 4)[0]} khung hình", chu)
+
     def test_loi_khong_quay_lai_duoc_thi_khong_chay_truoc(self) -> None:
         v = Van("240 160 16 60 ngau")
         v.cho("R")
