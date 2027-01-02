@@ -104,6 +104,19 @@ class JavaSavesTest {
         assertEquals("9", DataInputStream(File(home, "rms").walk().single { it.isFile }.inputStream()).use { it.skipBytes(8); it.read().toString() })
     }
 
+    /** Save của trình nào cũng vậy: đang bị chương trình khác giữ thì không đổi gì cả và nói rõ, không coi như chưa có save. */
+    @Test fun heldSaveStopsEverything() {
+        machine("diem", mapOf(1 to byteArrayOf(1)), 1_700_000_000_000)
+        saves.bring(JavaEngine.NANO)
+        val nano = File(home, "nano/diem.rms")
+        val away = nano.copyTo(File(home, "cat"))
+        nano.delete(); nano.mkdir() // có đó mà không mở được, như tệp bị khóa
+        for (engine in JavaEngine.entries) assertThrows(SaveHeldException::class.java) { saves.bring(engine) }
+        nano.delete(); away.copyTo(nano)
+        saves.bring(JavaEngine.MACHINE)
+        assertEquals("1", DataInputStream(File(home, "rms").walk().single { it.isFile }.inputStream()).use { it.skipBytes(8); it.read().toString() })
+    }
+
     @Test fun bigRecordSurvives() {
         machine("to", mapOf(1 to ByteArray(70_000) { it.toByte() }, 2 to byteArrayOf(4)), 1_700_000_000_000)
         saves.bring(JavaEngine.NANO)

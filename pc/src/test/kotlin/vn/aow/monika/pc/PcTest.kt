@@ -276,6 +276,31 @@ class PcTest {
         assertEquals("", slots.slotOf(g.copy(file = moved), listOf(g.copy(file = moved))))
     }
 
+    /** Sổ save toàn số 0 (mất điện lúc ghi), bị cắt cụt hay bị xóa: vẫn mở được game và mỗi game vẫn về đúng save của mình. */
+    @Test fun brokenSaveBookNeverLocksGamesOut() {
+        for (how in listOf("toàn số 0", "cắt cụt", "xóa", "hỏng cả hai")) {
+            val root = tmp.newFolder()
+            fun at(dir: String, fill: Byte) = File(root, "$dir/Zelda.nds").let {
+                it.parentFile.mkdirs(); it.writeBytes(ByteArray(64) { fill }); PcGame("Zelda", PcCatalog.systems.first(), it)
+            }
+            val data = PcData(File(root, "d"))
+            val library = listOf(at("goc", 1), at("viet-hoa", 2))
+            val slots = library.map { g -> SaveSlots(data).run { slotOf(g, library).also { remember(g) } } }
+            File(data.saves, slots[1]).mkdirs() // đã chơi nên có chỗ chứa save riêng
+            val book = File(data.dir, "chu-save.json")
+            val old = File(data.dir, "chu-save.json.cu")
+            when (how) {
+                "toàn số 0" -> book.writeBytes(ByteArray(300))
+                "cắt cụt" -> book.writeText(book.readText().take(40))
+                "xóa" -> assertTrue(book.delete())
+                else -> { book.writeBytes(ByteArray(300)); old.writeText("{") }
+            }
+            // Mở bản Việt hóa trước: nó có thư mục riêng nên phải về đúng thư mục đó, không được chiếm chỗ chung.
+            val again = library.reversed().map { SaveSlots(data).slotOf(it, library) }.reversed()
+            assertEquals(how, slots, again)
+        }
+    }
+
     @Test fun identicalCopyBringsTheSaveAlong() {
         val data = PcData(File(tmp.root, "d"))
         val a = game("A/Zelda.nds", 5)

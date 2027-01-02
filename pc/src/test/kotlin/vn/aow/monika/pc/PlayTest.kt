@@ -202,6 +202,14 @@ class PlayTest {
         assertEquals(mapOf("man" to "ngang"), CoreSession.readOptions(s.files.options))
     }
 
+    @Test fun saveThatCannotBeWrittenIsReported() {
+        val s = start()
+        assertNull(s.saveTrouble)
+        s.cheats("ĐĨA ĐẦY")
+        await("báo lúc đang chơi") { s.notice?.second.orEmpty().startsWith("Chưa ghi được save") }
+        await("nhớ để báo sau khi thoát") { s.saveTrouble == CoreSession.SAVE_LOST }
+    }
+
     @Test fun keyboardMenuAndPauseWork() {
         val window = Window()
         val control = PlayControl(start(), data, window)

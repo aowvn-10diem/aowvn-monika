@@ -5,6 +5,7 @@
 - Save cũ của game Java được chuyển sang tự động, bản gốc vẫn được giữ lại.
 - Game nào trình chạy mới không mở được thì Monika tự dùng máy Java như trước. Game chạy sai hình hay sai tiếng thì bấm đổi ở trang của game, mục Cách chạy game Java.
 - Game Java có thêm nút chỉnh âm lượng và chơi lại từ đầu trong menu.
+- Sửa lỗi có thể mất save khi tệp save đang bị chương trình khác giữ (trình đồng bộ, diệt virus hay giả lập khác). Giờ Monika chờ tệp được nhả, không được thì báo rõ và để yên save cũ.
 
 ## 0.3.0
 - Monika giờ là một chương trình Windows thật sự, không còn chạy trên máy Java. Bấm mở là vào gần như ngay, và tốn rất ít bộ nhớ, cả ở trang chủ, Thư viện lẫn lúc chơi.

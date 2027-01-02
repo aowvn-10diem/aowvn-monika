@@ -1,9 +1,13 @@
 package vn.aow.monika.pc
 
 import java.io.File
+import java.io.IOException
 import java.io.Writer
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.util.Properties
 
 /** Nơi lưu cài đặt, save và cấu hình RetroArch. Nằm ngoài thư mục app nên thay bản mới không mất save. */
@@ -96,13 +100,34 @@ internal fun Properties.storeSafely(file: File) = file.replaceSafely { store(it,
 
 internal fun File.replaceSafely(write: (Writer) -> Unit) = replaceWith { it.writer(Charsets.UTF_8).use(write) }
 
-/** Ghi ra tệp tạm rồi đổi tên: tắt máy giữa chừng thì tệp cũ vẫn còn nguyên. */
-internal fun File.replaceWith(write: (File) -> Unit) {
+/**
+ * Ghi ra tệp tạm rồi đổi tên: tắt máy giữa chừng thì tệp cũ vẫn còn nguyên. [durable] là ép xuống tận đĩa trước khi đổi tên;
+ * không ép thì mất điện ngay sau đó có thể để lại tệp mới toàn số 0. Chỉ bỏ qua với thứ tải lại được.
+ */
+internal fun File.replaceWith(durable: Boolean = true, write: (File) -> Unit) {
     val temp = File(parentFile, "$name.tam")
     try {
         write(temp)
+        if (durable) FileChannel.open(temp.toPath(), StandardOpenOption.WRITE).use { it.force(true) }
         Files.move(temp.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     } finally {
         temp.delete()
+    }
+}
+
+/** Có tệp save mà chương trình khác đang giữ. Không được chơi tiếp như chưa có save: lượt ghi sau sẽ đè lên save thật. */
+internal class SaveHeldException(file: File) : IOException(
+    (if (file.isFile && !file.canWrite()) "Tệp save ${file.name} đang để chế độ chỉ đọc nên không lưu tiếp được. Hãy bấm chuột phải vào tệp, chọn Properties và bỏ dấu Read-only. "
+    else "Tệp save ${file.name} đang bị chương trình khác giữ (trình giả lập khác, trình đồng bộ hay diệt virus). Hãy đóng chương trình đó rồi bấm Chơi lại. ") +
+        "Save của bạn vẫn còn nguyên ở ${file.parent}",
+)
+
+/** Chờ tới khi mở đọc và ghi được từng tệp save; quá [ms] thì ném [SaveHeldException]. */
+internal fun checkSavesFree(files: List<File>, ms: Long = 2_000) {
+    val end = System.nanoTime() + ms * 1_000_000
+    for (file in files) while (file.exists()) {
+        if (runCatching { FileChannel.open(file.toPath(), StandardOpenOption.READ, StandardOpenOption.WRITE).use { if (it.size() > 0) it.read(ByteBuffer.allocate(1)) } }.isSuccess) break
+        if (System.nanoTime() > end) throw SaveHeldException(file)
+        Thread.sleep(50)
     }
 }

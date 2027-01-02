@@ -19,8 +19,9 @@ internal class JavaSaves(private val home: File, private val jar: File) {
     val nano = File(home, "nano")
     private val machine = File(home, "rms")
 
-    /** Lỗi nếu có kho không đọc hay không ghi được; khi đó chưa có gì bị thay. */
+    /** Lỗi nếu có kho không đọc hay không ghi được, [SaveHeldException] nếu tệp đang bị chương trình khác giữ; khi đó chưa có gì bị thay. */
     fun bring(to: JavaEngine) {
+        checkSavesFree(machineFiles() + nano.listFiles().orEmpty())
         val (from, into) = if (to == JavaEngine.NANO) machineFiles() to nanoFiles() else nanoFiles() to machineFiles()
         val held = into.maxOfOrNull { it.lastModified() } ?: 0
         val newest = from.maxOfOrNull { it.lastModified() } ?: 0

@@ -284,3 +284,22 @@ RAM đã xin giảm ít vì nano_j2me xin trước trọn 32 MB cho game dù ch�
 **Kiểm.** `test-khung.py` cho lõi giả phá rào, có và không có rào. `kiem-java.py` chơi game thử bằng cả hai trình, đổi qua lại và xem save có theo sang. `JavaSavesTest.kt` kiểm từng byte của hai kiểu save.
 
 **Chưa kiểm.** [CHƯA KIỂM] tiếng nghe bằng tai (máy thử không có loa), game thương mại, game cần hơn 32 MB. Game ghi tệp riêng qua FileConnection thì tệp đó không theo sang khi đổi trình; chỉ save RMS theo sang.
+
+### 13. Không bao giờ đè mất save (0.4.0)
+
+**Lỗi cũ.** Tệp save đang bị chương trình khác giữ thì `monika-khung` coi như chưa có save: game mở với save trống, rồi lượt ghi sau đè lên save thật ngay khi tệp được nhả. Lỗi có ở mọi bản chơi trong khung, 0.2.0 tới 0.3.0. nano_j2me gốc cũng vậy, lại còn xóa trắng tệp cũ trước khi ghi.
+
+**Luật mới:** chưa đọc được save cũ thì không mở game, và không bao giờ đè lên phần mình chưa đọc.
+
+| Lúc | Cách làm |
+|---|---|
+| Trước khi mở game | Monika thử mở từng tệp save, chờ tới 2 giây. Vẫn bị giữ thì không mở game, báo tên tệp, chỗ chứa và việc cần làm (`SaveHeldException`). Áp dụng cho cả ba đường: chơi trong khung, RetroArch rời, game Java hai trình |
+| Nạp save | `monika-khung` chờ thêm 2 giây; không đọc được thì thoát với mã 7 |
+| Đang chơi | Mỗi giây xem một lần, chỉ ghi khi game đã ghi xong (nội dung đứng yên một giây). Ghi hỏng thì báo và thử lại sau 10 giây |
+| Ghi | Ra tệp tạm, ép xuống tận đĩa, rồi mới thay tệp cũ |
+| Tệp cũ dài hơn vùng nhớ của game | Cất bản gốc thành `.giu-lai` trước khi ghi |
+| Thoát | Thử lại tới 3 giây. Vẫn không được thì để bản mới ở `<tệp save>.chua-ghi` và báo; lần mở sau tự nhận lại, bản cũ cất thành `.giu-lai` |
+| nano_j2me | Ghi ra tệp bên cạnh rồi mới thay tệp cũ; tệp đang bị giữ thì chờ tới 2 giây. Chỗ sửa nằm trong `SUA` của `dung-nano.py` |
+| Sổ `chu-save.json` | Giữ thêm bản trước đó. Hỏng cả hai thì lập sổ mới và nhận lại thư mục save riêng của từng game, không chặn mở game |
+
+**Kiểm.** `test-khung.py` giữ tệp save bằng một tiến trình khác, trên Windows là `CreateFileW` không cho ai dùng chung; các bài này hỏng với mã cũ và đạt với mã mới. `kiem-khung-choi.py` mở Monika thật trên Windows trong lúc save GBA và save game Java bị giữ: không mở game, save còn nguyên từng byte.

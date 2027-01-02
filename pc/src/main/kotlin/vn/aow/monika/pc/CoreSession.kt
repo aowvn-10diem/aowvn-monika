@@ -70,6 +70,10 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
     @Volatile var noGraphics = false
         private set
 
+    /** Thoát rồi mà vẫn chưa ghi được vào tệp save: lời phải nói cho người chơi, không lặng lẽ bỏ qua. */
+    @Volatile var saveTrouble: String? = null
+        private set
+
     val stats = PlayStats()
     private var shared: SharedFrames? = null
     private val lock = Any()
@@ -217,7 +221,10 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
             "rut-tay-cam" -> say("Tay cầm vừa ngắt")
             "da-tai" -> say(if (rest == "1") "Đã tải" else "Ô lưu này của bản giả lập khác, không tải được")
             "dia" -> { disc = rest.substringBefore(' ').toIntOrNull() ?: disc; say(if (rest.endsWith(" 1")) "Đã đổi sang đĩa ${disc + 1}" else "Không đổi được đĩa") }
-            "hong-save" -> say("Không ghi được save. Hãy xem ổ đĩa còn chỗ trống không")
+            "hong-save" -> say("Chưa ghi được save, Monika đang thử lại. Hãy xem ổ đĩa còn chỗ trống không")
+            "lai-ghi-duoc-save" -> say("Đã ghi được save")
+            "save-de-rieng" -> saveTrouble = SAVE_ASIDE
+            "mat-save" -> saveTrouble = SAVE_LOST
             "loi-card" -> noGraphics = true
             "tin" -> if (rest.isNotBlank()) say(rest.trim())
         }
@@ -237,6 +244,8 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
     companion object {
         private const val QUIT = 'q'
         private const val MAX_PACKET = 1 shl 28
+        internal const val SAVE_ASIDE = "Tệp save đang bị chương trình khác giữ nên phần vừa chơi được cất ở tệp bên cạnh. Monika sẽ tự nhận lại ở lần chơi tới."
+        internal const val SAVE_LOST = "Không ghi được save của lần chơi vừa rồi. Hãy xem ổ đĩa còn chỗ trống không. Save của lần trước vẫn còn nguyên."
 
         fun slotName(slot: Int) = if (slot == 0) "ô nhanh" else "ô $slot"
 

@@ -58,7 +58,7 @@ class Images(private val dir: File, private val read: (String) -> ByteArray = ::
             ready(url, want) ?: runCatching {
                 val file = File(dir, MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) })
                 val image = saved(file, want) ?: read(url).let { bytes ->
-                    decode(bytes, want).also { runCatching { dir.mkdirs(); file.replaceWith { it.writeBytes(bytes) } } }
+                    decode(bytes, want).also { runCatching { dir.mkdirs(); file.replaceWith(durable = false) { it.writeBytes(bytes) } } }
                 }
                 keep(url, image)
                 image.image
