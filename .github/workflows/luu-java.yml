@@ -1,0 +1,44 @@
+name: Thử ô lưu nhanh game Java (tạm, không gộp)
+on: {push: {branches: [claude/toi-uu-pc-8qoc7l], paths: ['.github/workflows/luu-java.yml', 'pc/thu-nano/luu.py']}}
+permissions: {}
+env: {PYTHONUTF8: '1'}
+jobs:
+  dung:
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir -p ra/game
+      - name: Lấy game mã nguồn mở
+        run: |
+          mkdir -p ra/game tai && cd tai
+          curl -sSLf -o t.zip https://github.com/agneay/j2me-100-games/releases/download/v1.0.0/j2me-100-games-v1.0.0.zip && unzip -q t.zip -d t && find t -name '*.jar' -exec cp {} ../ra/game/ \; || echo "không tải được bộ 100 game"
+          for r in Apress/j2me-games-w-midp2 asalamon74/jtreversi Elinvar-labs/VoxelVerseJME RehanSaeed/Shooter chesterbr/minitruco-j2me; do git clone -q --depth 1 https://github.com/$r $(basename $r); done
+          for c in 01 02 03 04 05 06 07; do f=$(ls j2me-games-w-midp2/J2ME_Games_src/ch$c/bin/*.jar 2>/dev/null | head -1); [ -n "$f" ] && cp "$f" ../ra/game/zz-sach-$c.jar; done
+          cp jtreversi/bin/jtReversi.jar ../ra/game/zz-jtReversi.jar; cp VoxelVerseJME/dist/VoxelVerseJME.jar ../ra/game/zz-VoxelVerse-3D.jar; cp Shooter/MobileGame/dist/MobileGame.jar ../ra/game/zz-Shooter.jar
+          f=$(find minitruco-j2me -iname 'minitruco*.jar' | head -1); [ -n "$f" ] && cp "$f" ../ra/game/zz-miniTruco.jar
+          for r in vipaoL/mobapp-game Feodor0090/nmania rmn20/Quantum fuadj/J2ME_2048; do
+            u=$(curl -sS https://api.github.com/repos/$r/releases | python3 -c "import json,sys; d=json.load(sys.stdin); a=[x['browser_download_url'] for r in d if isinstance(r,dict) for x in r.get('assets',[]) if x['name'].endswith('.jar') and 'desktop' not in x['name'].lower()]; print(a[0] if a else '')" 2>/dev/null)
+            [ -n "$u" ] && curl -sSLf -o ../ra/game/zz-$(basename $r).jar "$u" && echo "$u"
+          done
+          ls ../ra/game | wc -l; ls ../ra/game | grep zz
+      - uses: actions/upload-artifact@v7
+        with: {name: game, path: ra, retention-days: 3}
+  goi:
+    runs-on: ubuntu-latest
+    permissions: {actions: read}
+    steps:
+      - uses: actions/download-artifact@v8
+        with: {name: MonikaPC-chay-thu, path: g, run-id: 53317453000, github-token: '${{ github.token }}'}
+      - run: mkdir nhe && cp $(find g -name nano_j2me_libretro.dll) $(find g -name monika-khung.exe) nhe/; ls nhe
+      - uses: actions/upload-artifact@v7
+        with: {name: goi, path: nhe, retention-days: 3}
+  thu:
+    needs: [dung, goi]
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@v8
+        with: {path: 'D:/v'}
+      - shell: bash
+        run: |
+          git clone -q --depth 1 -b claude/toi-uu-pc-8qoc7l https://github.com/aowvn-10diem/aowvn-monika D:/m
+          python D:/m/pc/thu-nano/luu.py D:/v/goi/monika-khung.exe D:/v/goi/nano_j2me_libretro.dll $(dirname "$(find D:/v/game -name '*.jar' | head -1)") D:/ra
