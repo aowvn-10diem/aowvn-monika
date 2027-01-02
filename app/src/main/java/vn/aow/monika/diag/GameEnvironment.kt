@@ -42,15 +42,22 @@ internal object GameEnvironment {
         val tier = runCatching { PerformanceTier.valueOf(AppGraph.prefs.motionMode) }.getOrElse { detectTier(c) }.name
         val packs = File(c.filesDir, "packs").listFiles().orEmpty().filter { it.isDirectory }.sortedBy { it.name }
             .mapNotNull { d -> File(d, "version").takeIf { it.isFile }?.let { "${d.name}=${it.readText().trim().take(80)}" } }.joinToString(",")
-        return Diagnostics.scrub(c, "process64=${Process.is64Bit()} · arch=${System.getProperty("os.arch")} · ABIs=${Build.SUPPORTED_ABIS.joinToString(",")} · nativeBridge=${bridge()} · configVersion=$cfg · PerformanceTier=$tier · packs=[$packs]")
+        return Diagnostics.scrub(c, "process64=${Process.is64Bit()} · arch=${System.getProperty("os.arch")} · ABIs=${Build.SUPPORTED_ABIS.joinToString(",")} · nativeBridge=${bridge(c)} · configVersion=$cfg · PerformanceTier=$tier · packs=[$packs]")
     }
-    private fun bridge(): String = runCatching {
+    /** Giá trị cố định theo bản Android của máy. Đọc nó phải mở một tiến trình con ngay lúc mở game, nên chỉ đọc một lần rồi nhớ. */
+    private fun bridge(c: Context): String {
+        val key = "bridge-${Build.FINGERPRINT.hashCode()}"
+        cache(c).getString(key, null)?.let { return it }
+        return readBridge().also { if (it != UNKNOWN) cache(c).edit().putString(key, it).apply() }
+    }
+    private fun readBridge(): String = runCatching { // diag: bỏ qua lỗi đọc — ghi thẳng "chưa kiểm" vào báo cáo
         val process = ProcessBuilder("getprop", "ro.dalvik.vm.native.bridge").start()
         try {
-            if (!process.waitFor(300, TimeUnit.MILLISECONDS)) { process.destroyForcibly(); "[CHƯA KIỂM]" }
-            else process.inputStream.bufferedReader().use { it.readText().trim().ifBlank { "[CHƯA KIỂM]" } }.take(80)
+            if (!process.waitFor(300, TimeUnit.MILLISECONDS)) { process.destroyForcibly(); UNKNOWN }
+            else process.inputStream.bufferedReader().use { it.readText().trim().ifBlank { UNKNOWN } }.take(80)
         } finally { process.destroy() }
-    }.getOrDefault("[CHƯA KIỂM]")
+    }.getOrDefault(UNKNOWN)
+    private const val UNKNOWN = "[CHƯA KIỂM]"
     fun current(c: Context): String {
         val gl = cache(c).getString("gl", null) ?: "[CHƯA KIỂM]"
         val audio = runCatching {
