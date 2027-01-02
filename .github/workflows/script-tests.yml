@@ -67,6 +67,8 @@ jobs:
         run: python3 scripts/test-citra-emulator.py
       - name: Kiểm game thử, cách đọc màu và bảng chơi thử trước khi ra bản (offline)
         run: python3 scripts/test-choi-thu.py
+      - name: Kiểm phần đọc số đo giả lập (offline)
+        run: python3 scripts/test-do-giai-lap.py
       - name: Kiểm tin sáng Telegram bằng dữ liệu giả (V177, offline)
         run: python3 scripts/test-telegram-tom-tat.py
       - name: Kiểm tạo Monika Pack bằng APK và gói giả (G4b, offline)

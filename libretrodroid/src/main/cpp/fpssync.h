@@ -35,6 +35,7 @@ public:
     unsigned advanceFrames();
     void wait();
     double getTimeStretchFactor();
+    long long getFrameMicros() const { return sampleInterval.count(); }
 private:
 
     double screenRefreshRate;

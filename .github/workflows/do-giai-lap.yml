@@ -1,0 +1,111 @@
+name: Đo giả lập (so trước và sau)
+
+# Đo giả lập trên máy ảo của GitHub: dựng APK của bản gốc và bản mới rồi chạy xen kẽ hai bản trên CÙNG một máy ảo.
+# PR sửa phần chạy game thì so với nhánh đích; chạy tay thì chọn `goc`. Chỉ báo số, không phải cổng chặn gộp; bản mới văng hay treo thì đỏ.
+# Máy ảo chạy lõi ARM qua lớp dịch nên số chỉ để so trước và sau, không phải tốc độ trên điện thoại.
+on:
+  workflow_dispatch:
+    inputs:
+      goc:
+        description: "Commit hoặc nhánh làm mốc so sánh"
+        required: false
+        default: main
+      he:
+        description: "Các hệ cần đo, cách nhau bằng dấu phẩy"
+        required: false
+        default: gba,nds,ps1,psp,snes,nes,genesis
+      vong:
+        description: "Số vòng đo mỗi bản"
+        required: false
+        default: "3"
+  pull_request:
+    paths:
+      - libretrodroid/src/main/**
+      - app/src/main/java/vn/aow/monika/runner/Retro*.kt
+      - .github/workflows/do-giai-lap.yml
+      - scripts/do-giai-lap.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: do-giai-lap-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  dung:
+    name: Dựng bản ${{ matrix.ban }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        ban: [goc, moi]
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.ban == 'moi' && github.sha || github.event.pull_request.base.sha || inputs.goc }}
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 17}
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with: {cache-provider: basic}
+      - name: Dựng APK như bản phát hành (R8), ký khóa debug
+        run: |
+          set -euo pipefail
+          git log -1 --format='%h %s'
+          bash scripts/ci-tai-gradle.sh
+          bash scripts/ci-install-j2me-ndk.sh
+          ./gradlew :app:assembleGithubRelease --console=plain
+          cp app/build/outputs/apk/github/release/app-github-universal-release.apk "${{ matrix.ban }}.apk"
+      - uses: actions/upload-artifact@v7
+        with: {name: "apk-${{ matrix.ban }}", path: "${{ matrix.ban }}.apk", retention-days: 3}
+
+  do:
+    name: Đo trên Android ${{ matrix.api == 30 && '11' || '14' }}
+    needs: dung
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 34]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v8
+        with: {pattern: "apk-*", path: goi, merge-multiple: true}
+      - name: Game thử tự viết; ký hai bản bằng cùng một khóa dùng một lần để cài đè lên nhau
+        run: |
+          set -euo pipefail
+          python3 scripts/choi-thu-rom.py goi/rom
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          keytool -genkeypair -keystore "$RUNNER_TEMP/mot-lan.jks" -storepass android -keypass android -alias thu -keyalg RSA -validity 2 -dname CN=thu 2> /dev/null
+          for b in goc moi; do "$BT/apksigner" sign --ks "$RUNNER_TEMP/mot-lan.jks" --ks-key-alias thu --ks-pass pass:android "goi/$b.apk"; done
+      - name: Bật KVM và cài thư viện đọc ảnh
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          python3 -m pip install --quiet --break-system-packages pillow==11.3.0
+      - name: Đo
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        env:
+          HE: ${{ inputs.he || 'gba,nds,ps1,psp,snes,nes,genesis' }}
+          VONG: ${{ inputs.vong || '3' }}
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 6G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          script: python3 scripts/do-giai-lap.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --he "$HE" --vong "$VONG" --quay 12 --rom-to
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: so-do-android-${{ matrix.api }}
+          path: out/so-do.json
+          retention-days: 30
