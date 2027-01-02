@@ -40,7 +40,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -161,7 +160,7 @@ private fun placeholder(seed: String) = if (seed.hashCode() and 1 == 0) primaryG
 
 @Composable
 private fun Emoji(name: String, size: Dp) =
-    Image(painterResource("emoji/${name.takeIf { EMOJI.matches(it) && HomeUi::class.java.getResource("/emoji/$it.webp") != null } ?: "fluent3d_speech_balloon"}.webp"), null, Modifier.size(size))
+    Image(picture("emoji/${name.takeIf { EMOJI.matches(it) && hasPicture("emoji/$it.webp") } ?: "fluent3d_speech_balloon"}.webp"), null, Modifier.size(size))
 
 /** Tên emoji lấy từ config nên chỉ nhận đúng dạng tên tệp. */
 private val EMOJI = Regex("fluent3d_[a-z0-9_]+")
@@ -241,7 +240,7 @@ private fun Arrow(label: String, angle: Float, enabled: Boolean, onClick: () -> 
     Box(
         Modifier.focusProperties { canFocus = false }.size(32.dp).background(c.chip, Radius.pill).tap(Radius.pill, label = label, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(painterResource("icon/ic_fluent_chevron_right_24_regular.xml"), label, Modifier.size(18.dp).rotate(angle), tint = if (enabled) c.chipText else c.textSecondary.copy(alpha = 0.4f)) }
+    ) { Icon(picture("icon/ic_fluent_chevron_right_24_regular.xml"), label, Modifier.size(18.dp).rotate(angle), tint = if (enabled) c.chipText else c.textSecondary.copy(alpha = 0.4f)) }
 }
 
 /** @param posts null là đang tải: giữ chỗ đúng chiều cao để các kệ dưới chưa bị tính là sắp hiện. */

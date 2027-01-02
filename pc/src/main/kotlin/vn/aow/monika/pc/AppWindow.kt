@@ -19,10 +19,12 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.LocalWindowExceptionHandlerFactory
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowDecoration
+import androidx.compose.ui.window.WindowExceptionHandler
+import androidx.compose.ui.window.WindowExceptionHandlerFactory
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
@@ -34,6 +36,7 @@ import kotlinx.coroutines.withContext
 import java.awt.Desktop
 import java.awt.Dimension
 import java.io.File
+import kotlin.system.exitProcess
 
 /** Mở cửa sổ Monika và giữ tới khi người dùng đóng. */
 @OptIn(ExperimentalComposeUiApi::class) // WindowDecoration
@@ -44,26 +47,44 @@ internal fun runApp() {
     application {
         val scope = rememberCoroutineScope()
         val app = remember { AppState(scope).apply { rescan() } } // quét game song song với lúc dựng cửa sổ
-        key(app.round) {
-            Window(
-                onCloseRequest = { app.finishGame(); exitApplication() }, title = "AowVN Monika", icon = painterResource("monika_logo.webp"),
-                state = remember { app.newWindowState() }, visible = app.ready || !app.round,
-                decoration = if (app.round) WindowDecoration.Undecorated(0.dp) else WindowDecoration.SystemDefault, transparent = app.round,
-                onPreviewKeyEvent = { app.onPreviewKey(it) }, onKeyEvent = { app.playing?.onKey(it) ?: app.shell.onKey(it) },
-            ) {
-                val dark = app.appearance.isDark()
-                WindowSetup(app, window, dark)
-                BackgroundWork(app, window)
-                PlayEffects(app, window)
-                MonikaTheme(dark) {
-                    CompositionLocalProvider(LocalSlowGraphics provides app.slowGraphics) {
-                        MonikaFrame(app.frame, onArt = app.splash || app.playing != null) { AppContent(app, motion) }
+        CompositionLocalProvider(LocalWindowExceptionHandlerFactory provides crashReport(app)) {
+            key(app.round) {
+                Window(
+                    onCloseRequest = { app.finishGame(); exitApplication() }, title = "AowVN Monika", icon = picture("monika_logo.webp"),
+                    state = remember { app.newWindowState() }, visible = app.ready || !app.round,
+                    decoration = if (app.round) WindowDecoration.Undecorated(0.dp) else WindowDecoration.SystemDefault, transparent = app.round,
+                    onPreviewKeyEvent = { app.onPreviewKey(it) }, onKeyEvent = { app.playing?.onKey(it) ?: app.shell.onKey(it) },
+                ) {
+                    val dark = app.appearance.isDark()
+                    WindowSetup(app, window, dark)
+                    BackgroundWork(app, window)
+                    PlayEffects(app, window)
+                    MonikaTheme(dark) {
+                        CompositionLocalProvider(LocalSlowGraphics provides app.slowGraphics) {
+                            MonikaFrame(app.frame, onArt = app.splash || app.playing != null) { AppContent(app, motion) }
+                        }
                     }
                 }
             }
         }
     }
 }
+
+/** Lỗi không ai đỡ: ghi nhật ký, báo bằng hộp của Windows rồi đóng. Hộp báo lỗi sẵn có của Compose bằng tiếng Anh và cần Swing. */
+@OptIn(ExperimentalComposeUiApi::class)
+private fun crashReport(app: AppState) = WindowExceptionHandlerFactory {
+    WindowExceptionHandler { error ->
+        val log = File(app.data.logs, "loi-app.txt")
+        runCatching { app.data.logs.mkdirs(); log.writeText(error.stackTraceToString()) }
+        error.printStackTrace()
+        runCatching { app.finishGame() }
+        Dialogs.warn("AowVN Monika", "Monika gặp lỗi và phải đóng. Save của bạn vẫn còn nguyên.\n\nNhật ký: ${log.path}")
+        exitProcess(CRASHED)
+    }
+}
+
+/** Mã thoát khi app gặp lỗi không ai đỡ. */
+private const val CRASHED = 3
 
 private fun AppState.onPreviewKey(event: KeyEvent): Boolean {
     if (splash && event.type == KeyEventType.KeyDown) skipSplash = true

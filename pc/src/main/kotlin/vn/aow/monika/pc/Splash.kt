@@ -29,7 +29,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,7 +75,7 @@ fun BoxScope.Splash(motion: Boolean, skip: Boolean = false, seenFor: Long = 0, o
 /** Tranh và tên app. Ảnh hiện trước khi máy Java chạy xong cũng chụp từ hàm này ([drawSplashImages]). */
 @Composable
 fun SplashScene(rise: Float, time: Float, modifier: Modifier = Modifier) {
-    val mascot = painterResource("monika_splash_icon.webp")
+    val mascot = picture("monika_splash_icon.webp")
     BoxWithConstraints(modifier) {
         Canvas(Modifier.fillMaxSize()) { with(SplashArt) { splashArt(mascot, rise, time) } }
         // Cửa sổ thấp hoặc hẹp thì chữ nhỏ theo.

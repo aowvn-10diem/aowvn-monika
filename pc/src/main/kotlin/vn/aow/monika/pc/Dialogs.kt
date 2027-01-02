@@ -33,6 +33,11 @@ object Dialogs {
     fun confirm(title: String, question: String, owner: Component? = null): Boolean =
         windows && await { function("user32", "MessageBoxW").invokeInt(arrayOf(handle(owner), WString(question), WString(title), YES_NO_QUESTION)) } == YES
 
+    /** Báo tin xấu, chặn tới khi bấm OK. Không cần luồng giao diện còn chạy được. */
+    fun warn(title: String, text: String) {
+        if (windows) function("user32", "MessageBoxW").invokeInt(arrayOf(null, WString(text), WString(title), OK_ERROR))
+    }
+
     /** Máy không phải Windows chỉ dùng lúc lập trình. */
     private fun plain(title: String, mode: Int, owner: Component?, name: String? = null): File? =
         FileDialog(owner as? Frame, title, mode).run { file = name; isVisible = true; files.firstOrNull() }
@@ -114,6 +119,7 @@ object Dialogs {
     private const val SINGLE_THREADED = 2
     private const val CANCELLED = 0x800704C7.toInt()
     private const val YES_NO_QUESTION = 0x24
+    private const val OK_ERROR = 0x10
     private const val YES = 6
 
     // Số thứ tự hàm trong IFileDialog và IShellItem.

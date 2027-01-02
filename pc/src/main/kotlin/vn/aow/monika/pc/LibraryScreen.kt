@@ -43,7 +43,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -180,13 +179,13 @@ private fun SearchBox(query: String, onQuery: (String) -> Unit, focus: FocusRequ
         Modifier.width(260.dp).height(41.dp).background(c.surface, Radius.pill).border(1.dp, c.track, Radius.pill).padding(start = 14.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(painterResource("icon/ic_fluent_search_24_regular.xml"), null, Modifier.size(18.dp), tint = c.textSecondary)
+        Icon(picture("icon/ic_fluent_search_24_regular.xml"), null, Modifier.size(18.dp), tint = c.textSecondary)
         Box(Modifier.weight(1f)) {
             if (query.isEmpty()) Text("Tìm game", style = Monika.type.body, color = c.textSecondary)
             BasicTextField(query, onQuery, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, textStyle = Monika.type.body.copy(color = c.text), cursorBrush = SolidColor(c.accentCoral))
         }
         if (query.isNotEmpty()) Box(Modifier.size(30.dp).tap(Radius.pill, label = "Xóa chữ đang tìm") { onQuery("") }, contentAlignment = Alignment.Center) {
-            Icon(painterResource("icon/ic_fluent_dismiss_24_regular.xml"), "Xóa chữ đang tìm", Modifier.size(16.dp), tint = c.textSecondary)
+            Icon(picture("icon/ic_fluent_dismiss_24_regular.xml"), "Xóa chữ đang tìm", Modifier.size(16.dp), tint = c.textSecondary)
         }
     }
 }
@@ -226,7 +225,7 @@ private fun GameCard(game: PcGame, onOpen: () -> Unit, onPlay: () -> Unit) {
             Modifier.align(Alignment.TopEnd).padding(18.dp).focusProperties { canFocus = false }.size(40.dp).background(c.surface, Radius.pill)
                 .tap(Radius.pill, label = "Chơi ${game.title}", onClick = onPlay),
             contentAlignment = Alignment.Center,
-        ) { Icon(painterResource("icon/ic_fluent_play_24_filled.xml"), "Chơi ${game.title}", Modifier.size(20.dp), tint = c.text) }
+        ) { Icon(picture("icon/ic_fluent_play_24_filled.xml"), "Chơi ${game.title}", Modifier.size(20.dp), tint = c.text) }
     }
 }
 

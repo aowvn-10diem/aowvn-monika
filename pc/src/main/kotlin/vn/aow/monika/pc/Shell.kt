@@ -61,7 +61,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -275,11 +274,11 @@ private fun NavPane(shell: Shell, wide: Boolean) {
     ) {
         if (wide) {
             Image(
-                painterResource(if (c.isDark) "monika_wordmark_on_dark.webp" else "monika_wordmark_on_light.webp"),
+                picture(if (c.isDark) "monika_wordmark_on_dark.webp" else "monika_wordmark_on_light.webp"),
                 contentDescription = "AowVN Monika", modifier = Modifier.align(Alignment.Start).padding(start = 8.dp).height(44.dp),
             )
         } else {
-            Image(painterResource("monika_logo.webp"), contentDescription = "AowVN Monika", modifier = Modifier.size(44.dp).clip(Radius.thumb))
+            Image(picture("monika_logo.webp"), contentDescription = "AowVN Monika", modifier = Modifier.size(44.dp).clip(Radius.thumb))
         }
         Spacer(Modifier.height(12.dp))
         Page.entries.forEach { NavItem(it, it == shell.page, wide) { shell.page = it } }
@@ -300,7 +299,7 @@ private fun NavItem(page: Page, selected: Boolean, wide: Boolean, onClick: () ->
     val base = Modifier.fillMaxWidth().heightIn(min = if (wide) 44.dp else 56.dp)
         .then(if (selected) Modifier.background(primaryGradient(), Radius.thumb) else Modifier)
         .tap(Radius.thumb, role = Role.Tab, onClick = onClick).semantics { this.selected = selected }
-    val icon = painterResource(page.iconFile(selected))
+    val icon = picture(page.iconFile(selected))
     if (wide) {
         Row(base.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(icon, null, Modifier.size(22.dp), tint = tint)
