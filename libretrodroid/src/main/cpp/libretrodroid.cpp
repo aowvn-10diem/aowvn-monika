@@ -310,6 +310,11 @@ void LibretroDroid::onKeyEvent(unsigned int port, int action, int keyCode) {
     }
 }
 
+void LibretroDroid::noteInput(long long pressedAtNanos) {
+    std::lock_guard<std::mutex> lock(coreLock);
+    presentTracker.onInputApplied(PresentTracker::Clock::time_point(std::chrono::nanoseconds(pressedAtNanos)));
+}
+
 void LibretroDroid::create(
     unsigned int GLESVersion,
     const std::string& soFilePath,
@@ -555,6 +560,7 @@ void LibretroDroid::resume() {
 
     input = std::make_unique<Input>();
     perfStats.reset();
+    presentTracker.reset();
 
     if (fpsSync) {
         fpsSync->reset();
@@ -634,13 +640,16 @@ void LibretroDroid::step() {
         stepEnd,
         coreFrames,
         fpsSync ? fpsSync->getFrameMicros() : 16667,
-        audio ? audio->getMissingSamples() : 0
+        audio ? audio->getMissingSamples() : 0,
+        presentTracker
     );
     if (!perfLine.empty()) LOGI("%s", perfLine.c_str());
 
     if (fpsSync) {
         fpsSync->wait();
     }
+
+    presentTracker.beforeSwap(stepBegin);
 
     if (rumble && rumbleEnabled) {
         rumble->fetchFromEnvironment();

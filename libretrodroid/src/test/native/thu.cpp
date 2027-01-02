@@ -381,6 +381,40 @@ static void nap_truoc_loi_khong_giu_loi_lai() {
     DUNG(!con(), "thoát game mà lõi còn nằm trong bộ nhớ sau khi đoán nhầm");
 }
 
+// ---- Độ trễ ----
+
+/** Chơi một quãng trên màn giả, trả số trung bình µs từ lúc đọc phím tới lúc hình lên màn (bỏ nửa giây đầu). */
+static long long choiTrenMan(double hz, double giay, int workUs) {
+    loi().workUs = workUs;
+    mo(hz);
+    gia::screen.start(hz);
+    std::atomic<bool> xong { false };
+    std::thread loa([&] { int16_t out[960]; while (!xong) { gia::pull(480, out); std::this_thread::sleep_for(10ms); } });
+    auto dau = std::chrono::steady_clock::now();
+    bool daBo = false;
+    while (std::chrono::steady_clock::now() - dau < std::chrono::duration<double>(giay)) {
+        may().step();
+        gia::screen.swap();
+        if (!daBo && std::chrono::steady_clock::now() - dau > 500ms) { may().presentTracker.take(); daBo = true; }
+    }
+    xong = true;
+    loa.join();
+    gia::screen.stop();
+    return may().presentTracker.take().showUs;
+}
+
+static void man_60hz_khong_don_hinh() {
+    long long us = choiTrenMan(60, 2, 2000);
+    DUNG(us > 0 && us < 42000, "đọc phím tới hình lên màn %lld µs; một khung chờ quét và một khung quét là khoảng 33000", us);
+    DUNG(loi().runs > 112 && loi().runs < 128, "game phải giữ 60 khung/giây, 2 giây chạy %d khung", loi().runs);
+}
+
+static void man_120hz_khong_giu_hinh_lai() {
+    long long us = choiTrenMan(120, 2, 2000);
+    DUNG(us > 0 && us < 21000, "đọc phím tới hình lên màn %lld µs; màn 120 Hz chỉ cần khoảng 15000", us);
+    DUNG(loi().runs > 112 && loi().runs < 128, "game phải giữ 60 khung/giây, 2 giây chạy %d khung", loi().runs);
+}
+
 int main(int argc, char** argv) {
     std::map<std::string, std::function<void()>> ca {
 #define CA(t) { #t, t }
@@ -391,7 +425,7 @@ int main(int argc, char** argv) {
         CA(khung_khung_thi_duoi_kip),
         CA(man_len_hinh_cham_ma_loi_nhe_thi_giu_toc_do),
         CA(may_qua_cham_thi_khong_chay_gap_doi), CA(nap_rom_khong_nhan_doi_ram), CA(nap_rom_loi_giu_ban_sao_khong_ton_ram), CA(rom_rong_va_rom_mat),
-        CA(nap_truoc_loi_khong_giu_loi_lai),
+        CA(nap_truoc_loi_khong_giu_loi_lai), CA(man_60hz_khong_don_hinh), CA(man_120hz_khong_giu_hinh_lai),
     };
     if (argc < 3) { for (auto& [ten, _] : ca) puts(ten.c_str()); return 0; }
     soPath = argv[1];

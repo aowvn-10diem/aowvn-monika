@@ -209,7 +209,11 @@ class GLRetroView(
     }
 
     fun sendKeyEvent(action: Int, keyCode: Int, port: Int = 0) {
-        queueEvent { LibretroDroid.onKeyEvent(port, action, keyCode) }
+        val at = System.nanoTime()
+        queueEvent {
+            LibretroDroid.onKeyEvent(port, action, keyCode)
+            LibretroDroid.noteInput(at)
+        }
     }
 
     /**

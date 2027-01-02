@@ -1,9 +1,16 @@
 #include "gia.h"
 
 #include <EGL/egl.h>
+#include <EGL/eglext.h>
 #include <GLES3/gl3.h>
 #include <android/log.h>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <map>
 #include <mutex>
+#include <string>
+#include <thread>
 #include <vector>
 
 #include "oboe/Oboe.h"
@@ -45,12 +52,77 @@ int __android_log_print(int level, const char* tag, const char* fmt, ...) {
     return r;
 }
 
+// ---- Màn hình ----
+namespace gia {
+Screen screen;
+static std::mutex screenLock;
+static std::condition_variable screenChanged;
+static std::thread screenThread;
+static std::deque<uint64_t> queued;
+static std::map<uint64_t, int64_t> shownAt;
+static uint64_t nextFrame = 1;
+static long ticks = 0;
+static int64_t nanos(std::chrono::steady_clock::time_point t) { return std::chrono::duration_cast<std::chrono::nanoseconds>(t.time_since_epoch()).count(); }
+
+void Screen::start(double hz) {
+    on = true;
+    screenThread = std::thread([this, hz] {
+        auto interval = std::chrono::nanoseconds((int64_t) (1e9 / hz));
+        auto at = std::chrono::steady_clock::now();
+        for (bool running = true; running;) {
+            at += interval;
+            std::this_thread::sleep_until(at);
+            std::lock_guard<std::mutex> lock(screenLock);
+            running = on;
+            ticks++;
+            if (queued.empty()) repeated++;
+            else { shownAt[queued.front()] = nanos(at + interval); queued.pop_front(); presented++; }
+            screenChanged.notify_all();
+        }
+    });
+}
+void Screen::stop() {
+    { std::lock_guard<std::mutex> lock(screenLock); on = false; }
+    screenThread.join();
+}
+void Screen::swap() {
+    std::unique_lock<std::mutex> lock(screenLock);
+    screenChanged.wait(lock, [&] { return queued.size() < 2 || !on; });
+    queued.push_back(nextFrame++);
+}
+bool Screen::waitTick(long& seen, int64_t timeoutUs) {
+    std::unique_lock<std::mutex> lock(screenLock);
+    bool ok = screenChanged.wait_for(lock, std::chrono::microseconds(timeoutUs), [&] { return ticks > seen; });
+    seen = ticks;
+    return ok;
+}
+static EGLBoolean frameId(EGLDisplay, EGLSurface, EGLuint64KHR* id) { std::lock_guard<std::mutex> lock(screenLock); *id = nextFrame; return EGL_TRUE; }
+static EGLBoolean supported(EGLDisplay, EGLSurface, EGLint) { return EGL_TRUE; }
+static EGLBoolean timestamps(EGLDisplay, EGLSurface, EGLuint64KHR id, EGLint, const EGLint*, EGLnsecsANDROID* out) {
+    std::lock_guard<std::mutex> lock(screenLock);
+    *out = shownAt.count(id) ? shownAt[id] : -2;
+    return EGL_TRUE;
+}
+} // namespace gia
+extern "C" {
+EGLDisplay eglGetCurrentDisplay() { return gia::screen.on ? (EGLDisplay) 1 : EGL_NO_DISPLAY; }
+EGLSurface eglGetCurrentSurface(EGLint) { return gia::screen.on ? (EGLSurface) 1 : EGL_NO_SURFACE; }
+EGLBoolean eglSurfaceAttrib(EGLDisplay, EGLSurface, EGLint, EGLint) { return EGL_TRUE; }
+__eglMustCastToProperFunctionPointerType eglGetProcAddress(const char* name) {
+    std::string n = name;
+    if (!gia::screen.on) return nullptr;
+    if (n == "eglGetNextFrameIdANDROID") return (__eglMustCastToProperFunctionPointerType) gia::frameId;
+    if (n == "eglGetFrameTimestampsANDROID") return (__eglMustCastToProperFunctionPointerType) gia::timestamps;
+    if (n == "eglGetFrameTimestampSupportedANDROID") return (__eglMustCastToProperFunctionPointerType) gia::supported;
+    return nullptr;
+}
+}
+
 // ---- GL: chỉ đếm ----
 static GLuint nextId = 1;
 static void gen(int& live, GLsizei n, GLuint* ids) { for (int i = 0; i < n; i++) ids[i] = nextId++; live += n; }
 static void del(int& live, GLsizei n, const GLuint* ids) { for (int i = 0; i < n; i++) if (ids[i]) live--; }
 extern "C" {
-__eglMustCastToProperFunctionPointerType eglGetProcAddress(const char*) { return nullptr; }
 void glGenTextures(GLsizei n, GLuint* i) { gen(gia::gl.textures, n, i); }
 void glDeleteTextures(GLsizei n, const GLuint* i) { del(gia::gl.textures, n, i); }
 void glGenFramebuffers(GLsizei n, GLuint* i) { gen(gia::gl.framebuffers, n, i); }

@@ -101,6 +101,12 @@ class DocSo(unittest.TestCase):
              "7f10-7f20 rw-p 00000000 00:00 0 \nPss:   512 kB\nPrivate_Dirty:   512 kB\n7f20-7f30 rw-p 00000000 00:00 0\nPss:   512 kB\nPrivate_Dirty:   0 kB\n")
         self.assertEqual({"app:libx.so": (2.0, 1.0), "[vô danh]": (1.0, 0.5)}, app.doc_smaps(v))
 
+    def test_do_tre_bo_dong_chua_do_duoc(self):
+        perf = do.doc_perf("I libretrodroid: perf secs=5.0 drawn=300 show_us=30000 key_us=40000 keys=3\nI libretrodroid: perf secs=5.0 drawn=300 show_us=50000 key_us=80000 keys=1\n"
+                           "I libretrodroid: perf secs=5.0 drawn=300 show_us=0 key_us=0 keys=0")
+        self.assertEqual({"phim": 50.0, "hinh": 40.0}, do.do_tre(perf))
+        self.assertEqual({}, do.do_tre(perf[2:]))
+
 
 if __name__ == "__main__":
     unittest.main()

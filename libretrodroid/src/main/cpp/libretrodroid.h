@@ -48,6 +48,7 @@
 #include "utils/rect.h"
 #include "achievements.h"
 #include "perfstats.h"
+#include "presenttracker.h"
 
 namespace libretrodroid {
 
@@ -109,6 +110,8 @@ public:
     void loadGameFromVirtualFiles(std::vector<VFSFile> virtualFiles);
 
     void onKeyEvent(unsigned int port, int action, int keyCode);
+    /** Aow Monika: phím vừa giao ở trên được bấm lúc nào (System.nanoTime), để đo độ trễ. */
+    void noteInput(long long pressedAtNanos);
     void onMotionEvent(unsigned int port, unsigned int source, float xAxis, float yAxis);
     void onTouchEvent(float xAxis, float yAxis);
 
@@ -213,6 +216,7 @@ private:
     std::vector<int16_t> singleSamples;
     struct retro_system_timing coreTiming {};
 
+    PresentTracker presentTracker; // Aow Monika: chỉ GLThread đụng tới.
     PerfStats perfStats; // Aow Monika: số đo lúc chơi, chỉ GLThread đụng tới.
 };
 
