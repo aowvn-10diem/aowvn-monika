@@ -142,7 +142,10 @@ class RetroActivity : ComponentActivity() {
         lifecycleScope.launch {
             // Game lên hình nhanh thì người chơi không thấy màn chờ; chỉ dựng nó khi phải chờ thật.
             delay(LOADING_DELAY_MS)
-            if (!pictureShown) showLoading(run)
+            if (!pictureShown) {
+                showLoading(run)
+                addOverlay(run) // lõi nạp lâu: vẫn có nút menu để thoát
+            }
             if (startup.progress.awaitSoftTimeout() && !loadingGone) {
                 startup.slow = true
                 Diagnostics.crumb(this@RetroActivity, "libretro-startup", "soft-timeout\n" + startup.progress.describe())
@@ -268,7 +271,7 @@ class RetroActivity : ComponentActivity() {
                     "core-load-game" -> "Lõi đang khởi tạo game (retro_load_game) · ROM ${megabytes(run.game.length())}"
                     "core-after-load" -> "Đang chuẩn bị âm thanh và thành tựu…"
                     "core-video" -> "Đang khởi tạo hình ảnh…"
-                    "picture" -> { pictureShown = true; "Game đã lên hình" }
+                    "picture" -> { pictureShown = true; root.post { onPicture(run) }; "Game đã lên hình" }
                     else -> "Đang chờ khung hình đầu tiên…"
                 }
                 updateStartup(stage, message)
@@ -318,18 +321,13 @@ class RetroActivity : ComponentActivity() {
         }
     }
 
-    /** Lõi đã sẵn sàng: dựng khung game. Lớp phím và menu thêm sau khi khung game có chỗ vẽ, để luồng vẽ bắt đầu nạp game trước. */
+    /** Lõi đã sẵn sàng: dựng khung game. Lớp phím và menu thêm sau hình đầu ([onPicture]). */
     private fun openGame(run: GameRun, data: GLRetroViewData) {
         Diagnostics.coreInfo(this, AppGraph.cores.info(run.coreId))
         Diagnostics.stage(this, "core-ready")
         updateStartup("surface-wait", "Đang chuẩn bị khung game…")
         Diagnostics.stage(this, "loading-game") // lõi nạp file game ngay sau dòng này — chết ở đây = lõi hoặc file game hỏng
         val view = GLRetroView(this, data)
-        view.holder.addCallback(object : android.view.SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: android.view.SurfaceHolder) { root.post { addOverlay(run) } }
-            override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) = Unit
-            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) = Unit
-        })
         // Cầu nối chẩn đoán (t1–t3) đã gán sink trong onStart (pauseOriginGate); t0 cũng ở đó.
         lifecycle.addObserver(view)
         root.addView(view, 0, skinnedParams().also(::reportGameBottom)) // Dưới màn chờ; màn chờ bỏ đi khi có khung hình đầu.
@@ -453,9 +451,6 @@ class RetroActivity : ComponentActivity() {
         // Từng chặng mở game, tính bằng ms; scripts/do-mo-game.py đọc dòng này.
         val processMs = if (GameWarmService.ran) 0 else createdAt - android.os.Process.getStartElapsedRealtime()
         android.util.Log.i(LOG_TAG, "startup process=${processMs}ms activity=${activityMs}ms " + startup.progress.describe().replace('\n', ' '))
-        // Phím ảo chỉ dựng sau hình đầu: hai nhịp vẽ nữa là phím đã lên màn và bấm được.
-        val choreographer = android.view.Choreographer.getInstance()
-        choreographer.postFrameCallback { choreographer.postFrameCallback { android.util.Log.i(LOG_TAG, "pad-ready") } }
         loading?.let(root::removeView)
         loading = null
     }
@@ -508,6 +503,20 @@ class RetroActivity : ComponentActivity() {
     private fun reopen(run: GameRun, coreId: String) {
         start(this, coreId, run.game, run.systemName, run.title, intent.getStringExtra(EXTRA_PAD), intent.getStringExtra(PlayClock.EXTRA_KEY), run.systemId)
         finish()
+    }
+
+    /**
+     * Hình đầu vừa vẽ xong ở luồng vẽ. Android chỉ cho thấy khung game sau khi luồng giao diện vẽ lại một nhịp, nên dựng phím ảo
+     * (việc nặng nhất lúc mở game) trước nhịp đó là hình đến trễ theo.
+     */
+    private fun onPicture(run: GameRun) {
+        val frames = android.view.Choreographer.getInstance()
+        root.invalidate()
+        frames.postFrameCallback { frames.postFrameCallback {
+            android.util.Log.i(LOG_TAG, "picture-visible") // scripts/do-mo-game.py
+            addOverlay(run)
+            frames.postFrameCallback { frames.postFrameCallback { android.util.Log.i(LOG_TAG, "pad-ready") } }
+        } }
     }
 
     /** Lớp phím ảo, menu và các bảng, nằm trên cùng. */

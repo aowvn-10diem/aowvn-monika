@@ -61,6 +61,7 @@ class DocSo(unittest.TestCase):
 
     def test_hinh_dau_khong_tinh_luong_giao_dien(self):
         d = ("10.000 1 2 I ActivityTaskManager: START u0 {cmp=x/RetroActivity}\n"
+             "10.800 1 2 I MonikaGame: picture-visible\n"
              "{cho}11.200 1 2 I MonikaGame: startup process=0ms activity=30ms core-init=50ms picture=400ms done=0ms (hiện tại) total=1100ms\n"
              "11.300 1 2 I MonikaGame: pad-ready")
         self.assertEqual((800, 1300), tuple(mo_game.moc_libretro(d.replace("{cho}", ""), 1200, 10.0)[k] for k in ("mo", "phim")))

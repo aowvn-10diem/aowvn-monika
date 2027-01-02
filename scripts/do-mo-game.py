@@ -4,8 +4,9 @@
     do-mo-game.py --goc goc.apk --moi moi.apk --rom <thư mục từ choi-thu-rom.py> --out <thư mục> --he tat-ca --vong 2
 
 Tính từ lúc hệ thống nhận lệnh mở màn chơi (như bấm Chơi) tới hình đầu tiên CỦA GAME, không phải màn chờ:
-- hệ chạy lõi libretro: lúc luồng vẽ xong khung hình đầu (chặng "picture" trong dòng "startup"); nếu màn chờ đã hiện thì tính tới
-  lúc màn chờ được gỡ ("loading-dismissed"), vì trước đó người chơi chưa thấy game. Cột phím: lúc phím ảo đã lên màn ("pad-ready");
+- hệ chạy lõi libretro: dòng log "picture-visible" (luồng giao diện đã vẽ lại sau khung hình đầu, lúc đó Android mới cho thấy khung game);
+  nếu màn chờ đã hiện thì tính tới lúc nó được gỡ ("loading-dismissed"). Cột phím: lúc phím ảo đã lên màn ("pad-ready").
+  GBA được chụp màn hình thêm một lượt để đối chiếu mốc này với hình thật;
 - Java, Flash, game web: ảnh màn hình đầu tiên có màu đỏ thuần của game thử, sai số khoảng một lần chụp (0,1 tới 0,2 giây).
 Hai kiểu: "đầu" = app đang mở ở Thư viện nhưng chưa chơi game nào; "lại" = vừa thoát game đó rồi mở lại.
 Lõi và trình chạy đã tải sẵn từ vòng làm nóng; không tính thời gian tải từ mạng.
@@ -39,10 +40,11 @@ def doc_chang(text: str) -> dict[str, float]:
 
 
 def moc_libretro(text: str, mo: float, bat: float) -> dict[str, float]:
-    """Từ lúc mở màn chơi: {"mo": ms thấy hình game, "phim": ms bấm được phím}. Bản cũ chưa có mốc "picture" thì giữ giờ gỡ màn chờ."""
+    """Từ lúc mở màn chơi: {"mo": ms thấy hình game, "phim": ms bấm được phím}. Bản cũ chưa có mốc thì giữ giờ gỡ màn chờ."""
     chang = doc_chang(text)
-    if "loading-shown" not in text:
-        mo -= chang.get("picture", 0)
+    thay = do.lay_gio(text, "MonikaGame", "picture-visible", bat)
+    if thay and "loading-shown" not in text:
+        mo = round((thay - bat) * 1000)
     phim = do.lay_gio(text, "MonikaGame", "pad-ready", bat)
     return {"mo": mo} | ({"phim": round((phim - bat) * 1000)} if phim else {}) | chang
 
@@ -103,10 +105,18 @@ def mo(he, game: str) -> dict[str, float]:
         time.sleep(1)
         text = do.doc_log()
         return moc_libretro(text, ms, do.lay_gio(text, "START u0", "RetroActivity", tu))
+    return mo_chup(he, game, tu)
+
+
+def mo_chup(he, game: str, tu: float) -> dict[str, float]:
+    """Đo bằng ảnh màn hình chụp liên tục."""
     q = Quay()
     q.start()
     time.sleep(0.6)
-    if he.kieu == "web":
+    if he.kieu == "libretro":
+        sh(f"am start -n {PKG}/vn.aow.monika.runner.RetroActivity --es core {he.sys['core']} --es game '{game}' --es system '{he.sys['name']}' "
+           f"--es system_id {he.ma} --es title Do")
+    elif he.kieu == "web":
         sh(f"am start -n {PKG}/vn.aow.monika.runner.WebGameActivity --es entry '{game}' --es player {he.cf['player']} --es title Do")
     elif den := java_da_san(sh(f"cat {may.DATA}/shared_prefs/monika_j2me_ready.xml 2>/dev/null"), game):
         # Như GameLauncher: game Java đã chuẩn bị xong thì vào thẳng màn chơi.
@@ -124,7 +134,8 @@ def mo(he, game: str) -> dict[str, float]:
         raise may.Hong("màn hình đã đỏ từ trước khi mở game, số đo không dùng được")
     if not q.thay or not bat:
         raise may.Hong(f"60 giây chưa thấy hình game ({q.so} ảnh)")
-    return {"mo": round((q.thay - bat) * 1000)} | doc_chang(text)
+    thay = round((q.thay - bat) * 1000)
+    return {"mo": thay, "moc": moc_libretro(text, 0, bat)["mo"]} if he.kieu == "libretro" else {"mo": thay} | doc_chang(text)
 
 
 def main() -> int:
@@ -193,6 +204,12 @@ def do_dot(a, viec: list, mau: dict, loi: list[str]) -> None:
                     sh(f"am start -W -f 0x04000000 -n {app.MAN} --ez open_library true")  # về Thư viện: màn chơi phía trên bị đóng
                     time.sleep(5)
                     lai = mo(he, game)
+                    if ma == "gba" and vong >= 0:
+                        sh(f"am start -W -f 0x04000000 -n {app.MAN} --ez open_library true")
+                        time.sleep(5)
+                        adb("logcat", "-c")
+                        anh = mo_chup(he, game, float(sh("date +%s.%N").strip()[:17]) - 1)
+                        print(f"KIEM {nhan} vòng {vong} gba ảnh chụp={anh['mo']} mốc={anh['moc']}", flush=True)
                     print(f"MO {nhan} vòng {vong} {ma} đầu={json.dumps(dau)} lại={json.dumps(lai)}", flush=True)
                     if vong >= 0:
                         for kieu, k in (("đầu", dau), ("lại", lai)):
