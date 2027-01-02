@@ -2,7 +2,7 @@
 
 Cần có: tệp bản vá (nên dùng **BPS**, vì tự kiểm được đúng game) và tệp game gốc chưa vá. Gói không chứa game.
 
-**Cách nhanh nhất (dành cho chủ dự án):** mở `https://monika.aow.vn/ghep/tao-trang.html`, chọn game gốc và bản vá (hoặc game đã Việt hóa), bấm **Tạo trang**. Lượt chạy **Tạo trang ghép** tự dựng APK và bản Windows, đẩy lên Pixeldrain rồi đăng trang `ghep/tai.html?goi=<tên>`. Lần đầu trang hỏi khóa GitHub (kho `aowvn-monika`, quyền Contents và Actions: Read and write). Tệp game không rời máy; chỉ có game đã Việt hóa mà thiếu game gốc thì không tách được bản vá. Các mục dưới là cách làm tay.
+**Cách nhanh nhất (dành cho chủ dự án):** mở `https://monika.aow.vn/ghep/tao-trang.html`, chọn game gốc và bản vá (hoặc game đã Việt hóa), bấm **Tạo trang**. Lượt chạy **Tạo trang ghép** tự dựng APK và bản Windows, đẩy lên Pixeldrain rồi đăng trang `ghep/tai.html?goi=<tên>`. Lần đầu trang hỏi khóa GitHub (kho `aowvn-monika`, quyền Contents và Actions: Read and write). Tệp game không rời máy; chỉ có game đã Việt hóa mà thiếu game gốc thì không tách được bản vá. Trang nhận game tới 20 GB và bản vá tới 256 MB (trần của app). Game hơn 256 MB được tách thành bản vá **xdelta**, app Monika và Monika PC bản hiện có đều ghép được; bản vá BPS, IPS, UPS cho game cỡ này thì không, hãy chọn game đã Việt hóa thay cho bản vá. Gói hơn 40 MB nằm trên Pixeldrain thay vì trên trang, nên người chơi ghép bằng app chứ không ghép trên trình duyệt. Các mục dưới là cách làm tay.
 
 Có hai loại gói:
 
