@@ -113,7 +113,7 @@ index ca0ea12d..fdedbc83 100644
 -    for (int i = 0; i < (JitMemMainSize + JitMemSecondarySize) / 4; i++)
 -        *(((u32*)GetRWPtr()) + i) = brk_0;
 +    // An all-zero word is a permanently undefined instruction (UDF #0), so stray jumps still trap
-+    ZeroAndRelease(GetRWPtr(), JitMemMainSize + JitMemSecondarySize);
++    ZeroAndRelease((void*)GetRWPtr(), JitMemMainSize + JitMemSecondarySize);
  }
  
  void Compiler::Comp_AddCycles_C(bool forceNonConstant)

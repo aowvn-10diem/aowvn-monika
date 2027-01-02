@@ -625,7 +625,7 @@
         },
         {
           "file": "engines/patches/melondsds/melonds-it-ram.patch",
-          "sha256": "f1a48ba841e7ca6dd1f1417941e13716682aa34107005dece304d42e948ee45f"
+          "sha256": "f18ade17608105cd57c05e7505a74ed4055a2fc1fd20d88aee47cf836ebb2960"
         }
       ],
       "dependencies": []
