@@ -59,6 +59,12 @@ class DocSo(unittest.TestCase):
         self.assertEqual({"process": 210, "activity": 85, "core-check": 3, "core-load-game": 120, "done": 0, "total": 900}, mo_game.doc_chang("khác\n" + d))
         self.assertEqual({}, mo_game.doc_chang(""))
 
+    def test_game_java_da_san(self):
+        xml = '<map>\n    <string name="/data/do/java.jar">17:40&#10;/data/j2me/converted/Thu_1&#10;Thu</string>\n</map>'
+        self.assertEqual("/data/j2me/converted/Thu_1", mo_game.java_da_san(xml, "/data/do/java.jar"))
+        self.assertEqual("/data/j2me/converted/Thu_1", mo_game.java_da_san(xml.replace("&#10;", "\n"), "/data/do/java.jar"))
+        self.assertIsNone(mo_game.java_da_san("", "/data/do/java.jar"))
+
     def test_ram_theo_vung(self):
         v = ("7f00-7f10 r-xp 00000000 fe:00 12   /data/app/~~a==/com.aow.monika-b==/lib/arm64/libx.so\nPss:   2048 kB\nPrivate_Dirty:   1024 kB\n"
              "7f10-7f20 rw-p 00000000 00:00 0 \nPss:   512 kB\nPrivate_Dirty:   512 kB\n7f20-7f30 rw-p 00000000 00:00 0\nPss:   512 kB\nPrivate_Dirty:   0 kB\n")

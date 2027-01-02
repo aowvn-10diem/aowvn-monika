@@ -109,6 +109,8 @@ public class MonikaLaunchActivity extends AppCompatActivity {
 				ru.playsoftware.j2meloader.config.MonikaScreenDefaults.EXTRA_SCREEN_WIDTH, 0);
 		int screenHeight = getIntent().getIntExtra(
 				ru.playsoftware.j2meloader.config.MonikaScreenDefaults.EXTRA_SCREEN_HEIGHT, 0);
+		ru.playsoftware.j2meloader.MonikaReady.remember(this, getIntent().getStringExtra(ru.playsoftware.j2meloader.MonikaReady.EXTRA_SOURCE),
+				app.getTitle(), app.getPathExt());
 		Config.startApp(this, app.getTitle(), app.getPathExt(), screenWidth, screenHeight);
 		finish();
 		overridePendingTransition(0, 0);

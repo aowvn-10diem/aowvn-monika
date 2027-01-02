@@ -37,6 +37,12 @@ def doc_chang(text: str) -> dict[str, float]:
     return ra
 
 
+def java_da_san(xml: str, game: str) -> str | None:
+    """Thư mục game Java đã chuyển đổi mà app nhớ cho file [game] (MonikaReady.java); None khi bản này chưa có phần đó."""
+    m = re.search(r'name="' + re.escape(game) + r'">[^&<\n]*(?:&#10;|\n)([^&<\n]+)', xml)
+    return m[1] if m else None
+
+
 class Quay(threading.Thread):
     """Chụp màn liên tục; giữ giờ máy ảo và tỉ lệ màu của từng ảnh."""
     def __init__(self, muon: str):
@@ -86,8 +92,11 @@ def mo(he, game: str) -> dict[str, float]:
     time.sleep(0.6)
     if he.kieu == "web":
         sh(f"am start -n {PKG}/vn.aow.monika.runner.WebGameActivity --es entry '{game}' --es player {he.cf['player']} --es title Do")
+    elif den := java_da_san(sh(f"cat {may.DATA}/shared_prefs/monika_j2me_ready.xml 2>/dev/null"), game):
+        # Như GameLauncher: game Java đã chuẩn bị xong thì vào thẳng màn chơi.
+        sh(f"am start -n {PKG}/javax.microedition.shell.MicroActivity -a android.intent.action.DEFAULT -d '{den}' --es midletName Do")
     else:
-        sh(f"am start -n {PKG}/ru.woesss.j2me.installer.MonikaLaunchActivity -a android.intent.action.VIEW -d 'file://{game}' -t application/java-archive")
+        sh(f"am start -n {PKG}/ru.woesss.j2me.installer.MonikaLaunchActivity -a android.intent.action.VIEW -d 'file://{game}' -t application/java-archive --es monika_source '{game}'")
     q.join(60)
     q.dung = True
     q.tt.kill()
