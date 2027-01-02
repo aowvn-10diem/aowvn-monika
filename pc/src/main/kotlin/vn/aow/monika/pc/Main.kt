@@ -39,10 +39,6 @@ import vn.aow.monika.library.SaveTransferException
 import java.awt.Desktop
 import java.awt.Dimension
 import java.io.File
-import javax.swing.JFileChooser
-import javax.swing.JOptionPane
-import javax.swing.UIManager
-import javax.swing.filechooser.FileNameExtensionFilter
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
@@ -141,7 +137,7 @@ private fun checkSaves(transfer: SaveTransfer, retroArch: RetroArch, found: List
 @OptIn(ExperimentalComposeUiApi::class) // WindowDecoration
 private fun app() {
     if (System.getProperty(RENDER_API) == null && !Windows.hasGraphicsCard()) System.setProperty(RENDER_API, "SOFTWARE_FAST") // trước khi có cửa sổ nào
-    runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } // hộp chọn thư mục giống Windows
+    WindowsSha1.install()
     val data = PcData()
     // Ván đang chơi trong khung; đặt từ luồng mở game, Compose đọc được ngay.
     var playing by mutableStateOf<PlayControl?>(null)
@@ -186,12 +182,8 @@ private fun app() {
 
                 override fun pickFolder() {
                     if (state.playing != null) return
-                    val chooser = JFileChooser(state.folders.lastOrNull()).apply {
-                        fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-                        dialogTitle = "Chọn thư mục chứa game"
-                    }
-                    if (chooser.showOpenDialog(window) != JFileChooser.APPROVE_OPTION) return
-                    useFolders(state.folders + chooser.selectedFile.absolutePath)
+                    val picked = Dialogs.folder("Chọn thư mục chứa game", state.folders.lastOrNull()?.let(::File), window) ?: return
+                    useFolders(state.folders + picked.absolutePath)
                 }
 
                 fun useFolders(folders: List<String>) {
@@ -293,6 +285,12 @@ private fun app() {
             val play = playing
             val inGame = play != null && play.sheet == null
             LaunchedEffect(inGame) { if (System.getProperty("skiko.vsync.enabled") == null) waitForScreen(this@Window.window, !inGame) }
+            LaunchedEffect(play != null) {
+                if (play == null) return@LaunchedEffect
+                images.clear()
+                delay(1_500) // Trang chủ, Thư viện đã gỡ khỏi màn hình và game đã chạy
+                Windows.giveBackMemory()
+            }
             LaunchedEffect(play) { if (play != null) snapshotFlow { focus.isWindowFocused }.collectLatest { play.onFocus(it) } }
             var slowGraphics by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) {
@@ -331,7 +329,7 @@ private fun app() {
                         }
                     }
                 }
-                if (splash) Splash(motion, skipSplash) { splash = false }
+                if (splash) Splash(motion, skipSplash, remember { sinceOpened() }) { splash = false }
             } }
         } }
     }
@@ -367,23 +365,15 @@ private fun saveButtons(transfer: SaveTransfer, window: () -> ComposeWindow?, li
     }
     return SaveButtons(
         export = { game ->
-            val chooser = JFileChooser().apply {
-                dialogTitle = "Xuất save của ${game.title}"
-                selectedFile = File(currentDirectory, SavePack.filename(game.title, game.system.id))
-            }
-            if (chooser.showSaveDialog(window()) != JFileChooser.APPROVE_OPTION) return@SaveButtons null
-            val to = chooser.selectedFile.let { if (it.extension.equals("zip", ignoreCase = true)) it else File(it.path + ".zip") }
-            if (to.exists() && JOptionPane.showConfirmDialog(window(), "${to.name} đã có. Ghi đè?", "Xuất save", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return@SaveButtons null
+            val picked = Dialogs.saveAs("Xuất save của ${game.title}", SavePack.filename(game.title, game.system.id), window()) ?: return@SaveButtons null
+            val to = picked.takeIf { it.extension.equals("zip", ignoreCase = true) } ?: File(picked.path + ".zip")
+            if (to.exists() && !Dialogs.confirm("Xuất save", "${to.name} đã có. Ghi đè?", window())) return@SaveButtons null
             attempt { transfer.export(game, to); SaveNote("Đã xuất ${to.name}. Chép tệp này sang điện thoại, mở đúng game đó rồi nhập save.", folder = to.absoluteFile.parentFile, folderLabel = "Mở thư mục vừa xuất") }
         },
         import = { game ->
-            val chooser = JFileChooser().apply {
-                dialogTitle = "Nhập save cho ${game.title}"
-                fileFilter = FileNameExtensionFilter("Tệp save", *transfer.extensions(game).toTypedArray())
-            }
-            if (chooser.showOpenDialog(window()) != JFileChooser.APPROVE_OPTION) return@SaveButtons null
+            val picked = Dialogs.file("Nhập save cho ${game.title}", "Tệp save", transfer.extensions(game), owner = window()) ?: return@SaveButtons null
             attempt {
-                val done = transfer.import(game, library(), chooser.selectedFile)
+                val done = transfer.import(game, library(), picked)
                 val kept = if (done.backup == null) "" else " Save cũ đã được cất lại; muốn quay về thì nhập tệp trong thư mục sao lưu."
                 SaveNote(done.message + kept, folder = done.backup, folderLabel = "Mở thư mục sao lưu")
             }

@@ -36,8 +36,6 @@ import vn.aow.monika.ui.ghep.GhepText
 import java.awt.Desktop
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
-import javax.swing.JFileChooser
-import javax.swing.filechooser.FileNameExtensionFilter
 
 /** Màn ghép đang ở bước nào. */
 sealed interface PackStep {
@@ -91,20 +89,13 @@ fun PackScreen(
     }
 
     fun pickFile() {
-        val chooser = JFileChooser(data.gameDir).apply { dialogTitle = GhepText.PICK_FILE }
-        chooser.fileFilter = FileNameExtensionFilter("Tệp game", *(pack.extensions + "zip").toTypedArray())
-        if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return
-        val file = chooser.selectedFile
+        val file = Dialogs.file(GhepText.PICK_FILE, "Tệp game", pack.extensions + "zip", data.gameDir) ?: return
         step = PackStep.Scanning
         run { result(pack.check(file)) }
     }
 
     fun pickFolder() {
-        val chooser = JFileChooser(data.gameDir).apply {
-            fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-            dialogTitle = GhepText.PICK_FOLDER
-        }
-        if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) search(listOf(chooser.selectedFile))
+        Dialogs.folder(GhepText.PICK_FOLDER, data.gameDir)?.let { search(listOf(it)) }
     }
 
     fun apply(rom: PcRom) {

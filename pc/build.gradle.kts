@@ -115,11 +115,21 @@ compose.desktop.application {
     mainClass = "vn.aow.monika.pc.MainKt"
     jvmArgs("-Dmonika.maPhienBan=$maPhienBan")
     jvmArgs("-splash:\$APPDIR/resources/chao/chao.png")
-    // Máy Java tự để dành bộ nhớ theo cỡ RAM của máy; app này không cần. Đo trên Windows lúc chơi: 316 MB còn 172 MB, hình vẫn đều như cũ.
-    jvmArgs("-XX:+UseSerialGC", "-Xms48m")
+    // Máy Java tự để dành bộ nhớ theo cỡ RAM của máy; app này không cần. Số đo từng mục: docs/dac-ta/V217, phần "RAM và lúc mở".
+    jvmArgs("-XX:+UseSerialGC", "-Xms12m", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=20")
+    jvmArgs("-XX:TieredStopAtLevel=1") // chỉ dịch mã một bước: bớt RAM, mở và cuộn nhẹ hơn. Chỗ nặng nhất là SHA-1 thì gọi Windows (WindowsSha1.kt)
+    // Kho lớp ghi sẵn (dong-goi/tao-cds.py). Không khớp, như khi giải nén làm đổi giờ của tệp, thì máy Java bỏ qua rồi tự ghi lại lúc thoát.
+    jvmArgs("-XX:SharedArchiveFile=\$APPDIR/monika.jsa", "-XX:+AutoCreateSharedArchive")
     jvmArgs("-Djava.security.manager=allow") // chỉ là cho phép dựng rào khi chạy game Java (JavaGame.kt), app thường không bật
     // CI của kho chính đặt biến này; bản tự dựng thì không (V193: bài viết tắt mặc định).
     if (System.getenv("MONIKA_CHINH_CHU") == "true") jvmArgs("-Dmonika.chinhChu=true")
+    // Bỏ lớp và hàm không ai gọi: bộ thư viện còn một nửa, máy Java nạp ít hơn nên mở nhanh và tốn ít RAM hơn. Không đổi tên, nên nhật ký lỗi vẫn đọc được.
+    buildTypes.release.proguard {
+        version.set("7.7.0")
+        obfuscate.set(false)
+        optimize.set(false)
+        configurationFiles.from("giu-lai.pro")
+    }
     nativeDistributions {
         targetFormats(TargetFormat.Msi)
         packageName = "MonikaPC"

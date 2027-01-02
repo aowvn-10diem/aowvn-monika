@@ -19,6 +19,8 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
+; Kho lớp Java (app\monika.jsa) chỉ dùng được khi giờ của các tệp .jar y như lúc đóng gói, máy ở múi giờ nào cũng vậy.
+TimeStampsInUTC=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
 CloseApplications=force
@@ -45,6 +47,10 @@ Name: "desktop"; Description: "Tạo lối tắt trên màn hình nền"
 ; Dọn thư viện của bản cũ để không lẫn với bản mới. Chỉ khi đúng là thư mục của Monika.
 Type: filesandordirs; Name: "{app}\app"; Check: CoBanCu
 Type: filesandordirs; Name: "{app}\runtime"; Check: CoBanCu
+
+[UninstallDelete]
+; Máy Java có thể đã ghi lại kho lớp sau khi cài.
+Type: files; Name: "{app}\app\monika.jsa"
 
 [Files]
 Source: "{#Nguon}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
