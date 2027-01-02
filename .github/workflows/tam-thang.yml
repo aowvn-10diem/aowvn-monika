@@ -8,36 +8,32 @@ permissions: {contents: read, actions: read}
 concurrency: {group: tam-thang, cancel-in-progress: true}
 env: {PYTHONUTF8: '1'}
 jobs:
-  dung:
+  do:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        viec:
+          - '--kieu "Mở app" --vong 3'
+          - '--kieu "GBA 240x160,Game Java" --vong 2'
+          - '--kieu "Mở game" --vong 2 --game "gba;gba lớn, nén;nds;nds nén;nds lớn;nds lớn, nén"'
+          - '--kieu "Mở game" --vong 2 --game "gbc;nes;pce;a2600;a7800;ws;ngp;lynx"'
+          - '--kieu "Mở game" --vong 2 --game "ps1;ps1 lớn;ps1 lớn, nén;dreamcast;dreamcast lớn;java"'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: {persist-credentials: false}
       - uses: actions/setup-java@v6
         with: {distribution: temurin, java-version: 21}
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
-        with: {cache-provider: basic}
       - uses: actions/download-artifact@v8
-        with: {name: MonikaPC-chay-thu, path: 'D:/ban-moi', run-id: 53280110767, github-token: '${{ github.token }}'}
-      - uses: actions/cache@v4
-        with:
-          path: pc/build/tai-ve
-          key: graal-${{ hashFiles('pc/dich-thang/dich.py') }}
-          restore-keys: graal-
+        with: {name: ban-goc, path: 'D:/ban/ban-goc', run-id: 53242084014, github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@v8
+        with: {name: MonikaPC-chay-thu, path: 'D:/ban/ban-thang', run-id: 53302421811, github-token: '${{ github.token }}'}
       - shell: bash
         run: |
-          python -m pip install --quiet pillow==11.3.0
-          python pc/dong-goi/tao-rom-thu.py D:/rom-thu > /dev/null
-          mkdir -p D:/rom && cp D:/rom-thu/*.gbc D:/rom/
-          ./gradlew.bat -p pc proguardReleaseJars --console=plain | grep -v "^w:\|^Note\|^> Task"
-          test ${PIPESTATUS[0]} = 0
-          cp -r D:/ban-moi/MonikaPC D:/nen && rm D:/nen/app/*.jar && cp pc/build/compose/tmp/main-release/proguard/*.jar D:/nen/app/
-      - shell: bash
-        timeout-minutes: 4
-        run: |
-          sed -i 's/"Thư mục thử"/"Thu muc thu"/' pc/dich-thang/dich.py # java.exe đọc tham số theo bảng mã máy
-          python -c "
-          import sys, glob; sys.path.insert(0, 'pc/dich-thang'); import dich
-          sys.exit(not dich.thu_hop(['java', '-Dskiko.renderApi=SOFTWARE', '-cp', ';'.join(glob.glob('D:/nen/app/*.jar')), 'vn.aow.monika.pc.MainKt']))"
-# lần 9
+          python -m pip install --quiet pillow==11.3.0 psutil==6.1.1
+          X() { dirname "$(find D:/ban/$1 -name MonikaPC.exe)"; }
+          python pc/dong-goi/do-toc-do.py D:/do goc=$(X ban-goc) thang=$(X ban-thang) ${{ matrix.viec }}
+# lần 4
+# lần 6
+# lần 7
