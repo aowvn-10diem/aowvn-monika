@@ -154,6 +154,8 @@ class ShellTest {
                 assertNull(view.open)
                 sendKeyEvent(KeyEvent(Key.Delete, KeyEventType.KeyDown)); settle()
                 assertEquals("phím phải vào ô tìm", "e", view.query)
+                repeat(3) { if (view.open == null) { press(shell, Key.DirectionDown); press(shell, Key.Enter) } }
+                assertTrue("từ ô tìm đi xuống phải tới được game", view.open != null)
             }
         }
     }

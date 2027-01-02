@@ -51,6 +51,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
@@ -241,6 +244,9 @@ internal fun ErrorNote(text: String, modifier: Modifier = Modifier) = Text(
 @Composable
 private fun SearchBox(query: String, onQuery: (String) -> Unit, focus: FocusRequester, width: Dp) {
     val c = Monika.colors
+    val shell = LocalShell.current
+    // Ô một dòng không dùng mũi tên lên xuống: gõ xong bấm xuống là tới game.
+    val leave = Modifier.onPreviewKeyEvent { (it.key == Key.DirectionDown || it.key == Key.DirectionUp) && shell.onKey(it) }
     Row(
         Modifier.width(width).height(41.dp).background(c.surface, Radius.pill).border(1.dp, c.track, Radius.pill).padding(start = 14.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -248,7 +254,7 @@ private fun SearchBox(query: String, onQuery: (String) -> Unit, focus: FocusRequ
         Icon(picture("icon/ic_fluent_search_24_regular.xml"), null, Modifier.size(18.dp), tint = c.textSecondary)
         Box(Modifier.weight(1f)) {
             if (query.isEmpty()) Text("Tìm game", style = Monika.type.body, color = c.textSecondary)
-            BasicTextField(query, onQuery, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, textStyle = Monika.type.body.copy(color = c.text), cursorBrush = SolidColor(c.accentCoral))
+            BasicTextField(query, onQuery, leave.fillMaxWidth().focusRequester(focus), singleLine = true, textStyle = Monika.type.body.copy(color = c.text), cursorBrush = SolidColor(c.accentCoral))
         }
         if (query.isNotEmpty()) Box(Modifier.size(30.dp).tap(Radius.pill, label = "Xóa chữ đang tìm") { onQuery("") }, contentAlignment = Alignment.Center) {
             Icon(picture("icon/ic_fluent_dismiss_24_regular.xml"), "Xóa chữ đang tìm", Modifier.size(16.dp), tint = c.textSecondary)
