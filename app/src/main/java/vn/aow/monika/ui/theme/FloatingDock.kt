@@ -108,7 +108,7 @@ fun FloatingDock(items: List<DockItem>, selected: Int, onSelect: (Int) -> Unit, 
                     Icon(
                         painterResource(if (on) item.iconSelected else item.icon), null,
                         Modifier.size(26.dp).graphicsLayer { val k = scale * (0.6f + 0.4f * pop); scaleX = k; scaleY = k; alpha = pop },
-                        tint = if (on) Color.White else Color(0xFFEDE9F0),
+                        tint = if (on) Monika.colors.onGradient else Color(0xFFEDE9F0),
                     )
                     item.badge?.let { b ->
                         Box(

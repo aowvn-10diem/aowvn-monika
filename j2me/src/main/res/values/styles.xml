@@ -82,7 +82,7 @@
         <item name="android:minHeight">46dp</item>
         <item name="android:paddingLeft">18dp</item>
         <item name="android:paddingRight">18dp</item>
-        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textColor">#181719</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:elevation" tools:targetApi="lollipop">1dp</item>

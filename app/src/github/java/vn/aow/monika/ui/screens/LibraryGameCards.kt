@@ -71,7 +71,7 @@ internal fun ContinueCard(g: Game, onPlay: () -> Unit) {
                 }
             }
             Box(Modifier.size(64.dp).clip(Radius.pill).background(primaryGradient()), contentAlignment = Alignment.Center) {
-                MonikaIcon(R.drawable.ic_fluent_play_24_filled, "Chơi", Modifier.size(30.dp), tint = Color.White)
+                MonikaIcon(R.drawable.ic_fluent_play_24_filled, "Chơi", Modifier.size(30.dp), tint = Monika.colors.onGradient)
             }
         }
       }

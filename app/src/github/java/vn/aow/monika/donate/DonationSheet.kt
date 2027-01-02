@@ -47,8 +47,8 @@ internal fun DonationAction(onClick: () -> Unit, modifier: Modifier = Modifier) 
         .clickable(onClickLabel = "Ủng hộ AowVN", onClick = onClick).padding(horizontal = if (isLargeText()) 8.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         // Chữ phóng to: ô 104dp chỉ đủ cho chữ, bỏ hình trái tim để không còn "Ủng…".
-        if (!isLargeText()) Icon(painterResource(R.drawable.ic_fluent_heart_24_filled), null, Modifier.size(18.dp), tint = c.textOnDark)
-        Text("Ủng hộ", style = Monika.type.caption.copy(fontWeight = Monika.type.bodyStrong.fontWeight), color = c.textOnDark, maxLines = 1)
+        if (!isLargeText()) Icon(painterResource(R.drawable.ic_fluent_heart_24_filled), null, Modifier.size(18.dp), tint = c.onGradient)
+        Text("Ủng hộ", style = Monika.type.caption.copy(fontWeight = Monika.type.bodyStrong.fontWeight), color = c.onGradient, maxLines = 1)
     }
 }
 
@@ -165,7 +165,7 @@ internal fun DonationPanel(
                     onClick = { selected = value; custom = "" },
                     label = { Text(money(value), style = Monika.type.caption) },
                     shape = Radius.pill,
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.accentCoral, selectedLabelColor = c.text, labelColor = c.text),
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.accentCoral, selectedLabelColor = c.onGradient, labelColor = c.text),
                 )
             }
         }

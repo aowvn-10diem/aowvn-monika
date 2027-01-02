@@ -45,7 +45,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -327,7 +326,7 @@ private fun SettingGroup(
     MonikaCard(Modifier.fillMaxWidth(), shape = Radius.medium, padding = PaddingValues(14.dp), onClick = { onToggle(if (expanded) null else id) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(Radius.pill).background(iconBrush), contentAlignment = Alignment.Center) {
-                MonikaIcon(icon, null, Modifier.size(24.dp), tint = c.textOnDark)
+                MonikaIcon(icon, null, Modifier.size(24.dp), tint = c.onGradient)
             }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text(title, style = Monika.type.cardTitle, color = c.text)

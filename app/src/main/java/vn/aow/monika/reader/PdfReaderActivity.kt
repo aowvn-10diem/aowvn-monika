@@ -153,7 +153,7 @@ private fun monikaReaderStyle(): ReaderStyle {
         chipText = c.chipText,
         accent = c.accentCoral,
         accentGradient = primaryGradient(),
-        onAccent = c.textOnDark,
+        onAccent = c.onGradient,
         card = Radius.large,
         pill = Radius.pill,
         title = t.cardTitle,

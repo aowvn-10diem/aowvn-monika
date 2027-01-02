@@ -252,7 +252,7 @@ fun SheetTile(a: SheetAction, onDismiss: () -> Unit, modifier: Modifier = Modifi
                     .background(if (a.highlight) primaryGradient() else Brush.linearGradient(listOf(SheetColors.tile, SheetColors.tile)))
                     .border(1.dp, Color(0x1FFFFFFF), Radius.pill),
                 contentAlignment = Alignment.Center,
-            ) { Icon(painterResource(a.icon), null, Modifier.size(24.dp), tint = Color.White) }
+            ) { Icon(painterResource(a.icon), null, Modifier.size(24.dp), tint = if (a.highlight) Monika.colors.onGradient else Color.White) }
             a.badge?.let { b ->
                 Box(
                     Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp).heightIn(min = 18.dp).widthIn(min = 18.dp)
@@ -308,5 +308,5 @@ fun SheetChip(text: String, on: Boolean, modifier: Modifier = Modifier, enabled:
             .semantics { selected = on }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, style = Monika.type.bodyStrong, color = Color.White, maxLines = 1) }
+    ) { Text(text, style = Monika.type.bodyStrong, color = if (on) Monika.colors.onGradient else Color.White, maxLines = 1) }
 }

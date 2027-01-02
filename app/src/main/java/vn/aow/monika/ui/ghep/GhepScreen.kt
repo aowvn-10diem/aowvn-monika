@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
@@ -240,7 +239,7 @@ private fun Cover(info: PatchInfo) {
         if (!loaded) {
             val icon = info.icon
             if (icon != null) Image(icon, null, Modifier.size(96.dp), filterQuality = FilterQuality.None)
-            else Text(info.game, Modifier.padding(24.dp), style = Monika.type.pageTitle, color = Color.White, textAlign = TextAlign.Center)
+            else Text(info.game, Modifier.padding(24.dp), style = Monika.type.pageTitle, color = Monika.colors.onGradient, textAlign = TextAlign.Center)
         }
         info.covers.getOrNull(index)?.let { url ->
             AsyncImage(

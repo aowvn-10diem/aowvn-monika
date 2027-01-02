@@ -34,6 +34,10 @@ import kotlin.math.sin
  * Mọi màn hình chỉ lấy màu/chữ/bo góc/chuyển động từ đây.
  */
 
+// Đứng trước hai bảng màu: biến cấp tệp khởi tạo theo thứ tự trong tệp, để sau thì bảng màu nhận mực rỗng.
+internal val GradientInk = Color(0xFF181719)
+internal val PrimaryStops = arrayOf(0f to Color(0xFFFFB052), 0.5f to Color(0xFFFF7F78), 1f to Color(0xFFE95CC8))
+
 @Immutable
 data class MonikaColors(
     val bg: Color,
@@ -66,6 +70,8 @@ data class MonikaColors(
     // Tay cầm nằm trên ảnh game: mặt sáng cố định cho cả theme sáng/tối.
     val controlSurface: Color = Color(0xFFF7F2EC),
     val controlInk: Color = Color(0xFF181719),
+    // Chữ và biểu tượng trên [primaryGradient]: trắng chỉ đạt 1,8 đến 3,1, mực này từ 5,5 trở lên ở mọi điểm màu. Như nhau ở nền sáng và tối.
+    val onGradient: Color = GradientInk,
     val isDark: Boolean,
     val aow: AowColors = AowColors(),
 )
@@ -109,8 +115,9 @@ private val DarkColors = LightColors.copy(
     chip = Color(0xFF29272A), chipText = Color(0xFFE6E3E8), track = Color(0xFF343236), isDark = true,
 )
 
-/** Gradient chính cam → san hô → hồng, góc 110°. */
-fun primaryGradient(angleDeg: Float = 110f): Brush = angled(angleDeg, 0f to Color(0xFFFFB052), 0.5f to Color(0xFFFF7F78), 1f to Color(0xFFE95CC8))
+/** Gradient chính cam → san hô → hồng, góc 110°. Chữ và biểu tượng đặt lên trên dùng [MonikaColors.onGradient]. */
+fun primaryGradient(angleDeg: Float = 110f): Brush = angled(angleDeg, *PrimaryStops)
+
 fun secondaryGradient(): Brush = angled(135f, 0f to Color(0xFF8076FF), 1f to Color(0xFF628DF4))
 
 private fun angled(angleDeg: Float, vararg stops: Pair<Float, Color>): Brush {
@@ -213,7 +220,7 @@ fun MonikaTheme(content: @Composable () -> Unit) {
         MonikaMotion(runCatching { PerformanceTier.valueOf(mode) }.getOrElse { detectTier(context) })
     }
     val scheme = (if (c.isDark) darkColorScheme() else lightColorScheme()).copy(
-        primary = c.accentCoral, onPrimary = Color.White,
+        primary = c.accentCoral, onPrimary = c.onGradient,
         secondary = c.accentPink, background = c.bg, onBackground = c.text,
         surface = c.surface, onSurface = c.text, surfaceVariant = c.surfaceSoft, onSurfaceVariant = c.textSecondary,
         surfaceContainer = c.surface, surfaceContainerHigh = c.surface, surfaceContainerHighest = c.surface,

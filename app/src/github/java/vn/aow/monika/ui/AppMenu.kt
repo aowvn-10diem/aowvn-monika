@@ -107,7 +107,7 @@ fun BoxScope.AppMenuSheet(visible: Boolean, onDismiss: () -> Unit, onGo: (String
                         },
                         trailing = if (p.id in unreadIds) ({
                             Box(Modifier.padding(start = 8.dp).clip(Radius.pill).background(primaryGradient()).padding(horizontal = 8.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
-                                Text("Mới", style = Monika.type.caption, color = SheetColors.text)
+                                Text("Mới", style = Monika.type.caption, color = Monika.colors.onGradient)
                             }
                         }) else null,
                         onClick = { onDismiss(); onOpenPost(p.id) },

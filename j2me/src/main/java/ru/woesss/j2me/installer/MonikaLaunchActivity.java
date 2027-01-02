@@ -182,7 +182,7 @@ public class MonikaLaunchActivity extends AppCompatActivity {
 		back = new Button(this);
 		back.setText("Về Aow Monika");
 		back.setAllCaps(false);
-		back.setTextColor(Color.WHITE);
+		back.setTextColor(0xFF181719);
 		GradientDrawable btn = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFFFFB052, 0xFFFF7F78, 0xFFE95CC8});
 		btn.setCornerRadius(dp(999));
 		back.setBackground(btn);

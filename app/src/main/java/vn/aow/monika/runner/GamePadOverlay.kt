@@ -430,7 +430,7 @@ private fun OptionRow(option: CoreOption, screen: vn.aow.monika.config.CoreScree
             option.label,
             trailing = {
                 Text(
-                    option.display(), style = Monika.type.bodyStrong, color = Color.White, maxLines = 1,
+                    option.display(), style = Monika.type.bodyStrong, color = Monika.colors.onGradient, maxLines = 1,
                     modifier = Modifier.padding(start = 10.dp).clip(Radius.pill).background(primaryGradient()).padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             },
@@ -524,7 +524,7 @@ private fun GlassCircle(@DrawableRes icon: Int, desc: String, onClick: () -> Uni
             .border(1.dp, Color(0x24FFFFFF), Radius.pill)
             .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(); val up = awaitRelease(); if (up) onClick() } },
         contentAlignment = Alignment.Center,
-    ) { Icon(painterResource(icon), desc, Modifier.size(24.dp), tint = Color.White) }
+    ) { Icon(painterResource(icon), desc, Modifier.size(24.dp), tint = if (active) Monika.colors.onGradient else Color.White) }
 }
 
 /** Chờ nhả tay; true nếu nhả (không bị hủy). */
@@ -808,7 +808,7 @@ private fun PadToggle(hidden: Boolean, onClick: () -> Unit, modifier: Modifier =
             Icon(
                 painterResource(R.drawable.ic_fluent_keyboard_24_regular),
                 if (hidden) "Hiện phím ảo" else "Ẩn phím ảo",
-                Modifier.size(18.dp), tint = Color.White,
+                Modifier.size(18.dp), tint = if (hidden) Monika.colors.onGradient else Color.White,
             )
         }
     }
@@ -843,7 +843,7 @@ fun GameMenuButton(active: Boolean, onClick: () -> Unit, modifier: Modifier = Mo
                 .border(1.dp, Color(0x24FFFFFF), Radius.pill)
                 .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(); if (awaitRelease()) onClick() } },
             contentAlignment = Alignment.Center,
-        ) { Icon(painterResource(R.drawable.ic_fluent_grid_24_regular), "Menu", Modifier.size(22.dp), tint = Color.White) }
+        ) { Icon(painterResource(R.drawable.ic_fluent_grid_24_regular), "Menu", Modifier.size(22.dp), tint = if (active) Monika.colors.onGradient else Color.White) }
     } else {
         // Đang ẩn: vùng chạm vô hình ở đúng góc nút để hiện lại.
         RevealEdge(auto, modifier.windowInsetsPadding(SafeTop).size(MENU_REVEAL_DP))
