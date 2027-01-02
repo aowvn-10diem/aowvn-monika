@@ -428,6 +428,8 @@ def main() -> None:
         if kieu_do != ["Mở game"]:
             shutil.copy(ra / "loi-do.dll", o / "app/resources/retroarch/cores/mgba_libretro.dll")
         shutil.copy(ra / "loa-gia.dll", o / "app/resources/retroarch/SDL2.dll")
+        if (o / "app/lop-monika.txt").is_file():
+            subprocess.run([o / "MonikaGame.exe", "--ghi-kho"], check=True)  # như bộ cài làm sau khi chép tệp
     ket: dict = {}
     if kieu_do == ["Mở game"]:
         chi = sys.argv[sys.argv.index("--game") + 1].split(";") if "--game" in sys.argv else GAME

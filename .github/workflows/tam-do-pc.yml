@@ -42,8 +42,8 @@ jobs:
       - shell: bash
         run: |
           app=pc/build/compose/binaries/main-release/app/MonikaPC
-          python pc/dong-goi/tao-cds.py $app D:/rom
-          mkdir -p "D:/Máy tính" && cp -rp $app "D:/Máy tính/Monika thử" && python pc/dong-goi/tao-cds.py "D:/Máy tính/Monika thử"
+          python pc/dong-goi/tao-lop.py $app D:/rom
+          mkdir -p "D:/Máy tính" && cp -r $app "D:/Máy tính/Monika thử" && python pc/dong-goi/tao-lop.py "D:/Máy tính/Monika thử" --kiem
           du -sm $app/app $app/runtime; cat $app/app/MonikaGame.cfg | tail -12
       - uses: actions/upload-artifact@v7
         with: {name: ban-moi, path: pc/build/compose/binaries/main-release/app/MonikaPC, retention-days: 1}
@@ -68,7 +68,4 @@ jobs:
         run: |
           python -m pip install --quiet pillow==11.3.0 psutil==6.1.1
           G=$(dirname "$(find D:/ban/ban-goc -name MonikaPC.exe)"); M=$(dirname "$(find D:/ban/ban-moi -name MonikaPC.exe)")
-          # Gửi qua kho tạm của GitHub làm mất giờ tệp: đặt lại đúng như lúc ghi kho lớp.
-          python -c "import os,sys,pathlib;[os.utime(f,(1767225600,1767225600)) for f in pathlib.Path(sys.argv[1]).rglob('*')]" $M
-          python pc/dong-goi/tao-cds.py $M
           python pc/dong-goi/do-toc-do.py D:/do goc=$G moi=$M ${{ !contains(matrix.viec, '--game') && '"xem=' || '' }}${{ !contains(matrix.viec, '--game') && '$M?-XX:NativeMemoryTracking=summary"' || '' }} --vong 2 ${{ matrix.viec }}

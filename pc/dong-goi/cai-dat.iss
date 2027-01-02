@@ -19,8 +19,6 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
-; Kho lớp Java (app\monika.jsa) chỉ dùng được khi giờ của các tệp .jar y như lúc đóng gói, máy ở múi giờ nào cũng vậy.
-TimeStampsInUTC=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
 CloseApplications=force
@@ -49,8 +47,9 @@ Type: filesandordirs; Name: "{app}\app"; Check: CoBanCu
 Type: filesandordirs; Name: "{app}\runtime"; Check: CoBanCu
 
 [UninstallDelete]
-; Máy Java có thể đã ghi lại kho lớp sau khi cài.
-Type: files; Name: "{app}\app\monika.jsa"
+; Kho lớp Java do --ghi-kho tạo ra sau khi chép tệp, hoặc do app ghi lại khi bị dời chỗ.
+Type: files; Name: "{app}\app\*.jsa*"
+Type: files; Name: "{app}\app\kho-lop.txt"
 
 [Files]
 Source: "{#Nguon}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -60,6 +59,8 @@ Name: "{autoprograms}\AowVN Monika"; Filename: "{app}\MonikaPC.exe"
 Name: "{autodesktop}\AowVN Monika"; Filename: "{app}\MonikaPC.exe"; Tasks: desktop
 
 [Run]
+; Dựng kho lớp Java ngay tại chỗ cài (ClassArchive.kt), nhờ vậy lần mở đầu tiên cũng nhanh. Hỏng thì app vẫn chạy, chỉ mở chậm hơn.
+Filename: "{app}\MonikaGame.exe"; Parameters: "--ghi-kho"; StatusMsg: "Đang chuẩn bị để Monika mở nhanh..."; Flags: runhidden
 Filename: "{app}\MonikaPC.exe"; Description: "Mở AowVN Monika"; Flags: nowait postinstall skipifsilent
 
 [Messages]
