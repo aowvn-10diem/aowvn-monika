@@ -38,9 +38,10 @@ object CoreOptions {
         if (values.size < 2) return null
         val value = current?.takeIf { it in values } ?: values.first()
         val original = d.substring(0, sep).trim()
-        // V188: NDS hiện nhãn tiếng Việt (config thắng, rồi bảng theo khoá); lõi khác giữ nguyên như trước.
-        val label = if (key.startsWith("melonds_")) NdsSettings.label(key, original, text) else text.labels[original] ?: original
-        val valueText = if (key.startsWith("melonds_")) NdsSettings.valueText(text) else text.values
+        // Config thắng (theo tên gốc, rồi theo khoá), rồi tới bảng dịch theo khoá; chưa có thì giữ nguyên chữ của lõi.
+        val nds = key.startsWith("melonds_")
+        val label = text.labels[original] ?: text.labels[key] ?: if (nds) NdsSettings.label(key, original, text) else CoreOptionVi.label(key) ?: original
+        val valueText = CoreOptionVi.values(key, values, text, if (nds) NdsSettings.valueText(text) else text.values)
         return CoreOption(key, label, values, value, valueText, original)
     }
 
