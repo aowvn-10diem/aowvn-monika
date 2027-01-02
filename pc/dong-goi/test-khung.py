@@ -32,12 +32,12 @@ def dung() -> None:
 class Van:
     """Một ván: nói đúng giao thức ở đầu khung.c."""
 
-    def __init__(self, kieu: str, chung: bool = True, moi_truong: dict | None = None) -> None:
+    def __init__(self, kieu: str, chung: bool = True, moi_truong: dict | None = None, them: str = "") -> None:
         rom = T / f"{time.time_ns()}.gba"
         rom.write_text(kieu)
         self.p = subprocess.Popen([T / "khung.exe"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=os.environ | (moi_truong or {}))
         self.goi: queue.Queue = queue.Queue()
-        self.gui("O", f"core={T / 'loi.dll'}\nrom={rom}\nsdl={T / 'loa.dll'}{chr(10) + 'chung=1' if chung else ''}".encode())
+        self.gui("O", f"core={T / 'loi.dll'}\nrom={rom}\nsdl={T / 'loa.dll'}{chr(10) + 'chung=1' if chung else ''}{chr(10) + them if them else ''}".encode())
         self.loi: list[bytes] = []
         self.luong = [threading.Thread(target=self._doc, daemon=True), threading.Thread(target=lambda: self.loi.append(self.p.stderr.read()), daemon=True)]
         for t in self.luong:
@@ -188,6 +188,100 @@ class TestKhung(unittest.TestCase):
         v.dem("H", 0.1)
         self.assertEqual(0, v.dem("H", 0.8))
         v.thoat()
+
+    def mau_giua(self, v: Van, c: Chung, can: bytes, giay: float = 2) -> None:
+        """Chờ ô giữa ra màu [can]: đỏ, xanh, lam hay trắng, theo thứ tự byte lam, lục, đỏ."""
+        het, thay = time.time() + giay, b""
+        while time.time() < het:
+            v.cho("H")
+            if (hinh := c.doc()) and (thay := self.giua(hinh, 4)[:3]) == can:
+                return
+        self.assertEqual(can, thay)
+
+    def test_save_trong_game(self) -> None:
+        """Save đọc lúc mở, ghi lúc dừng và lúc thoát; không để lại tệp tạm."""
+        save = T / "Trò chơi.srm"
+        save.write_bytes(bytes([7]) + bytes(63))
+        v = Van("240 160 16 60 dong", them=f"save={save}")
+        v.cho("R")
+        v.gui("I", struct.pack("<HBhh", 1 << 8, 1, 0, 0))
+        time.sleep(0.3)
+        v.gui("P", b"\x01")
+        time.sleep(0.2)
+        giua = save.read_bytes()
+        self.assertEqual(64, len(giua))
+        self.assertGreater(giua[0], 7)
+        v.gui("P", b"\x00")
+        time.sleep(0.2)
+        v.thoat()
+        self.assertGreater(save.read_bytes()[0], giua[0])
+        self.assertEqual([], list(T.glob("*.tam")))
+
+    def test_o_luu_hong_thi_choi_tiep_cho_cu(self) -> None:
+        v = Van("240 160 16 60 dong")
+        v.cho("R")
+        v.gui("P", b"\x01")
+        v.gui("s")
+        luu = v.cho("S")
+        for o, dat in ((b"\xff" * 4, b"da-tai 0"), (b"\x01", b"da-tai 0"), (b"\x05\0\0\0", b"da-tai 1")):
+            v.gui("l", o)
+            self.assertEqual(dat, v.cho("E"))
+            v.gui("s")
+            self.assertEqual(luu if dat.endswith(b"0") else o, v.cho("S"), "ô lưu hỏng thì phải trả về chỗ đang chơi")
+        v.thoat()
+
+    def test_tuy_chon_loi_va_ma_cheat(self) -> None:
+        do, lam, trang = b"\0\0\xff", b"\xff\0\0", b"\xff\xff\xff"
+        v = Van("240 160 16 60 dong", them="opt.do_mau=lam")
+        self.assertEqual("do_mau\x1dMàu ô giữa\x1dlam\x1dđỏ\x1fđỏ\x1elam\x1flam\x1c", v.cho("O").decode())
+        c = Chung(v.cho("M"))
+        self.mau_giua(v, c, lam)
+        v.gui("n", "do_mau=tím".encode())  # lõi không có giá trị này
+        v.gui("n", b"khong-co=1")
+        self.mau_giua(v, c, lam)
+        v.gui("n", "do_mau=đỏ".encode())
+        self.mau_giua(v, c, do)
+        v.gui("c", b"KHAC\n\nTRANG")
+        self.mau_giua(v, c, trang)
+        v.gui("c")
+        self.mau_giua(v, c, do)
+        v.thoat()
+        c.nho.close()
+
+    def test_doi_dia_va_chay_lai(self) -> None:
+        v = Van("240 160 16 60 dong")
+        san = v.cho("R").decode()
+        self.assertIn("disks=2\ndisk=0\nstate=1", san)
+        v.gui("d", b"\x01")
+        self.assertEqual(b"dia 1 1", v.cho("E"))
+        v.gui("d", b"\x05")  # không có đĩa này
+        v.gui("d")
+        v.gui("r")
+        self.assertEqual("tin đã chạy lại", v.cho("E").decode())
+        v.thoat()
+
+    def test_choi_nhanh(self) -> None:
+        v = Van("240 160 16 60 dong")
+        v.gui("S", b"\x04")
+        v.gui("S", b"\x63")  # ngoài khoảng cho phép thì bỏ qua
+        v.gui("S")
+        v.cho("R")
+        v.gui("V", b"\x32")
+        v.gui("s")
+        dau = struct.unpack("<I", v.cho("S"))[0]
+        time.sleep(1)
+        v.gui("s")
+        self.assertAlmostEqual(240, struct.unpack("<I", v.cho("S"))[0] - dau, delta=40)
+        v.thoat()
+
+    def test_mo_khong_duoc_thi_bao_ma_thoat(self) -> None:
+        """Lõi hỏng ra mã 3, game hỏng ra mã 4, thiếu lời dặn ra mã 64: Monika dựa vào đó để báo đúng chuyện."""
+        rom = T / "hong.gba"
+        rom.write_text("khong phai game")
+        for dan, ma in ((f"core={T / 'khong-co.dll'}\nrom={rom}", 3), (f"core={T / 'loi.dll'}\nrom={rom}", 4), (f"core={T / 'loi.dll'}\nrom={T / 'khong-co.gba'}", 4), ("rom=x", 64)):
+            o = dan.encode()
+            p = subprocess.run([T / "khung.exe"], input=b"O" + struct.pack("<I", len(o)) + o, capture_output=True, timeout=10)
+            self.assertEqual(ma, p.returncode, dan)
 
     @unittest.skipIf(WIN, "màn hình giả chỉ có trên Linux")
     def test_chay_dung_nhip_man(self) -> None:
