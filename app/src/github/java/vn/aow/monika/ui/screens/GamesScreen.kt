@@ -1,5 +1,7 @@
 package vn.aow.monika.ui.screens
 
+import vn.aow.monika.ui.theme.WindowKind
+import vn.aow.monika.ui.theme.LocalWindowKind
 import vn.aow.monika.ui.theme.StatusBarCover
 import vn.aow.monika.ui.theme.DarkTopStatusBar
 import androidx.compose.runtime.derivedStateOf
@@ -144,7 +146,10 @@ fun GamesScreen(onOpen: (Post) -> Unit, focusSearch: Boolean = false, vm: FeedVi
         // V152 (targetSdk 36, edge-to-edge bắt buộc): chừa thêm đúng phần thanh hệ thống dưới, không chỉ 110dp của menu nổi.
         val bottomClearance = vn.aow.monika.ui.theme.dockContentClearance()
         val list = rememberLazyListState()
-        val onHeader by remember { derivedStateOf { list.firstVisibleItemIndex == 0 } }
+        // Có thanh menu dọc (ngang, máy tính bảng) thì đồng hồ nằm trên thanh sáng đó: giữ chữ theo nền app, lót nền cho phần pin.
+        val noRail = LocalWindowKind.current == WindowKind.PORTRAIT
+        val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 } }
+        val onHeader = noRail && atTop
         DarkTopStatusBar(active = onHeader)
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = bottomClearance), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Đầu trang tối kiểu "Tìm kiếm" của design: ô tìm + bộ lọc.
