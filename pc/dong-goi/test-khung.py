@@ -113,22 +113,23 @@ class TestKhung(unittest.TestCase):
         return diem[i:i + byte]
 
     def test_hinh_qua_vung_nho_chung(self) -> None:
-        for rong, cao, bit, do, xanh in ((240, 160, 16, b"\x00\xf8", b"\xe0\x07"), (640, 480, 32, b"\x00\x00\xff\xff", b"\x00\xff\x00\xff")):
+        do, xanh = b"\x00\x00\xff\xff", b"\x00\xff\x00\xff"
+        for rong, cao, bit in ((240, 160, 16), (640, 480, 32)):
             v = Van(f"{rong} {cao} {bit} 60 dong")
             c = Chung(v.cho("M"))
             v.cho("H")
             v.gui("P", b"\x01")
             time.sleep(0.2)
             hinh = c.doc()
-            self.assertEqual((rong, cao, rong * cao * bit // 8), (hinh[0], hinh[1], len(hinh[2])))
-            self.assertEqual(do, self.giua(hinh, bit // 8))
+            self.assertEqual((rong, cao, rong * cao * 4), (hinh[0], hinh[1], len(hinh[2])))
+            self.assertEqual(do, self.giua(hinh, 4))
             self.assertIsNone(c.doc(), "đang dừng thì không có hình mới")
             v.gui("I", struct.pack("<HBhh", 1 << 8, 1, 0, 0))  # nút A
             v.gui("P", b"\x00")
             time.sleep(0.2)
             v.gui("P", b"\x01")
             time.sleep(0.2)
-            self.assertEqual(xanh, self.giua(c.doc(), bit // 8))
+            self.assertEqual(xanh, self.giua(c.doc(), 4))
             v.gui("P", b"\x00")
             v.thoat()
             c.nho.close()
@@ -137,7 +138,7 @@ class TestKhung(unittest.TestCase):
         v = Van("240 160 16 60 dong")
         v.cho("M")
         v.gui("h")
-        self.assertEqual(12 + 240 * 160 * 2, len(v.cho("F")))
+        self.assertEqual(12 + 240 * 160 * 4, len(v.cho("F")))
         self.assertGreater(v.dem("F", 1), 40)
         v.thoat()
 

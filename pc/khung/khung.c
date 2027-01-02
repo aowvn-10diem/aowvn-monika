@@ -437,6 +437,7 @@ static long frames;
  * Mỗi ô: SHARED_HEAD byte (đầu giống gói F) rồi tới điểm ảnh. Các ô bắt đầu từ byte SHARED_HEAD.
  */
 #define SHARED_HEAD 64
+#define FORMAT_RGBA 3 /* riêng của khung này, tiếp theo ba kiểu của libretro */
 #define SHARED_NEW 4
 static struct { uint8_t *base; size_t slot, size; uint32_t back, last; bool filled, broken; int made; } shared;
 #ifdef _WIN32
@@ -488,34 +489,38 @@ static bool shared_ready(size_t pixels_size) {
 }
 static uint8_t *shared_slot(uint32_t i) { return shared.base + SHARED_HEAD + i * shared.slot; }
 
-/** Chép hình của lõi vào [p]: 12 byte đầu rồi tới điểm ảnh ở [to]. */
-static void fill_frame(uint8_t *p, uint8_t *to, const void *data, unsigned w, unsigned h, size_t pitch, int format, int bytes) {
+/**
+ * Chép hình của lõi vào [p]: 12 byte đầu rồi tới điểm ảnh ở [to], luôn 4 byte một điểm. Hình 16 bit đổi sang 32 bit ngay ở đây, gần
+ * như không tốn gì, còn để Skia tự đổi lúc vẽ bằng CPU thì chậm gấp hơn 20 lần (đo 240x160 phóng 3,6 lần: 4,7 ms so với 0,17 ms).
+ */
+static void fill_frame(uint8_t *p, uint8_t *to, const void *data, unsigned w, unsigned h, size_t pitch, int format) {
   float aspect = av.geometry.aspect_ratio > 0 ? av.geometry.aspect_ratio : (float)av.geometry.base_width / av.geometry.base_height;
   p[0] = w & 255; p[1] = w >> 8; p[2] = h & 255; p[3] = h >> 8;
-  p[4] = format == RETRO_PIXEL_FORMAT_0RGB1555 ? RETRO_PIXEL_FORMAT_RGB565 : format;
+  p[4] = format == FORMAT_RGBA ? FORMAT_RGBA : RETRO_PIXEL_FORMAT_XRGB8888;
   uint16_t stamp = (uint16_t)(uint64_t)(now() * 62500); /* 16 bit giờ của máy, nấc 16 micro giây: PlayStats.kt tính hình nằm chờ bao lâu */
   p[5] = rotation; p[6] = stamp & 255; p[7] = stamp >> 8;
   memcpy(p + 8, &aspect, 4);
-  for (unsigned y = 0; y < h; y++, to += (size_t)w * bytes) {
-    const uint8_t *from = (const uint8_t *)data + y * pitch;
-    if (format == RETRO_PIXEL_FORMAT_0RGB1555) {
-      const uint16_t *a = (const uint16_t *)from;
-      uint16_t *b = (uint16_t *)to;
-      for (unsigned x = 0; x < w; x++) b[x] = (a[x] & 0x7FE0) << 1 | (a[x] & 0x0200) >> 4 | (a[x] & 0x1F);
-    } else if (bytes == 4) { /* lõi để trống byte thứ tư, mà bên vẽ coi đó là độ trong suốt */
-      const uint32_t *a = (const uint32_t *)from;
-      uint32_t *b = (uint32_t *)to;
-      for (unsigned x = 0; x < w; x++) b[x] = a[x] | 0xFF000000u;
-    } else memcpy(to, from, (size_t)w * bytes);
+  uint32_t *b = (uint32_t *)to;
+  for (unsigned y = 0; y < h; y++, b += w) {
+    const void *from = (const uint8_t *)data + y * pitch;
+    const uint32_t *a4 = from;
+    const uint16_t *a2 = from;
+    if (format == RETRO_PIXEL_FORMAT_RGB565) for (unsigned x = 0; x < w; x++) {
+      uint32_t v = a2[x], r = v >> 11, g = v >> 5 & 63, l = v & 31;
+      b[x] = 0xFF000000u | (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (l << 3 | l >> 2);
+    } else if (format == RETRO_PIXEL_FORMAT_0RGB1555) for (unsigned x = 0; x < w; x++) {
+      uint32_t v = a2[x], r = v >> 10 & 31, g = v >> 5 & 31, l = v & 31;
+      b[x] = 0xFF000000u | (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (l << 3 | l >> 2);
+    } else for (unsigned x = 0; x < w; x++) b[x] = a4[x] | 0xFF000000u; /* lõi để trống byte thứ tư, mà bên vẽ coi đó là độ trong suốt */
   }
 }
 
 static long same_frames; /* hình giống hệt hình trước: không gửi, Monika khỏi vẽ lại */
-static void send_frame(const void *data, unsigned w, unsigned h, size_t pitch, int format, int bytes) {
-  size_t pixels_size = (size_t)w * h * bytes;
+static void send_frame(const void *data, unsigned w, unsigned h, size_t pitch, int format) {
+  size_t pixels_size = (size_t)w * h * 4;
   if (shared_ready(pixels_size)) {
     uint8_t *p = shared_slot(shared.back);
-    fill_frame(p, p + SHARED_HEAD, data, w, h, pitch, format, bytes);
+    fill_frame(p, p + SHARED_HEAD, data, w, h, pitch, format);
     /* Ô vừa gửi lần trước không bao giờ là ô đang ghi, nên còn nguyên để so. */
     const uint8_t *q = shared_slot(shared.last);
     if (shared.filled && !memcmp(p, q, 6) && !memcmp(p + 8, q + 8, 4) && !memcmp(p + SHARED_HEAD, q + SHARED_HEAD, pixels_size)) { same_frames++; return; }
@@ -529,7 +534,7 @@ static void send_frame(const void *data, unsigned w, unsigned h, size_t pitch, i
   size_t size = 12 + pixels_size;
   pthread_mutex_lock(&out_lock);
   if (frame_wait_cap < size) { free(frame_wait); frame_wait = malloc(frame_wait_cap = size); }
-  fill_frame(frame_wait, frame_wait + 12, data, w, h, pitch, format, bytes);
+  fill_frame(frame_wait, frame_wait + 12, data, w, h, pitch, format);
   frame_wait_size = size;
   pthread_cond_signal(&out_wake);
   pthread_mutex_unlock(&out_lock);
@@ -585,7 +590,7 @@ static void gpu_frame(unsigned w, unsigned h) {
     ID3D11DeviceContext_CopySubresourceRegion(gpu.context, (ID3D11Resource *)staging, 0, 0, 0, 0, image, 0, &box);
     if (SUCCEEDED(ID3D11DeviceContext_Map(gpu.context, (ID3D11Resource *)staging, 0, D3D11_MAP_READ, 0, &m))) {
       bool rgba = d.Format == DXGI_FORMAT_R8G8B8A8_UNORM || d.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS || d.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
-      send_frame(m.pData, w, h, m.RowPitch, rgba ? 3 : RETRO_PIXEL_FORMAT_XRGB8888, 4); /* 3 = RGBA, riêng của khung này */
+      send_frame(m.pData, w, h, m.RowPitch, rgba ? FORMAT_RGBA : RETRO_PIXEL_FORMAT_XRGB8888);
       ID3D11DeviceContext_Unmap(gpu.context, (ID3D11Resource *)staging, 0);
     }
   }
@@ -601,7 +606,7 @@ static void video(const void *data, unsigned w, unsigned h, size_t pitch) {
 #else
   if (data == RETRO_HW_FRAME_BUFFER_VALID) return;
 #endif
-  send_frame(data, w, h, pitch, pixels, pixels == RETRO_PIXEL_FORMAT_XRGB8888 ? 4 : 2);
+  send_frame(data, w, h, pitch, pixels);
 }
 
 /* ---- SDL2: âm thanh và tay cầm ---- */
@@ -689,7 +694,7 @@ static long queue_count;
 static double queued(void) { return speaker ? sdl.GetQueuedAudioSize(speaker) / 4.0 / speaker_rate : 0; }
 
 /* Đổi nhịp lấy mẫu chút xíu để tiếng luôn vừa khớp với hình: hình chạy theo màn, loa chạy theo đồng hồ của nó, không bao giờ bằng nhau tuyệt đối.
- * RetroArch, Ares cũng làm vậy. Lệch nửa phần trăm tai không nhận ra, còn thiếu hay thừa mẫu thì nghe rè ngay. Bộ lọc sinc 16 điểm nên không mất tiếng cao. */
+ * RetroArch cũng làm vậy (docs.libretro.com, "Dynamic Rate Control"), cùng mức tối đa 0,5%. Lệch nửa phần trăm tai không nhận ra, còn thiếu hay thừa mẫu thì nghe rè ngay. Bộ lọc sinc 16 điểm nên không mất tiếng cao. */
 #define TAPS 16
 #define PHASES 256
 static float sinc[PHASES + 1][TAPS];
@@ -760,7 +765,7 @@ static void sound_flush(void) {
     sound_going = true;
     queue_mean += (q - queue_mean) * 0.06;
     double pull = (queue_mean - queue_goal) * 0.12;
-    n = resample(sound, n, beat_ratio * (1 + (pull > 0.006 ? 0.006 : pull < -0.006 ? -0.006 : pull)));
+    n = resample(sound, n, beat_ratio * (1 + (pull > 0.005 ? 0.005 : pull < -0.005 ? -0.005 : pull)));
     if (q < 0.20) sdl.QueueAudio(speaker, ready_sound, (uint32_t)n * 4);
   }
   sound_count = 0;

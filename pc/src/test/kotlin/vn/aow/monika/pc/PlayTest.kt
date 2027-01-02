@@ -322,6 +322,14 @@ class PlayTest {
         s.cheats("còn sống"); sent("c còn sống")
     }
 
+    /** waitForScreen sửa thẳng hai ô này; nâng bản Compose mà chúng đổi tên thì phải biết ngay. */
+    @Test fun skikoStillHasTheVsyncSwitch() {
+        val settings = org.jetbrains.skiko.SkiaLayer::class.java.getDeclaredField("properties").type
+        assertEquals(Boolean::class.javaPrimitiveType, settings.getDeclaredField("isVsyncEnabled").type)
+        assertFalse("không có cửa sổ thì thôi, không hỏng", waitForScreen(java.awt.Panel(), true))
+        assertTrue("ngoài Windows coi như có card", Windows.hasGraphicsCard())
+    }
+
     @Test fun crashOfTheCoreOnlyEndsTheGame() {
         val s = start()
         s.cheats("HỎNG")

@@ -2,9 +2,11 @@ package vn.aow.monika.pc
 
 import com.sun.jna.Function
 import com.sun.jna.Memory
+import com.sun.jna.Native
 import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
 import com.sun.jna.ptr.IntByReference
+import com.sun.jna.ptr.PointerByReference
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 
@@ -69,6 +71,33 @@ object Windows {
         if (call.invokeInt(arrayOf(port, m)) != 0) return null
         return PadState(m.getShort(4).toInt() and 0xFFFF, m.getShort(8).toInt(), m.getShort(10).toInt(), m.getByte(6).toInt() and 0xFF, m.getByte(7).toInt() and 0xFF)
     }
+
+    /**
+     * Máy có card đồ họa thật không. Không có (máy ảo, chưa cài trình điều khiển) thì Direct3D vẫn chạy nhưng do CPU đóng giả, chậm hơn để Skia
+     * tự vẽ. Không hỏi được thì coi như có.
+     */
+    fun hasGraphicsCard(): Boolean = runCatching {
+        val make = function("dxgi", "CreateDXGIFactory1") ?: return true
+        val id = Memory(16).apply { // IDXGIFactory1
+            setInt(0, 0x770aae78); setShort(4, 0xf26f.toShort()); setShort(6, 0x4dba.toShort())
+            write(8, byteArrayOf(0xa8.toByte(), 0x29, 0x25, 0x3c, 0x83.toByte(), 0xd1.toByte(), 0xb3.toByte(), 0x87.toByte()), 0, 8)
+        }
+        val made = PointerByReference()
+        if (make.invokeInt(arrayOf(id, made)) != 0) return true
+        fun call(what: Pointer, index: Long, vararg args: Any?) = Function.getFunction(what.getPointer(0).getPointer(index * Native.POINTER_SIZE)).invokeInt(arrayOf(what, *args))
+        val factory = made.value
+        var real = false
+        try {
+            for (i in 0..15) {
+                val found = PointerByReference()
+                if (call(factory, 12, i, found) != 0) break // EnumAdapters1
+                val told = Memory(312) // DXGI_ADAPTER_DESC1
+                if (call(found.value, 10, told) == 0 && told.getInt(304) and 2 == 0 && "Basic Render" !in told.getWideString(0)) real = true
+                call(found.value, 2)
+            }
+        } finally { call(factory, 2) }
+        real
+    }.getOrDefault(true)
 
     private val foreground by lazy { function("user32", "GetForegroundWindow") }
     private val windowProcess by lazy { function("user32", "GetWindowThreadProcessId") }

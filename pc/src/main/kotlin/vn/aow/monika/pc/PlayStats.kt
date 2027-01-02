@@ -19,7 +19,7 @@ class PlayStats {
             return bins.size / 4.0
         }
 
-        override fun toString() = "giữa ${at(0.5)} ms, 95% dưới ${at(0.95)} ms, 99% dưới ${at(0.99)} ms, lâu nhất ${"%.1f".format(java.util.Locale.ROOT, longest)} ms"
+        override fun toString() = if (count == 0) "không đo" else "giữa ${at(0.5)} ms, 95% dưới ${at(0.95)} ms, 99% dưới ${at(0.99)} ms, lâu nhất ${"%.1f".format(java.util.Locale.ROOT, longest)} ms"
     }
 
     private val gaps = Spread()
