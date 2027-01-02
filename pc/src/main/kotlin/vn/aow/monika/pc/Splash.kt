@@ -98,11 +98,11 @@ private const val TAGLINE = "Game Việt hóa, chơi ngay trên máy tính"
 private val SOFT = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 /** Ảnh hiện trước cửa sổ đã là tranh hoàn chỉnh, nên ở đây chỉ nhô thêm một chút cho khỏi giật lùi. */
 private const val START = 0.7f
-private const val RISE = 600
-private const val HOLD = 1_500L
+private const val RISE = 450
+private const val HOLD = 750L
 private const val HOLD_LEAST = 250L
-private const val HOLD_STILL = 600
-private const val LEAVE = 300
+private const val HOLD_STILL = 400
+private const val LEAVE = 250
 
 /** Mili giây từ lúc tiến trình này được mở. */
 internal fun sinceOpened(): Long = ProcessHandle.current().info().startInstant().map { System.currentTimeMillis() - it.toEpochMilli() }.orElse(0L)

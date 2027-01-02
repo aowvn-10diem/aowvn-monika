@@ -29,6 +29,7 @@ import androidx.compose.ui.window.application
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.awt.Desktop
 import java.awt.Dimension
@@ -103,6 +104,8 @@ private fun BackgroundWork(app: AppState, window: ComposeWindow) {
         delay(20_000) // người chơi đã vào tới nơi, máy đang rảnh
         withContext(Dispatchers.IO) { ClassArchive.ofThisApp()?.takeIf { it.isMissing() }?.write() }
     }
+    val viewed = app.viewedGame
+    LaunchedEffect(viewed) { if (app.state.playing == null) runInterruptible(Dispatchers.IO) { app.retroArch.prepare(viewed) } }
     LaunchedEffect(app.state.games, app.feedOn) { app.covers.resolve(app.state.games, app.feedOn) }
 }
 

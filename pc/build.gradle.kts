@@ -119,6 +119,8 @@ compose.desktop.application {
     // Vùng lớp mới 3 MB: dọn thường xuyên hơn nhưng mỗi lần rất nhanh, và bộ nhớ gốc của các hình, chữ đã vẽ xong được trả sớm.
     jvmArgs("-XX:+UseSerialGC", "-Xms8m", "-Xmn3m", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=20")
     jvmArgs("-XX:TieredStopAtLevel=1") // chỉ dịch mã một bước: bớt RAM, mở và cuộn nhẹ hơn. Chỗ nặng nhất là SHA-1 thì gọi Windows (WindowsSha1.kt)
+    // Đặt kho lớp đúng địa chỉ đã ghi: Windows dùng thẳng trang nhớ của tệp, khỏi chép cả kho thành RAM riêng của app rồi sửa từng con trỏ.
+    jvmArgs("-XX:+UnlockDiagnosticVMOptions", "-XX:ArchiveRelocationMode=0")
     jvmArgs("-XX:SharedArchiveFile=\$APPDIR/monika.jsa") // kho lớp dựng lúc cài (ClassArchive.kt); không có hay không khớp thì máy Java bỏ qua, app vẫn mở, chỉ chậm hơn
     jvmArgs("-Djava.security.manager=allow") // chỉ là cho phép dựng rào khi chạy game Java (JavaGame.kt), app thường không bật
     // CI của kho chính đặt biến này; bản tự dựng thì không (V193: bài viết tắt mặc định).

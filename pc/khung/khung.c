@@ -37,6 +37,7 @@
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -160,6 +161,45 @@ static uint8_t *read_file(const char *path, size_t *size) {
   fclose(f);
   if (d) { d[n] = 0; *size = n; }
   return d;
+}
+
+/**
+ * Ruột tệp game để đưa cho lõi. Game lớn thì nhờ hệ điều hành ánh xạ thẳng từ đĩa: khỏi xin một vùng nhớ bằng cả tệp rồi chép vào. Ánh xạ kiểu
+ * riêng, nên lõi có lỡ sửa vùng này thì tệp trên đĩa vẫn nguyên.
+ */
+#define MAP_FROM (1 << 20)
+typedef struct { void *data; size_t size; bool mapped; } Content;
+static Content content_open(const char *path) {
+  Content c = {0};
+#ifdef _WIN32
+  wchar_t *name = wide(path);
+  HANDLE file = CreateFileW(name, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
+  free(name);
+  LARGE_INTEGER size = {0};
+  HANDLE map = file != INVALID_HANDLE_VALUE && GetFileSizeEx(file, &size) && size.QuadPart >= MAP_FROM ? CreateFileMappingW(file, NULL, PAGE_WRITECOPY, 0, 0, NULL) : NULL;
+  if (map) { c.data = MapViewOfFile(map, FILE_MAP_COPY, 0, 0, 0); c.size = (size_t)size.QuadPart; CloseHandle(map); }
+  if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+#else
+  int file = open(path, O_RDONLY);
+  struct stat info;
+  if (file >= 0 && !fstat(file, &info) && info.st_size >= MAP_FROM) {
+    void *at = mmap(NULL, info.st_size, PROT_READ | PROT_WRITE, MAP_PRIVATE, file, 0);
+    if (at != MAP_FAILED) c = (Content){at, info.st_size, false};
+  }
+  if (file >= 0) close(file);
+#endif
+  c.mapped = c.data != NULL;
+  if (!c.mapped) c.data = read_file(path, &c.size);
+  return c;
+}
+static void content_close(Content *c) {
+  if (!c->mapped) free(c->data);
+#ifdef _WIN32
+  else UnmapViewOfFile(c->data);
+#else
+  else munmap(c->data, c->size);
+#endif
+  *c = (Content){0};
 }
 
 /** Ghi ra tệp tạm rồi đổi tên: tắt máy giữa chừng thì save cũ vẫn còn. */
@@ -965,6 +1005,7 @@ static void perf_nothing(struct retro_perf_counter *c) { (void)c; }
 static void perf_log(void) {}
 
 static int want_data = -1;
+static bool keep_data; /* lõi dặn giữ ruột tệp tới hết ván; không dặn thì theo luật libretro, lõi phải tự chép phần cần */
 static bool in_list(const char *list, const char *ext) {
   size_t n = strlen(ext);
   for (const char *p = list; *p; p += strcspn(p, "|"), p += *p == '|') {
@@ -987,7 +1028,7 @@ static bool set_pixels(enum retro_pixel_format f) {
 /** Lõi muốn nhận sẵn nội dung tệp với vài đuôi, dù nói chung chỉ cần đường dẫn. */
 static bool set_content_rules(const struct retro_system_content_info_override *o) {
   const char *rom = option("rom"), *dot = rom ? strrchr(rom, '.') : NULL;
-  for (; dot && o && o->extensions; o++) if (in_list(o->extensions, dot + 1)) want_data = !o->need_fullpath;
+  for (; dot && o && o->extensions; o++) if (in_list(o->extensions, dot + 1)) { want_data = !o->need_fullpath; keep_data = o->persistent_data; }
   return true;
 }
 /** [size] là phần lõi có điền: bảng kiểu cũ ngắn hơn bảng kiểu mới. */
@@ -1213,20 +1254,23 @@ static void describe_game(const char *rom, const void *data, size_t size) {
   if (name != dir) *name++ = 0;
   char *ext = strrchr(name, '.');
   if (ext) *ext++ = 0;
-  game_ext = (struct retro_game_info_ext){.full_path = rom, .dir = name == dir ? "" : dir, .name = name, .ext = ext ? ext : "", .data = data, .size = size, .persistent_data = true};
+  game_ext = (struct retro_game_info_ext){.full_path = rom, .dir = name == dir ? "" : dir, .name = name, .ext = ext ? ext : "", .data = data, .size = size, .persistent_data = keep_data};
 }
 static bool load_game(void) {
+  static Content content;
   struct retro_system_info info = {0};
   core.get_system_info(&info);
   const char *rom = option("rom");
   struct retro_game_info game = {.path = rom};
   if (want_data < 0 ? !info.need_fullpath : want_data) {
-    game.data = read_file(rom, &game.size); /* giữ tới hết: có lõi dùng thẳng vùng này */
-    if (!game.data) return false;
+    content = content_open(rom);
+    if (!content.data) return false;
+    game.data = content.data; game.size = content.size;
   }
   describe_game(rom, game.data, game.size);
   fprintf(stderr, "[khung] lõi %s %s, game %s\n", info.library_name, info.library_version, rom);
   if (!core.load_game(&game)) return false;
+  if (!keep_data && content.data) { content_close(&content); game_ext.data = NULL; game_ext.size = 0; } /* game NDS có khi nửa GB */
   core.get_system_av_info(&av);
   for (unsigned p = 0; p < 2; p++) core.set_controller_port_device(p, RETRO_DEVICE_JOYPAD);
 #ifdef _WIN32

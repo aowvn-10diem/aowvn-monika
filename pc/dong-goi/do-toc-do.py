@@ -136,6 +136,7 @@ def do(app: Path, java: str, kieu: str, ra: Path, anh: Path | None) -> dict:
             so[f"CPU {ten} (% một nhân)"] = (sum(ho[tep].cpu_times()[:2]) - truoc[tep]) / dai * 100
             so[f"RAM {ten} (MB)"] = ho[tep].memory_info().private / 2**20
         so["RAM cả hai (MB)"] = so["RAM Monika (MB)"] + so["RAM khung (MB)"]
+        so["RAM cả hai, cột Memory của Task Manager (MB)"] = rieng(ho["monikapc.exe"].pid) + rieng(ho[tep_game].pid)
         mo_xe(ho["monikapc.exe"].pid, java, "lúc chơi")
         if anh:
             ImageGrab.grab().convert("RGB").save(anh)
@@ -189,6 +190,13 @@ def do(app: Path, java: str, kieu: str, ra: Path, anh: Path | None) -> dict:
     return so
 
 
+def rieng(pid: int) -> float:
+    """Cột Memory của Task Manager (MB): phần RAM chỉ mình tiến trình dùng, không tính trang nhớ đọc thẳng từ tệp."""
+    lenh = f"(Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter 'IDProcess={pid}').WorkingSetPrivate"
+    chu = subprocess.run(["powershell", "-NoProfile", "-Command", lenh], capture_output=True, text=True).stdout.strip()
+    return int(chu) / 2**20 if chu.isdigit() else 0
+
+
 def mo_xe(pid: int, java: str, luc: str) -> None:
     """Bản chạy với -XX:NativeMemoryTracking=summary thì in RAM từng phần của máy Java."""
     if "NativeMemoryTracking" in java:
@@ -233,10 +241,13 @@ def do_app(app: Path, java: str, ra: Path, anh: Path | None) -> dict:
     t0 = time.perf_counter()
     p = subprocess.Popen([app / "MonikaPC.exe"], env=os.environ | {"LOCALAPPDATA": str(ra), "_JAVA_OPTIONS": java})
     try:
+        co = 0
         while not (h := u.FindWindowW(None, "AowVN Monika")) or not u.IsWindowVisible(ctypes.c_void_p(h)):
+            co = co or (h and time.perf_counter())
             if time.perf_counter() > t0 + 40:
                 return {"lỗi": "không thấy cửa sổ"}
             time.sleep(0.005)
+        print(f"    cửa sổ được tạo sau {((co or time.perf_counter()) - t0) * 1000:.0f} ms", flush=True)
         so["thấy cửa sổ (ms)"] = (time.perf_counter() - t0) * 1000
         diem = [(TRAI + x, TREN + y) for x, y in ((30, 600), (450, 50), (860, 600))]
         so["vào được trang chủ (ms)"] = (lang(diem, 6)[-1][0] - t0) * 1000
@@ -246,7 +257,7 @@ def do_app(app: Path, java: str, ra: Path, anh: Path | None) -> dict:
 
         def ram(luc: str) -> None:
             bo = tt.memory_full_info()
-            so[f"RAM {luc} (MB)"], so[f"RAM {luc}, phần đang nằm trong máy (MB)"] = bo.private / 2**20, bo.uss / 2**20
+            so[f"RAM {luc} (MB)"], so[f"RAM {luc}, cột Memory của Task Manager (MB)"] = bo.private / 2**20, rieng(tt.pid)
             mo_xe(tt.pid, java, luc)
 
         ram("trang chủ")
@@ -256,7 +267,9 @@ def do_app(app: Path, java: str, ra: Path, anh: Path | None) -> dict:
         phim(SO_2, False)
         phim(SO_2, True)
         phim(CTRL, True)
-        so["mở Thư viện (ms)"] = (lang([(TRAI + x, TREN + y) for x, y in ((200, 300), (450, 300), (700, 300))], 2.5)[-1][0] - t) * 1000
+        doi = lang([(TRAI + x, TREN + y) for x, y in ((200, 300), (450, 300), (700, 300))], 2.5)
+        so["mở Thư viện (ms)"] = (doi[-1][0] - t) * 1000
+        print("    Thư viện đổi hình lúc " + ", ".join(f"{(d[0] - t) * 1000:.0f}" for d in doi[1:]) + " ms", flush=True)
         if anh:
             ImageGrab.grab().convert("RGB").save(anh)
             subprocess.run([sys.executable, str(GOC / "pc/dong-goi/in-anh.py"), str(anh), anh.stem], check=True)
@@ -302,7 +315,7 @@ def tao_game(kho: Path, ten: str) -> None:
             tep = {"ranh1.bin": bytes(300 * 2048), "ranh2.raw": bytes(300 * 2352), "ranh3.bin": rom.dreamcast() + (bot(1000 * mb) if lon else b""),
                    "Đo.gdi": b"3\n1 0 4 2048 ranh1.bin 0\n2 450 0 2352 ranh2.raw 0\n3 45000 4 2048 ranh3.bin 0\n"}
     elif he == "java":
-        shutil.copy(kho.parents[1] / "do.jar", kho / "Đo.jar")
+        shutil.copy(kho.parents[1] / "do.jar", kho / "do.jar")
         return
     else:
         ham, duoi = {"gba": (rom.gba, "gba"), "nds": (rom.nds, "nds"), "gbc": (rom.gbc, "gbc"), "nes": (rom.nes, "nes"), "pce": (rom.pce, "pce"), "a2600": (rom.a2600, "a26"),
@@ -354,7 +367,7 @@ def do_game(app: Path, java: str, ten: str, ra: Path, anh: Path | None) -> dict:
         bam(TRAI + 200, TREN + 290)  # thẻ game đầu tiên
         x, tren, duoi = TRAI + RONG // 2 + 5, TREN + THANH + (CAO - THANH) // 4, TREN + THANH + (CAO - THANH) // 2 + 5
         for lan in ("lần đầu", "mở lại"):
-            time.sleep(2)  # người chơi đọc tên game rồi mới bấm
+            time.sleep(1)  # người chơi nhìn thấy trang game rồi mới bấm
             t = time.perf_counter()
             phim(ENTER, False)
             phim(ENTER, True)
@@ -376,7 +389,7 @@ def do_game(app: Path, java: str, ten: str, ra: Path, anh: Path | None) -> dict:
                     print(f"    {lan}: {dong}", flush=True)
             go(ESC)
             time.sleep(0.6)
-            for m in (0x28, 0x27, 0x27, 0x27, ENTER):  # xuống, phải ba lần: Thoát game
+            for m in (0x28, *(() if ten == "java" else (0x27, 0x27, 0x27)), ENTER):  # xuống, phải ba lần: Thoát game; game Java có ít ô hơn
                 u.keybd_event(m, u.MapVirtualKeyW(m, 0), m != ENTER, 0)
                 time.sleep(0.05)
                 u.keybd_event(m, u.MapVirtualKeyW(m, 0), 2 | (m != ENTER), 0)

@@ -274,6 +274,15 @@ class TestKhung(unittest.TestCase):
         self.assertAlmostEqual(240, struct.unpack("<I", v.cho("S"))[0] - dau, delta=40)
         v.thoat()
 
+    @unittest.skipIf(WIN, "đọc RAM của tiến trình qua /proc")
+    def test_ruot_tep_game_khong_nam_lai_trong_ram(self) -> None:
+        v = Van("240 160 16 60 dong" + "\n" * (64 << 20))
+        v.cho("R")
+        v.cho("M")
+        ram = {d.split(":")[0]: int(d.split()[1]) for d in Path(f"/proc/{v.p.pid}/status").read_text().splitlines() if d.startswith(("RssAnon", "RssFile", "VmHWM"))}
+        self.assertLess(ram["RssAnon"] + ram["RssFile"], 30_000, ram)
+        v.thoat()
+
     def test_mo_khong_duoc_thi_bao_ma_thoat(self) -> None:
         """Lõi hỏng ra mã 3, game hỏng ra mã 4, thiếu lời dặn ra mã 64: Monika dựa vào đó để báo đúng chuyện."""
         rom = T / "hong.gba"

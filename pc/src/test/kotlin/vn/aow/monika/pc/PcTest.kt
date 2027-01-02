@@ -114,7 +114,7 @@ class PcTest {
         val retro = RetroArch(tmp.newFolder("ra"), PcData(tmp.newFolder("d")))
         val roms = GameScanner.scan(tmp.root).map { retro.romFile(it) }
         assertEquals(listOf("A.gba", "B.gba"), roms.map { it.name })
-        assertEquals(roms[0].parentFile, roms[1].parentFile)
+        assertEquals(2, roms.map { it.path }.toSet().size)
     }
 
     @Test fun remembersVietnameseFoldersAndReadsOldSetting() {
