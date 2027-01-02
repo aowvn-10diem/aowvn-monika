@@ -51,13 +51,22 @@ object GamePreload {
             // diag: bỏ qua lỗi dựng sẵn cho game Java, lý do như trên
             if (AppGraph.prefs.preloadGame && playsJava(app) && !running(app, ":midlet")) runCatching { app.startService(Intent(app, JavaWarmService::class.java)) }
         }
+        // Nạp sẵn Ruffle tốn CPU hơn, nên chờ app đứng yên lâu hơn.
+        val flash = Runnable { if (AppGraph.prefs.preloadGame && FlashWarmup.wanted(app)) FlashWarmup.prepare(app) }
         app.registerActivityLifecycleCallbacks(object : ActivityEvents {
             override fun onActivityResumed(activity: Activity) {
+                if (activity !is WebGameActivity) {
+                    handler.removeCallbacks(flash)
+                    handler.postDelayed(flash, IDLE_MS * 2)
+                }
                 handler.removeCallbacks(start)
                 handler.postDelayed(start, IDLE_MS)
                 handler.postDelayed(start, IDLE_MS * 2) // game cũ tắt chậm thì lượt đầu gặp tiến trình sắp chết
             }
-            override fun onActivityPaused(activity: Activity) = handler.removeCallbacks(start)
+            override fun onActivityPaused(activity: Activity) {
+                handler.removeCallbacks(start)
+                handler.removeCallbacks(flash)
+            }
         })
     }
 
