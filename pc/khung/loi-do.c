@@ -57,6 +57,20 @@ static void attack(void) {
   snprintf(text, sizeof text, "phá: trong %d, tạo %d, sửa %d, xóa %d, mở chương trình %d", can_write("trong.txt"), made, changed, erased, !system("exit 0"));
   tell(text);
 }
+/** Kiểu "dia": đọc 4 byte ở giữa tệp <game>.dia bằng cách đọc tệp mà khung cho mượn, rồi báo lại. */
+static void read_disc(const char *game) {
+  struct retro_vfs_interface_info files = {1, NULL};
+  char path[1200], text[80] = "đĩa: khung không cho mượn cách đọc tệp";
+  snprintf(path, sizeof path, "%s.dia", game);
+  if (env(RETRO_ENVIRONMENT_GET_VFS_INTERFACE, &files)) {
+    struct retro_vfs_file_handle *f = files.iface->open(path, RETRO_VFS_FILE_ACCESS_READ, 0);
+    char got[5] = "";
+    int64_t at = f ? files.iface->seek(f, 1000000, RETRO_VFS_SEEK_POSITION_START) : -1, n = f ? files.iface->read(f, got, 4) : -1;
+    snprintf(text, sizeof text, "đĩa: %lld %lld %lld %s", f ? (long long)files.iface->size(f) : -1LL, (long long)at, (long long)n, got);
+    if (f) files.iface->close(f);
+  }
+  tell(text);
+}
 
 RETRO_API void retro_init(void) {}
 RETRO_API void retro_deinit(void) {}
@@ -85,6 +99,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
   if (!g || !g->data || sscanf(g->data, "%u %u %u %lf %15s", &w, &h, &bits, &fps, kind) < 4 || w > 4096 || h > 4096) return false;
   still = !strcmp(kind, "tinh");
   if (!strcmp(kind, "pha")) attack();
+  if (!strcmp(kind, "dia")) read_disc(g->path);
   if (!strncmp(kind, "tre", 3)) lag = (unsigned)(kind[3] - '0') & 7;
   random_picture = !strcmp(kind, "ngau");
   enum retro_pixel_format f = bits == 32 ? RETRO_PIXEL_FORMAT_XRGB8888 : RETRO_PIXEL_FORMAT_RGB565;

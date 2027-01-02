@@ -32,9 +32,10 @@ def dung() -> None:
 class Van:
     """Một ván: nói đúng giao thức ở đầu khung.c."""
 
-    def __init__(self, kieu: str, chung: bool = True, moi_truong: dict | None = None, them: str = "") -> None:
-        rom = T / f"{time.time_ns()}.gba"
-        rom.write_text(kieu)
+    def __init__(self, kieu: str, chung: bool = True, moi_truong: dict | None = None, them: str = "", rom: Path | None = None) -> None:
+        if rom is None:
+            rom = T / f"{time.time_ns()}.gba"
+            rom.write_text(kieu)
         self.p = subprocess.Popen([T / "khung.exe"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=os.environ | (moi_truong or {}), cwd=T)
         self.goi: queue.Queue = queue.Queue()
         self.gui("O", f"core={T / 'loi.dll'}\nrom={rom}\nsdl={T / 'loa.dll'}{chr(10) + 'chung=1' if chung else ''}{chr(10) + them if them else ''}".encode())
@@ -348,6 +349,42 @@ class TestKhung(unittest.TestCase):
         for k in (1 << 8, 0):
             v.gui("I", struct.pack("<HBhh", k, 1, 0, 0))
         self.assertTrue(any(self.giua((240, 160, v.cho("F")[12:]), 4) == b"\x00\xff\x00\xff" for _ in range(8)))
+        v.thoat()
+
+    def _dia(self, co: int) -> tuple["Van", Path]:
+        """Một ván mà tệp đĩa mới chỉ có cỡ, chưa có ruột."""
+        rom = T / f"{time.time_ns()}.dia-gba"
+        rom.write_text("240 160 16 60 dia")
+        dia = Path(f"{rom}.dia")
+        with open(dia, "wb") as f:
+            f.truncate(co)
+        v = Van("240 160 16 60 dong", rom=rom, them=f"dan={co}\t{dia.name}")
+        return v, dia
+
+    def test_vua_choi_vua_giai_nen(self) -> None:
+        v, dia = self._dia(2_000_000)
+        v.gui("G", f"500000\t{dia.name}".encode())
+        time.sleep(0.4)
+        self.assertTrue(v.goi.empty(), "chưa giải nén tới chỗ cần đọc thì phải chờ")
+        with open(dia, "r+b") as f:
+            f.seek(1_000_000)
+            f.write(b"ABCD")
+        v.gui("G", f"1000004\t{dia.name}".encode())
+        self.assertEqual("tin đĩa: 2000000 1000000 4 ABCD", v.cho("E").decode())
+        v.cho("R")
+        self.assertIn("lõi phải chờ 1 lần", v.thoat())
+
+    def test_giai_nen_hong_hay_thoat_thi_khong_cho_mai(self) -> None:
+        v, dia = self._dia(2_000_000)
+        v.gui("G", f"-1\t{dia.name}".encode())
+        self.assertEqual("tin đĩa: 2000000 1000000 -1 ", v.cho("E").decode())
+        v.thoat()
+        v, _ = self._dia(2_000_000)
+        v.thoat()
+
+    def test_khong_giai_nen_thi_loi_tu_doc_tep(self) -> None:
+        v = Van("240 160 16 60 dia")
+        self.assertIn("không cho mượn", v.cho("E").decode())
         v.thoat()
 
     def test_choi_nhanh(self) -> None:

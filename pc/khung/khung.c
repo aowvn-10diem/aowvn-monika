@@ -3,7 +3,7 @@
  *
  * Monika mở tiến trình này rồi nói chuyện qua stdin và stdout. Mỗi gói: 1 byte loại, 4 byte độ dài (little-endian), rồi dữ liệu.
  *   Monika gửi: O mở game (các dòng khóa=giá trị), I phím và chuột, P dừng, S tốc độ, V âm lượng, s lưu, l tải, r chơi lại,
- *               c mã cheat, n đổi tùy chọn lõi, d đổi đĩa, h không đọc được vùng nhớ chung, K phím điện thoại của game Java, q thoát.
+ *               c mã cheat, n đổi tùy chọn lõi, d đổi đĩa, h không đọc được vùng nhớ chung, K phím điện thoại của game Java, G tệp game đã giải nén tới đâu, q thoát.
  *   Trả về:     R đã mở, F khung hình, S dữ liệu save nhanh, O các tùy chọn lõi, E việc xảy ra (chữ).
  * Mở game với "chung=1" thì hình không đi qua ống: M cho tên vùng nhớ chung, rồi H báo có hình mới trong đó (xem phần "Vùng nhớ chung").
  * Mở với "rao=<thư mục>" thì từ lúc nạp game, tiến trình chỉ còn ghi được vào thư mục đó (xem phần "Hàng rào").
@@ -309,6 +309,8 @@ static Command *read_command(void) {
   if (size && !get(c->data, size)) { free(c); return NULL; }
   return c;
 }
+#include "giai-dan.h"
+
 static void *reader(void *unused) {
   (void)unused;
   Command *c;
@@ -321,7 +323,11 @@ static void *reader(void *unused) {
       touch_x = (int16_t)(c->data[3] | c->data[4] << 8);
       touch_y = (int16_t)(c->data[5] | c->data[6] << 8);
       free(c);
+    } else if (c->type == 'G') {
+      growing_told((char *)c->data);
+      free(c);
     } else {
+      if (c->type == 'q') { leaving = true; pthread_cond_broadcast(&grown); }
       if (in_last) in_last->next = c; else in_first = c;
       in_last = c;
       pthread_cond_signal(&in_wake);
@@ -331,6 +337,7 @@ static void *reader(void *unused) {
   pthread_mutex_lock(&in_lock);
   in_closed = true;
   pthread_cond_signal(&in_wake);
+  pthread_cond_broadcast(&grown);
   pthread_mutex_unlock(&in_lock);
   return NULL;
 }
@@ -1095,6 +1102,7 @@ static bool tell_core(unsigned cmd, void *data) {
     case RETRO_ENVIRONMENT_GET_MESSAGE_INTERFACE_VERSION: *(unsigned *)data = 1; return true;
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY: *(const char **)data = option("system"); return true;
     case RETRO_ENVIRONMENT_GET_CORE_ASSETS_DIRECTORY: *(const char **)data = option("system"); return true;
+    case RETRO_ENVIRONMENT_GET_VFS_INTERFACE: return files_lend(data);
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY: *(const char **)data = option("savedir"); return true;
     case RETRO_ENVIRONMENT_GET_LIBRETRO_PATH: *(const char **)data = option("core"); return true;
     case RETRO_ENVIRONMENT_GET_USERNAME: *(const char **)data = "Monika"; return true;
@@ -1480,6 +1488,7 @@ static void play(void) {
   saves_write(true);
   pace_report();
   ahead_report();
+  if (growing_count) fprintf(stderr, "[khung] vừa chơi vừa giải nén: lõi phải chờ %ld lần, tất cả %.0f ms\n", grow_waits, grow_waited * 1000);
   if (limit) shared_wait_read();
   if (speaker) sdl.CloseAudioDevice(speaker);
 #ifdef _WIN32
@@ -1493,7 +1502,7 @@ static void play(void) {
 static bool read_wishes(void) {
   Command *open = read_command();
   if (!open || open->type != 'O') { free(open); return false; }
-  for (char *row = strtok((char *)open->data, "\n"); row; row = strtok(NULL, "\n")) want(row);
+  for (char *row = strtok((char *)open->data, "\n"); row; row = strtok(NULL, "\n")) if (!strncmp(row, "dan=", 4)) growing_open(row + 4); else want(row);
   free(open);
   return option("core") && option("rom");
 }
