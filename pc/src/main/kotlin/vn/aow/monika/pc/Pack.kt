@@ -83,39 +83,36 @@ class PcPack internal constructor(
      * Không thấy thì mới thử đưa tệp lệch cỡ của đúng game này về cỡ gói khai ([RomResize]).
      */
     fun find(roots: List<File>, stop: () -> Boolean = { false }): PackScan {
-        val found = mutableListOf<PcRom>()
-        val wrong = mutableListOf<WrongRom>()
         val offSize = mutableListOf<File>()
         val zips = mutableListOf<File>()
-        val files = roots.asSequence().filter { it.isDirectory }.flatMap { root ->
-            root.walkTopDown().maxDepth(MAX_DEPTH).onEnter { !it.isHidden || it == root }.filter { it.isFile }
-        }.distinctBy { it.absolutePath }
-        for (file in files) {
-            if (stop()) break
-            val ext = file.extension.lowercase()
-            if (ext != "zip" && ext !in extensions) continue
-            val result = runCatching {
+        val first = filesIn(roots).takeWhile { !stop() }.mapNotNull { file ->
+            runCatching {
                 when {
-                    ext == "zip" -> PackScan(found = listOfNotNull(inZip(file).also { if (it == null) zips += file }))
+                    file.extension.equals("zip", ignoreCase = true) -> PackScan(found = listOfNotNull(inZip(file).also { if (it == null) zips += file }))
                     accepts(file.name, file.length()) -> check(file)
-                    else -> PackScan().also { if (file.length() > 0 && sameName(file.name) && !patched(file)) offSize += file }
+                    else -> null.also { if (file.length() > 0 && sameName(file.name) && !patched(file)) offSize += file }
                 }
-            }.getOrNull() ?: continue
-            found += result.found
-            wrong += result.wrong
+            }.getOrNull()
+        }.toList()
+        val found = first.flatMap { it.found }
+        if (found.isNotEmpty()) return PackScan(found)
+        return findResized(offSize, zips, first.flatMap { it.wrong }, stop)
+    }
+
+    /** Các tệp có thể là game của gói: đúng đuôi, hoặc .zip. */
+    private fun filesIn(roots: List<File>): Sequence<File> = roots.asSequence().filter { it.isDirectory }.flatMap { root ->
+        root.walkTopDown().maxDepth(MAX_DEPTH).onEnter { !it.isHidden || it == root }.filter { it.isFile }
+    }.distinctBy { it.absolutePath }.filter { file -> file.extension.lowercase().let { it == "zip" || it in extensions } }
+
+    private fun findResized(offSize: List<File>, zips: List<File>, wrongSoFar: List<WrongRom>, stop: () -> Boolean): PackScan {
+        val found = mutableListOf<PcRom>()
+        val wrong = wrongSoFar.toMutableList()
+        for (file in offSize.asSequence().takeWhile { !stop() }) {
+            val (rom, crc) = runCatching { resized(file) }.getOrNull() ?: continue
+            if (rom != null) found += rom
+            else wrong += WrongRom(file.name, WrongRom.Reason.SIZE, crc ?: crcOf(file).takeIf { wrong.size < GhepText.MAX_WRONG_SHOWN })
         }
-        if (found.isEmpty()) {
-            for (file in offSize) {
-                if (stop()) break
-                val (rom, crc) = runCatching { resized(file) }.getOrNull() ?: continue
-                if (rom != null) found += rom
-                else wrong += WrongRom(file.name, WrongRom.Reason.SIZE, crc ?: crcOf(file).takeIf { wrong.size < GhepText.MAX_WRONG_SHOWN })
-            }
-            for (file in zips) {
-                if (stop()) break
-                resizedInZip(file, anyName = false)?.let { found += it }
-            }
-        }
+        zips.asSequence().takeWhile { !stop() }.mapNotNullTo(found) { resizedInZip(it, anyName = false) }
         return PackScan(found, if (found.isEmpty()) wrong.distinct() else emptyList())
     }
 

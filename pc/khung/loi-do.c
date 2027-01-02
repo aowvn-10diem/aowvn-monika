@@ -2,6 +2,7 @@
  * Lõi libretro dùng để ĐO khung chơi, không phải máy giả lập (pc/dong-goi/do-toc-do.py). Tệp "game" là một dòng chữ:
  *   <rộng> <cao> <16|32 bit> <hình mỗi giây> <kiểu: dong = hình nào cũng khác, tinh = hình đứng yên>
  * Nền là vân màu trượt; ô giữa màu đỏ, giữ nút A thì xanh lá, để đo từ lúc bấm phím tới lúc màn hình đổi. Tiếng là một nốt 440 Hz.
+ * Để test-khung.py kiểm được: giữ A thì save tăng dần, có một tùy chọn "do_mau", mã cheat TRANG làm ô giữa trắng, hai đĩa, và ô lưu hỏng thì nạp dở dang.
  * GPLv3, AowVN.
  */
 #include <math.h>
@@ -22,11 +23,26 @@ static int still;
 static uint8_t *pattern, *frame;
 static uint32_t turn;
 static double phase, owed;
+static uint8_t ram[64];
+static bool white;
+static unsigned disk;
+static bool tray;
+static bool disk_eject(bool open) { tray = open; return true; }
+static bool disk_ejected(void) { return tray; }
+static unsigned disk_at(void) { return disk; }
+static bool disk_put(unsigned i) { if (!tray || i >= 2) return false; disk = i; return true; }
+static unsigned disk_count(void) { return 2; }
 
 RETRO_API void retro_init(void) {}
 RETRO_API void retro_deinit(void) {}
 RETRO_API unsigned retro_api_version(void) { return RETRO_API_VERSION; }
-RETRO_API void retro_set_environment(retro_environment_t f) { env = f; }
+RETRO_API void retro_set_environment(retro_environment_t f) {
+  static const struct retro_variable options[] = {{"do_mau", "Màu ô giữa; đỏ|lam"}, {NULL, NULL}};
+  static struct retro_disk_control_ext_callback disks = {.set_eject_state = disk_eject, .get_eject_state = disk_ejected, .get_image_index = disk_at, .set_image_index = disk_put, .get_num_images = disk_count};
+  env = f;
+  env(RETRO_ENVIRONMENT_SET_VARIABLES, (void *)options);
+  env(RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE, &disks);
+}
 RETRO_API void retro_set_video_refresh(retro_video_refresh_t f) { video = f; }
 RETRO_API void retro_set_audio_sample(retro_audio_sample_t f) { (void)f; }
 RETRO_API void retro_set_audio_sample_batch(retro_audio_sample_batch_t f) { audio = f; }
@@ -59,12 +75,17 @@ RETRO_API void retro_unload_game(void) { free(pattern); free(frame); }
 RETRO_API void retro_run(void) {
   poll_keys();
   int down = state(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A);
+  if (down) ram[0]++;
+  struct retro_variable colour = {"do_mau", NULL};
+  bool blue = env(RETRO_ENVIRONMENT_GET_VARIABLE, &colour) && colour.value && !strcmp(colour.value, "lam");
+  uint32_t c4 = white ? 0xFFFFFF : down ? 0x00FF00 : blue ? 0x0000FF : 0xFF0000;
+  uint16_t c2 = white ? 0xFFFF : down ? 0x07E0 : blue ? 0x001F : 0xF800;
   size_t line = (size_t)w * bits / 8;
   if (!still) turn++;
   memcpy(frame, pattern + (turn & 255) * line, line * h);
   for (unsigned y = h / 3; y < h * 2 / 3; y++) for (unsigned x = w / 3; x < w * 2 / 3; x++) {
-    if (bits == 32) ((uint32_t *)frame)[(size_t)y * w + x] = down ? 0x00FF00 : 0xFF0000;
-    else ((uint16_t *)frame)[(size_t)y * w + x] = down ? 0x07E0 : 0xF800;
+    if (bits == 32) ((uint32_t *)frame)[(size_t)y * w + x] = c4;
+    else ((uint16_t *)frame)[(size_t)y * w + x] = c2;
   }
   video(frame, w, h, line);
   static int16_t tone[2 * 4096];
@@ -75,13 +96,13 @@ RETRO_API void retro_run(void) {
   audio(tone, n);
 }
 
-RETRO_API void retro_reset(void) { turn = 0; }
+RETRO_API void retro_reset(void) { turn = 0; env(RETRO_ENVIRONMENT_SET_MESSAGE, &(struct retro_message){"đã chạy lại", 60}); }
 RETRO_API size_t retro_serialize_size(void) { return 4; }
 RETRO_API bool retro_serialize(void *d, size_t n) { if (n < 4) return false; memcpy(d, &turn, 4); return true; }
-RETRO_API bool retro_unserialize(const void *d, size_t n) { if (n < 4) return false; memcpy(&turn, d, 4); return true; }
-RETRO_API void retro_cheat_reset(void) {}
-RETRO_API void retro_cheat_set(unsigned i, bool on, const char *c) { (void)i; (void)on; (void)c; }
+RETRO_API bool retro_unserialize(const void *d, size_t n) { if (n < 4) return false; memcpy(&turn, d, 4); return turn < 1u << 30; }
+RETRO_API void retro_cheat_reset(void) { white = false; }
+RETRO_API void retro_cheat_set(unsigned i, bool on, const char *c) { (void)i; if (on && !strcmp(c, "TRANG")) white = true; }
 RETRO_API unsigned retro_get_region(void) { return RETRO_REGION_NTSC; }
 RETRO_API bool retro_load_game_special(unsigned t, const struct retro_game_info *i, size_t n) { (void)t; (void)i; (void)n; return false; }
-RETRO_API void *retro_get_memory_data(unsigned id) { (void)id; return NULL; }
-RETRO_API size_t retro_get_memory_size(unsigned id) { (void)id; return 0; }
+RETRO_API void *retro_get_memory_data(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ? ram : NULL; }
+RETRO_API size_t retro_get_memory_size(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ? sizeof ram : 0; }

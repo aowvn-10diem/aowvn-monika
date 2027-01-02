@@ -40,11 +40,12 @@ import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 
 /**
- * Màn chào lúc mở app. Trang chủ đã dựng sẵn ở dưới, nên màn chào chỉ che chừng [HOLD] mili giây chứ không bắt chờ; bấm chuột hay
- * phím bất kỳ thì vào luôn. [motion] tắt (Windows đặt giảm chuyển động) thì tranh đứng yên rồi mờ đi.
+ * Màn chào lúc mở app. Trang chủ đã dựng sẵn ở dưới nên không bắt chờ: tranh ở trên màn hình chừng [HOLD] mili giây, tính từ lúc bấm mở, vì ảnh y hệt
+ * đã hiện trước khi có cửa sổ ([drawSplashImages]). Máy mở chậm thì tranh động chỉ thoáng qua rồi vào luôn; bấm chuột hay
+ * phím bất kỳ thì vào luôn. [seenFor] là tranh đã hiện được bao lâu. [motion] tắt (Windows đặt giảm chuyển động) thì tranh đứng yên rồi mờ đi.
  */
 @Composable
-fun BoxScope.Splash(motion: Boolean, skip: Boolean = false, onDone: () -> Unit) {
+fun BoxScope.Splash(motion: Boolean, skip: Boolean = false, seenFor: Long = 0, onDone: () -> Unit) {
     val rise = remember { Animatable(if (motion) START else 1f) }
     val leave = remember { Animatable(0f) }
     var time by remember { mutableFloatStateOf(0f) }
@@ -53,11 +54,11 @@ fun BoxScope.Splash(motion: Boolean, skip: Boolean = false, onDone: () -> Unit) 
             if (motion) {
                 val clock = launch { val start = withFrameNanos { it }; while (true) withFrameNanos { time = (it - start) / 1e9f } }
                 launch { rise.animateTo(1f, tween(RISE, easing = SOFT)) }
-                delay(HOLD.toLong())
+                delay((HOLD - seenFor).coerceAtLeast(HOLD_LEAST))
                 leave.animateTo(1f, tween(LEAVE, easing = SOFT))
                 clock.cancel()
             } else {
-                delay(HOLD_STILL.toLong())
+                delay(HOLD - seenFor)
                 leave.animateTo(1f, tween(MonikaMotion.normal))
             }
         }
@@ -97,10 +98,13 @@ private const val TAGLINE = "Game Việt hóa, chơi ngay trên máy tính"
 private val SOFT = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 /** Ảnh hiện trước cửa sổ đã là tranh hoàn chỉnh, nên ở đây chỉ nhô thêm một chút cho khỏi giật lùi. */
 private const val START = 0.7f
-private const val RISE = 850
-private const val HOLD = 1_100
-private const val HOLD_STILL = 600
-private const val LEAVE = 420
+private const val RISE = 450
+private const val HOLD = 750L
+private const val HOLD_LEAST = 250L
+private const val LEAVE = 250
+
+/** Mili giây từ lúc tiến trình này được mở. */
+internal fun sinceOpened(): Long = ProcessHandle.current().info().startInstant().map { System.currentTimeMillis() - it.toEpochMilli() }.orElse(0L)
 
 /**
  * Gradle gọi lúc đóng gói (tác vụ anhChao): vẽ ảnh mà máy Java hiện ngay khi vừa bấm mở, trước cả khi nạp xong app. Mỗi tỉ lệ màn hình

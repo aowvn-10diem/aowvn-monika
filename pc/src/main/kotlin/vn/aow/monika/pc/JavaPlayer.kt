@@ -4,7 +4,11 @@ import vn.aow.monika.config.J2meScreenConfig
 import vn.aow.monika.runner.J2meScreenDetector
 import java.awt.Robot
 import java.awt.event.KeyEvent
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.file.Files
 import java.util.zip.ZipFile
 import kotlin.concurrent.thread
 
@@ -26,23 +30,56 @@ class JavaPlayer(
         }.getOrDefault(broken)
     }
 
+    /** Tiến trình đã nạp xong game, đang đứng chờ bấm Chơi. */
+    private var waiting: Waiting? = null
+
+    private class Waiting(val key: String, val process: Process, val log: LateLog)
+
+    /** Mở sẵn tiến trình cho lúc bấm Chơi; gọi khi người chơi vừa mở trang của game. Game hỏng thì thôi, bấm Chơi sẽ báo. */
+    @Synchronized
+    internal fun prepare(jar: File, home: File) {
+        val key = keyOf(jar, home)
+        if (waiting?.let { it.key == key && it.process.isAlive } == true) return
+        forget()
+        if (problem(jar) == null) runCatching { Files.createDirectories(home.toPath()); start(jar, home, inFrame = true) }.onSuccess { waiting = Waiting(key, it, LateLog(it.errorStream)) }
+    }
+
+    /** Người chơi đi chỗ khác: trả lại RAM. */
+    @Synchronized
+    internal fun forget() { waiting?.process?.run { destroy(); waitFor() }; waiting = null }
+
+    @Synchronized
+    private fun take(key: String): Waiting? = waiting?.takeIf { it.key == key && it.process.isAlive }.also { if (it == null) forget() else waiting = null }
+
+    private fun keyOf(jar: File, home: File) = "${jar.absolutePath}|${jar.length()}|${jar.lastModified()}|${home.absolutePath}"
+
+    private fun start(jar: File, home: File, inFrame: Boolean, output: ProcessBuilder.() -> Unit = {}): Process {
+        val size = J2meScreenDetector.detect(jar, screen)
+        return ProcessBuilder(monika() + listOf("--choi-java", RUNNER.absolutePath, jar.absolutePath, home.absolutePath, "${size.width}", "${size.height}", if (inFrame) "khung" else "cua-so"))
+            .directory(home).apply(output)
+            // Trình chạy đòi bảng mã này của máy Java đời cũ, không đúng thì nó tự mở lại chính nó, mà rào cấm mở chương trình.
+            .apply { environment()["JAVA_TOOL_OPTIONS"] = "-Dfile.encoding=ISO_8859_1 $SMALL_HEAP" }.start()
+    }
+
     /**
      * Chặn tới khi người chơi thoát game. [home] là nơi duy nhất game được ghi. [onSession] khác null thì game hiện trong khung Monika,
      * null thì trình chạy mở cửa sổ riêng của nó.
      */
     internal fun play(game: PcGame, jar: File, home: File, log: File, onSession: ((CoreSession?) -> Unit)? = null): RetroArch.Result {
-        val size = J2meScreenDetector.detect(jar, screen)
-        val process = runCatching {
-            ProcessBuilder(monika() + listOf("--choi-java", RUNNER.absolutePath, jar.absolutePath, home.absolutePath, "${size.width}", "${size.height}", if (onSession != null) "khung" else "cua-so"))
-                .directory(home).apply { if (onSession != null) redirectError(log) else redirectErrorStream(true).redirectOutput(log) }
-                // Trình chạy đòi bảng mã này của máy Java đời cũ, không đúng thì nó tự mở lại chính nó, mà rào cấm mở chương trình.
-                .apply { environment()["JAVA_TOOL_OPTIONS"] = "-Dfile.encoding=ISO_8859_1 $SMALL_HEAP" }.start()
+        val ready = if (onSession != null) take(keyOf(jar, home)) else null
+        val process = ready?.process ?: runCatching {
+            start(jar, home, onSession != null) { if (onSession != null) redirectError(log) else redirectErrorStream(true).redirectOutput(log) }
         }.getOrElse { return RetroArch.Result.Failed("Không mở được trình chạy game Java: ${it.message}") }
         if (onSession != null) {
+            ready?.log?.writeTo(log)
             val nothing = File(home, "khong-dung") // game Java tự ghi save, không có ô lưu, mã cheat hay tùy chọn lõi
             val session = CoreSession(game, SessionFiles(nothing, nothing, game.title, nothing, nothing), process, emptyMap())
             onSession(session)
-            return try { result(game, session.run().also { runCatching { log.appendText("[khung] ${session.stats}\n") } }, log) } finally { onSession(null); session.close() }
+            return try {
+                val code = session.run()
+                ready?.log?.finish()
+                result(game, code, log).also { runCatching { log.appendText("[khung] ${session.stats}\n") } }
+            } finally { onSession(null); session.close() }
         }
         thread(isDaemon = true, name = "tay-cam-java") { runCatching { JavaPad(process, pad).run() } }
         return result(game, process.waitFor(), log)
@@ -99,6 +136,22 @@ class JavaPlayer(
         internal fun isOtherProgram(jar: File): Boolean =
             runCatching { openZip(jar).use { midletClass(it) == null } }.getOrDefault(false) && !File(jar.parentFile, "${jar.nameWithoutExtension}.jad").isFile
     }
+}
+
+/** Nhật ký của tiến trình mở sẵn: giữ tạm trong bộ nhớ, bấm Chơi mới đổ ra tệp, để chỉ xem trang game thì không mất nhật ký của lần chơi trước. */
+private class LateLog(private val from: InputStream) {
+    private var to: OutputStream = ByteArrayOutputStream()
+    private val pump = thread(isDaemon = true, name = "nhat-ky-java") {
+        runCatching {
+            val block = ByteArray(1 shl 13)
+            while (true) { val n = from.read(block); if (n < 0) break; synchronized(this) { to.write(block, 0, n) } }
+        }
+    }
+
+    @Synchronized fun writeTo(file: File) { runCatching { file.outputStream().also { (to as ByteArrayOutputStream).writeTo(it); to = it } } }
+
+    /** Gọi khi tiến trình đã thoát: chờ đổ hết rồi đóng tệp. */
+    fun finish() { pump.join(2_000); synchronized(this) { runCatching { to.close() } } }
 }
 
 /**

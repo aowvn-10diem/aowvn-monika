@@ -54,7 +54,8 @@ function Chup($ten) {
 }
 function Mo($tiLe, [switch]$Do) {
   $env:LOCALAPPDATA = $DuLieu
-  $env:JAVA_TOOL_OPTIONS = "-Dsun.java2d.uiScale=$tiLe"
+  # Máy CI không có card đồ họa nên app vẽ bằng CPU và bỏ tranh động. Lần đo màn chào thì bắt vẽ như máy có card.
+  $env:JAVA_TOOL_OPTIONS = "-Dsun.java2d.uiScale=$tiLe$(if ($Do) { ' -Dskiko.renderApi=DIRECT3D' })"
   $p = Start-Process "$App\MonikaPC.exe" -PassThru -RedirectStandardError "$Ra\loi-java.txt" -RedirectStandardOutput "$Ra\in-ra.txt"
   Remove-Item Env:JAVA_TOOL_OPTIONS
   $dongHo = [System.Diagnostics.Stopwatch]::StartNew()
@@ -76,7 +77,7 @@ function Mo($tiLe, [switch]$Do) {
     # Trình mở app của jpackage tự chạy lại chính nó, nên cửa sổ nằm ở tiến trình con.
     $co = Get-Process MonikaPC -ErrorAction Ignore | Where-Object MainWindowTitle -eq 'AowVN Monika' | Select-Object -First 1
     if ($co) {
-      if ($Do) { $script:thayCuaSo = $dongHo.ElapsedMilliseconds; Start-Sleep -Milliseconds 500; [void](Chup 'chao') }
+      if ($Do) { $script:thayCuaSo = $dongHo.ElapsedMilliseconds; Start-Sleep -Milliseconds 100; [void](Chup 'chao') }
       Start-Sleep 6; $co.Refresh(); return $co
     }
   }

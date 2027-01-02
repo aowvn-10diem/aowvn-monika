@@ -267,6 +267,7 @@ def java() -> None:
 
 ra, app, jar = (Path(a).resolve() for a in sys.argv[1:4])
 shutil.rmtree(ra, ignore_errors=True)
+subprocess.run([app.parent / "MonikaGame.exe", "--ghi-kho"])  # như bộ cài; không thì app tự ghi sau 20 giây, đúng lúc bài thử đếm tiến trình
 for he, (tep, *_) in HE.items():
     (ra / "kho" / he).mkdir(parents=True)
     for ten, tao in tep.items():

@@ -1,5 +1,11 @@
 <!-- Mỗi bản một mục, viết cho người chơi. phat-hanh.py lấy mục của bản đang dựng vào ghi chú phát hành và lời báo bản mới. -->
 
+## 0.2.2
+- Tốn ít bộ nhớ hơn hẳn: lúc chơi game chỉ còn khoảng một phần tư so với bản 0.2.0, lúc xem Thư viện nhiều game còn khoảng một phần năm.
+- Mở app, mở Thư viện và mở game đều nhanh hơn. Game Java gần như vào ngay khi bấm Chơi.
+- Game nằm trong tệp .zip được giải nén sẵn từ lúc bạn mở trang của game, và giữ lại cho lần sau. Chỗ giữ này tối đa 2 GB, tự dọn game lâu không chơi.
+- Máy không có card đồ họa không còn phải chờ đoạn chuyển cảnh của màn chào.
+
 ## 0.2.1
 - Chơi game trong cửa sổ Monika mượt hơn, bấm phím thấy hình đổi nhanh hơn. Rõ nhất là ở máy yếu hoặc máy chưa cài trình điều khiển card đồ họa.
 - Tốn ít bộ nhớ và ít CPU hơn, cả lúc đang chơi lẫn lúc mở menu. Cảnh đứng yên gần như không tốn gì.
