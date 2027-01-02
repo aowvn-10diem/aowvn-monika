@@ -9,7 +9,7 @@ jobs:
     steps:
       - run: |
           git clone -q --depth 1 -b claude/toi-uu-pc-8qoc7l https://github.com/aowvn-10diem/aowvn-monika thu
-          git clone -q --depth 1 -b claude/pc-truoc-1798903677 https://github.com/aowvn-10diem/aowvn-monika m
+          git clone -q --depth 1 -b claude/pc-chay-truoc-1798905099 https://github.com/aowvn-10diem/aowvn-monika m
           gcc -O2 -Im/libretrodroid/src/main/cpp/libretro/libretro-common/include m/pc/khung/khung.c -o khung -ldl -lpthread -lm; gcc -O2 -shared -fPIC m/pc/khung/loa-gia.c -o loa.so; python -m pip install -q numpy==2.1.3
           curl -sSLf -o loi.7z https://buildbot.libretro.com/stable/1.22.2/linux/x86_64/RetroArch_cores.7z && 7z e -y -oloi loi.7z '*/mgba_libretro.so' '*/gambatte_libretro.so' '*/fceumm_libretro.so' '*/mednafen_pce_fast_libretro.so' -r > /dev/null; ls loi
           mkdir kho; for r in gbdev/database gbadev-org/games nesdev-org/homebrew-db nesdev-org/database; do git ls-remote https://github.com/$r HEAD > /dev/null 2>&1 && git clone -q --depth 1 https://github.com/$r kho/$(basename $r)-$(dirname $r) && echo "có $r"; done
