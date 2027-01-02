@@ -16,9 +16,10 @@ jobs:
         with: {pattern: 'ban-moi', path: 'D:/ban', run-id: 53261416542, github-token: '${{ github.token }}'}
       - shell: bash
         run: |
-          cd "$(dirname "$(find D:/ban -name MonikaPC.exe)")/app"; pwd; ls -la --time-style=full-iso | head -60; attrib
-          for k in monika game; do
-            _JAVA_OPTIONS="-Xshare:dump -XX:SharedClassListFile=lop-$k.txt -XX:SharedArchiveFile=$k.jsa.moi" ../MonikaGame.exe > ra.txt 2>&1; echo "mã $?"; tail -40 ra.txt
-          done
-          ls -la *.jsa*
-          ../MonikaGame.exe --ghi-kho; echo "ghi kho: $?"; ls -la *.jsa* kho*
+          cd "$(dirname "$(find D:/ban -name MonikaPC.exe)")/app"; pwd
+          set +e
+          for o in "" "-Xlog:cds*=info,class+path=info:file=nk.txt"; do for noi in "D:/ban/app" "D:/Máy tính/thử/app"; do
+            [ -d "$noi" ] || { mkdir -p "D:/Máy tính" && cp -r D:/ban "D:/Máy tính/thử"; }
+            cd "$noi"; rm -f *.jsa*; _JAVA_OPTIONS="-Xshare:dump -XX:SharedClassListFile=lop-game.txt -XX:SharedArchiveFile=game.jsa.moi $o" ../MonikaGame.exe > ra.txt 2>&1; echo "== $noi mã $?"; tail -5 ra.txt; ls -la *.jsa*; [ -f nk.txt ] && { grep -v "Regen\|hashtab\|Skipping\|cds,map" nk.txt | cut -c1-220 | tail -40; }
+          done; done
+          ls -R D:/ban | grep -i jsa; find D:/ "$TEMP" "$LOCALAPPDATA" -name "*.jsa.moi" 2>/dev/null; true
