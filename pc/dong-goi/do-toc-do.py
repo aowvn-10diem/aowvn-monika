@@ -33,6 +33,7 @@ KIEU = {
     "640x480": "640 480 32 60 dong",
     "1280x960": "1280 960 32 60 dong",
     "Game 64 hình mỗi giây": "240 160 16 64 dong",  # bằng nhịp màn của máy CI, để thử phần khớp nhịp
+    "Game đáp sau 2 lượt": "240 160 16 59.7275 tre2",  # như phần lớn game thật: đọc nút rồi hai lượt sau hình mới đổi
     "Game Java": "",
     "Mở app": "",
     "Mở game": "",

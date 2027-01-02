@@ -81,6 +81,11 @@ internal class AppState(private val scope: CoroutineScope, val data: PcData = Pc
         get() = shownInside
         set(value) { shownInside = value; data.playInside = value }
 
+    private var shownQuick by mutableStateOf(data.quickKeys)
+    var quickKeys
+        get() = shownQuick
+        set(value) { shownQuick = value; data.quickKeys = value }
+
     fun changeFrame(wantRound: Boolean) {
         data.roundFrame = wantRound
         round = wantRound && onWindows

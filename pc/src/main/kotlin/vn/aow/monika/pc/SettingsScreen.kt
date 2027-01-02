@@ -21,7 +21,7 @@ fun SettingsScreen(
     folders: List<String>, appearance: Appearance, feedOn: Boolean, version: String,
     onPickFolder: () -> Unit, onRemoveFolder: (String) -> Unit, onAppearance: (Appearance) -> Unit, onFeed: (Boolean) -> Unit, onOpenSaves: () -> Unit,
     checksDaily: Boolean = true, update: PcAppInfo? = null, onUpdate: () -> Unit = {}, roundFrame: Boolean = true, onRoundFrame: (Boolean) -> Unit = {},
-    playInside: Boolean = true, onPlayInside: (Boolean) -> Unit = {},
+    playInside: Boolean = true, onPlayInside: (Boolean) -> Unit = {}, quickKeys: Boolean = true, onQuickKeys: (Boolean) -> Unit = {},
 ) = ScrollPage("Cài đặt") {
     val c = Monika.colors
     if (update != null) MonikaCard {
@@ -48,6 +48,14 @@ fun SettingsScreen(
             ChoiceChip("Cửa sổ riêng", !playInside) { onPlayInside(false) }
         }
         Text("Game chạy ngay trong cửa sổ này; muốn toàn màn hình thì bấm F11. Chọn \"Cửa sổ riêng\" thì mở bằng RetroArch như các bản trước, dùng khi máy bạn chơi trong khung không mượt. Save dùng chung nên đổi qua lại không mất.", style = Monika.type.caption, color = c.textSecondary)
+        if (playInside) {
+            Text("Bớt độ trễ phím", style = Monika.type.bodyStrong, color = c.text)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChip("Tự động", quickKeys) { onQuickKeys(true) }
+                ChoiceChip("Tắt", !quickKeys) { onQuickKeys(false) }
+            }
+            Text("Nhân vật đáp phím sớm hơn vài khung hình ở các máy chơi đời cũ. Monika tự tắt khi máy bạn không đủ nhanh. Game nào hình hay tiếng lạ thì tắt thử; có hiệu lực từ lần mở game sau.", style = Monika.type.caption, color = c.textSecondary)
+        }
     }
     MonikaCard {
         Text("Thư mục game", style = Monika.type.cardTitle, color = c.text)

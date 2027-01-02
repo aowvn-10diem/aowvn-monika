@@ -60,6 +60,11 @@ class PcData(val dir: File = defaultDir()) {
         get() = get("choiTrongKhung") != "false"
         set(value) = set("choiTrongKhung", if (value) null else "false")
 
+    /** Chạy trước vài khung hình để game đáp phím sớm hơn (V217 mục 14); khung tự tắt khi máy hay lõi không theo kịp. */
+    var quickKeys: Boolean
+        get() = get("botTre") != "false"
+        set(value) = set("botTre", if (value) null else "false")
+
     var screenFit: ScreenFit
         get() = ScreenFit.entries.firstOrNull { it.name == get("tiLeHinh") } ?: ScreenFit.ORIGINAL
         set(value) = set("tiLeHinh", value.name)

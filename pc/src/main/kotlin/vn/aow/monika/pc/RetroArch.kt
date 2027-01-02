@@ -185,6 +185,7 @@ class RetroArch(
         "core" to core.path, "rom" to rom.path, "home" to home.path, "sdl" to File(home, "SDL2.dll").path, "system" to own("he-thong"),
         "savedir" to files.save.parent, "save" to files.save.path, "rtc" to File(files.save.parentFile, "${files.name}.rtc").path,
         "chung" to "1", // hình đi qua vùng nhớ chung
+        "truoc" to if (data.quickKeys) "1" else "0",
         "opt.melonds_show_current_layout" to "disabled", // lõi NDS hiện chữ "Layout 1/2" đè lên hình mỗi lần mở game
     ) + CoreSession.readOptions(files.options).mapKeys { "opt.${it.key}" }
 

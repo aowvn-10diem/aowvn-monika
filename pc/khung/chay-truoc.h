@@ -22,7 +22,7 @@ static struct {
   size_t size, save;   /* trạng thái của lõi, rồi tới vùng save của game */
   bool on, checked;
   int kept;            /* số trạng thái liền nhau đang có */
-  long turn, starts;
+  long turn, starts, presses;
   Held last;
   int seen[AHEAD_LOOK + 1], resized; /* seen[k]: bao nhiêu lần game đáp sau k lượt; ô cuối: không thấy đáp */
   double run, copy;    /* một lượt lõi, một lần chép trạng thái: bao lâu */
@@ -125,7 +125,11 @@ static void ahead_turn(const Held *new) {
   }
   if (ahead.on && ahead.checked) {
     int n = 0;
-    if (changed) n = (ahead.run * (AHEAD_LOOK * 2 + AHEAD_MOST) + ahead.copy * AHEAD_MOST < pace.period * 0.5) ? ahead_measure(&ahead.last, new) : ahead_usual();
+    if (changed) {
+      /* Mấy lần bấm đầu thì chịu tốn gần trọn một lượt để biết tính của game; đệm tiếng che được một lượt trễ vài mili giây. */
+      double cost = ahead.run * (AHEAD_LOOK * 2 + AHEAD_MOST) + ahead.copy * AHEAD_MOST;
+      n = cost < pace.period * (++ahead.presses <= 16 ? 0.9 : 0.5) ? ahead_measure(&ahead.last, new) : ahead_usual();
+    }
     if (n > ahead.kept) n = ahead.kept;
     if (n && ahead.on) {
       held = *new;

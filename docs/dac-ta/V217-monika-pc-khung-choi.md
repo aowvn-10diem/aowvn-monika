@@ -303,3 +303,26 @@ RAM đã xin giảm ít vì nano_j2me xin trước trọn 32 MB cho game dù ch�
 | Sổ `chu-save.json` | Giữ thêm bản trước đó. Hỏng cả hai thì lập sổ mới và nhận lại thư mục save riêng của từng game, không chặn mở game |
 
 **Kiểm.** `test-khung.py` giữ tệp save bằng một tiến trình khác, trên Windows là `CreateFileW` không cho ai dùng chung; các bài này hỏng với mã cũ và đạt với mã mới. `kiem-khung-choi.py` mở Monika thật trên Windows trong lúc save GBA và save game Java bị giữ: không mở game, save còn nguyên từng byte.
+
+### 14. Chạy trước: bớt độ trễ nằm trong chính game (0.4.0)
+
+Game đọc nút ở lượt này nhưng thường một tới vài lượt sau hình mới đổi; máy thật cũng vậy. Phần trễ này không bớt được bằng cách vẽ nhanh hơn, nên `monika-khung` quay lại quá khứ: khi nút đổi, nạp trạng thái của N lượt trước, chạy lại N lượt đó với nút mới mà không đưa hình và tiếng ra, rồi chạy tiếp. Mã ở `khung/chay-truoc.h`.
+
+**Đã xem cách làm của RetroArch** (run-ahead và preemptive frames). Mình theo cách thứ hai vì nút không đổi thì gần như không tốn thêm gì. Khác ở hai chỗ:
+
+| Chỗ khác | RetroArch | Monika |
+|---|---|---|
+| Chọn N | Người chơi tự dò cho từng game | Mỗi lần nút đổi, chạy thử với nút cũ và nút mới từ cùng một trạng thái, xem hình khác nhau từ lượt nào. Nhảy, đi, mở menu đáp khác nhau thì N cũng khác, nên không bỏ qua hình nào |
+| Save của game | Không trả lại | Vùng save được cất và trả lại cùng trạng thái, vì nhiều lõi không để nó trong trạng thái. Thiếu bước này thì lượt chạy thử ghi vào save thật |
+
+**Tự tắt** khi: trạng thái cộng vùng save quá 2 MB (NDS, PS1, Dreamcast), lõi không quay lại được y như cũ (kiểm ở lượt 30, 300 và 1500), máy không kịp, game Java (có luồng riêng), hoặc người chơi tắt ở Cài đặt. Nhật ký lần chơi ghi đã bớt bao nhiêu lượt, hoặc vì sao tắt.
+
+**Số đo.** Lõi thật của RetroArch 1.22.2, máy ảo Linux, 29 game mã nguồn mở, bấm nút ngẫu nhiên 25 giây mỗi game:
+
+| | GB, GBC (27 game) | GBA |
+|---|---|---|
+| Mỗi lần bấm bớt được | 1,0 tới 2,9 lượt, tức 17 tới 48 ms | 1,0 lượt, 17 ms |
+| Chép trạng thái mỗi lượt | 0,01 ms | 0,23 ms |
+| Tiếng có tiếng nổ lách tách không (bước nhảy lớn mỗi triệu mẫu, tắt và bật) | như nhau | như nhau |
+
+**Chưa kiểm.** [CHƯA KIỂM] game thương mại và cảm giác tay trên máy thật.
