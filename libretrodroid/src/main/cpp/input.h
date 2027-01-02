@@ -45,6 +45,7 @@ public:
     static constexpr int MOTION_SOURCE_ANALOG_LEFT = 1;
     static constexpr int MOTION_SOURCE_ANALOG_RIGHT = 2;
     static constexpr int MOTION_SOURCE_POINTER = 3;
+    static constexpr int MAX_PORTS = 4;
     static constexpr int MAX_RANGE_MOTION = 0x7fff;
 
     static constexpr int RETRO_DEVICE_ID_JOYPAD_UP_LEFT = 50;
@@ -65,7 +66,7 @@ private:
     bool anyPressed(unsigned int port, unsigned int id) const;
     int convertAndroidToLibretroKey(int keyCode) const;
 
-    GamePadState pads[4];
+    GamePadState pads[MAX_PORTS];
 };
 
 }

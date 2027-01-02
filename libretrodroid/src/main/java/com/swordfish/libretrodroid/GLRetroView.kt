@@ -99,10 +99,10 @@ class GLRetroView(
     /** Aow Monika (L1-anr): đường duy nhất chuyển việc sang GLThread; `queueEvent` của GLSurfaceView. */
     private val deliverToGlThread: (() -> Unit) -> Unit = { body -> queueEvent { body() } }
 
-    // Aow Monika: snapshot tọa độ, JNI chỉ chạy trong queue GL; callback không chặn UI bằng latch.
+    // Aow Monika: JNI chỉ ghi vào hàng phím riêng rồi về ngay, không chờ lõi, nên gọi thẳng trên luồng giao diện.
     private val touchInput = EmulationTouchInput(
         ready = { isEmulationReady && hasRenderedFrame && !isAborted },
-        enqueue = { queueEvent(it) },
+        enqueue = { it() },
         deliver = { x, y -> LibretroDroid.onTouchEvent(x, y) },
         canRelease = { isGameLoaded && !isAborted && !isDestroyed }, // Aow Monika
     )
@@ -209,7 +209,8 @@ class GLRetroView(
     }
 
     fun sendKeyEvent(action: Int, keyCode: Int, port: Int = 0) {
-        queueEvent { LibretroDroid.onKeyEvent(port, action, keyCode) }
+        // Aow Monika: đi thẳng, không xếp vào queueEvent: JNI chỉ ghi vào hàng phím riêng, lõi lấy ngay trước khung kế tiếp.
+        LibretroDroid.onKeyEvent(port, action, keyCode)
     }
 
     /**
@@ -221,7 +222,7 @@ class GLRetroView(
     }
 
     fun sendMotionEvent(source: Int, xAxis: Float, yAxis: Float, port: Int = 0) {
-        queueEvent { LibretroDroid.onMotionEvent(port, source, xAxis, yAxis) }
+        LibretroDroid.onMotionEvent(port, source, xAxis, yAxis)
     }
 
     override fun onTouchEvent(event: MotionEvent?): Boolean {

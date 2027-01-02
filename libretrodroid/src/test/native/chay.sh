@@ -7,8 +7,8 @@ cpp="$day/../../main/cpp"
 ra=${MONIKA_NATIVE_OUT:-$(mktemp -d)}
 mkdir -p "$ra"
 nguon=(
-  "$day"/thu.cpp "$day"/gia.cpp
-  "$cpp"/{libretrodroid,core,audio,video,environment,fpssync,input,rumble,rumblestate,shadermanager,immersivemode,videolayout,diag}.cpp
+  "$day"/thu.cpp "$day"/gia.cpp "$day"/vsyncgate.cpp
+  "$cpp"/{libretrodroid,core,audio,video,environment,fpssync,input,rumble,rumblestate,shadermanager,immersivemode,videolayout,diag,presenttracker}.cpp
   "$cpp"/renderers/renderer.cpp "$cpp"/renderers/es3/{es3utils,framebufferrenderer,imagerendereres3}.cpp "$cpp"/renderers/es2/imagerendereres2.cpp
   "$cpp"/resamplers/linearresampler.cpp "$cpp"/utils/{utils,rect,libretrodroidexception}.cpp "$cpp"/errorcodes.cpp "$cpp"/vfs/{vfsfile,fdwrapper}.cpp
   "$cpp"/oboe/src/fifo/{FifoBuffer,FifoController,FifoControllerBase,FifoControllerIndirect}.cpp "$cpp"/oboe/src/common/{AudioStream,Utilities}.cpp
@@ -23,6 +23,8 @@ dung() { # tên, cờ
   mkdir -p "$b"
   for f in "${nguon[@]}"; do
     o="$b/$(basename "$f").o"
+    # MONIKA_NATIVE_OUT cố định: tệp không đổi thì khỏi biên dịch lại.
+    [ -f "$o" ] && [ -z "$(find "$f" "$cpp" "$day" -maxdepth 4 \( -name '*.h' -o -path "$f" \) -newer "$o" -print -quit)" ] && continue
     echo "$CXX ${co[*]} $* -c '$f' -o '$o'"
   done | xargs -P "$(nproc)" -I{} sh -c '{}' || return 1
   $CXX "$@" -rdynamic "$b"/*.o -o "$b/thu" -ldl -lpthread || return 1

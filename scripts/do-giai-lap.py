@@ -29,6 +29,7 @@ sh, adb, PKG, DATA = may.sh, may.adb, may.PKG, may.DATA
 
 COT = [  # khóa, tên cột, đơn vị, True = càng lớn càng tốt
     ("mo", "Mở game", "ms", False), ("chay", "Tốc độ game: khung lõi/giây, đủ là 60", "", True), ("fps", "Khung lên màn/giây", "", True), ("giat", "Khung trễ", "%", False),
+    ("phim", "Bấm phím tới lúc hình lên màn", "ms", False), ("hinh", "Đọc phím tới lúc hình lên màn", "ms", False),
     ("cpu", "CPU tiến trình game", "ms/giây", False), ("cpu_gl", "CPU luồng vẽ", "ms/giây", False),
     ("cpu_ui", "CPU luồng giao diện", "ms/giây", False), ("luot", "Một lượt lõi", "µs", False), ("dinh", "Lượt lâu nhất", "µs", False),
     ("rè", "Mẫu âm thanh hụt", "/giây", False), ("pss", "RAM", "MB", False), ("hwm", "RAM đỉnh", "MB", False),
@@ -81,6 +82,14 @@ def tom_nhip(khoang: list[float], khung_ms: float) -> dict[str, float]:
 
 def doc_perf(text: str) -> list[dict[str, float]]:
     return [{k: float(v) for k, v in re.findall(r"(\w+)=([\d.]+)", d.split(" perf ", 1)[1])} for d in text.splitlines() if "libretrodroid" in d and " perf secs=" in d]
+
+
+def do_tre(perf: list[dict[str, float]]) -> dict[str, float]:
+    """Độ trễ (ms) từ các dòng perf: key_us tính theo số phím, show_us tính theo từng dòng; 0 là chưa đo được."""
+    phim = [(p["key_us"], p["keys"]) for p in perf if p.get("keys") and p.get("key_us")]
+    hinh = [p["show_us"] for p in perf if p.get("show_us")]
+    kq = {"phim": round(sum(u * n for u, n in phim) / sum(n for _, n in phim) / 1000, 1)} if phim else {}
+    return kq | ({"hinh": round(statistics.median(hinh) / 1000, 1)} if hinh else {})
 
 
 def trung_vi(mau: list[dict]) -> dict[str, float]:
@@ -174,7 +183,7 @@ def lay_gio(text: str, a: str, b: str, tu: float) -> float:
     return 0
 
 
-def do_choi(giay: float) -> dict[str, float]:
+def do_choi(giay: float, bam: bool = True) -> dict[str, float]:
     pid = pid_game()
     ten = lop()
     khoang: list[float] = []
@@ -183,7 +192,10 @@ def do_choi(giay: float) -> dict[str, float]:
     while True:
         if ten:
             sh(f"dumpsys SurfaceFlinger --latency-clear '{ten}'")
-        time.sleep(1.9)
+        t_bam = time.time()
+        if bam:  # nút A của tay cầm, lệch nhịp nhau để rơi vào nhiều chỗ khác nhau trong một khung hình
+            sh("for i in 1 2 3 4 5; do input keyevent 96; sleep 0.13; done")
+        time.sleep(max(0.0, 1.9 - (time.time() - t_bam)))
         if ten:
             khoang += nhip(sh(f"dumpsys SurfaceFlinger --latency '{ten}'"))
         t1, c1 = chup_cpu(pid)
@@ -192,7 +204,7 @@ def do_choi(giay: float) -> dict[str, float]:
     kq = cpu(c0, c1, pid, t1 - t0) | tom_nhip(khoang, 1000 / 60)
     if perf := doc_perf(doc_log()):
         p = trung_vi(perf)
-        kq |= {"luot": p["avg_us"], "dinh": max(x["max_us"] for x in perf), "rè": round(p["audio_missing"] / p["secs"], 1), "chay": round(p["run"] / p["secs"], 1)}
+        kq |= {"luot": p["avg_us"], "dinh": max(x["max_us"] for x in perf), "rè": round(p["audio_missing"] / p["secs"], 1), "chay": round(p["run"] / p["secs"], 1)} | do_tre(perf)
     return kq
 
 
@@ -213,7 +225,7 @@ def tua() -> dict[str, float]:
         time.sleep(1)
     sh("input keyevent 4")
     time.sleep(1)
-    k = do_choi(12)
+    k = do_choi(12, bam=False)
     return {"tua": k["chay"], "tua_cpu": k["cpu"]} if "chay" in k else {"tua_cpu": k["cpu"]}
 
 

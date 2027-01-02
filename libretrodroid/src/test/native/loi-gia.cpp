@@ -120,7 +120,7 @@ void retro_run() {
     } else if (enable & 1) {
         if (k.workUs) { auto end = std::chrono::steady_clock::now() + std::chrono::microseconds(k.workUs); while (std::chrono::steady_clock::now() < end) {} }
         k.rendered++;
-        frame.assign(k.width * k.height, (uint16_t) k.runs);
+        frame.assign(k.width * k.height, (uint16_t) (k.runs / k.samePictureEvery));
         video(k.hw ? RETRO_HW_FRAME_BUFFER_VALID : frame.data(), k.width, k.height, k.hw ? 0 : k.width * 2);
     } else {
         k.hiddenRuns++;

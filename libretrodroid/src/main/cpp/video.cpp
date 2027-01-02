@@ -18,6 +18,7 @@
 #include <GLES2/gl2.h>
 #include <EGL/egl.h>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <cmath>
 #include <utility>
@@ -137,8 +138,8 @@ void Video::updateProgram() {
     renderer->setShaders(shaders);
 }
 
-void Video::renderFrame() {
-    if (skipDuplicateFrames && !isDirty) return;
+bool Video::renderFrame(bool force) {
+    if (skipDuplicateFrames && !isDirty && !force) return false;
     isDirty = false;
 
     glDisable(GL_DEPTH_TEST);
@@ -211,6 +212,7 @@ void Video::renderFrame() {
 
         glUseProgram(0);
     }
+    return true;
 }
 
 float Video::getScreenDensity() {
@@ -225,8 +227,30 @@ float Video::getTextureHeight() {
     return renderer->lastFrameSize.second;
 }
 
+// Aow Monika: lõi vẽ bằng CPU gửi hình ở mọi khung, kể cả khi màn chờ, hội thoại hay game 30 hình/giây không đổi gì. So một lượt rẻ hơn
+// nhiều so với chép lên GPU, vẽ rồi bắt hệ thống ghép lại cả màn hình.
+bool Video::sameAsLastPicture(const void* data, unsigned width, unsigned height, size_t pitch) {
+    if (renderer->rendersInVideoCallback()) return false;
+    size_t row = width * bytesPerPixel;
+    bool same = width == lastPictureWidth && height == lastPictureHeight;
+    if (!same) {
+        lastPicture.resize(row * height);
+        lastPictureWidth = width;
+        lastPictureHeight = height;
+    }
+    auto source = static_cast<const uint8_t*>(data);
+    for (unsigned y = 0; y < height; y++) {
+        uint8_t* kept = lastPicture.data() + y * row;
+        if (same && memcmp(kept, source + y * pitch, row) == 0) continue;
+        same = false;
+        memcpy(kept, source + y * pitch, row);
+    }
+    return same;
+}
+
 void Video::onNewFrame(const void *data, unsigned width, unsigned height, size_t pitch) {
     if (data != nullptr) {
+        if (skipDuplicateFrames && sameAsLastPicture(data, width, height, pitch)) return;
         renderer->onNewFrame(data, width, height, pitch);
         isDirty = true;
     }
@@ -234,14 +258,17 @@ void Video::onNewFrame(const void *data, unsigned width, unsigned height, size_t
 
 void Video::updateScreenSize(unsigned width, unsigned height) {
     videoLayout.updateScreenSize(width, height);
+    isDirty = true;
 }
 
 void Video::updateViewportSize(Rect viewportRect) {
     videoLayout.updateViewportSize(viewportRect);
+    isDirty = true;
 }
 
 void Video::updateViewportAlignment(unsigned int viewportAlignment) {
     videoLayout.updateViewportAlignment(viewportAlignment);
+    isDirty = true;
 }
 
 void Video::updateRendererSize(unsigned int width, unsigned int height) {
@@ -251,6 +278,7 @@ void Video::updateRendererSize(unsigned int width, unsigned int height) {
 
 void Video::updateRotation(float rotation) {
     videoLayout.updateRotation(rotation);
+    isDirty = true;
 }
 
 Video::Video(
@@ -287,6 +315,7 @@ Video::Video(
 
 void Video::updateShaderType(ShaderManager::Config shaderConfig) {
     requestedShaderConfig = std::move(shaderConfig);
+    isDirty = true;
 }
 
 void Video::initializeRenderer(RenderingOptions renderingOptions) {
@@ -309,11 +338,13 @@ void Video::initializeRenderer(RenderingOptions renderingOptions) {
     }
 
     renderer->setPixelFormat(renderingOptions.pixelFormat);
+    bytesPerPixel = renderingOptions.pixelFormat == RETRO_PIXEL_FORMAT_XRGB8888 ? 4 : 2;
     updateProgram();
 }
 
 void Video::updateAspectRatio(float aspectRatio) {
     videoLayout.updateAspectRatio(aspectRatio);
+    isDirty = true;
 }
 
 } //namespace libretrodroid

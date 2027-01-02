@@ -51,6 +51,7 @@ unsigned FPSSync::advanceWithVSync(TimePoint now) {
     double interval = 1000000.0 / screenRefreshRate;
     double elapsed = std::chrono::duration<double, std::micro>(now - lastFrame).count();
     lastFrame = now;
+    watchLateSteps(elapsed, interval);
 
     // Máy tự đổi 60 → 90, 120 Hz khi chạm: mọi lượt đều đến sớm. Hàng đợi hình trả nhịp thì chỉ sớm vài lượt liền.
     earlySteps = elapsed < interval * 0.8 ? earlySteps + 1 : 0;
@@ -98,15 +99,33 @@ void FPSSync::reset() {
     lateSteps = 0;
     earlySteps = 0;
     spareFrames = MAX_SPARE_FRAMES;
+    missScore = 0;
+    vsyncSteps = 0;
 }
 
 double FPSSync::getTimeStretchFactor() {
     return useVSync ? contentRefreshRate / screenRefreshRate : 1.0;
 }
 
-void FPSSync::wait() {
-    if (useVSync) return;
-    std::this_thread::sleep_until(lastFrame);
+FPSSync::Start FPSSync::nextStart(bool pictureQueued) {
+    if (lastFrame == MIN_TIME) return { Start::Kind::NOW, MIN_TIME };
+    if (!useVSync) return { Start::Kind::AT_TIME, lastFrame };
+    if (!pictureQueued) return { Start::Kind::AT_VSYNC, MIN_TIME };
+
+    bool loose = averageCost > 0.75 * sampleInterval.count() || std::chrono::steady_clock::now() < looseUntil;
+    if (wasLoose && !loose) queueDrain = true;
+    wasLoose = loose;
+    return { loose ? Start::Kind::NOW : Start::Kind::AT_VSYNC, MIN_TIME };
+}
+
+void FPSSync::watchLateSteps(double elapsed, double interval) {
+    if (++vsyncSteps < 120 || wasLoose) return; // lúc mới vào game lõi và shader còn đang khởi động
+    missScore = missScore * 0.99 + (elapsed > interval * 1.7 ? 1 : 0);
+    if (missScore < 5) return;
+    LOGI("Too many late frames, queueing pictures for %lld s", (long long) loosePeriod.count());
+    missScore = 0;
+    looseUntil = std::chrono::steady_clock::now() + loosePeriod;
+    loosePeriod = std::min(loosePeriod * 2, std::chrono::seconds(240));
 }
 
 } //namespace libretrodroid

@@ -3,6 +3,7 @@
  *   perf secs=5.0 drawn=300 run=300 avg_us=2100 max_us=9800 slow=1 audio_missing=0
  * drawn = lượt vẽ, run = khung hình lõi đã chạy (tua nhanh thì lớn hơn drawn), avg/max = thời gian làm việc của một lượt
  * (không tính lúc chờ nhịp), slow = lượt lâu hơn một khung hình của game, audio_missing = mẫu âm thanh bị hụt (tiếng rè).
+ * show_us, key_us, keys: độ trễ tới lúc hình lên màn, xem presenttracker.h.
  */
 
 #ifndef LIBRETRODROID_PERFSTATS_H
@@ -12,6 +13,8 @@
 #include <chrono>
 #include <cstdio>
 #include <string>
+
+#include "presenttracker.h"
 
 namespace libretrodroid {
 
@@ -27,7 +30,8 @@ public:
         Clock::time_point end,
         unsigned framesRun,
         long long frameBudgetUs,
-        unsigned long long audioMissing
+        unsigned long long audioMissing,
+        PresentTracker& present
     ) {
         if (drawn == 0) {
             windowStart = begin;
@@ -43,12 +47,14 @@ public:
 
         if (end - windowStart < PERIOD) return {};
 
-        char line[200];
+        char line[260];
+        auto latency = present.take();
         snprintf(
             line, sizeof(line),
-            "perf secs=%.1f drawn=%u run=%u avg_us=%lld max_us=%lld slow=%u audio_missing=%llu",
+            "perf secs=%.1f drawn=%u run=%u avg_us=%lld max_us=%lld slow=%u audio_missing=%llu show_us=%lld key_us=%lld keys=%u",
             std::chrono::duration<double>(end - windowStart).count(),
-            drawn, run, totalUs / drawn, maxUs, slow, audioMissing - audioMissingStart
+            drawn, run, totalUs / drawn, maxUs, slow, audioMissing - audioMissingStart,
+            latency.showUs, latency.keyUs, latency.keys
         );
         reset();
         return line;

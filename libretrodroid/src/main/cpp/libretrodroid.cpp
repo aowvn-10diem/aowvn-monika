@@ -32,6 +32,8 @@
 #include "audio.h"
 #include "video.h"
 #include "renderers/renderer.h"
+#include <android/input.h>
+
 #include "fpssync.h"
 #include "input.h"
 #include "rumble.h"
@@ -286,27 +288,38 @@ void LibretroDroid::onMotionEvent(
     float yAxis
 ) {
     LOGD("Received motion event: %d %.2f, %.2f", source, xAxis, yAxis);
-    // Aow Monika: chạy trên GLThread, cùng lúc UI có thể đang pause() và gỡ input. GLThread không giữ coreLock lúc này nên khoá không kẹt.
-    std::lock_guard<std::mutex> lock(coreLock);
-    if (input) {
-        input->onMotionEvent(port, source, xAxis, yAxis);
-    }
+    inputQueue.push({ InputEvent::Kind::MOTION, (int) port, (int) source, true, xAxis, yAxis, PresentTracker::Clock::now() });
 }
 
 void LibretroDroid::onTouchEvent(float xAxis, float yAxis) {
     LOGD("Received touch event: %.2f, %.2f", xAxis, yAxis);
-    std::lock_guard<std::mutex> lock(coreLock);
-    if (input && video) {
-        auto [x, y] = video->getLayout().getRelativePosition(xAxis, yAxis);
-        input->onMotionEvent(0, Input::MOTION_SOURCE_POINTER, x, y);
-    }
+    bool pressed = std::abs(xAxis) <= 1 && std::abs(yAxis) <= 1;
+    inputQueue.push({ InputEvent::Kind::TOUCH, 0, 0, pressed, xAxis, yAxis, PresentTracker::Clock::now() });
 }
 
 void LibretroDroid::onKeyEvent(unsigned int port, int action, int keyCode) {
     LOGD("Received key event with action (%d) and keycode (%d)", action, keyCode);
-    std::lock_guard<std::mutex> lock(coreLock);
-    if (input) {
-        input->onKeyEvent(port, action, keyCode);
+    inputQueue.push({ InputEvent::Kind::KEY, (int) port, keyCode, action == AKEY_EVENT_ACTION_DOWN, 0, 0, PresentTracker::Clock::now() });
+}
+
+void LibretroDroid::applyInput() {
+    for (const InputEvent& event : inputQueue.takeForFrame()) {
+        if (!input || event.port < 0 || event.port >= Input::MAX_PORTS) continue;
+        switch (event.kind) {
+            case InputEvent::Kind::KEY:
+                input->onKeyEvent(event.port, event.pressed ? AKEY_EVENT_ACTION_DOWN : AKEY_EVENT_ACTION_UP, event.code);
+                if (event.pressed) presentTracker.onInputApplied(event.at);
+                break;
+            case InputEvent::Kind::MOTION:
+                input->onMotionEvent(event.port, event.code, event.x, event.y);
+                break;
+            case InputEvent::Kind::TOUCH:
+                if (video) {
+                    auto [x, y] = video->getLayout().getRelativePosition(event.x, event.y);
+                    input->onMotionEvent(0, Input::MOTION_SOURCE_POINTER, x, y);
+                }
+                break;
+        }
     }
 }
 
@@ -554,7 +567,10 @@ void LibretroDroid::resume() {
     }
 
     input = std::make_unique<Input>();
+    inputQueue.clear(); // Aow Monika: phím bấm lúc game còn ẩn không được tới game.
+    pictureQueued = true;
     perfStats.reset();
+    presentTracker.reset();
 
     if (fpsSync) {
         fpsSync->reset();
@@ -579,18 +595,67 @@ void LibretroDroid::pause() {
     input = nullptr;
 }
 
-void LibretroDroid::step() {
+// Aow Monika: hàng đợi hình của Android đầy thêm một nấc mỗi lần hệ thống khựng, và không tự vơi khi ta đưa đều một hình mỗi nhịp.
+bool LibretroDroid::isPictureQueueFull() {
+    long long shortest = presentTracker.takeShortestQueueUs();
+    if (shortest < 2.4 * fpsSync->getScreenInterval().count()) {
+        if (shortest > 0) queueDrains = 0;
+        return false;
+    }
+    // Bỏ nhịp hai lần mà không vơi thì đó là độ trễ sẵn có của máy, không phải hàng đợi của ta.
+    return ++queueDrains <= 2;
+}
+
+// Aow Monika: không giữ coreLock lúc chờ, để lưu game hay đổi tùy chọn từ luồng khác khỏi đợi theo.
+void LibretroDroid::waitForFrameStart() {
+    FPSSync::Start start { FPSSync::Start::Kind::NOW, {} };
+    Duration interval {};
+    int ticks = 1;
+    {
+        std::lock_guard<std::mutex> lock(coreLock);
+        if (!core || !fpsSync) return;
+        if (bootFrames > 0) { bootFrames--; return; } // chưa có hình đầu: cho lõi khởi động hết sức
+        start = fpsSync->nextStart(pictureQueued);
+        interval = fpsSync->getScreenInterval();
+        if (start.kind == FPSSync::Start::Kind::AT_VSYNC) {
+            if (fpsSync->takeQueueDrain()) ticks += 2;
+            else if (isPictureQueueFull()) ticks += 1;
+        }
+    }
+    if (start.kind == FPSSync::Start::Kind::AT_TIME) std::this_thread::sleep_until(start.at);
+    if (start.kind == FPSSync::Start::Kind::AT_VSYNC) {
+        for (int i = 0; i < ticks; i++) {
+            if (!vsyncGate.waitNext(interval * 2) && !pictureQueued) std::this_thread::sleep_for(interval);
+        }
+    }
+}
+
+void LibretroDroid::stepUntilPicture() {
+    for (int i = 0; i < MAX_QUIET_STEPS; i++) {
+        if (step()) return;
+        std::lock_guard<std::mutex> lock(coreLock);
+        if (!core || !input) break; // vừa thoát game hoặc ra nền
+    }
+    std::lock_guard<std::mutex> lock(coreLock);
+    if (video) video->renderFrame(true);
+    pictureQueued = true;
+}
+
+bool LibretroDroid::step() {
+    waitForFrameStart();
     std::lock_guard<std::mutex> lock(coreLock);
 
     // Aow Monika: GLThread có thể chạy thêm một khung sau destroy() (đóng game, mất surface) — không deref con trỏ rỗng.
     if (!core) {
         LOGE("Cannot step: the core is not loaded");
-        return;
+        return false;
     }
 
     LOGD("Stepping into retro_run()");
 
     auto stepBegin = PerfStats::Clock::now();
+    applyInput();
+    paintedInCallback = false;
 
     unsigned frames = 1;
     if (fpsSync) {
@@ -621,7 +686,8 @@ void LibretroDroid::step() {
     applyTimingUpdates();
 
     // Aow Monika: hasSkippedFrame = hình mới nằm ở khung bị bỏ, còn khung cuối lõi báo "giống khung trước": vẫn phải đưa hình đó lên màn.
-    if (video && (!video->rendersInVideoCallback() || hasSkippedFrame)) video->renderFrame();
+    bool painted = paintedInCallback;
+    if (video && (!video->rendersInVideoCallback() || hasSkippedFrame)) painted |= video->renderFrame();
     hasSkippedFrame = false;
 
     // Aow Monika: đo trước khi chờ nhịp, để biết lõi cần bao lâu cho một lượt.
@@ -634,13 +700,14 @@ void LibretroDroid::step() {
         stepEnd,
         coreFrames,
         fpsSync ? fpsSync->getFrameMicros() : 16667,
-        audio ? audio->getMissingSamples() : 0
+        audio ? audio->getMissingSamples() : 0,
+        presentTracker
     );
     if (!perfLine.empty()) LOGI("%s", perfLine.c_str());
 
-    if (fpsSync) {
-        fpsSync->wait();
-    }
+    pictureQueued = painted;
+    if (painted) bootFrames = 0;
+    if (painted) presentTracker.beforeSwap(stepBegin);
 
     if (rumble && rumbleEnabled) {
         rumble->fetchFromEnvironment();
@@ -663,6 +730,8 @@ void LibretroDroid::step() {
 
         video->updateRotation(Environment::getInstance().getScreenRotation());
     }
+
+    return painted;
 }
 
 float LibretroDroid::getAspectRatio() {
@@ -722,7 +791,7 @@ void LibretroDroid::handleVideoRefresh(
 
         if (video->rendersInVideoCallback()) {
             if (drawCurrentFrame && data != nullptr) {
-                video->renderFrame();
+                paintedInCallback |= video->renderFrame();
                 hasSkippedFrame = false;
             } else if (data != nullptr) {
                 hasSkippedFrame = true;
@@ -895,6 +964,7 @@ void LibretroDroid::afterGameLoad() {
     core->retro_get_system_av_info(&system_av_info);
 
     coreTiming = system_av_info.timing;
+    bootFrames = 20;
     fpsSync = std::make_unique<FPSSync>(system_av_info.timing.fps, screenRefreshRate);
 
     double inputSampleRate = system_av_info.timing.sample_rate * fpsSync->getTimeStretchFactor();

@@ -48,6 +48,9 @@
 #include "utils/rect.h"
 #include "achievements.h"
 #include "perfstats.h"
+#include "presenttracker.h"
+#include "inputqueue.h"
+#include "vsyncgate.h"
 
 namespace libretrodroid {
 
@@ -95,7 +98,13 @@ public:
         const std::string& language
     );
     void resume();
-    void step();
+    /** Aow Monika: chạy một khung của game. Trả đúng khi có hình mới để đưa lên màn. */
+    bool step();
+    /**
+     * Aow Monika: chạy tới khi có hình mới rồi về, để luồng vẽ chỉ đưa lên màn những hình thật sự đổi. Sau MAX_QUIET_STEPS khung không đổi
+     * thì vẽ lại hình cũ và về, cho luồng vẽ kịp làm việc khác.
+     */
+    void stepUntilPicture();
     void pause();
     void destroy();
 
@@ -108,8 +117,10 @@ public:
     void loadGameFromBytes(const int8_t *data, size_t size);
     void loadGameFromVirtualFiles(std::vector<VFSFile> virtualFiles);
 
+    // Aow Monika: ba hàm này gọi từ luồng nào cũng được và không bao giờ chờ lõi (xem inputqueue.h).
     void onKeyEvent(unsigned int port, int action, int keyCode);
     void onMotionEvent(unsigned int port, unsigned int source, float xAxis, float yAxis);
+    /** Ngoài khoảng -1..1 nghĩa là đã nhấc tay. */
     void onTouchEvent(float xAxis, float yAxis);
 
     void refreshAspectRatio();
@@ -159,6 +170,9 @@ private:
     void afterGameLoad();
     void flushAudioSamples();
     void applyTimingUpdates();
+    void waitForFrameStart();
+    void applyInput();
+    bool isPictureQueueFull();
     void rebuildClock();
 
 protected:
@@ -213,6 +227,14 @@ private:
     std::vector<int16_t> singleSamples;
     struct retro_system_timing coreTiming {};
 
+    static constexpr int MAX_QUIET_STEPS = 3;
+    InputQueue inputQueue;
+    VsyncGate vsyncGate;
+    bool pictureQueued = true;  // lượt trước có đưa hình lên màn
+    bool paintedInCallback = false;
+    int bootFrames = 0;         // số khung còn được chạy không chờ nhịp lúc mới nạp game, tới khi có hình đầu
+    unsigned queueDrains = 0;
+    PresentTracker presentTracker; // Aow Monika: chỉ GLThread đụng tới.
     PerfStats perfStats; // Aow Monika: số đo lúc chơi, chỉ GLThread đụng tới.
 };
 
