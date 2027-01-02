@@ -565,6 +565,12 @@ static void fill_frame(uint8_t *p, uint8_t *to, const void *data, unsigned w, un
   }
 }
 
+/** Chạy thử thì cả ván có khi xong trước lúc Monika kịp mở vùng nhớ chung: chờ nó lấy hình cuối rồi mới thoát. */
+static void shared_wait_read(void) {
+  double until = now() + 3;
+  while (shared.base && __atomic_load_n((uint32_t *)shared.base, __ATOMIC_ACQUIRE) & SHARED_NEW && now() < until) nap(0.001);
+}
+
 static long same_frames; /* hình giống hệt hình trước: không gửi, Monika khỏi vẽ lại */
 static void send_frame(const void *data, unsigned w, unsigned h, size_t pitch, int format) {
   size_t pixels_size = (size_t)w * h * 4;
@@ -1399,6 +1405,7 @@ static void play(void) {
   }
   saves_write(true);
   pace_report();
+  if (limit) shared_wait_read();
   if (speaker) sdl.CloseAudioDevice(speaker);
 #ifdef _WIN32
   if (has_hw && hw.context_destroy) hw.context_destroy();

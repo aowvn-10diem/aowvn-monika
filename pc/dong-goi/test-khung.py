@@ -142,6 +142,15 @@ class TestKhung(unittest.TestCase):
         self.assertGreater(v.dem("F", 1), 40)
         v.thoat()
 
+    def test_chay_thu_xong_van_cho_lay_hinh_cuoi(self) -> None:
+        v = Van("240 160 16 60 dong", them="max_frames=30\nnhanh=1")
+        goi = v.cho("M")
+        time.sleep(0.7)  # Monika mở vùng nhớ chậm hơn cả ván
+        c = Chung(goi)
+        self.assertEqual(b"\x00\x00\xff\xff", self.giua(c.doc(), 4))
+        self.assertEqual(0, v.p.wait(1), "lấy xong là thoát ngay")
+        c.nho.close()
+
     def test_hinh_dung_yen_khong_gui_lai(self) -> None:
         v = Van("240 160 16 60 tinh")
         v.cho("H")
