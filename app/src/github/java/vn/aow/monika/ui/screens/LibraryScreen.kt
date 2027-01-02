@@ -286,7 +286,7 @@ fun LibraryScreen(onSettings: () -> Unit) {
         openDocument(entry.document ?: LibraryDocument(entry.file))
     }
 
-    // Bộ lọc: Tất cả · Chơi gần đây · Chơi thường xuyên · Theo hệ máy (bấm → menu chọn hệ).
+    // Bộ lọc: Tất cả · Gần đây · Hay chơi · Hệ máy (bấm → menu chọn hệ).
     val prefs = AppGraph.prefs
     val systems = games.mapNotNull { it.system?.name }.groupingBy { it }.eachCount().toList().sortedByDescending { it.second }
     val byFilter = when (filter) {

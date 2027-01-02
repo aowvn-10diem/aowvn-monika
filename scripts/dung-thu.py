@@ -291,7 +291,7 @@ def thu_vien(p: NguoiChoi) -> None:
     p.buoc("loc", lambda: (p.ve_thu_vien(), p.bam("^Lọc và sắp xếp$")))
     p.buoc("loc-ten-az", lambda: (p.bam("A.*Z|Tên", cuon=2), p.bam("^Xem .*game$", cuon=2)))
     p.buoc("loc-go", lambda: p.bam("^Xếp: ") , anh=False)
-    p.buoc("theo-he-may", lambda: p.bam("^Theo hệ máy"))
+    p.buoc("theo-he-may", lambda: p.bam("^(Theo h|H)ệ máy"))
     p.buoc("theo-he-may-chon", lambda: p.bam("Game Boy Advance|GBA"))
     p.buoc("go-tim", lambda: (p.ve_thu_vien(), p.bam("^Tìm game trong máy$"), sh("input text rung"), time.sleep(2)))
     p.buoc("go-tim-khong-co", lambda: (sh("input text xyz"), time.sleep(2)))

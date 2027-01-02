@@ -12,8 +12,8 @@ internal fun allFilesAccessIntent(context: android.content.Context, appSpecific:
     else Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
 
 internal const val FILTER_ALL = "Tất cả"
-internal const val FILTER_RECENT = "Chơi gần đây"
-internal const val FILTER_FREQUENT = "Chơi thường xuyên"
+internal const val FILTER_RECENT = "Gần đây"
+internal const val FILTER_FREQUENT = "Hay chơi"
 internal const val FILTER_SYSTEM = "__system"
 
 /** "2 giờ 5 phút" / "12 phút" / "dưới 1 phút". */

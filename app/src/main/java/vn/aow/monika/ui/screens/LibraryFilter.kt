@@ -77,7 +77,7 @@ internal fun letterOf(name: String): String =
 
 /**
  * Lọc theo mọi trạng thái đang bật rồi sắp xếp. [LibrarySort.ADDED] giữ nguyên thứ tự đầu vào
- * (mới thêm trước, hoặc thứ tự riêng của chip "Chơi gần đây" / "Chơi thường xuyên").
+ * (mới thêm trước, hoặc thứ tự riêng của chip "Gần đây" / "Hay chơi").
  */
 internal fun arrangeGames(
     games: List<Game>,

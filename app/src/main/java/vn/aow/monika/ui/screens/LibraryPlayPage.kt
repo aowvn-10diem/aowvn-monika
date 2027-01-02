@@ -195,33 +195,22 @@ internal fun LibraryPlayPage(
                         // Cao tối thiểu 208dp: tên hai dòng hay cỡ chữ lớn thì bìa cao thêm, không cắt nút "Chơi tiếp".
                         else LibraryHero(hero, { actions.onPlay(hero) }, Modifier.fillMaxWidth().heightIn(min = 208.dp))
                     }
-                    if (state.games.isNotEmpty()) item(key = "chips", span = full) {
-                        ChipBar(
-                            listOf(FILTER_ALL, FILTER_RECENT, FILTER_FREQUENT, FILTER_SYSTEM), state.filter,
-                            {
-                                if (it == FILTER_SYSTEM) (if (state.filter == FILTER_SYSTEM) state.systemFilter else null)?.let { s -> "$s ▾" } ?: "Theo hệ máy ▾"
-                                else it
-                            },
-                            { if (it == FILTER_SYSTEM) actions.onPickSystem() else actions.onFilter(it) },
-                            accent = true, contentPadding = PaddingValues(0.dp),
-                        )
-                    }
-                    if (state.games.isNotEmpty()) item(key = "search", span = full) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                state.query, actions.onQuery, Modifier.weight(1f).leaveWithArrows(horizontal = state.query.isEmpty()), singleLine = true, shape = Radius.pill,
-                            // Tay cầm đi ngang qua ô tìm thì không bật bàn phím; bấm vào ô mới bật.
-                            keyboardOptions = KeyboardOptions(showKeyboardOnFocus = !LocalGamepadMode.current),
-                                placeholder = { Text("Tìm game trong máy", style = Monika.type.body, color = c.textSecondary) },
-                                leadingIcon = { Icon(painterResource(R.drawable.ic_fluent_search_24_regular), null, Modifier.size(20.dp), tint = c.textSecondary) },
-                                trailingIcon = if (state.query.isNotEmpty()) ({
-                                    Icon(painterResource(R.drawable.ic_fluent_dismiss_24_regular), "Xóa", Modifier.size(20.dp).clickable { actions.onQuery("") }, tint = c.textSecondary)
-                                }) else null,
-                            )
-                            if (arrange != null) CircleButton(
-                                R.drawable.ic_fluent_filter_24_regular, "Lọc và sắp xếp", { arrange.sheetOpen = true },
-                                badge = arranged,
-                            )
+                    if (state.games.isNotEmpty()) {
+                        // Điện thoại xoay ngang chỉ cao khoảng 400dp: gộp tìm và lọc vào một hàng để thấy game ngay.
+                        if (kind == WindowKind.SHORT_LANDSCAPE) item(key = "chips", span = full) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                SearchBox(state.query, actions.onQuery, Modifier.weight(0.382f))
+                                Box(Modifier.weight(0.618f)) { FilterChips(state, actions) }
+                                arrange?.let { ArrangeButton(it) }
+                            }
+                        } else {
+                            item(key = "chips", span = full) { FilterChips(state, actions) }
+                            item(key = "search", span = full) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SearchBox(state.query, actions.onQuery, Modifier.weight(1f))
+                                    arrange?.let { ArrangeButton(it) }
+                                }
+                            }
                         }
                     }
                     if (arrange != null && arranged) item(key = "active", span = full) { ActiveFilters(arrange) }
@@ -236,8 +225,9 @@ internal fun LibraryPlayPage(
                             LibraryFolderLabel(GameStorage.games(context).absolutePath)
                             GradientButton("Thêm game từ máy", actions.onAddGame, icon = R.drawable.ic_fluent_folder_add_24_regular)
                         }
-                    } else item(key = "all", span = full) {
-                        Text("Thư viện", style = Monika.type.sectionTitle, color = c.text, modifier = Modifier.padding(top = 4.dp))
+                    } else if (recent.size >= 2 || translated.isNotEmpty() || homeShelves.isNotEmpty()) item(key = "all", span = full) {
+                        // Chỉ cần tiêu đề khi phía trên còn kệ ngang; không thì đầu trang đã ghi "Thư viện".
+                        Text("Tất cả game", style = Monika.type.sectionTitle, color = c.text, modifier = Modifier.padding(top = 4.dp))
                     }
                     if (state.shown.isEmpty() && state.games.isNotEmpty()) item(key = "none", span = full) {
                         Text(
@@ -252,9 +242,9 @@ internal fun LibraryPlayPage(
                         )
                     }
                     // Số mục đứng trước game đầu tiên, để thanh A–Z cuộn đúng chỗ.
-                    // Khi có thanh A–Z (đang xếp theo tên) thì không có kệ ngang: chỉ còn dải khóa, bìa,
-                    // cộng 4 mục luôn có là chip, ô tìm, chip đang bật và tiêu đề "Thư viện".
-                    letterOffset[0] = listOf(state.lockedCount > 0, hero != null && !sideHero).count { it } + 4
+                    // Khi có thanh A–Z (đang xếp theo tên) thì không có kệ ngang và tiêu đề: chỉ còn dải khóa, bìa,
+                    // hàng chip và ô tìm (màn ngang thấp gộp làm một) và chip đang bật.
+                    letterOffset[0] = listOf(state.lockedCount > 0, hero != null && !sideHero, kind != WindowKind.SHORT_LANDSCAPE).count { it } + 2
                     items(state.shown, key = { it.key }) { g -> Tile(g, actions) }
                     val invite = home?.invite
                     if (invite != null && browsing && state.loaded && state.games.isNotEmpty()) item(key = "invite") { invite() }
@@ -271,6 +261,39 @@ internal fun LibraryPlayPage(
             }
         }
     }
+}
+
+@Composable
+private fun FilterChips(state: LibraryPlayState, actions: LibraryPlayActions) = ChipBar(
+    listOf(FILTER_ALL, FILTER_RECENT, FILTER_FREQUENT, FILTER_SYSTEM), state.filter,
+    {
+        if (it == FILTER_SYSTEM) (if (state.filter == FILTER_SYSTEM) state.systemFilter else null)?.let { s -> "$s ▾" } ?: "Hệ máy ▾"
+        else it
+    },
+    { if (it == FILTER_SYSTEM) actions.onPickSystem() else actions.onFilter(it) },
+    accent = true, contentPadding = PaddingValues(0.dp),
+)
+
+@Composable
+private fun ArrangeButton(arrange: LibraryArrange) =
+    CircleButton(R.drawable.ic_fluent_filter_24_regular, "Lọc và sắp xếp", { arrange.sheetOpen = true }, badge = arrange.active)
+
+@Composable
+private fun SearchBox(query: String, onQuery: (String) -> Unit, modifier: Modifier) {
+    val c = Monika.colors
+    OutlinedTextField(
+        query, onQuery, modifier.leaveWithArrows(horizontal = query.isEmpty()), singleLine = true, shape = Radius.pill,
+        // Tay cầm đi ngang qua ô tìm thì không bật bàn phím; bấm vào ô mới bật.
+        keyboardOptions = KeyboardOptions(showKeyboardOnFocus = !LocalGamepadMode.current),
+        placeholder = { Text("Tìm game trong máy", style = Monika.type.body, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_fluent_search_24_regular), null, Modifier.size(20.dp), tint = c.textSecondary) },
+        trailingIcon = if (query.isNotEmpty()) ({
+            // Vùng chạm 48dp, hình vẫn nhỏ.
+            Box(Modifier.size(48.dp).clip(Radius.pill).clickable { onQuery("") }, contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_fluent_dismiss_24_regular), "Xóa", Modifier.size(20.dp), tint = c.textSecondary)
+            }
+        }) else null,
+    )
 }
 
 /** Chip của bộ lọc đang bật; bấm vào chip là gỡ nó. */
