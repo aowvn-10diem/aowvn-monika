@@ -31,7 +31,7 @@ KIEU = {
     "1280x960": "1280 960 32 60 dong",
 }
 X, ENTER, CTRL, SO_2, ESC = 0x58, 0x0D, 0x11, 0x32, 0x1B
-RONG, CAO, LE, THANH = 1000, 760, 14, 36
+TRAI, TREN, RONG, CAO, THANH = 40, 20, 900, 640, 36  # vừa màn 1024 x 768 của máy CI; cửa sổ 900 thì thanh trái thu gọn
 GIAY = 10
 
 u, g = ctypes.windll.user32, ctypes.windll.gdi32
@@ -84,7 +84,7 @@ def do(app: Path, kieu: str, ra: Path) -> dict:
     kho.mkdir(parents=True)
     du_lieu.mkdir()
     (kho / "Đo.gba").write_text(KIEU[kieu] + "\n")
-    (du_lieu / "cai-dat.properties").write_text(f"thuMucGame={kho.as_posix()}\ngiaoDien=DARK\nbaiViet=false\ncuaSo=20,10,{RONG},{CAO},false\n", encoding="utf-8")
+    (du_lieu / "cai-dat.properties").write_text(f"thuMucGame={kho.as_posix()}\ngiaoDien=DARK\nbaiViet=false\ncuaSo={TRAI},{TREN},{RONG},{CAO},false\n", encoding="utf-8")
     p = subprocess.Popen([app / "MonikaPC.exe"], env=os.environ | {"LOCALAPPDATA": str(ra), "MONIKA_LOA_LECH": "300"})
     so: dict = {}
     try:
@@ -97,9 +97,9 @@ def do(app: Path, kieu: str, ra: Path) -> dict:
         u.SetForegroundWindow(ctypes.c_void_p(h))
         go(CTRL, SO_2)
         time.sleep(1.2)
-        bam(20 + 200, 10 + 290)
+        bam(TRAI + 200, TREN + 290)  # thẻ game đầu tiên
         time.sleep(0.8)
-        giua = 20 + RONG // 2, 10 + THANH + (CAO - THANH) // 2
+        giua = TRAI + RONG // 2, TREN + THANH + (CAO - THANH) // 2
         t = time.perf_counter()
         go(ENTER)
         thay = cho(*giua, "đỏ", 20)
@@ -111,7 +111,7 @@ def do(app: Path, kieu: str, ra: Path) -> dict:
             return so
         so["mở game (ms)"] = (thay - t) * 1000
         time.sleep(3)
-        u.SetCursorPos(20 + RONG // 2, 10 + CAO - 60)
+        u.SetCursorPos(TRAI + RONG // 2, TREN + CAO - 60)
         # CPU và RAM lúc chỉ xem, chưa bấm gì.
         ho = {c.name().lower(): c for c in [psutil.Process(p.pid), *psutil.Process(p.pid).children(recursive=True)]}
         truoc = {n: sum(c.cpu_times()[:2]) for n, c in ho.items()}
@@ -192,20 +192,18 @@ def main() -> None:
                 print(f"== vòng {v + 1}, {kieu}, bản {ten}", flush=True)
                 so = do(app, kieu, ra / "du-lieu")
                 print("    " + json.dumps({k: round(x, 1) if isinstance(x, float) else x for k, x in so.items()}, ensure_ascii=False), flush=True)
+                if "lỗi" in so:
+                    sys.exit(f"LỖI: {so['lỗi']}")
                 for k, x in so.items():
                     ket.setdefault(kieu, {}).setdefault(k, {}).setdefault(ten, []).append(x)
-    hong = False
     for kieu, bang in ket.items():
         print(f"\n### {kieu}\n\n| Số đo | {' | '.join(ban)} |\n|---|{'---:|' * len(ban)}")
         for k, cot in bang.items():
-            if k == "lỗi":
-                hong = True
             o = [cot.get(ten, []) for ten in ban]
-            print(f"| {k} | " + " | ".join(str(c) if k == "lỗi" else f"{statistics.mean(c):.1f}" if c else "" for c in o) + " |")
+            print(f"| {k} | " + " | ".join(f"{statistics.mean(c):.1f}" if c else "" for c in o) + " |")
     sys.stdout.flush()
     (ra / "ket-qua.json").write_text(json.dumps(ket, ensure_ascii=False, indent=1), encoding="utf-8")
-    shutil.rmtree(ra / "app")
-    sys.exit(hong)
+    shutil.rmtree(ra / "app", ignore_errors=True)
 
 
 if __name__ == "__main__":
