@@ -104,6 +104,7 @@ class RetroActivity : ComponentActivity() {
     private var intScale = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val createdAt = android.os.SystemClock.elapsedRealtime()
         super.onCreate(savedInstanceState)
         // t0 của phép đo pause (#350/#318, docs/loi/melondsds-anr-1313.md §5.2) đăng ký ở onStart —
         // xem pauseOriginGate: onCreate ném giữa đường thì onDestroy không chạy, đăng ký ở đây sẽ rò rỉ.
@@ -175,6 +176,9 @@ class RetroActivity : ComponentActivity() {
         stateFile.parentFile!!.mkdirs()
         refreshSlots()
 
+        val processMs = (createdAt - android.os.Process.getStartElapsedRealtime()).takeIf { !openedBefore } ?: 0L
+        openedBefore = true
+        val activityMs = android.os.SystemClock.elapsedRealtime() - createdAt
         val startup = StartupProgress(android.os.SystemClock::elapsedRealtime) { message ->
             Diagnostics.crumb(this, "libretro-startup", message)
         }
@@ -307,6 +311,8 @@ class RetroActivity : ComponentActivity() {
             loadingGone = true
             startup.finish()
             android.util.Log.i(LOG_TAG, "loading-dismissed core=$coreId") // CI (scripts/ci-emulator-games.sh) đọc dòng này để biết game đã lên hình
+            // Từng chặng mở game, tính bằng ms; scripts/do-mo-game.py đọc dòng này.
+            android.util.Log.i(LOG_TAG, "startup process=${processMs}ms activity=${activityMs}ms " + startup.describe().replace('\n', ' '))
             root.removeView(loading)
         }
         setContentView(root)
@@ -1074,6 +1080,8 @@ class RetroActivity : ComponentActivity() {
 
     companion object {
         private const val LOG_TAG = "MonikaGame"
+        /** Tiến trình game này đã mở màn chơi lần nào chưa (để biết có phải dựng tiến trình mới không). */
+        private var openedBefore = false
         /** Nhãn crumb mốc `t0` (`onActivityPrePaused`) của phép đo pause (#350/#318). */
         private const val T0 = "t0"
         /** V202 PR3: hạn chờ chụp SRAM (dưới ngưỡng pause timeout nhưng đủ cho khung nặng). */

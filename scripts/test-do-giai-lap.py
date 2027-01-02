@@ -14,6 +14,9 @@ spec_app.loader.exec_module(app)
 
 def stat(tid, ten, u, s):
     return f"{tid} ({ten}) S 1 1 0 0 -1 4194624 10 0 0 0 {u} {s} 0 0 20 0 30 0 100 1 1 0"
+spec_mo = importlib.util.spec_from_file_location("do_mo", Path(__file__).with_name("do-mo-game.py"))
+mo_game = importlib.util.module_from_spec(spec_mo)
+spec_mo.loader.exec_module(mo_game)
 
 
 class DocSo(unittest.TestCase):
@@ -50,6 +53,11 @@ class DocSo(unittest.TestCase):
                "           Java Heap:    10240     20480\n         Native Heap:     5120      6000\n"
                "            Graphics:        0         0\n           TOTAL PSS:    51200            TOTAL RSS:   90000\n")
         self.assertEqual({"java": 10.0, "native": 5.0, "do_hoa": 0.0, "pss": 50.0}, app.doc_phan(mem))
+
+    def test_chang_mo_game(self):
+        d = "1.0 1 2 I MonikaGame: startup process=210ms activity=85ms core-check=3ms core-load-game=120ms done=0ms (hiện tại) total=900ms"
+        self.assertEqual({"process": 210, "activity": 85, "core-check": 3, "core-load-game": 120, "done": 0, "total": 900}, mo_game.doc_chang("khác\n" + d))
+        self.assertEqual({}, mo_game.doc_chang(""))
 
     def test_ram_theo_vung(self):
         v = ("7f00-7f10 r-xp 00000000 fe:00 12   /data/app/~~a==/com.aow.monika-b==/lib/arm64/libx.so\nPss:   2048 kB\nPrivate_Dirty:   1024 kB\n"

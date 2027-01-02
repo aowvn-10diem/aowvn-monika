@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Đo thời gian mở game của mọi hệ máy trên máy ảo Android đang bật, so hai bản APK (workflow do-giai-lap.yml).
+
+    do-mo-game.py --goc goc.apk --moi moi.apk --rom <thư mục từ choi-thu-rom.py> --out <thư mục> --he tat-ca --vong 2
+
+Tính từ lúc hệ thống nhận lệnh mở màn chơi (như bấm Chơi) tới hình đầu tiên CỦA GAME, không phải màn chờ:
+- hệ chạy lõi libretro: dòng log "loading-dismissed" (khung hình đầu đã vẽ);
+- Java, Flash, game web: ảnh màn hình đầu tiên có màu nền của game thử, sai số khoảng một lần chụp (0,1 tới 0,2 giây).
+Hai kiểu: "đầu" = app đang mở ở Thư viện nhưng chưa chơi game nào; "lại" = vừa thoát game đó rồi mở lại.
+Lõi và trình chạy đã tải sẵn từ vòng làm nóng; không tính thời gian tải từ mạng.
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import re
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+GOC = Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location("do_app", GOC / "scripts/do-app.py")
+app = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(app)
+do, may, sh, adb, PKG = app.do, app.may, app.sh, app.adb, app.PKG
+
+
+def doc_chang(text: str) -> dict[str, float]:
+    """Dòng "startup process=120ms activity=80ms …" của app → {chặng: ms}."""
+    ra = {}
+    for d in text.splitlines():
+        if "MonikaGame" in d and " startup " in d:
+            ra = {k: float(v) for k, v in re.findall(r"([\w-]+)=(\d+)ms", d)}
+    return ra
+
+
+class Quay(threading.Thread):
+    """Chụp màn liên tục; giữ giờ máy ảo và tỉ lệ màu của từng ảnh."""
+    def __init__(self, muon: str):
+        super().__init__(daemon=True)
+        self.muon, self.thay, self.dung, self.so = muon, 0.0, False, 0
+        self.tt = subprocess.Popen(["adb", "exec-out", "while true; do date +%s.%N; screencap; done"], stdout=subprocess.PIPE)
+
+    def _doc(self, n: int) -> bytes:
+        b = b""
+        while len(b) < n:
+            them = self.tt.stdout.read(n - len(b))
+            if not them:
+                raise EOFError
+            b += them
+        return b
+
+    def run(self):
+        from PIL import Image
+        try:
+            while not self.dung:
+                gio = float(self.tt.stdout.readline()[:17])
+                dau = self._doc(16)  # rộng, cao, định dạng, không gian màu
+                rong, cao = (int.from_bytes(dau[i:i + 4], "little") for i in (0, 4))
+                anh = Image.frombytes("RGBA", (rong, cao), self._doc(rong * cao * 4)).convert("RGB")
+                self.so += 1
+                mau = may.mau(anh)
+                if mau.get(self.muon, 0) >= 0.12 and max(mau, key=mau.get) == self.muon:
+                    self.thay = gio
+                    return
+        except (EOFError, ValueError):
+            pass
+        finally:
+            self.tt.kill()
+
+
+def mo(he, game: str) -> dict[str, float]:
+    """Trả {"mo": ms tới hình đầu, các chặng}."""
+    adb("logcat", "-c")
+    time.sleep(0.5)
+    tu = float(sh("date +%s.%N").strip()[:17]) - 1
+    if he.kieu == "libretro":
+        ms = do.mo(he, game, 120)
+        time.sleep(0.5)
+        return {"mo": ms} | doc_chang(do.doc_log())
+    q = Quay("đỏ")
+    q.start()
+    time.sleep(0.6)
+    if he.kieu == "web":
+        sh(f"am start -n {PKG}/vn.aow.monika.runner.WebGameActivity --es entry '{game}' --es player {he.cf['player']} --es title Do")
+    else:
+        sh(f"am start -n {PKG}/ru.woesss.j2me.installer.MonikaLaunchActivity -a android.intent.action.VIEW -d 'file://{game}' -t application/java-archive")
+    q.join(60)
+    q.dung = True
+    q.tt.kill()
+    text = do.doc_log()
+    if s := may.sap(text):
+        raise may.Hong("sập: " + s)
+    bat = do.lay_gio(text, "START u0", PKG, tu)
+    if not q.thay or not bat:
+        raise may.Hong(f"60 giây chưa thấy hình game ({q.so} ảnh)")
+    return {"mo": round((q.thay - bat) * 1000)} | doc_chang(text)
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--goc", required=True)
+    p.add_argument("--moi", required=True)
+    p.add_argument("--rom", type=Path, required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--he", default="tat-ca")
+    p.add_argument("--vong", type=int, default=2)
+    a = p.parse_args()
+    a.out.mkdir(parents=True, exist_ok=True)
+    may.CONFIG = json.loads((GOC / "config/monika-config.json").read_text(encoding="utf-8"))
+    may.IN_ANH = False
+    api = int(sh("getprop ro.build.version.sdk").strip())
+    may.chuan_bi(a.goc)
+    viec = []
+    for ma in may.HE if a.he == "tat-ca" else a.he.replace(" ", "").split(","):
+        if api in may.HE[ma].get("bo", {}):
+            print(f"== bỏ {ma}: {may.HE[ma]['bo'][api]}")
+            continue
+        he = may.MotHe(ma, a.rom, a.out)
+        viec.append((ma, he, he.dat_game("do")))
+    mau: dict = {}
+    loi: list[str] = []
+    for vong in range(-1, a.vong):
+        for nhan in ("goc", "moi") if vong % 2 == 0 else ("moi", "goc"):
+            adb("install", "-r", "-g", getattr(a, nhan), check=True, timeout=300)
+            sh(f"cmd package compile -m speed-profile -f {PKG}", timeout=300)
+            for ma, he, game in viec:
+                try:
+                    sh(f"am force-stop {PKG}")
+                    sh(f"am start -W -n {app.MAN} --ez open_library true")
+                    time.sleep(5)
+                    dau = mo(he, game)
+                    time.sleep(2)
+                    sh(f"am start -W -f 0x04000000 -n {app.MAN} --ez open_library true")  # về Thư viện: màn chơi phía trên bị đóng
+                    time.sleep(3)
+                    lai = mo(he, game)
+                    print(f"MO {nhan} vòng {vong} {ma} đầu={json.dumps(dau)} lại={json.dumps(lai)}", flush=True)
+                    if vong >= 0:
+                        for kieu, k in (("đầu", dau), ("lại", lai)):
+                            mau.setdefault(ma, {}).setdefault(f"{nhan} {kieu}", []).append(k)
+                except may.Hong as e:
+                    print(f"LỖI {nhan} vòng {vong} {ma}: {e}", flush=True)
+                    if vong >= 0:
+                        loi.append(f"{nhan} · {ma}: {e}")
+            sh(f"am force-stop {PKG}")
+    (a.out / "so-do-mo.json").write_text(json.dumps({"api": api, "mau": mau, "loi": loi}, ensure_ascii=False, indent=1), encoding="utf-8")
+    note = may.ui.note
+    note(f"### Thời gian mở game tới hình đầu, Android API {api} (ms, máy ảo)\n")
+    note("| Hệ | Lần đầu: trước | sau | Mở lại: trước | sau | Chặng lâu nhất (bản sau, lần đầu) |\n|---|---|---|---|---|---|")
+    for ma, b in mau.items():
+        v = {k: do.trung_vi(x) for k, x in b.items()}
+        o = [f"{v[k]['mo']:g}" if k in v else "–" for k in ("goc đầu", "moi đầu", "goc lại", "moi lại")]
+        chang = sorted(((x, k) for k, x in v.get("moi đầu", {}).items() if k not in ("mo", "total")), reverse=True)[:4]
+        note(f"| {ma} | " + " | ".join(o) + " | " + ", ".join(f"{k} {x:g}" for x, k in chang) + " |")
+    for d in loi:
+        note(f"- LỖI {d}")
+    return 1 if any(d.startswith("moi") for d in loi) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -21,7 +21,7 @@ on:
       phan:
         description: "Đo phần nào"
         type: choice
-        options: [tất cả, game, app]
+        options: [tất cả, game, app, mở game]
         default: tất cả
   pull_request:
     paths:
@@ -30,6 +30,7 @@ on:
       - .github/workflows/do-giai-lap.yml
       - scripts/do-giai-lap*.py
       - scripts/do-app.py
+      - scripts/do-mo-game.py
       - config/monika-config.json
 
 permissions:
@@ -113,8 +114,9 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
           # Mỗi dòng chạy trong một shell riêng; dòng đầu hỏng thì dòng sau không chạy, nên phần app đi trước và không chặn phần game.
           script: |
-            if [ "$PHAN" != game ]; then python3 scripts/do-app.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --vong "$VONG" || echo "::warning::Phần app đo chưa trọn"; fi
-            if [ "$PHAN" != app ]; then python3 scripts/do-giai-lap.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --he "$HE" --vong "$VONG" --quay 12 --rom-to --nang goi/nang; fi
+            if [ "$PHAN" = app ] || [ "$PHAN" = "tất cả" ]; then python3 scripts/do-app.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --vong "$VONG" || echo "::warning::Phần app đo chưa trọn"; fi
+            if [ "$PHAN" = "mở game" ] || [ "$PHAN" = "tất cả" ]; then python3 scripts/do-mo-game.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --vong 2 || echo "::warning::Phần mở game đo chưa trọn"; fi
+            if [ "$PHAN" = game ] || [ "$PHAN" = "tất cả" ]; then python3 scripts/do-giai-lap.py --goc goi/goc.apk --moi goi/moi.apk --rom goi/rom --out out --he "$HE" --vong "$VONG" --quay 12 --rom-to --nang goi/nang; fi
       - uses: actions/upload-artifact@v7
         if: always()
         with:
