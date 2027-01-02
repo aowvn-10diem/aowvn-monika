@@ -4,6 +4,7 @@ import java.io.File
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
+    NativeApp.describe() // trước mọi thứ khác
     if (args.firstOrNull() == "--tu-kiem") exitProcess(selfCheck(File(args[1]), File(args[2]), File(args[3]), inFrame = "retroarch" !in args))
     if (args.firstOrNull() == "--tu-kiem-java") exitProcess(selfCheckJava(File(args[1]), File(args[2]), "tay-cam" in args, "khung" in args))
     if (args.firstOrNull() == "--ve-chao") return drawSplashImages(File(args[1])) // Gradle gọi lúc đóng gói
