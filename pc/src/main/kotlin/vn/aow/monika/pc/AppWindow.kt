@@ -126,6 +126,10 @@ private fun BackgroundWork(app: AppState, window: ComposeWindow) {
         delay(20_000) // người chơi đã vào tới nơi, máy đang rảnh
         withContext(Dispatchers.IO) { ClassArchive.ofThisApp()?.takeIf { it.isMissing() }?.write() }
     }
+    LaunchedEffect(app.shell.page) {
+        delay(3_000) // người chơi đã dừng ở trang mới
+        if (app.state.playing == null) withContext(Dispatchers.IO) { Windows.giveBackMemory() } // phần của trang vừa rời
+    }
     val viewed = app.viewedGame
     val playing = app.state.playing != null
     LaunchedEffect(viewed, playing) { if (!playing) runInterruptible(Dispatchers.IO) { app.retroArch.prepare(viewed, app.state.games) } }
