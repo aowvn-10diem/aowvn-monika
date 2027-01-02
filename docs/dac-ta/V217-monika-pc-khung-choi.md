@@ -204,7 +204,31 @@ PS1 600 MB: hai lần đo lần đầu ra 546 và 96 ms, lần chậm là lần 
 | Compose trên Kotlin/Native (SDL3) | Còn thử nghiệm, không có `java.*` nên phải viết lại toàn bộ phần dữ liệu và mã dùng chung với Android | Không |
 | Tắt giao diện lúc đang chơi | Không giúp gì ở trang chủ và Thư viện, mà thoát game phải mở lại app | Không |
 
-<<SO_DO>>
+**Số đo.** Cùng máy Windows của GitHub, cách đo như mục 10; mỗi ô là **0.2.0 → 0.3.0**. "RAM đã xin" là phần Windows phải giữ chỗ cho app; "Task Manager" là cột Memory, tức phần thật sự nằm trong RAM.
+
+| Màn | RAM đã xin (MB) | Đổi | Task Manager (MB) | Đổi |
+|---|---|---|---|---|
+| Trang chủ | 297 → 79 | −73% | 217 → 27 | −88% |
+| Thư viện, mới mở | 298 → 85 | −72% | 231 → 30 | −87% |
+| Thư viện, cuộn hết 300 game | 774 → 112 | −86% | 608 → 59 | −90% |
+| Chơi GBA, cả hai tiến trình | 408 → 82 | −80% | 297 → 29 | −90% |
+| Chơi game Java, cả hai tiến trình | 629 → 135 | −79% | 407 → 63 | −85% |
+
+Trong phần đã xin có khoảng 40 MB là vùng dữ liệu đóng sẵn trong tệp `.exe`, phần lớn không bao giờ được đụng tới nên không chiếm RAM thật. Vì vậy trang chủ mới giảm 73% nếu tính theo cột này.
+
+| Số đo | 0.2.0 → 0.3.0 | Nhanh hoặc nhẹ gấp |
+|---|---|---|
+| Mở app tới trang chủ (ms) | 3479 → 281 | 12,4 |
+| CPU để mở app (ms) | 6078 → 563 | 10,8 |
+| Mở Thư viện (ms) | 487 → 169 | 2,9 |
+| CPU để cuộn hết 300 game (ms) | 13964 → 6755 | 2,1 |
+| Mở game GBA (ms) | 242 → 113 | 2,1 |
+| Mở game Java (ms) | 963 → 346 | 2,8 |
+| Bấm phím tới hình, GBA (ms) | 86 → 39 | 2,2 |
+| CPU lúc chơi GBA (% một nhân) | 95 → 32 | 3,0 |
+
+Mở game tới khi có hình, tính bằng ms, kể cả chờ Monika (0.2.0 → 0.3.0, lần đầu): GBC 200 → 147, NES 163 → 116, PC Engine 162 → 36, Atari 2600 179 → 76, Atari 7800 185 → 46, WonderSwan 179 → 35, Neo Geo Pocket 156 → 47, Lynx 162 → 68, GBA 158 → 99, GBA lớn nén 383 → 186, NDS 276 → 181, NDS lớn 583 → 467, NDS lớn nén 1850 → 548, PS1 222 → 88, PS1 600 MB nén 4554 → 3163 (từ lần hai 69), Dreamcast 506 → 291, game Java 1364 → 452. Riêng đĩa PS1 nén chưa dưới 1 giây ở lần đầu khi bấm Chơi ngay; đứng ở trang game vài giây trước khi bấm thì đĩa đã được giải nén sẵn.
+
 
 **Cách làm.**
 
