@@ -103,25 +103,9 @@ class WebGameActivity : ComponentActivity() {
         }
         val title = intent.getStringExtra(EXTRA_TITLE) ?: entry.parentFile?.name ?: entry.nameWithoutExtension
         val system = when (player) { "ruffle" -> "Flash"; "onsyuri" -> "ONScripter"; else -> "Game web" }
-        // Lớp giao diện Monika nổi trên game: nút menu tròn + menu popup dưới đáy (giống giả lập khác).
-        val overlay = androidx.compose.ui.platform.ComposeView(this).apply {
-            setContent {
-                vn.aow.monika.ui.theme.MonikaTheme {
-                    WebGameOverlay(title, system, cheats, onReload = { web.loadUrl(start) }, onExit = { finish() }, onAsk = {
-                        // Game web tự lưu theo cách của game (localStorage) → chỉ cần chụp màn hình.
-                        val bmp = runCatching {
-                            android.graphics.Bitmap.createBitmap(web.width, web.height, android.graphics.Bitmap.Config.ARGB_8888)
-                                .also { web.draw(android.graphics.Canvas(it)) }
-                        }.getOrNull()
-                        vn.aow.monika.community.AskGroup.ask(this@WebGameActivity, bmp, title, system)
-                    })
-                }
-            }
-        }
-        setContentView(android.widget.FrameLayout(this).apply {
-            addView(web)
-            addView(overlay)
-        })
+        // Nạp trang trước, dựng nút menu sau: WebView tải ở tiến trình riêng nên hai việc chạy cùng lúc.
+        val frame = android.widget.FrameLayout(this).apply { addView(web) }
+        setContentView(frame)
         webView = web
         if (player == "onsyuri") {
             // Engine ONScripter nằm trong gói tải khi cần (thường đã được tải trước lúc bấm tải game).
@@ -139,6 +123,22 @@ class WebGameActivity : ComponentActivity() {
                 }
             } else web.loadUrl(start)
         } else web.loadUrl(start)
+        // Lớp giao diện Monika nổi trên game: nút menu tròn + menu popup dưới đáy (giống giả lập khác).
+        val overlay = androidx.compose.ui.platform.ComposeView(this).apply {
+            setContent {
+                vn.aow.monika.ui.theme.MonikaTheme {
+                    WebGameOverlay(title, system, cheats, onReload = { web.loadUrl(start) }, onExit = { finish() }, onAsk = {
+                        // Game web tự lưu theo cách của game (localStorage) → chỉ cần chụp màn hình.
+                        val bmp = runCatching {
+                            android.graphics.Bitmap.createBitmap(web.width, web.height, android.graphics.Bitmap.Config.ARGB_8888)
+                                .also { web.draw(android.graphics.Canvas(it)) }
+                        }.getOrNull()
+                        vn.aow.monika.community.AskGroup.ask(this@WebGameActivity, bmp, title, system)
+                    })
+                }
+            }
+        }
+        frame.addView(overlay)
     }
 
     private var clock: PlayClock? = null
