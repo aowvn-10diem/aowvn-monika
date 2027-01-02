@@ -300,7 +300,11 @@ internal fun CommunityRow(title: String, channels: List<CommunityChannel>, onOpe
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Emoji(channel.emoji, 24.dp)
+                    // Hình "hai người" của Group Facebook màu tím than: nền tối thì lót một đốm sáng cho thấy hình.
+                    Box(
+                        Modifier.size(32.dp).clip(Radius.pill).background(if (c.isDark) Color.White.copy(alpha = 0.85f) else Color.Transparent),
+                        contentAlignment = Alignment.Center,
+                    ) { Emoji(channel.emoji, 24.dp) }
                     Text(channel.name, style = Monika.type.bodyStrong, color = c.text, maxLines = 1)
                 }
             }
