@@ -12,6 +12,12 @@ const FORMATS = new Set(['IPS', 'BPS', 'UPS', 'XDELTA', 'PPF', 'APS', 'RUP']);
 export const WEB_APPLY_FORMATS = new Set(['IPS', 'BPS', 'UPS', 'XDELTA']);
 
 export class GhepError extends Error {}
+/** Bản vá có thể vẫn đúng nhưng trang web không tự ghép được; app thì được. */
+export class NeedsApp extends GhepError {}
+
+const NOT_TRIED = 'Trang chưa ghép thử được loại bản vá này. Hãy thử bằng app Monika trước khi chia sẻ.';
+const IN_MEMORY = new Set(['IPS', 'BPS', 'UPS']);
+export const LARGE_FORMAT = (format) => `Game lớn hơn 256 MB thì app Monika không ghép được bản vá ${format}. Hãy chọn game đã Việt hóa thay cho bản vá, trang Tạo trang ghép sẽ tự tách bản vá mới.`;
 
 /** Bản vá lớn bất thường (có thể chứa gần cả game): hơn 8 MB và hơn 50% cỡ ROM. Giống app và build-pack.py. */
 export const MAX_PLAIN_PATCH = 8 * 1024 * 1024;
@@ -22,19 +28,29 @@ const PATCHES = 'patches.bin';
 const fail = (msg) => { throw new GhepError(msg); };
 
 // ---------- CRC32 & hash ----------
-const CRC_TABLE = (() => {
-  const t = new Uint32Array(256);
+// Mười sáu bảng để tính 16 byte một lần: nhanh gấp nhiều lần cách từng byte, cần cho game vài chục GB.
+const CRC = (() => {
+  const t = new Uint32Array(16 * 256);
   for (let n = 0; n < 256; n++) {
     let c = n;
     for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
     t[n] = c >>> 0;
   }
+  for (let k = 1; k < 16; k++) for (let n = 0; n < 256; n++) { const c = t[(k - 1) * 256 + n]; t[k * 256 + n] = (c >>> 8) ^ t[c & 0xFF]; }
   return t;
 })();
 
-export function crc32Update(crc, bytes) {
+export function crc32Update(crc, b) {
   let c = crc ^ 0xFFFFFFFF;
-  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  let i = 0;
+  for (const end = b.length - 15; i < end; i += 16) {
+    c ^= b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24);
+    c = CRC[3840 + (c & 0xFF)] ^ CRC[3584 + ((c >>> 8) & 0xFF)] ^ CRC[3328 + ((c >>> 16) & 0xFF)] ^ CRC[3072 + (c >>> 24)]
+      ^ CRC[2816 + b[i + 4]] ^ CRC[2560 + b[i + 5]] ^ CRC[2304 + b[i + 6]] ^ CRC[2048 + b[i + 7]]
+      ^ CRC[1792 + b[i + 8]] ^ CRC[1536 + b[i + 9]] ^ CRC[1280 + b[i + 10]] ^ CRC[1024 + b[i + 11]]
+      ^ CRC[768 + b[i + 12]] ^ CRC[512 + b[i + 13]] ^ CRC[256 + b[i + 14]] ^ CRC[b[i + 15]];
+  }
+  for (; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xFF] ^ (c >>> 8);
   return (c ^ 0xFFFFFFFF) >>> 0;
 }
 
@@ -445,6 +461,29 @@ const CODE_TABLE = (() => {
   return t;
 })();
 
+/** Mã lệnh COPY đầu tiên trong bảng; mỗi kiểu địa chỉ chiếm 16 mã. */
+export const CODE_COPY = 19;
+
+/** Bộ nhớ địa chỉ near/same (RFC 3284 mục 5.1) cho phía tạo bản vá: chọn cách ghi ngắn nhất. */
+export function addressCache() {
+  const near = new Array(NEAR).fill(0), same = new Array(SAME * 256).fill(0);
+  let slot = 0;
+  return {
+    encode(a, here, size) {
+      let mode = 0, value = a;
+      const offer = (m, v) => { if (v >= 0 && size(v) < size(value)) { mode = m; value = v; } };
+      offer(1, here - a);
+      for (let i = 0; i < NEAR; i++) offer(2 + i, a - near[i]);
+      const s = a % (SAME * 256);
+      if (same[s] === a && size(value) > 1) { mode = 2 + NEAR + (s >> 8); value = s & 255; }
+      near[slot] = a;
+      slot = (slot + 1) % NEAR;
+      same[s] = a;
+      return { mode, value };
+    },
+  };
+}
+
 export function adler32(bytes) {
   let a = 1, b = 0;
   for (let i = 0; i < bytes.length;) {
@@ -475,7 +514,7 @@ function byteStream(buf) {
 }
 
 /** Đọc đầu từng cửa sổ (chưa ghép), để biết trước cỡ kết quả. */
-function vcdiffWindows(patch) {
+function vcdiffWindows(patch, limit = MAX_ROM_BYTES * 2) {
   const p = byteStream(patch);
   const magic = p.bytes(4);
   if (magic[0] !== 0xD6 || magic[1] !== 0xC3 || magic[2] !== 0xC4 || magic[3] !== 0) fail('Không phải bản vá xdelta/VCDIFF.');
@@ -495,23 +534,25 @@ function vcdiffWindows(patch) {
     w.targetLen = p.int();
     if (w.targetLen > MAX_VCDIFF_WINDOW) fail('Bản vá xdelta có cửa sổ quá lớn.');
     const deltaInd = p.byte();
-    if (deltaInd) fail('Bản vá xdelta này có nén thêm, trang web chưa ghép được. Hãy mở bằng app Monika trên Android.');
+    if (deltaInd) throw new NeedsApp('Bản vá xdelta này có nén thêm, trang web chưa ghép được. Hãy mở bằng app Monika trên Android.');
     const dataLen = p.int(), instLen = p.int(), addrLen = p.int();
     if (ind & 4) { const c = p.bytes(4); w.adler = ((c[0] << 24) | (c[1] << 16) | (c[2] << 8) | c[3]) >>> 0; }
     w.data = p.bytes(dataLen);
     w.inst = p.bytes(instLen);
     w.addr = p.bytes(addrLen);
     total += w.targetLen;
-    if (total > MAX_ROM_BYTES * 2) fail('Kết quả quá lớn để ghép trên trình duyệt.');
+    if (total > limit) fail('Kết quả quá lớn để ghép trên trình duyệt.');
     windows.push(w);
   }
   return { windows, total };
 }
 
-function decodeWindow(rom, out, w, target) {
-  const { segLen, segPos } = w;
-  const from = w.fromTarget ? out.subarray(0, w.start) : rom;
-  if (segLen && segPos + segLen > from.length) fail(WRONG_ROM);
+/**
+ * Chạy lệnh của một cửa sổ vào `target`. `fetchSource(vị trí, t, cỡ)` chép đoạn lấy từ bản gốc.
+ * target = null: chỉ đọc lệnh để biết cần những đoạn nào của bản gốc.
+ */
+function decodeWindow(w, target, fetchSource) {
+  const { segLen, segPos, targetLen } = w;
   const data = byteStream(w.data), inst = byteStream(w.inst), addr = byteStream(w.addr);
   const near = new Array(NEAR).fill(0), same = new Array(SAME * 256).fill(0);
   let slot = 0, t = 0;
@@ -531,20 +572,23 @@ function decodeWindow(rom, out, w, target) {
   const exec = (type, size0, mode) => {
     if (type === NOOP) return;
     const n = size0 || inst.int();
-    if (n > target.length - t) fail(XDELTA_BROKEN);
+    if (n > targetLen - t) fail(XDELTA_BROKEN);
     if (type === ADD) {
-      target.set(data.bytes(n), t);
+      const fresh = data.bytes(n);
+      if (target) target.set(fresh, t);
       t += n;
     } else if (type === RUN) {
-      target.fill(data.byte(), t, t + n);
+      const x = data.byte();
+      if (target) target.fill(x, t, t + n);
       t += n;
     } else {
       let a = decodeAddr(mode), left = n;
       if (a < segLen) {
         const k = Math.min(left, segLen - a);
-        target.set(from.subarray(segPos + a, segPos + a + k), t);
+        fetchSource(segPos + a, t, k);
         t += k; a += k; left -= k;
       }
+      if (!target) { t += left; return; }
       let s = a - segLen;
       while (left-- > 0) target[t++] = target[s++]; // được phép chồng lên vùng vừa ghi
     }
@@ -554,7 +598,7 @@ function decodeWindow(rom, out, w, target) {
     exec(e[0], e[1], e[2]);
     exec(e[3], e[4], e[5]);
   }
-  if (t !== target.length || !data.done || !addr.done) fail(XDELTA_BROKEN);
+  if (t !== targetLen || !data.done || !addr.done) fail(XDELTA_BROKEN);
 }
 
 function applyVcdiff(rom, patch) {
@@ -562,10 +606,50 @@ function applyVcdiff(rom, patch) {
   const out = new Uint8Array(total);
   for (const w of windows) {
     const target = out.subarray(w.start, w.start + w.targetLen);
-    decodeWindow(rom, out, w, target);
-    if (w.adler != null && adler32(target) !== w.adler) fail('Ghép xong nhưng kết quả sai. Hãy kiểm lại ROM.');
+    const from = w.fromTarget ? out.subarray(0, w.start) : rom;
+    if (w.segLen && w.segPos + w.segLen > from.length) fail(WRONG_ROM);
+    decodeWindow(w, target, (pos, t, n) => target.set(from.subarray(pos, pos + n), t));
+    checkWindow(w, target);
   }
   return out;
+}
+
+function checkWindow(w, target) {
+  if (w.adler != null && adler32(target) !== w.adler) fail('Ghép xong nhưng kết quả sai. Hãy kiểm lại ROM.');
+}
+
+const MAX_READ = 4 * 1024 * 1024;
+const MAX_GAP = 64 * 1024;
+
+/**
+ * Ghép xdelta cho game lớn: đọc `file` theo đoạn, đưa từng khúc kết quả cho `write`, mỗi lúc chỉ giữ một cửa sổ trong bộ nhớ.
+ * Trả { size, checked }: checked = false khi bản vá không kèm mã kiểm tra nên không biết chắc kết quả đúng.
+ */
+export async function applyXdeltaStream(file, patch, write = async () => {}, onProgress = () => {}) {
+  const { windows, total } = vcdiffWindows(patch, Number.MAX_SAFE_INTEGER);
+  for (const w of windows) {
+    if (w.fromTarget) throw new NeedsApp('Trang web chưa ghép được bản vá xdelta kiểu này. Hãy mở bằng app Monika.');
+    if (w.segLen && w.segPos + w.segLen > file.size) fail(WRONG_ROM);
+  }
+  for (const w of windows) {
+    const wanted = [];
+    decodeWindow(w, null, (pos, t, n) => wanted.push([pos, t, n]));
+    const target = new Uint8Array(w.targetLen);
+    wanted.sort((a, b) => a[0] - b[0]);
+    for (let i = 0; i < wanted.length;) {
+      // Gộp các đoạn gần nhau vào một lượt đọc.
+      const from = wanted[i][0];
+      let to = from + wanted[i][2], k = i + 1;
+      while (k < wanted.length && wanted[k][0] <= to + MAX_GAP && Math.max(to, wanted[k][0] + wanted[k][2]) - from <= MAX_READ) { to = Math.max(to, wanted[k][0] + wanted[k][2]); k++; }
+      const block = new Uint8Array(await file.slice(from, to).arrayBuffer());
+      for (; i < k; i++) target.set(block.subarray(wanted[i][0] - from, wanted[i][0] - from + wanted[i][2]), wanted[i][1]);
+    }
+    decodeWindow(w, target, () => {});
+    checkWindow(w, target);
+    await write(target);
+    onProgress((w.start + w.targetLen) / total);
+  }
+  return { size: total, checked: windows.every((w) => w.adler != null) };
 }
 
 /** Áp bản vá. Định dạng khác ném lỗi "chưa hỗ trợ" thay vì đoán. */
@@ -638,24 +722,30 @@ export function safeFileName(name, maxBytes = 180) {
   return out.trim();
 }
 
-/** Zip kiểu lưu nguyên (không nén): đủ cho gói 2 mục, app và trang ghép đều đọc được. */
+/** Nén một mục của gói; không nhỏ đi thì giữ nguyên. */
+async function deflated(name, data) {
+  const packed = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+  return packed.length < data.length ? { name, data: packed, size: data.length, sum: crc32(data), method: 8 } : { name, data };
+}
+
+/** Zip cho gói 2 mục, app và trang ghép đều đọc được. Mục đã nén sẵn thì kèm size, sum (CRC32 của dữ liệu gốc) và method. */
 export function makeZip(entries) {
   const enc = new TextEncoder();
   const locals = [];
   const central = [];
   let off = 0;
-  for (const { name, data } of entries) {
+  for (const { name, data, size = data.length, sum = crc32(data), method = 0 } of entries) {
     const n = enc.encode(name);
-    const sum = crc32(data);
     const lh = new Uint8Array(30 + n.length);
     const l = new DataView(lh.buffer);
     l.setUint32(0, 0x04034b50, true);
     l.setUint16(4, 20, true);
     l.setUint16(6, 0x0800, true);
+    l.setUint16(8, method, true);
     l.setUint16(12, 0x21, true); // 1980-01-01: ngày hợp lệ, không lộ giờ máy người tạo
     l.setUint32(14, sum, true);
     l.setUint32(18, data.length, true);
-    l.setUint32(22, data.length, true);
+    l.setUint32(22, size, true);
     l.setUint16(26, n.length, true);
     lh.set(n, 30);
     locals.push(lh, data);
@@ -665,10 +755,11 @@ export function makeZip(entries) {
     c.setUint16(4, 20, true);
     c.setUint16(6, 20, true);
     c.setUint16(8, 0x0800, true);
+    c.setUint16(10, method, true);
     c.setUint16(14, 0x21, true);
     c.setUint32(16, sum, true);
     c.setUint32(20, data.length, true);
-    c.setUint32(24, data.length, true);
+    c.setUint32(24, size, true);
     c.setUint16(28, n.length, true);
     c.setUint32(42, off, true);
     cd.set(n, 46);
@@ -691,10 +782,11 @@ export function makeZip(entries) {
 }
 
 /**
- * Tạo gói từ bản vá + ROM gốc. `rom` là kết quả hashRomFile, `romBytes` null khi ROM quá lớn để thử ghép.
+ * Tạo gói từ bản vá + ROM gốc. `rom` là kết quả hashRomFile, `romBytes` null khi ROM quá lớn để nạp cả vào bộ nhớ;
+ * khi đó đưa `romFile` để ghép thử theo luồng (chỉ xdelta), hoặc `tested` nếu bản vá vừa được tách từ chính hai tệp và đã ghép thử.
  * Trả về { id, manifest, zip, packEntry, warnings }; packEntry = null khi không làm được Monika Pack (lý do trong warnings).
  */
-export async function buildPackage({ patch, rom, romBytes, game, system, version, patchUrl = '', region = '', others = [] }) {
+export async function buildPackage({ patch, rom, romBytes, romFile = null, tested = false, onProgress = () => {}, game, system, version, patchUrl = '', region = '', others = [] }) {
   const title = game.trim();
   if (!title || title.length > 200) fail('Hãy nhập tên game (tối đa 200 ký tự).');
   if (!system) fail('Hãy chọn hệ máy.');
@@ -707,20 +799,34 @@ export async function buildPackage({ patch, rom, romBytes, game, system, version
   const format = detectFormat(patch);
   if (!format) fail('Không nhận ra loại tệp bản vá (cần IPS, BPS, UPS, xdelta, PPF, APS hoặc RUP).');
 
+  // App ghép ba loại này trong RAM nên có trần; xdelta thì cỡ nào cũng được.
+  if (rom.size > MAX_ROM_BYTES && IN_MEMORY.has(format)) fail(LARGE_FORMAT(format));
+
   const warnings = [];
   let headerless = false;
-  if (WEB_APPLY_FORMATS.has(format) && romBytes) {
+  let sure = tested;
+  if (!romBytes && romFile && !tested && format === 'XDELTA') {
+    try {
+      sure = (await applyXdeltaStream(romFile, patch, undefined, onProgress)).checked;
+    } catch (e) { if (!(e instanceof NeedsApp)) throw e; }
+  }
+  if (sure) {
+    // Đã ghép thử với đúng game gốc, mã kiểm tra khớp.
+  } else if (WEB_APPLY_FORMATS.has(format) && romBytes) {
     try {
       applyPatch(romBytes, patch, format);
     } catch (first) {
-      if (!rom.headerless) throw first;
-      applyPatch(romForSource(romBytes, { headerless: true }), patch, format);
-      headerless = true;
+      if (first instanceof NeedsApp) warnings.push(NOT_TRIED);
+      else {
+        if (!rom.headerless) throw first;
+        applyPatch(romForSource(romBytes, { headerless: true }), patch, format);
+        headerless = true;
+      }
     }
     // IPS không có mã kiểm tra: ghép "được" không có nghĩa là đúng ROM.
     if (format === 'IPS') warnings.push('Bản vá IPS không tự kiểm được ROM. Hãy ghép thử và chơi thử trước khi chia sẻ.');
   } else {
-    warnings.push('Trang chưa ghép thử được loại bản vá hoặc cỡ ROM này. Hãy thử bằng app Monika trước khi chia sẻ.');
+    warnings.push(NOT_TRIED);
   }
 
   const v = headerless ? rom.headerless : rom;
@@ -749,7 +855,7 @@ export async function buildPackage({ patch, rom, romBytes, game, system, version
   };
   const zip = makeZip([
     { name: 'manifest.json', data: new TextEncoder().encode(JSON.stringify(manifest, null, 2)) },
-    { name: patchFile, data: patch },
+    await deflated(patchFile, patch),
   ]);
 
   let packEntry = null;

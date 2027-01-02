@@ -52,17 +52,17 @@ test('gửi: chỉ có bản vá và gói lên mạng, nội dung Pack trỏ đ�
   const { api, calls } = fakeGithub();
   const sent = await send(api, prepared, meta);
   assert.deepEqual([sent.name, sent.commit], ['tro-thu', 'c'.repeat(40)]);
-  assert.deepEqual(calls.map((c) => c.path), ['/git/blobs', '/git/blobs', '/git/trees', '/git/commits', '/git/refs', '/actions/workflows/tao-trang-ghep.yml/dispatches']);
-  same(Buffer.from(calls[0].body.content, 'base64'), patch);
-  const pack = await openPackage(new Uint8Array(Buffer.from(calls[1].body.content, 'base64')));
-  assert.ok(calls[1].body.content.length < 4000, 'gói không chứa game');
+  assert.deepEqual(calls.map((c) => c.path), ['/git/blobs', '/git/trees', '/git/commits', '/git/refs', '/actions/workflows/tao-trang-ghep.yml/dispatches']);
+  const pack = await openPackage(new Uint8Array(Buffer.from(calls[0].body.content, 'base64')));
+  same(pack.patch, patch);
+  assert.ok(calls[0].body.content.length < 4000, 'gói không chứa game');
   assert.equal(pack.manifest.patchUrl, null);
-  assert.deepEqual(calls[2].body.tree.map((t) => t.path), ['ghep/va/tro-thu/patch.bps', 'ghep/va/tro-thu/ban-va.monikapatch']);
-  assert.equal(calls[4].body.ref, `refs/heads/goi/${'c'.repeat(40)}`);
-  const { ref, inputs } = calls[5].body;
-  assert.deepEqual([ref, inputs.thu_muc, inputs.commit, inputs.ghi_de], ['main', 'tro-thu', 'c'.repeat(40), 'false']);
+  assert.deepEqual(calls[1].body.tree.map((t) => t.path), ['ghep/va/tro-thu/ban-va.monikapatch']);
+  assert.equal(calls[3].body.ref, `refs/heads/goi/${'c'.repeat(40)}`);
+  const { ref, inputs } = calls[4].body;
+  assert.deepEqual([ref, inputs.thu_muc, inputs.commit, inputs.so_phan, inputs.ghi_de], ['main', 'tro-thu', 'c'.repeat(40), '1', 'false']);
   const entry = JSON.parse(inputs.goi).patches[0];
-  assert.equal(entry.patchUrl, `https://raw.githubusercontent.com/aowvn-10diem/aowvn-monika/${'c'.repeat(40)}/ghep/va/tro-thu/patch.bps`);
+  assert.equal(entry.patchUrl, `https://raw.githubusercontent.com/aowvn-10diem/aowvn-monika/${'c'.repeat(40)}/ghep/va/tro-thu/ban-va.monikapatch`);
   assert.deepEqual([entry.id, entry.patchSha256, entry.romSize, entry.romRegion], [pack.manifest.id, pack.manifest.patchSha256, 200000, 'USA']);
 });
 

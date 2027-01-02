@@ -81,6 +81,7 @@ $('form').addEventListener('submit', async (ev) => {
       patch: new Uint8Array(await patchFile.arrayBuffer()),
       rom,
       romBytes: romFile.size <= MAX_ROM_BYTES ? new Uint8Array(await romFile.arrayBuffer()) : null,
+      romFile, // game lớn: ghép thử theo luồng
       game: $('game').value,
       system: $('system').value,
       version: $('version').value,
