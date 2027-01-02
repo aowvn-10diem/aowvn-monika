@@ -243,7 +243,7 @@ class NguoiChoi:
             loi = f"bài thử lỗi: {type(e).__name__}: {e}"[:300]
         giay = round(time.time() - moc, 1)
         if anh or loi:
-            self.chup(ten + ("-KET" if loi else ""), ca_man or bool(loi))
+            self.chup(ten + ("-KET" if loi else ""), ca_man)
         dong = {"ten": ten, "cham": self.cham - cham, "giay": giay, "loi": loi}
         self.bang.append(dong)
         print(f"BUOC {self.nhan} {json.dumps(dong, ensure_ascii=False)}", flush=True)
@@ -326,16 +326,19 @@ def di_vong(p: NguoiChoi, kho: Path) -> None:
     p.buoc("choi-tiep", lambda: p.bam("Chơi tiếp", chon=giua, cho=0.5), anh=False)
     trong_game(p, "choi-tiep", day_du=False)
 
+    # Đang ở Trang chủ, lần trước còn mở trang một game: Ctrl+F phải ra ô tìm và gõ được ngay.
+    p.buoc("ctrl-f-tu-trang-chu", lambda: (p.phim(CTRL, 0x31), p.phim(CTRL, 0x46), go("thung lung"), time.sleep(1)))
     for tim, ten in (("thung lung", "nds"), ("xe tang", "ps1"), ("rung xanh", "nes"), ("ninja", "java"), ("lau dai", "zip"), ("hong", "hong")):
         def vao(tim=tim):
-            p.phim(CTRL, 0x31)
+            p.phim(CTRL, 0x32, cho=1.2)
+            p.phim(ESC)
             p.phim(CTRL, 0x46)
             p.phim(CTRL, 0x41, cho=0.2)
             go(tim)
             time.sleep(1)
         p.buoc(f"{ten}-tim", vao, anh=False)
         def choi():
-            x, y = p.tim(tim, chon=lambda x, y: x > 0.2 and y > 0.3)
+            x, y = p.tim(tim, chon=lambda x, y: x > 0.2 and y > 0.33)
             p.chuot(x, y)
             time.sleep(1.2)
             p.bam("Chơi", nut=True, chon=giua, cho=0.5)
@@ -351,7 +354,7 @@ def di_vong(p: NguoiChoi, kho: Path) -> None:
     for ten, c in (("hep", (40, 20, 900, 640)), ("nho-nhat", (40, 20, 640, 480))):
         p.buoc(f"{ten}-trang-chu", lambda c=c: p.co_cua_so(*c))
         p.buoc(f"{ten}-thu-vien", lambda: p.phim(CTRL, 0x32, cho=1.5))
-        p.buoc(f"{ten}-trang-game", lambda: p.bam("Cuộc phiêu lưu", chon=lambda x, y: y > 0.3))
+        p.buoc(f"{ten}-trang-game", lambda: (p.cuon(-2), p.bam("Cuộc phiêu lưu", chon=lambda x, y: y > 0.3)))
         p.buoc(f"{ten}-cai-dat", lambda: (p.phim(ESC), p.phim(CTRL, 0x34, cho=1.2)))
         p.buoc(f"{ten}-ve", lambda: p.phim(CTRL, 0x31), anh=False)
     p.buoc("dong", p.dong, anh=False)
