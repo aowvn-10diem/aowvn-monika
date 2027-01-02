@@ -429,7 +429,8 @@ def main() -> None:
             shutil.copy(ra / "loi-do.dll", o / "app/resources/retroarch/cores/mgba_libretro.dll")
         shutil.copy(ra / "loa-gia.dll", o / "app/resources/retroarch/SDL2.dll")
         if (o / "app/lop-monika.txt").is_file():
-            subprocess.run([o / "MonikaGame.exe", "--ghi-kho"], check=True)  # như bộ cài làm sau khi chép tệp
+            if subprocess.run([o / "MonikaGame.exe", "--ghi-kho"]).returncode:  # như bộ cài làm sau khi chép tệp
+                sys.exit("LỖI: không dựng được kho lớp\n" + (o / "app/kho-lop-nhat-ky.txt").read_text(encoding="utf-8", errors="replace")[-3000:])
     ket: dict = {}
     if kieu_do == ["Mở game"]:
         chi = sys.argv[sys.argv.index("--game") + 1].split(";") if "--game" in sys.argv else GAME

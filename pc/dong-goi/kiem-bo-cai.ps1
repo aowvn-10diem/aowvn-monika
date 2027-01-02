@@ -107,7 +107,7 @@ $ma = Chay $moi
 Kiem ($ma -eq 0) "nâng cấp xong, mã $ma"
 Kiem (@(ThongTin).Count -eq 1 -and (ThongTin).DisplayVersion -eq $PhienBan) "chỉ còn một bản, là $PhienBan"
 Kiem (-not (Test-Path "$cho\app\thu-vien-cu.jar")) 'dọn thư viện của bản cũ'
-$khac = Compare-Object (Get-ChildItem $App -Recurse -File | ForEach-Object { $_.FullName.Substring($App.Length) }) (Get-ChildItem $cho -Recurse -File | Where-Object Name -notmatch '^unins|\.jsa$|^kho-lop\.txt$' | ForEach-Object { $_.FullName.Substring($cho.Length) })
+$khac = Compare-Object (Get-ChildItem $App -Recurse -File | ForEach-Object { $_.FullName.Substring($App.Length) }) (Get-ChildItem $cho -Recurse -File | Where-Object Name -notmatch '^unins|\.jsa$|^kho-lop.*\.txt$' | ForEach-Object { $_.FullName.Substring($cho.Length) })
 Kiem (-not $khac) "đủ tệp như bản .zip $($khac | Select-Object -First 5 | Out-String)"
 Kiem ((Test-Path "$cho\app\monika.jsa") -and (Test-Path "$cho\app\game.jsa") -and (Test-Path "$cho\app\kho-lop.txt")) 'bộ cài dựng kho lớp Java ngay tại chỗ cài'
 Start-Process $loiTat[0]

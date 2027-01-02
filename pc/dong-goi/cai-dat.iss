@@ -49,7 +49,7 @@ Type: filesandordirs; Name: "{app}\runtime"; Check: CoBanCu
 [UninstallDelete]
 ; Kho lớp Java do --ghi-kho tạo ra sau khi chép tệp, hoặc do app ghi lại khi bị dời chỗ.
 Type: files; Name: "{app}\app\*.jsa*"
-Type: files; Name: "{app}\app\kho-lop.txt"
+Type: files; Name: "{app}\app\kho-lop*.txt"
 
 [Files]
 Source: "{#Nguon}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
