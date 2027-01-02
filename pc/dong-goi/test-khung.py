@@ -226,6 +226,189 @@ class TestKhung(unittest.TestCase):
         self.assertGreater(save.read_bytes()[0], giua[0])
         self.assertEqual([], list(T.glob("*.tam")))
 
+    def giu_a(self, v: Van, giu: bool) -> None:
+        v.gui("I", struct.pack("<HBhh", (1 << 8) if giu else 0, 1, 0, 0))
+
+    def cho_toi(self, dieu, giay: float, loi: str) -> None:
+        het = time.time() + giay
+        while not dieu():
+            self.assertLess(time.time(), het, loi)
+            time.sleep(0.05)
+
+    def test_luu_xong_mat_dien_ngay_van_con_save(self) -> None:
+        """Lưu trong game rồi 3 giây sau máy tắt ngang: save phải đã nằm trên đĩa, trọn vẹn."""
+        save = T / "mat-dien.srm"
+        v = Van("240 160 16 60 dong", them=f"save={save}")
+        v.cho("R")
+        self.giu_a(v, True)
+        time.sleep(0.4)
+        self.giu_a(v, False)
+        time.sleep(3)
+        v.p.kill()
+        v.p.wait()
+        self.assertTrue(save.is_file(), "chưa ghi gì xuống đĩa")
+        self.assertGreater(save.read_bytes()[0], 10)
+        self.assertEqual(64, save.stat().st_size)
+
+    def test_game_dang_ghi_do_thi_chua_cham_vao_save_cu(self) -> None:
+        """Vùng save còn đang đổi từng khung hình là game chưa ghi xong: lúc đó save tốt trên đĩa phải còn nguyên."""
+        save = T / "ghi-do.srm"
+        cu = bytes([7]) + bytes(63)
+        save.write_bytes(cu)
+        v = Van("240 160 16 60 dong", them=f"save={save}")
+        v.cho("R")
+        self.giu_a(v, True)
+        het = time.time() + 3.5
+        while time.time() < het:
+            self.assertEqual(cu, save.read_bytes())
+            time.sleep(0.02)
+        v.thoat()
+        self.assertNotEqual(cu, save.read_bytes())
+
+    def khoa(self, save: Path) -> object:
+        """Làm cho tệp có đó mà không đọc được, như lúc bị trình khác giữ. Trả về việc cần làm để mở khoá."""
+        if WIN:
+            import ctypes
+            ctypes.windll.kernel32.CreateFileW.restype = ctypes.c_void_p
+            tay = ctypes.windll.kernel32.CreateFileW(str(save), 0x80000000, 0, None, 3, 0, None)
+            return lambda: ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(tay))
+        cat = save.with_suffix(".that")
+        save.rename(cat)
+        save.mkdir()  # thư mục trùng tên: có đó mà không mở đọc được, không đè lên được
+        def mo() -> None:
+            save.rmdir()
+            cat.rename(save)
+        return mo
+
+    def test_save_khong_doc_duoc_thi_khong_mo_game(self) -> None:
+        """Save đang bị trình khác giữ: không mở game với save trống, báo mã 7 để Monika nói rõ. Save còn nguyên."""
+        save = T / "bi-giu.srm"
+        cu = bytes([9]) * 64
+        save.write_bytes(cu)
+        mo = self.khoa(save)
+        v = Van("240 160 16 60 dong", them=f"save={save}")
+        self.giu_a(v, True)
+        try:
+            ma = v.p.wait(5)
+        except subprocess.TimeoutExpired:  # bản cũ mở game luôn, rồi đè lên save cũ ngay khi tệp được nhả ra
+            mo()
+            v.thoat()
+            self.assertEqual(cu, save.read_bytes(), "save cũ bị đè mất")
+            raise
+        mo()
+        self.assertEqual(7, ma)
+        self.assertEqual(cu, save.read_bytes())
+        self.assertEqual([save.name], [f.name for f in T.glob("bi-giu*")])
+
+    def test_save_bi_khoa_mot_lat_thi_cho(self) -> None:
+        """Trình diệt virus giữ tệp vài trăm mili giây lúc mở game: chờ nó xong chứ không chơi với save trống."""
+        save = T / "mot-lat.srm"
+        save.write_bytes(bytes([9]) * 64)
+        mo = self.khoa(save)
+        v = Van("240 160 16 60 dong", them=f"save={save}")
+        time.sleep(0.3)
+        mo()
+        v.cho("R")
+        self.giu_a(v, True)
+        time.sleep(0.3)
+        v.thoat()
+        self.assertEqual(bytes([9]) * 63, save.read_bytes()[1:])
+        self.assertFalse(Path(f"{save}.giu-lai").exists())
+
+    def test_ban_chua_ghi_duoc_lan_truoc_thi_lay_lai(self) -> None:
+        """Lần trước thoát mà tệp save đang bị khóa: bản mới nằm ở `.chua-ghi`, lần mở sau phải dùng nó và giữ bản cũ."""
+        save = T / "lay-lai.srm"
+        save.write_bytes(bytes([1]) * 64)
+        Path(f"{save}.chua-ghi").write_bytes(bytes([2]) * 64)
+        v = Van("240 160 16 60 dong", them=f"save={save}")
+        v.cho("R")
+        v.thoat()
+        self.assertEqual(bytes([2]) * 64, save.read_bytes())
+        self.assertEqual(bytes([1]) * 64, Path(f"{save}.giu-lai").read_bytes())
+        self.assertFalse(Path(f"{save}.chua-ghi").exists())
+
+    def test_save_bi_giu_luc_thoat_thi_de_ban_moi_ben_canh(self) -> None:
+        save = T / "giu-luc-thoat.srm"
+        save.write_bytes(bytes([1]) * 64)
+        v = Van("240 160 16 60 dong", them=f"save={save}")
+        v.cho("R")
+        mo = self.khoa(save)
+        self.giu_a(v, True)
+        time.sleep(0.3)
+        v.gui("q")
+        het = time.time() + 10
+        while v.cho("E").decode() != "save-de-rieng":
+            self.assertLess(time.time(), het)
+        v.p.wait(5)
+        mo()
+        self.assertEqual(bytes([1]) * 64, save.read_bytes())
+        self.assertEqual(bytes([1]) * 63, Path(f"{save}.chua-ghi").read_bytes()[1:])
+        v = Van("240 160 16 60 dong", them=f"save={save}")
+        v.cho("R")
+        v.thoat()
+        self.assertGreater(save.read_bytes()[0], 1, "lần mở sau phải nhận bản mới")
+
+    def test_save_dai_hon_vung_nho_thi_giu_ban_goc(self) -> None:
+        """Tệp của trình khác có phần đuôi: lõi chỉ nhận phần đầu, ghi lại là mất đuôi nên phải giữ bản gốc."""
+        save = T / "dai-hon.srm"
+        cu = bytes([5]) * 80
+        save.write_bytes(cu)
+        v = Van("240 160 16 60 dong", them=f"save={save}")
+        v.cho("R")
+        self.giu_a(v, True)
+        time.sleep(0.3)
+        self.giu_a(v, False)
+        v.thoat()
+        self.assertEqual(cu, Path(f"{save}.giu-lai").read_bytes())
+        self.assertEqual(bytes([5]) * 63, save.read_bytes()[1:])
+
+    @unittest.skipIf(WIN, "cần ổ đĩa nhỏ cố ý đầy, chỉ dựng được trên Linux")
+    def test_o_dia_day(self) -> None:
+        """Hết chỗ: báo đúng một lần, save cũ còn nguyên; dọn chỗ xong thì tự ghi lại và báo đã ghi được."""
+        o = T / "o-nho"
+        o.mkdir()
+        if subprocess.run(["mount", "-t", "tmpfs", "-o", "size=64k", "tmpfs", o], capture_output=True).returncode:
+            self.skipTest("không được phép gắn ổ thử")
+        try:
+            save = o / "day.srm"
+            cu = bytes([7]) + bytes(63)
+            save.write_bytes(cu)
+            rac = o / "rac"
+            with open(rac, "wb", buffering=0) as f:
+                try:
+                    while f.write(bytes(4096)):
+                        pass
+                except OSError:
+                    pass
+            v = Van("240 160 16 60 dong", them=f"save={save}", moi_truong={"MONIKA_CHO_GHI_LAI": "1"})
+            v.cho("R")
+            self.giu_a(v, True)
+            time.sleep(0.3)
+            self.giu_a(v, False)
+            self.assertEqual("hong-save", v.cho("E").decode())
+            self.assertEqual(cu, save.read_bytes())
+            self.assertEqual(0, v.dem("E", 2.5), "không nhắc đi nhắc lại")
+            rac.unlink()
+            self.assertEqual("lai-ghi-duoc-save", v.cho("E").decode())
+            self.assertNotEqual(cu, save.read_bytes())
+            v.thoat()
+            self.assertEqual(["day.srm"], [f.name for f in o.iterdir()])
+        finally:
+            subprocess.run(["umount", o], check=True)
+
+    def test_thoat_ma_khong_ghi_duoc_thi_noi_ro(self) -> None:
+        """Ghi không được tới lúc thoát: báo riêng để Monika nói cho người chơi, không lặng lẽ mất."""
+        save = T / "khong-co-thu-muc" / "x.srm"
+        v = Van("240 160 16 60 dong", them=f"save={save}")
+        v.cho("R")
+        self.giu_a(v, True)
+        time.sleep(0.2)
+        v.gui("q")
+        het = time.time() + 8
+        while v.cho("E").decode() != "mat-save":
+            self.assertLess(time.time(), het)
+        v.p.wait(8)
+
     def test_o_luu_hong_thi_choi_tiep_cho_cu(self) -> None:
         v = Van("240 160 16 60 dong")
         v.cho("R")
