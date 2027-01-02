@@ -43,7 +43,7 @@ internal fun runApp() {
     val motion = Windows.animations()
     application {
         val scope = rememberCoroutineScope()
-        val app = remember { AppState(scope) }
+        val app = remember { AppState(scope).apply { rescan() } } // quét game song song với lúc dựng cửa sổ
         key(app.round) {
             Window(
                 onCloseRequest = { app.finishGame(); exitApplication() }, title = "AowVN Monika", icon = painterResource("monika_logo.webp"),
@@ -79,7 +79,6 @@ private fun WindowSetup(app: AppState, window: ComposeWindow, dark: Boolean) {
         // Màn nhỏ hoặc tỉ lệ 200% có thể hẹp hơn mức tối thiểu.
         window.minimumSize = Dimension(minOf(WindowPlace.MIN_WIDTH, app.screens[0].width) + margin, minOf(WindowPlace.MIN_HEIGHT, app.screens[0].height) + margin)
         app.window = window
-        app.rescan()
         withContext(Dispatchers.IO) { app.images.trim() }
     }
     LaunchedEffect(dark) {
@@ -131,7 +130,7 @@ private fun BoxScope.AppContent(app: AppState, motion: Boolean) {
     } else CompositionLocalProvider(LocalImages provides app.images, LocalCovers provides app.covers) {
         ShellFrame(app.shell) { page -> AppPage(app, page) }
     }
-    if (app.splash) Splash(motion && !app.slowGraphics, app.skipSplash, remember { sinceOpened() }) { app.splash = false }
+    if (app.splash) Splash(motion, app.skipSplash, remember { sinceOpened() }) { app.splash = false }
 }
 
 @Composable

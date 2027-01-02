@@ -11,6 +11,7 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -55,9 +56,11 @@ internal class AppState(private val scope: CoroutineScope, val data: PcData = Pc
     var ready by mutableStateOf(false)
         private set
     var window by mutableStateOf<ComposeWindow?>(null)
-    var splash by mutableStateOf(true)
-    var skipSplash by mutableStateOf(false)
     var slowGraphics by mutableStateOf(System.getProperty(RENDER_API) == SOFTWARE)
+
+    /** Máy vẽ bằng CPU thì thôi tranh động: ảnh của nó đã hiện suốt lúc máy Java khởi động, vẽ lại trong cửa sổ bắt chờ thêm gần nửa giây. */
+    var splash by mutableStateOf(!slowGraphics)
+    var skipSplash by mutableStateOf(false)
 
     /** Monika Pack: cạnh app có gói thì mở thẳng màn ghép, tới khi ghép xong hoặc người chơi đóng. */
     var packs by mutableStateOf(runCatching { PcPack.loadAll(PcPack.appDir()).takeUnless { all -> all.all { it.isDone(data) } }.orEmpty() })
@@ -127,8 +130,9 @@ internal class AppState(private val scope: CoroutineScope, val data: PcData = Pc
         val folders = state.folders
         if (folders.isEmpty() || state.scanning || state.playing != null) return
         state = state.copy(scanning = true, error = null)
+        val scan = scope.async(Dispatchers.IO) { GameScanner.scan(folders.map(::File)) } // chạy ngay, kể cả khi luồng giao diện còn bận dựng cửa sổ
         scope.launch {
-            val games = withContext(Dispatchers.IO) { GameScanner.scan(folders.map(::File)) }
+            val games = scan.await()
             // Người dùng có thể đã đổi thư mục trong lúc quét.
             if (state.folders == folders) state = state.copy(games = games, scanning = false)
         }

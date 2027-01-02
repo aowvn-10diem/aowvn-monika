@@ -42,13 +42,10 @@ import java.io.File
 /**
  * Màn chào lúc mở app. Trang chủ đã dựng sẵn ở dưới nên không bắt chờ: tranh ở trên màn hình chừng [HOLD] mili giây, tính từ lúc bấm mở, vì ảnh y hệt
  * đã hiện trước khi có cửa sổ ([drawSplashImages]). Máy mở chậm thì tranh động chỉ thoáng qua rồi vào luôn; bấm chuột hay
- * phím bất kỳ thì vào luôn. [seenFor] là tranh đã hiện được bao lâu. [motion] tắt (Windows đặt giảm chuyển động) thì tranh đứng yên rồi mờ đi;
- * máy vẽ bằng CPU thì vào thẳng, vì mỗi hình của đoạn chuyển mất tới 85 mili giây.
+ * phím bất kỳ thì vào luôn. [seenFor] là tranh đã hiện được bao lâu. [motion] tắt (Windows đặt giảm chuyển động) thì tranh đứng yên rồi mờ đi.
  */
 @Composable
 fun BoxScope.Splash(motion: Boolean, skip: Boolean = false, seenFor: Long = 0, onDone: () -> Unit) {
-    val slow = LocalSlowGraphics.current
-    if (slow && seenFor >= HOLD) return LaunchedEffect(Unit) { onDone() }
     val rise = remember { Animatable(if (motion) START else 1f) }
     val leave = remember { Animatable(0f) }
     var time by remember { mutableFloatStateOf(0f) }
@@ -62,7 +59,7 @@ fun BoxScope.Splash(motion: Boolean, skip: Boolean = false, seenFor: Long = 0, o
                 clock.cancel()
             } else {
                 delay(HOLD - seenFor)
-                if (!slow) leave.animateTo(1f, tween(MonikaMotion.normal))
+                leave.animateTo(1f, tween(MonikaMotion.normal))
             }
         }
         onDone()
