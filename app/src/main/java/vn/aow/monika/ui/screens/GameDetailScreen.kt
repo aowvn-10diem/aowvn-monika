@@ -249,7 +249,7 @@ private fun GameArtwork(game: Game, modifier: Modifier) {
     val icon = cover != null && GameInfoResolver.isIcon(cover)
     Box(
         modifier.clip(Radius.hero)
-            .background(if (icon) Brush.linearGradient(listOf(c.surfaceSoft, c.track)) else primaryGradient()),
+            .background(if (icon) Brush.linearGradient(listOf(c.surfaceSoft, c.track)) else systemGradient(game.system, c)),
         contentAlignment = Alignment.Center,
     ) {
         when {
@@ -262,7 +262,7 @@ private fun GameArtwork(game: Game, modifier: Modifier) {
                 AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(artworkScrim(0.4f)))
             }
-            else -> Illustration(R.drawable.fluent3d_joystick, Modifier.sizeIn(maxWidth = 96.dp, maxHeight = 96.dp).fillMaxSize())
+            else -> CoverPlaceholder(game, waiting = false)
         }
     }
 }

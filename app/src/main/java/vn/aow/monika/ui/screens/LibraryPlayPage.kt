@@ -380,7 +380,7 @@ private fun LibraryHeroStrip(g: Game, onPlay: () -> Unit) {
         Modifier.fillMaxWidth().clip(Radius.medium).background(Color(0xFF2A292D)).focusRing(Radius.medium).clickable(onClick = onPlay).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(48.dp).clip(Radius.thumb).background(primaryGradient())) {
+        Box(Modifier.size(48.dp).clip(Radius.thumb).background(systemGradient(g.system, Monika.colors))) {
             g.meta?.cover?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         }
         Column(Modifier.weight(1f)) {
