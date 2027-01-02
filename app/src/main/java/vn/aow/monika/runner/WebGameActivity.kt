@@ -62,13 +62,9 @@ class WebGameActivity : ComponentActivity() {
             .build()
 
         var cheatsRef: vn.aow.monika.cheats.WebCheatController? = null
-        val web = WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.mediaPlaybackRequiresUserGesture = false
-            settings.allowFileAccess = false
-            settings.useWideViewPort = true
-            settings.loadWithOverviewMode = true
+        // Game Flash: dùng trang đã nạp sẵn Ruffle nếu có.
+        val warm = if (player == "ruffle") FlashWarmup.take(this).also { FlashWarmup.played(this) } else null.also { FlashWarmup.release() }
+        val web = (warm ?: WebView(this).also(::applySettings)).apply {
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                     loader.shouldInterceptRequest(request.url)
@@ -97,7 +93,7 @@ class WebGameActivity : ComponentActivity() {
         val cheats = vn.aow.monika.cheats.WebCheatController(this) { js, done -> web.post { web.evaluateJavascript(js) { done(it) } } }
         cheatsRef = cheats
         val start = when (player) {
-            "ruffle" -> "https://$HOST/__monika/ruffle.html"
+            "ruffle" -> PLAYER_BASE + FlashPage.NAME
             "onsyuri" -> "https://$HOST/__onsyuri/onsyuri.html"
             else -> "https://$HOST/game/" + android.net.Uri.encode(entry.name)
         }
@@ -122,6 +118,9 @@ class WebGameActivity : ComponentActivity() {
                     }
                 }
             } else web.loadUrl(start)
+        } else if (warm != null) {
+            web.evaluateJavascript(FlashPage.play(gamePath(entry.name)), null)
+            cheats.onPageFinished()
         } else web.loadUrl(start)
         // Lớp giao diện Monika nổi trên game: nút menu tròn + menu popup dưới đáy (giống giả lập khác).
         val overlay = androidx.compose.ui.platform.ComposeView(this).apply {
@@ -226,44 +225,31 @@ class WebGameActivity : ComponentActivity() {
             if (path == "default.ttf") return WebResourceResponse("font/ttf", null, res.openRawResource(vn.aow.monika.R.font.manrope))
             // V212: bản Play phục vụ Ruffle đóng sẵn trong assets; bản GitHub không phục vụ gì ở đây (lấy theo config).
             if (path.startsWith(RuffleSource.LOCAL_PREFIX)) return RuffleSource.serve(res.assets, path.removePrefix(RuffleSource.LOCAL_PREFIX))
-            if (path != "ruffle.html") return null
-            val script = RuffleSource.scriptUrl(res.assets, "https://$HOST/__monika/${RuffleSource.LOCAL_PREFIX}") ?: return null
-            val swf = "/game/" + android.net.Uri.encode(swfName)
-            val html = """
-                <!doctype html><html><head>
-                <meta name="viewport" content="width=device-width,initial-scale=1">
-                <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}ruffle-player{width:100%;height:100%}</style>
-                <script>
-                // Bộ vẽ mặc định của Ruffle sập ngay lúc mở trên máy có WebGL yếu (giới hạn 256 biến đỉnh): mở lại bằng bộ vẽ cũ hơn.
-                // Ruffle tải từ CDN nên trình duyệt có thể giấu nội dung lỗi (e rỗng). Chỉ đổi khi người chơi chưa chạm vào game, nên không mất gì.
-                // Nhớ bộ vẽ đã phải đổi sang để lần sau mở thẳng, khỏi nạp Ruffle hai ba lượt; một tháng thử lại bộ mặc định một lần.
-                const ve=["","webgl","canvas"],NHO="monika-ruffle-ve",nho=(()=>{try{const [v,t]=JSON.parse(localStorage.getItem(NHO));return Date.now()-t<2592e6?v:""}catch(e){return ""}})();
-                const lan=Math.max(0,ve.indexOf(location.hash.slice(1)||nho));let choi=false;
-                for(const k of ["pointerdown","keydown"])addEventListener(k,()=>{choi=true},true);
-                const doi=(e)=>{if(!choi&&lan<2&&(!e||e instanceof WebAssembly.RuntimeError)){choi=true;try{localStorage.setItem(NHO,JSON.stringify([ve[lan+1],Date.now()]))}catch(x){}location.hash=ve[lan+1];location.reload()}};
-                addEventListener("error",(e)=>doi(e.error));addEventListener("unhandledrejection",(e)=>doi(e.reason));
-                window.RufflePlayer=window.RufflePlayer||{};
-                window.RufflePlayer.config={autoplay:"on",unmuteOverlay:"hidden",letterbox:"on",...(lan?{preferredRenderer:ve[lan]}:{})};
-                </script>
-                <script src="$script"></script>
-                </head><body><script>
-                const p = window.RufflePlayer.newest().createPlayer();
-                document.body.appendChild(p);
-                // Mốc đo cho scripts/do-mo-game.py: tải xong ruffle.js, tải xong wasm, đọc xong game.
-                const moc=(ten)=>{const f=performance.getEntriesByType("resource").find(x=>x.name.includes(ten));return Math.round(f?f.responseEnd:0)};
-                p.addEventListener("loadedmetadata",()=>console.info(`MonikaGame startup ruffle-script=${'$'}{moc("ruffle.js")}ms ruffle-wasm=${'$'}{moc(".wasm")}ms ruffle-game=${'$'}{Math.round(performance.now())}ms renderer=${'$'}{ve[lan]||"auto"}`));
-                p.load("$swf");
-                </script></body></html>
-            """.trimIndent()
+            if (path != FlashPage.NAME) return null
+            val script = RuffleSource.scriptUrl(res.assets, PLAYER_BASE + RuffleSource.LOCAL_PREFIX) ?: return null
+            val html = FlashPage.html(script, gamePath(swfName))
             return WebResourceResponse("text/html", "utf-8", ByteArrayInputStream(html.toByteArray()))
         }
     }
 
     companion object {
         private const val HOST = "appassets.androidplatform.net"
+        internal const val PLAYER_BASE = "https://$HOST/__monika/"
         private const val EXTRA_ENTRY = "entry"
         private const val EXTRA_PLAYER = "player"
         private const val EXTRA_TITLE = "title"
+
+        private fun gamePath(name: String) = "/game/" + android.net.Uri.encode(name)
+
+        @SuppressLint("SetJavaScriptEnabled")
+        internal fun applySettings(web: WebView) = with(web.settings) {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            allowFileAccess = false
+            useWideViewPort = true
+            loadWithOverviewMode = true
+        }
 
         fun start(activity: Activity, entry: File, player: String, title: String? = null, key: String? = null) {
             activity.startActivity(

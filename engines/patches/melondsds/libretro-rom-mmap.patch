@@ -1,0 +1,75 @@
+diff --git a/src/libretro/config/console.cpp b/src/libretro/config/console.cpp
+index 73b7e24..488d5a2 100644
+--- a/src/libretro/config/console.cpp
++++ b/src/libretro/config/console.cpp
+@@ -700,7 +700,12 @@ static unique_ptr<melonDS::NDSCart::CartCommon> MelonDsDs::LoadNdsCart(const Cor
+     std::unique_ptr<melonDS::NDSCart::CartCommon> cart;
+     {
+         ZoneScopedN("NDSCart::ParseROM");
+-        cart = melonDS::NDSCart::ParseROM(reinterpret_cast<const uint8_t*>(rom.data()), rom.size(), nullptr, std::move(sdargs));
++        // Aow Monika: play straight from the file when it's the very ROM that we were given, instead of from a copy in RAM
++        melonDS::RomPtr mapped = ndsInfo.IsMapped() ? melonDS::MapRom(ndsInfo.GetPath().data(), rom.size()) : nullptr;
++        if (mapped)
++            cart = melonDS::NDSCart::ParseROM(std::move(mapped), rom.size(), nullptr, std::move(sdargs));
++        else
++            cart = melonDS::NDSCart::ParseROM(reinterpret_cast<const uint8_t*>(rom.data()), rom.size(), nullptr, std::move(sdargs));
+     }
+ 
+     if (!cart) {
+diff --git a/src/libretro/retro/info.cpp b/src/libretro/retro/info.cpp
+index c55aa81..b47b3ff 100644
+--- a/src/libretro/retro/info.cpp
++++ b/src/libretro/retro/info.cpp
+@@ -21,12 +21,20 @@ Copyright 2023 Jesse Talavera-Greenberg
+ 
+ retro::GameInfo::GameInfo(const retro_game_info& info) noexcept :
+     _path(info.path ? info.path : ""),
+-    _data(info.data && info.size ? std::make_unique<std::byte[]>(info.size) : nullptr),
+     _size(info.size),
+     _meta(info.meta ? info.meta : "")
+ {
+-    if (_data) {
+-        memcpy(_data.get(), info.data, info.size);
+-    }
++    if (!info.data || !info.size)
++        return;
++
++    // Aow Monika: keep a private mapping of the file instead of a second copy of the ROM in RAM
++    constexpr size_t MAP_FROM = 1u << 20;
++    if (info.size >= MAP_FROM && info.size <= UINT32_MAX)
++        _data = melonDS::MapRom(info.path, static_cast<const melonDS::u8*>(info.data), info.size);
++    if (_data)
++        return;
++
++    _data = melonDS::RomPtr(new melonDS::u8[info.size], melonDS::RomDeleter());
++    memcpy(_data.get(), info.data, info.size);
+ }
+ 
+diff --git a/src/libretro/retro/info.hpp b/src/libretro/retro/info.hpp
+index f5e8175..7bb5a8f 100644
+--- a/src/libretro/retro/info.hpp
++++ b/src/libretro/retro/info.hpp
+@@ -22,6 +22,7 @@
+ #include <string>
+ #include <string_view>
+ 
++#include <Utils.h>
+ #include "std/span.hpp"
+ 
+ struct retro_game_info;
+@@ -34,12 +35,13 @@ namespace retro {
+ 
+         std::string_view GetPath() const noexcept { return _path; }
+         std::span<const std::byte> GetData() const noexcept {
+-            return std::span(_data.get(), _size);
++            return std::span(reinterpret_cast<const std::byte*>(_data.get()), _size);
+         }
++        bool IsMapped() const noexcept { return _data.get_deleter().Mapped != 0; }
+         std::string_view GetMeta() const noexcept { return _meta; }
+     private:
+         std::string _path;
+-        std::unique_ptr<std::byte[]> _data;
++        melonDS::RomPtr _data;
+         size_t _size;
+         std::string _meta;
+     };

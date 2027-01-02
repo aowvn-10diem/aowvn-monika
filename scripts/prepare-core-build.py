@@ -322,6 +322,11 @@ RECIPES = {
         "license": "GPL-3.0-or-later",
         "licenseFiles": MDS_LICENSE_FILES,
         "fetchContent": MDS_FETCH_REPOS,
+        # Bản vá của Monika: nơi áp (None = cây nguồn chính, hoặc tên một nguồn trong fetchContent).
+        "patches": {
+            "engines/patches/melondsds/libretro-rom-mmap.patch": None,
+            "engines/patches/melondsds/melonds-it-ram.patch": "melonDS",
+        },
         # C++17 + libc++ mới hơn NDK 22; dùng NDK đã có sẵn trong bộ đệm CI của citra.
         "toolchain": {"ndk": "29.0.14206865", "api": 26},
         "abis": {"arm64-v8a"},
@@ -349,8 +354,12 @@ EXPORTS = {
 
 
 def run(args, cwd=None):
-    return subprocess.run([str(a) for a in args], cwd=cwd, check=True,
-                          text=True, stdout=subprocess.PIPE).stdout.strip()
+    done = subprocess.run([str(a) for a in args], cwd=cwd, text=True, stdout=subprocess.PIPE)
+    if done.returncode:
+        # Ninja in lỗi biên dịch ra stdout; không in lại thì log CI chỉ còn mã thoát.
+        print(done.stdout[-12000:], file=sys.stderr, flush=True)
+        done.check_returncode()
+    return done.stdout.strip()
 
 
 def digest(path):
@@ -416,9 +425,31 @@ def load_lock(path, config_path):
                 raise ValueError("FetchContent phải ghim đủ tên/nguồn/SHA đã duyệt: " + name)
         elif core.get("fetchContent", []) != []:
             raise ValueError("Recipe chưa hỗ trợ FetchContent")
-        if core["patches"] != [] or core["dependencies"] != []:
-            raise ValueError("Recipe đầu chưa hỗ trợ phụ thuộc/bản vá ngoài cây nguồn")
+        if core["dependencies"] != []:
+            raise ValueError("Recipe đầu chưa hỗ trợ phụ thuộc ngoài cây nguồn")
+        check_patches(name, core["patches"], recipe.get("patches", {}))
     return lock
+
+
+def check_patches(name, patches, allowed):
+    """Bản vá trong lock phải đúng danh sách của recipe và khớp sha256 của tệp trong repo."""
+    if (not isinstance(patches, list)
+            or any(not isinstance(p, dict) or set(p) != {"file", "sha256"} for p in patches)
+            or [p["file"] for p in patches] != sorted(allowed)):
+        raise ValueError("Bản vá không khớp recipe đã duyệt: " + name)
+    for patch in patches:
+        if digest(ROOT / patch["file"]) != patch["sha256"]:
+            raise ValueError("Bản vá đã đổi mà lock chưa ghi sha256 mới: " + patch["file"])
+
+
+def apply_patches(core, recipe, source):
+    """Áp bản vá rồi ghi thành commit trong cây nguồn tạm: gói nguồn đính kèm (GPL) là đúng mã đã dựng."""
+    for patch in core["patches"]:
+        target = recipe["patches"][patch["file"]]
+        tree = source if target is None else fetch_content_dir(source, target)
+        run(["git", "apply", "--index", "--whitespace=nowarn", ROOT / patch["file"]], tree)
+        run(["git", "-c", "user.name=Aow Monika", "-c", "user.email=monika@aow.vn", "commit", "-q",
+             "-m", "Aow Monika: " + Path(patch["file"]).name], tree)
 
 
 def toolchain_of(lock, core_id):
@@ -629,7 +660,8 @@ def build(core_id, source, abi, ndk, cmake=None, ninja=None):
              "-DCMAKE_MAKE_PROGRAM=" + str(ninja),
              "-DCMAKE_TOOLCHAIN_FILE=" + str(ndk / "build/cmake/android.toolchain.cmake"),
              "-DANDROID_ABI=" + abi, "-DANDROID_PLATFORM=android-26", "-DANDROID_STL=c++_static",
-             "-DCMAKE_BUILD_TYPE=RelWithDebInfo", SHARED_LINKER_FLAGS,
+             "-DCMAKE_BUILD_TYPE=Release", SHARED_LINKER_FLAGS,
+             "-DCMAKE_C_FLAGS_RELEASE=-O3 -DNDEBUG -g", "-DCMAKE_CXX_FLAGS_RELEASE=-O3 -DNDEBUG -g",
              "-DFETCHCONTENT_BASE_DIR=" + str(source / MDS_DEPS_DIR),
              "-DFETCHCONTENT_FULLY_DISCONNECTED=ON", "-DENABLE_OPENGL=OFF",
              "-DTRACY_ENABLE=OFF", "-DENABLE_TESTING=OFF"], source)
@@ -687,6 +719,7 @@ def prepare(lock, core_id, abi, ndk, output, lock_path, cmake=None):
         temp = Path(tmp)
         source = temp / "source"
         checkout(core, source)
+        apply_patches(core, RECIPES[core_id], source)
         # Chỉ recipe cố định trong mã, không chạy chuỗi lệnh do JSON/input cung cấp.
         library, symbol_library = build(core_id, source, abi, ndk, cmake, ninja)
         tools = ndk / "toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -717,12 +750,13 @@ def prepare(lock, core_id, abi, ndk, output, lock_path, cmake=None):
                       "recipeSha256": digest(Path(__file__)),
                       "toolchain": toolchain, "license": core["license"],
                       "submodules": core["submodules"], "fetchContent": core.get("fetchContent", []),
-                      "patches": [], "dependencies": [], **metadata}
+                      "patches": core["patches"], "dependencies": [], **metadata}
         (pack / "SOURCE.txt").write_text(
             f"{core['repository']}\nCommit: {core['commit']}\nLicense: {core['license']}\n"
             f"Builder: https://github.com/aowvn-10diem/aowvn-monika/commit/{recipe_sha}\n"
             f"Dựng từ nguồn bằng {'CMake/Ninja' if core_id in CMAKE_CORES else 'ndk-build'}; "
-            "không lấy .so từ buildbot/AAR.\n")
+            "không lấy .so từ buildbot/AAR.\n"
+            + "".join(f"Bản vá Aow Monika: {p['file']} (sha256 {p['sha256']})\n" for p in core["patches"]))
         (pack / "needed.txt").write_text("\n".join(metadata["needed"]) + "\n")
         manifest = {**provenance, "loadOrder": [target.name],
                     "files": {target.name: {"size": target.stat().st_size, "sha256": digest(target)}}}

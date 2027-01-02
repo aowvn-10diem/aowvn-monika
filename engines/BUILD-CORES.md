@@ -74,3 +74,14 @@ python3 scripts/prepare-core-build.py --core citra --abi arm64-v8a \
 Đăng gói: `publish-citra.yml` cùng khung `publish-ppsspp.yml` (chỉ `workflow_dispatch` từ `main`, số mới, prerelease `cores-citra-<số>` trong repo packs, không ghi đè). Workflow tự dựng lại `arm64-v8a`, kiểm checksum/provenance/toolchain/BuildId rồi đăng ZIP cài, ZIP symbols debug và ZIP nguồn GPL. Dùng secret `PACKS_TOKEN` đã có, không thay giá trị hay quyền.
 
 Trước PR config phải có bằng chứng lõi khởi động được: chạy tay `citra-emulator.yml` trên `main` với mã lượt `build-cores` còn artifact Citra. Máy ảo `x86_64` API 30 (dịch ARM) cài APK debug, nạp lần lượt lõi buildbot (đối chứng) và lõi tự dựng, mở game từ secret `TEST_GAME_3DS`. Đạt khi lõi được nạp, game lên khung đầu, sống thêm ít nhất 60 giây không lỗi. Nếu cả hai bản đều hỏng thì máy ảo không đủ để kết luận; khi đó mới xét 1 lượt Firebase máy arm64 thật (PM duyệt trước).
+
+## Bản vá của Monika cho lõi NDS (`engines/patches/melondsds/`)
+
+melonDS DS giữ hai bản chép đầy đủ của ROM trong RAM, thêm một bảng tra JIT 64 MB và vùng mã JIT 32 MB được ghi kín lúc khởi động dù hầu như không dùng. Hai bản vá:
+
+- `libretro-rom-mmap.patch`: giao đường dẫn ROM cho melonDS thay vì một bản chép.
+- `melonds-it-ram.patch`: ánh xạ ROM từ tệp (`MAP_PRIVATE`, trả lại cho hệ thống được khi thiếu RAM; không dùng với thẻ nhớ rời), bảng tra JIT lưu dạng "số 0 là trống" nên phần chưa dùng không tốn RAM, xóa JIT bằng cách trả trang thay vì ghi kín.
+
+Đo trên máy tính (x86-64, cùng hình và tiếng từng khung, ô lưu hai bản đọc được của nhau, save pin giống hệt): RAM khi chơi ROM 256 MB 647 MB còn 32 MB, đỉnh 926 MB còn 102 MB. Máy ảo Android 14 (lượt đo 53284021004, bản 0.8.37 và bản này): ROM 256 MB 765 MB còn 152 MB, đỉnh 1193 MB còn 341 MB; ROM nhỏ 253 MB còn 150 MB. Điện thoại thật: [CHƯA KIỂM]. Đo lại bằng `do-giai-lap.yml` với `loi_luot` = mã lượt chạy `build-cores.yml`.
+
+Sửa bản vá thì ghi lại `sha256` trong `sources.lock.json`. Script áp bản vá thành commit trong cây nguồn tạm nên gói nguồn kèm theo (GPL) đúng là mã đã dựng. Bản dựng dùng `Release` (có LTO như upstream) thay vì `RelWithDebInfo`.

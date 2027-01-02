@@ -175,19 +175,22 @@ class PadToggleFrameTest {
         rule.onNodeWithTag(PAD_TOGGLE_TAG).assertExists()
     }
 
-    /** 3DS dọc: hàng nút vai nằm dưới màn cảm ứng. */
-    private fun n3dsPortrait(insetDp: Int) {
+    private fun n3dsPortrait(insetDp: Int) = twoScreens(PadLayout.N3DS, 400f / 480f, insetDp, "ZL", "L", "R", "ZR")
+    private fun ndsPortrait(insetDp: Int) = twoScreens(PadLayout.NDS, 256f / 384f, insetDp, "L", "R", "X", "A")
+
+    /** Máy hai màn cầm dọc: phím nằm dưới màn cảm ứng. */
+    private fun twoScreens(layout: PadLayout, aspect: Float, insetDp: Int, vararg keys: String) {
         val dm = rule.activity.resources.displayMetrics
-        val box = GameFrame.portrait(dm.widthPixels, dm.heightPixels, dm.density, (insetDp * dm.density).toInt(), PadLayout.N3DS, 400f / 480f, false)
+        val box = GameFrame.portrait(dm.widthPixels, dm.heightPixels, dm.density, (insetDp * dm.density).toInt(), layout, aspect, layout == PadLayout.NDS)
         val state = InGameState().apply { gameBottom = box.top + box.height }
         rule.setContent {
             MonikaTheme {
-                InGameOverlay(state = state, system = "3DS", title = "Game thử", layout = PadLayout.N3DS, showPad = true,
+                InGameOverlay(state = state, system = layout.name, title = "Game thử", layout = layout, showPad = true,
                     send = { _, _ -> }, onBack = {}, onSave = {}, onLoad = {}, onTurbo = {}, onOpacity = {}, onEditDone = {})
             }
         }
         rule.mainClock.advanceTimeBy(1_000)
-        listOf("ZL", "L", "R", "ZR").forEach {
+        keys.forEach {
             val key = rule.onNodeWithContentDescription("Nút $it").fetchSemanticsNode().boundsInRoot
             assertTrue("Nút $it $key che hình (đáy ${state.gameBottom})", key.top >= state.gameBottom - 1)
         }
@@ -197,6 +200,11 @@ class PadToggleFrameTest {
     @Test fun n3dsShouldersClearTheTouchScreenWithCamera() = n3dsPortrait(30)
     @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun n3dsShouldersClearOn360x800() = n3dsPortrait(0)
     @Test @Config(qualifiers = "w412dp-h915dp-xhdpi") fun n3dsShouldersClearOn412x915() = n3dsPortrait(40)
+
+    @Test fun ndsKeysClearTheTouchScreen() = ndsPortrait(0)
+    @Test fun ndsKeysClearTheTouchScreenWithCamera() = ndsPortrait(30)
+    @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun ndsKeysClearOn360x800() = ndsPortrait(30)
+    @Test @Config(qualifiers = "w412dp-h915dp-xhdpi") fun ndsKeysClearOn412x915() = ndsPortrait(40)
 
     @Test fun portrait() = check("doc")
     @Test @Config(qualifiers = "w851dp-h393dp-land-xxhdpi") fun landscape() = check("ngang")

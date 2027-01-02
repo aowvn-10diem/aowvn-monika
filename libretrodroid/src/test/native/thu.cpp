@@ -366,6 +366,19 @@ static void nap_truoc_loi_khong_giu_loi_lai() {
     khung(2);
     may().destroy();
     DUNG(!con(), "thoát game mà lõi còn nằm trong bộ nhớ");
+
+    // Lúc chờ đoán nhầm lõi: mở lõi khác thì lõi đoán nhầm phải được bỏ ra.
+    std::string khac = "/tmp/loi-khac-" + std::to_string(getpid()) + ".so";
+    { std::ifstream in(soPath, std::ios::binary); std::ofstream(khac, std::ios::binary) << in.rdbuf(); }
+    Core::preload(khac);
+    Core::preload(soPath);
+    void* nham = dlopen(khac.c_str(), RTLD_NOLOAD | RTLD_LAZY);
+    unlink(khac.c_str());
+    DUNG(!nham, "lõi đoán nhầm còn chiếm bộ nhớ");
+    mo();
+    khung(2);
+    may().destroy();
+    DUNG(!con(), "thoát game mà lõi còn nằm trong bộ nhớ sau khi đoán nhầm");
 }
 
 int main(int argc, char** argv) {

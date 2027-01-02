@@ -26,6 +26,17 @@ class PlayClock(private val key: String?) {
         since = 0
     }
 
+    /** Không vào được game: lần bấm Chơi này không tính, thời gian nhìn màn báo lỗi cũng không. */
+    fun failed() {
+        since = 0
+        if (key != null) AppGraph.prefs.postGameEvent("fail\t$key")
+    }
+
+    /** Game đã lên hình. */
+    fun opened() {
+        if (key != null) AppGraph.prefs.postGameEvent("open\t$key\t${System.currentTimeMillis()}")
+    }
+
     companion object {
         const val EXTRA_KEY = "game_key"
     }

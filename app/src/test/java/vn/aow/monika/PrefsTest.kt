@@ -115,6 +115,35 @@ class PrefsTest {
         assertFalse(f.exists())
     }
 
+    /** Game không mở được thì không được đứng ở "Tiếp tục chơi". */
+    @Test fun aGameThatFailedToOpenIsNotCountedAsPlayed() {
+        val p = prefs
+        var now = 1_000_000L
+        p.nowMillis = { now }
+        p.markPlayed("games/hong")
+        p.postGameEvent("fail\tgames/hong")
+        p.mergeGameEvents()
+        assertEquals(0L, p.lastPlayed("games/hong"))
+        assertEquals(0, p.playCount("games/hong"))
+
+        // Game từng chơi được: giữ đúng lần chơi trước.
+        p.markPlayed("games/a")
+        now += 50_000
+        p.markPlayed("games/a")
+        p.postGameEvent("fail\tgames/a")
+        p.postGameEvent("fail\tgames/a") // báo hai lần cũng chỉ bỏ một lần bấm
+        p.mergeGameEvents()
+        assertEquals(1_000_000L, p.lastPlayed("games/a"))
+        assertEquals(1, p.playCount("games/a"))
+
+        // Hỏng, đổi lõi ngay trong màn chơi rồi lên hình: tính là đã chơi.
+        p.markPlayed("games/b")
+        p.postGameEvent("fail\tgames/b")
+        p.postGameEvent("open\tgames/b\t2000000")
+        p.mergeGameEvents()
+        assertEquals(2_000_000L, p.lastPlayed("games/b"))
+    }
+
     @Test fun padLayoutRoundTrips() {
         val p = prefs
         p.setPadOffset("dpad", 3f, -4f)
