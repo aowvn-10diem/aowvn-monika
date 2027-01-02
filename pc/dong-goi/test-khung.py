@@ -332,7 +332,7 @@ class TestKhung(unittest.TestCase):
         for tre in (0, 1, 2, 3, 4):
             thuong, _ = self._bam(f"tre{tre}", "truoc=0")
             nhanh, chu = self._bam(f"tre{tre}")
-            self.assertIn(f"chạy trước {tre} lượt", chu)
+            self.assertIn(f"mỗi lần bớt {float(tre)} lượt", chu) if tre else self.assertIn("chạy trước: 0 lần bấm", chu)
             self.assertAlmostEqual(tre, sum(thuong[2:]) / 10 - sum(nhanh[2:]) / 10, delta=0.5, msg=f"{thuong} {nhanh} {chu}")
 
     def test_loi_khong_quay_lai_duoc_thi_khong_chay_truoc(self) -> None:

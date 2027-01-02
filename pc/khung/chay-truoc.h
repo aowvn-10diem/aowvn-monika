@@ -5,8 +5,9 @@
  * không đưa hình và tiếng ra, rồi chạy tiếp lượt này: hình đáp sớm hơn N lượt, còn thời gian trong game vẫn đi đều. Nút không đổi thì mỗi lượt chỉ
  * tốn thêm một lần chép trạng thái. Cách này giống "preemptive frames" của RetroArch; khác ở chỗ N tự tìm ra cho từng game, người chơi không phải dò.
  *
- * Tìm N: lúc nút vừa đổi, chạy thử vài lượt với nút cũ rồi với nút mới từ cùng một trạng thái, xem hai bên khác hình từ lượt thứ mấy. Lấy số nhỏ nhất
- * đã thấy, để không bao giờ bỏ qua hình nào của game.
+ * Tìm N: mỗi lần nút đổi, chạy thử vài lượt với nút cũ rồi với nút mới từ cùng một trạng thái, xem hai bên khác hình từ lượt thứ mấy. Cùng một game mà
+ * nhảy, đi, mở menu mỗi thứ đáp một kiểu, nên N tính riêng cho từng lần bấm: hình đầu tiên có phản ứng là hình ra ngay, không bỏ qua hình nào.
+ * Máy chỉ kịp chạy lại mà không kịp chạy thử thì dùng số hay gặp của game đó.
  * Tự tắt khi lõi không quay lại được y như cũ (kiểm ngay đầu ván), trạng thái quá nặng, hoặc máy chạy không kịp.
  */
 enum { AHEAD_MOST = 4, AHEAD_LOOK = AHEAD_MOST + 1, AHEAD_STATE_MOST = 2 << 20 };
@@ -20,14 +21,14 @@ static struct {
   void *states[AHEAD_MOST], *probe; /* states[lượt % AHEAD_MOST]: trạng thái ngay trước lượt đó */
   size_t size;
   bool on, checked;
-  int depth, kept;     /* N, và số trạng thái liền nhau đang có */
+  int kept;            /* số trạng thái liền nhau đang có */
   long turn, starts;
   Held last;
-  int seen[AHEAD_LOOK + 1], presses; /* seen[k]: bao nhiêu lần game đáp sau k lượt */
+  int seen[AHEAD_LOOK + 1], resized; /* seen[k]: bao nhiêu lần game đáp sau k lượt; ô cuối: không thấy đáp */
   double run, copy;    /* một lượt lõi, một lần chép trạng thái: bao lâu */
-  long back, slow;
+  long back, gained, slow; /* số lần quay lại, tổng số lượt đã bớt */
   const char *why;     /* lý do tắt */
-} ahead = {.on = true, .depth = 1};
+} ahead = {.on = true};
 
 static void ahead_off(const char *why) { ahead.on = false; ahead.why = why; }
 /** Trạng thái đã giữ không còn đúng: người chơi vừa tải ô lưu, chơi lại, đổi đĩa. */
@@ -70,22 +71,25 @@ static bool ahead_repeats(const Held *h) {
   look_on(h, 1, &b);
   return core.unserialize(ahead.probe, ahead.size) && a[AHEAD_LOOK - 1] == b;
 }
+/** N dùng khi không đo được lần bấm này: lớn nhất mà không quá một phần năm số lần game đáp sớm hơn thế. */
+static int ahead_usual(void) {
+  int all = 0, before = 0, n = 0;
+  for (int k = 0; k < AHEAD_LOOK; k++) all += ahead.seen[k];
+  if (!all) return 1;
+  while (n < AHEAD_MOST && (before += ahead.seen[n]) * 5 <= all) n++;
+  return n;
+}
 /** Nút vừa đổi từ [old] sang [new]: sau mấy lượt thì hình khác đi? */
-static void ahead_measure(const Held *old, const Held *new) {
-  uint64_t a[AHEAD_LOOK], b[AHEAD_LOOK];
-  if (!state_take(ahead.probe)) return;
-  look_on(old, AHEAD_LOOK, a);
-  if (!core.unserialize(ahead.probe, ahead.size)) { ahead_off("không quay lại được"); return; }
-  look_on(new, AHEAD_LOOK, b);
-  if (!core.unserialize(ahead.probe, ahead.size)) { ahead_off("không quay lại được"); return; }
+static int ahead_measure(const Held *old, const Held *new) {
+  uint64_t a[AHEAD_LOOK], b = 0;
   int k = 0;
-  while (k < AHEAD_LOOK && a[k] == b[k]) k++;
-  if (k < AHEAD_LOOK) { /* nút này game không dùng lúc này thì không tính */
-    ahead.seen[k]++;
-    int least = 0;
-    while (least < AHEAD_LOOK && !ahead.seen[least]) least++;
-    ahead.depth = least > AHEAD_MOST ? AHEAD_MOST : least;
-  }
+  bool ok = state_take(ahead.probe);
+  if (ok) look_on(old, AHEAD_LOOK, a);
+  ok = ok && core.unserialize(ahead.probe, ahead.size);
+  for (; ok && k < AHEAD_LOOK; k++) { look_on(new, 1, &b); if (b != a[k]) break; }
+  if (!ok || !core.unserialize(ahead.probe, ahead.size)) { ahead_off("không quay lại được"); return 0; }
+  ahead.seen[k]++;
+  return k < AHEAD_LOOK ? k : ahead_usual(); /* lúc này game không đáp nút này, hoặc đáp chậm hơn mức xem tới */
 }
 static bool ahead_open(void) {
   if (option("truoc") && !atoi(option("truoc"))) { ahead_off("người chơi tắt"); return false; }
@@ -93,15 +97,18 @@ static bool ahead_open(void) {
   ahead.size = core.serialize_size();
   if (!ahead.size) { ahead_off("lõi không có ô lưu"); return false; }
   if (ahead.size > AHEAD_STATE_MOST) { ahead_off("trạng thái quá nặng"); return false; }
-  for (int i = 0; i < AHEAD_MOST; i++) ahead.states[i] = have(calloc(1, ahead.size));
+  for (int i = 0; i < AHEAD_MOST; i++) { free(ahead.states[i]); ahead.states[i] = have(calloc(1, ahead.size)); }
+  free(ahead.probe);
   ahead.probe = have(calloc(1, ahead.size));
+  ahead_forget();
   return true;
 }
 /** Chạy một lượt có hình và tiếng với nút [now_held]. */
 static void ahead_turn(const Held *new) {
   bool changed = memcmp(new, &ahead.last, sizeof *new) != 0;
   if (ahead.on && !ahead.size) ahead_open();
-  if (ahead.on && core.serialize_size() != ahead.size) ahead_off("trạng thái đổi cỡ");
+  /* Vài lõi nhận ra loại save của game sau khi chạy một lúc, trạng thái to thêm từ đó. */
+  if (ahead.on && core.serialize_size() != ahead.size) { if (++ahead.resized > 20) ahead_off("trạng thái đổi cỡ liên tục"); else ahead_open(); }
   ahead.starts++;
   if (ahead.on && (ahead.starts == 30 || ahead.starts == 300 || ahead.starts == 1500)) { /* màn đầu hay đứng yên nên kiểm thêm lúc đã vào game */
     ahead.checked = true;
@@ -109,9 +116,10 @@ static void ahead_turn(const Held *new) {
     else if (!ahead_repeats(&ahead.last)) ahead_off("không quay lại được y như cũ");
   }
   if (ahead.on && ahead.checked) {
-    if (changed && ahead.run * AHEAD_LOOK * 2 < pace.period * 0.6 && (ahead.presses++ < 24 || ahead.presses % 8 == 0)) ahead_measure(&ahead.last, new);
-    int n = ahead.depth < ahead.kept ? ahead.depth : ahead.kept;
-    if (changed && n && ahead.on) {
+    int n = 0;
+    if (changed) n = (ahead.run * (AHEAD_LOOK * 2 + AHEAD_MOST) + ahead.copy * AHEAD_MOST < pace.period * 0.5) ? ahead_measure(&ahead.last, new) : ahead_usual();
+    if (n > ahead.kept) n = ahead.kept;
+    if (n && ahead.on) {
       held = *new;
       if (!core.unserialize(ahead.states[(ahead.turn - n) % AHEAD_MOST], ahead.size)) ahead_off("không quay lại được");
       for (int i = n; i > 0 && ahead.on; i--) {
@@ -119,12 +127,13 @@ static void ahead_turn(const Held *new) {
         core_turn(RUN_SILENT);
       }
       ahead.back++;
+      ahead.gained += n;
     }
     if (ahead.on && !state_take(ahead.states[ahead.turn % AHEAD_MOST])) ahead_off("không quay lại được");
     ahead.turn++;
     if (ahead.kept < AHEAD_MOST) ahead.kept++;
     /* Chép trạng thái quá một phần mười lượt, hay chạy lại không kịp trong nửa lượt, thì thôi: hình đều quan trọng hơn. */
-    if (ahead.copy > pace.period * 0.1 || ahead.run * (ahead.depth + 1) > pace.period * 0.5) { if (++ahead.slow > 60) ahead_off("máy không đủ nhanh"); }
+    if (ahead.copy > pace.period * 0.1 || ahead.run * 2 > pace.period * 0.5) { if (++ahead.slow > 60) ahead_off("máy không đủ nhanh"); }
     else ahead.slow = 0;
   }
   held = ahead.last = *new;
@@ -134,7 +143,8 @@ static void ahead_turn(const Held *new) {
 }
 static void ahead_report(void) {
   if (!ahead.on) { fprintf(stderr, "[khung] không chạy trước: %s\n", ahead.why); return; }
-  fprintf(stderr, "[khung] chạy trước %d lượt, %ld lần quay lại, trạng thái %zu KB chép mất %.3f ms; game đáp sau", ahead.depth, ahead.back, ahead.size >> 10, ahead.copy * 1000);
-  for (int k = 0; k <= AHEAD_LOOK; k++) if (ahead.seen[k]) fprintf(stderr, " %d lượt: %d lần;", k, ahead.seen[k]);
+  fprintf(stderr, "[khung] chạy trước: %ld lần bấm, mỗi lần bớt %.1f lượt; trạng thái %zu KB chép mất %.3f ms, một lượt %.3f ms; game đáp sau", ahead.back,
+    ahead.back ? (double)ahead.gained / ahead.back : 0, ahead.size >> 10, ahead.copy * 1000, ahead.run * 1000);
+  for (int k = 0; k <= AHEAD_LOOK; k++) if (ahead.seen[k]) fprintf(stderr, " %d%s lượt: %d lần;", k, k == AHEAD_LOOK ? "+" : "", ahead.seen[k]);
   fputc('\n', stderr);
 }
