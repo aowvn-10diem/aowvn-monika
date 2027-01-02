@@ -75,6 +75,13 @@ static bool replace_file(const char *from, const char *to) {
   free(a); free(b);
   return ok;
 }
+static bool file_there(const char *path) {
+  wchar_t *p = wide(path);
+  DWORD kind = GetFileAttributesW(p);
+  free(p);
+  return kind != INVALID_FILE_ATTRIBUTES;
+}
+static void remove_file(const char *path) { wchar_t *p = wide(path); DeleteFileW(p); free(p); }
 static void *open_lib(const char *path) {
   wchar_t *p = wide(path);
   /* Lõi tìm thư viện phụ cạnh chính nó, rồi ở thư mục RetroArch (SetDllDirectory). */
@@ -110,6 +117,8 @@ static void nap(double left) {
 #else
 static FILE *open_file(const char *path, const char *mode) { return fopen(path, mode); }
 static bool replace_file(const char *from, const char *to) { return rename(from, to) == 0; }
+static bool file_there(const char *path) { return access(path, F_OK) == 0; }
+static void remove_file(const char *path) { remove(path); }
 static void *open_lib(const char *path) {
   void *h = dlopen(path, RTLD_NOW | RTLD_LOCAL);
   if (!h) fprintf(stderr, "[khung] %s\n", dlerror());
@@ -212,10 +221,14 @@ static bool write_file(const char *path, const void *data, size_t size) {
   bool ok = fwrite(data, 1, size, f) == size;
   ok = fflush(f) == 0 && ok;
 #ifdef _WIN32
-  _commit(_fileno(f));
+  ok = _commit(_fileno(f)) == 0 && ok; /* đĩa đầy hay ổ rời vừa rút có khi tới bước này mới biết */
+#else
+  ok = fsync(fileno(f)) == 0 && ok;
 #endif
   ok = fclose(f) == 0 && ok;
-  return ok && replace_file(temp, path);
+  ok = ok && replace_file(temp, path);
+  if (!ok) remove_file(temp);
+  return ok;
 }
 
 /* ---- Gửi về Monika: một luồng riêng, để lõi không phải chờ giao diện. Khung hình cũ chưa kịp gửi thì bỏ. ---- */
@@ -1147,38 +1160,134 @@ static bool environment(unsigned cmd, void *data) {
   return is_fine(cmd) || tell_core(cmd, data);
 }
 
-/* ---- Save trong game: cùng tệp, cùng nội dung với RetroArch ---- */
+/* ---- Save trong game: cùng tệp, cùng nội dung với RetroArch ----
+ * Không để mất save: không đọc được save cũ thì không mở game, chỉ ghi khi game đã ghi xong vùng save, không đè lên phần mình chưa đọc, ghi hỏng thì
+ * thử lại tới lúc thoát, và đường cùng thì để bản mới ở tệp bên cạnh cho lần mở sau.
+ */
 
-static struct { unsigned id; const char *key; uint8_t *last; size_t size; } saves[] = {{RETRO_MEMORY_SAVE_RAM, "save", NULL, 0}, {RETRO_MEMORY_RTC, "rtc", NULL, 0}};
-static void saves_load(void) {
-  for (int i = 0; i < 2; i++) {
-    void *memory = core.get_memory_data(saves[i].id);
-    size_t size = core.get_memory_size(saves[i].id), old = 0;
-    const char *path = option(saves[i].key);
-    if (!memory || !size || !path) continue;
-    uint8_t *file = read_file(path, &old);
-    if (file) { memcpy(memory, file, old < size ? old : size); free(file); }
-    saves[i].last = have(malloc(size));
-    memcpy(saves[i].last, memory, size);
-    saves[i].size = size;
+/** Ghi hỏng thì bao nhiêu giây sau thử lại. Biến môi trường chỉ để bài thử khỏi chờ lâu. */
+#define SAVE_RETRY (getenv("MONIKA_CHO_GHI_LAI") ? atof(getenv("MONIKA_CHO_GHI_LAI")) : 10)
+#define KEPT ".giu-lai"
+#define UNSAVED ".chua-ghi"
+
+typedef struct {
+  unsigned id; const char *key;
+  uint8_t *last; size_t size;  /* nội dung đang nằm trên đĩa */
+  uint8_t *seen;               /* lần xem trước, chỉ giữ trong lúc nội dung đang đổi */
+  double changed_at, retry_at; /* bắt đầu đổi từ lúc nào; ghi hỏng thì bao giờ thử lại */
+  bool unread, failing;        /* tệp cũ có phần mình chưa đọc; lần ghi trước hỏng */
+} Save;
+static Save saves[] = {{.id = RETRO_MEMORY_SAVE_RAM, .key = "save"}, {.id = RETRO_MEMORY_RTC, .key = "rtc"}};
+#define EACH_SAVE(s) for (Save *s = saves; s < saves + sizeof saves / sizeof *saves; s++)
+
+static char *joined(const char *a, const char *b) {
+  char *text = have(malloc(strlen(a) + strlen(b) + 1));
+  return strcat(strcpy(text, a), b);
+}
+/** Dời tệp cũ sang `<tên>.giu-lai`, `.giu-lai-2`… để không bao giờ đè lên nó. */
+static bool keep_old(const char *path) {
+  for (int i = 1; i < 1000; i++) {
+    char tail[32];
+    snprintf(tail, sizeof tail, i == 1 ? KEPT : KEPT "-%d", i);
+    char *to = joined(path, tail);
+    bool taken = file_there(to), moved = !taken && replace_file(path, to);
+    free(to);
+    if (!taken) return moved;
+  }
+  return false;
+}
+/** Đọc save; trình diệt virus hay đồng bộ đám mây hay giữ tệp một lát nên chờ tối đa hai giây. NULL mà [there] là có tệp nhưng không đọc được. */
+static uint8_t *read_save(const char *path, size_t *size, bool *there) {
+  for (int i = 0;; i++) {
+    uint8_t *data = read_file(path, size);
+    *there = data || file_there(path);
+    if (data || !*there || i == 20) return data;
+    nap(0.1);
   }
 }
-/** Chỉ ghi khi nội dung đã đổi. [always] lúc thoát: RetroArch cũng luôn để lại tệp save, kể cả game chưa ghi gì. */
-static void saves_write(bool always) {
-  for (int i = 0; i < 2; i++) {
-    void *memory = core.get_memory_data(saves[i].id);
-    size_t size = core.get_memory_size(saves[i].id);
-    const char *path = option(saves[i].key);
+/** Lần trước thoát mà không đổi tên được tệp save: bản mới nằm ở `.chua-ghi`, đưa nó về chỗ. */
+static void take_unsaved(const char *path) {
+  char *from = joined(path, UNSAVED);
+  if (file_there(from) && (!file_there(path) || keep_old(path))) replace_file(from, path);
+  free(from);
+}
+/** false: có save mà không đọc được. Chơi tiếp với save trống là người chơi tưởng mất hết, rồi lượt ghi sau đè lên save thật. */
+static bool saves_load(void) {
+  EACH_SAVE(s) {
+    void *memory = core.get_memory_data(s->id);
+    size_t size = core.get_memory_size(s->id), old = 0;
+    const char *path = option(s->key);
+    if (!path) continue;
+    take_unsaved(path);
+    if (!memory || !size) { s->unread = file_there(path); continue; } /* lõi chưa đưa vùng save ra: sau này có ghi thì cất tệp cũ trước */
+    bool there;
+    uint8_t *file = read_save(path, &old, &there);
+    if (!file && there) { fprintf(stderr, "[khung] có %s nhưng không đọc được\n", path); return false; }
+    if (file) memcpy(memory, file, old < size ? old : size);
+    free(file);
+    s->unread = file && old > size;
+    s->last = have(malloc(size));
+    memcpy(s->last, memory, size);
+    s->size = size;
+  }
+  return true;
+}
+static bool same_on_disk(const Save *s, const void *memory, size_t size) { return s->last && s->size == size && !memcmp(s->last, memory, size); }
+static bool save_store(Save *s, const char *path, const void *memory, size_t size) {
+  if (s->unread && file_there(path) && !keep_old(path)) return false;
+  if (!write_file(path, memory, size)) return false;
+  s->unread = false;
+  if (s->size != size) s->last = have(realloc(s->last, s->size = size));
+  memcpy(s->last, memory, size);
+  free(s->seen);
+  s->seen = NULL;
+  return true;
+}
+/** Ghi rồi báo cho Monika khi chuyển từ được sang hỏng hay ngược lại, không nhắc mỗi lần thử. */
+static bool save_write(Save *s, const char *path, const void *memory, size_t size) {
+  bool ok = save_store(s, path, memory, size);
+  if (ok && s->failing) event("lai-ghi-duoc-save");
+  if (!ok && !s->failing) { event("hong-save"); fprintf(stderr, "[khung] không ghi được %s\n", path); }
+  s->failing = !ok;
+  s->retry_at = ok ? 0 : now() + SAVE_RETRY;
+  return ok;
+}
+/** Nội dung đã thôi đổi từ lần xem trước chưa. Có game dùng vùng save làm nháp, đổi mãi không dừng: quá 10 giây thì cứ ghi. */
+static bool save_settled(Save *s, const void *memory, size_t size) {
+  if (s->seen && !memcmp(s->seen, memory, size)) return true;
+  if (!s->seen) { s->seen = have(malloc(size)); s->changed_at = now(); }
+  memcpy(s->seen, memory, size);
+  return now() - s->changed_at > 10;
+}
+/** Xem có gì cần ghi, mỗi giây một lần lúc đang chơi. [settled] là chỉ ghi thứ game đã ghi xong; lúc dừng game thì ghi luôn. */
+static void saves_look(bool settled) {
+  EACH_SAVE(s) {
+    void *memory = core.get_memory_data(s->id);
+    size_t size = core.get_memory_size(s->id);
+    const char *path = option(s->key);
     if (!memory || !size || !path) continue;
-    bool same = saves[i].last && saves[i].size == size && !memcmp(saves[i].last, memory, size);
-    if (same) {
-      FILE *f = always ? open_file(path, "rb") : NULL;
-      if (f) fclose(f);
-      if (!always || f) continue;
-    }
-    if (!write_file(path, memory, size)) { event("hong-save"); fprintf(stderr, "[khung] không ghi được %s\n", path); continue; }
-    if (saves[i].size != size) saves[i].last = have(realloc(saves[i].last, saves[i].size = size));
-    memcpy(saves[i].last, memory, size);
+    if (s->size != size) { free(s->seen); s->seen = NULL; }
+    if (same_on_disk(s, memory, size)) { free(s->seen); s->seen = NULL; continue; }
+    if ((settled && !save_settled(s, memory, size)) || now() < s->retry_at) continue;
+    save_write(s, path, memory, size);
+  }
+}
+/** Lúc thoát: thử tới ba giây; đường cùng thì để bản mới ở `.chua-ghi` cho lần mở sau. RetroArch luôn để lại tệp save kể cả game chưa ghi gì, ở đây cũng vậy. */
+static void saves_finish(void) {
+  int tries = 15;
+  EACH_SAVE(s) {
+    void *memory = core.get_memory_data(s->id);
+    size_t size = core.get_memory_size(s->id);
+    const char *path = option(s->key);
+    if (!memory || !size || !path) continue;
+    if (same_on_disk(s, memory, size) && file_there(path)) continue;
+    bool ok = save_write(s, path, memory, size);
+    for (; !ok && tries > 0; tries--) { nap(0.2); ok = save_write(s, path, memory, size); }
+    if (ok) continue;
+    char *aside = joined(path, UNSAVED);
+    if ((file_there(aside) && !keep_old(aside)) || !write_file(aside, memory, size)) event("mat-save");
+    else event("save-de-rieng");
+    free(aside);
   }
 }
 
@@ -1187,7 +1296,7 @@ static void set_paused(bool *paused, bool want) {
   *paused = want;
   pad_wait_release = true;
   if (speaker) sdl.PauseAudioDevice(speaker, want);
-  if (want) saves_write(false);
+  if (want) saves_look(false);
 }
 static void state_save(void) {
   size_t size = core.serialize_size();
@@ -1335,7 +1444,7 @@ static bool fence(const char *folder) {
 static bool fence(const char *folder) { return chdir(folder) == 0; } /* máy phát triển */
 #endif
 
-/** Nạp lõi rồi game. Trả mã thoát của tiến trình: 0 là chơi được, 3 là hỏng lõi, 4 là hỏng game, 6 là không dựng được rào. */
+/** Nạp lõi rồi game. Trả mã thoát của tiến trình: 0 là chơi được, 3 là hỏng lõi, 4 là hỏng game, 6 là không dựng được rào, 7 là không đọc được save. */
 static int open_all(void) {
   double t0 = now();
   sdl_open(option("sdl"));
@@ -1355,7 +1464,7 @@ static int open_all(void) {
   core.init();
   double t2 = now();
   if (!load_game()) return 4;
-  saves_load();
+  if (!saves_load()) return 7;
   double t3 = now();
   if (!speaker || speaker_rate != (int)(av.timing.sample_rate + 0.5)) speaker_open();
   fprintf(stderr, "[khung] mở game: thư viện âm thanh %.0f ms, lõi %.0f ms, game %.0f ms, loa %.0f ms\n", (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000, (now() - t3) * 1000);
@@ -1442,7 +1551,7 @@ static void play(void) {
   const char *frames_wanted = option("max_frames");
   long limit = frames_wanted ? atol(frames_wanted) : 0;
   bool hurry = limit && option("nhanh"), paused = false;
-  double save_at = now() + 10;
+  double save_at = now() + 1;
   pace.next = now();
   while (!quitting) {
     for (Command *c; (c = next_command());) do_command(c, &paused);
@@ -1451,11 +1560,11 @@ static void play(void) {
     if (timing_changed) { timing_changed = false; speaker_open(); }
     pace_look();
     pace_run();
-    if (now() > save_at) { save_at = now() + 10; saves_write(false); }
+    if (now() > save_at) { save_at = now() + 1; saves_look(true); }
     if (limit && frames >= limit) quitting = true;
     if (!hurry) pace_wait();
   }
-  saves_write(true);
+  saves_finish();
   pace_report();
   if (limit) shared_wait_read();
   if (speaker) sdl.CloseAudioDevice(speaker);

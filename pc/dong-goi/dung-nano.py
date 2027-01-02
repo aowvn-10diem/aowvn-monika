@@ -16,6 +16,7 @@ GOC = Path(__file__).resolve().parents[2]
 NGUON = "https://github.com/lucinhu/nano_j2me"
 COMMIT = "c2ef602c1c0a220b748e0fe536a2ed7c980bfc08"  # bản 0.6.5
 CONG = "src/port/libretro/nj_port_libretro.c"
+RMS = "src/midp/nj_lib_rms.c"
 # Các dòng AowVN sửa (tệp, dòng cũ, dòng mới):
 SUA = [
     # Monika đã cho mỗi game một thư mục save riêng; tên thư mục của bản gốc bỏ hết chữ có dấu.
@@ -33,6 +34,13 @@ SUA = [
     (CONG, "enum retro_pixel_format fmt = RETRO_PIXEL_FORMAT_RGB565;\n    size_t pixel_size;", "enum retro_pixel_format fmt = RETRO_PIXEL_FORMAT_XRGB8888;\n    size_t pixel_size;"),
     # Đồng hồ của bản gốc trên Windows chỉ nhích 15,6 ms một lần: cứ một phần tư giây game lại giật một lượt. Dùng đồng hồ đếm nhịp của Windows.
     (CONG, "    return (uint64_t)GetTickCount64() * 1000ull;", "    LARGE_INTEGER dem, moi_giay;\n    QueryPerformanceFrequency(&moi_giay);\n    QueryPerformanceCounter(&dem);\n    return (uint64_t)((double)dem.QuadPart / (double)moi_giay.QuadPart * 1e6);"),
+    # Save ghi ra tệp bên cạnh rồi mới thay tệp cũ: bản gốc xóa trắng tệp cũ rồi ghi đè, văng hay mất điện giữa chừng là mất save.
+    (RMS, '#include "nj_midp.h"\n', '#include "nj_midp.h"\n#include <errno.h>\n#include <io.h>\n#include <stdio.h>\n__declspec(dllimport) int __stdcall MoveFileExA(const char *, const char *, unsigned long);\n__declspec(dllimport) void __stdcall Sleep(unsigned long);\n'),
+    (RMS, "} rs_writer;", "    char path[320];\n} rs_writer;"),
+    (RMS, "    w->fp = fopen(path, \"wb\");\n    return w->fp != NULL;", "    {\n        char half[330];\n        snprintf(w->path, sizeof w->path, \"%s\", path);\n        snprintf(half, sizeof half, \"%s.tam\", path);\n        w->fp = fopen(half, \"wb\");\n    }\n    return w->fp != NULL;"),
+    (RMS, "        if (fclose(w->fp) != 0) {\n            ok = 0;\n        }\n        w->fp = NULL;\n    }\n#endif\n    return ok;\n}\n\n/* ---- reader", "        char half[330];\n        int i;\n        snprintf(half, sizeof half, \"%s.tam\", w->path);\n        if (fflush(w->fp) != 0 || _commit(_fileno(w->fp)) != 0) ok = 0;\n        if (fclose(w->fp) != 0) ok = 0;\n        w->fp = NULL;\n        /* Trình diệt virus có khi đang giữ tệp cũ một lát. */\n        for (i = 0; ok && !MoveFileExA(half, w->path, 1 /* thay tệp đã có */); i++) {\n            if (i == 20) ok = 0; else Sleep(50);\n        }\n        if (!ok) remove(half);\n    }\n#endif\n    return ok;\n}\n\n/* ---- reader"),
+    # Có save mà tệp đang bị giữ thì chờ, không coi như chưa có save.
+    (RMS, "    r->fp = fopen(path, \"rb\");\n    return r->fp != NULL;", "    {\n        int i;\n        for (i = 0; !(r->fp = fopen(path, \"rb\")) && errno != ENOENT && i < 40; i++) Sleep(50);\n    }\n    return r->fp != NULL;"),
 ]
 CUA_WINDOWS = {"kernel32.dll", "msvcrt.dll"}
 

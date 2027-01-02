@@ -238,11 +238,38 @@ def mo_lai(he: str) -> None:
     print(f"    save: {[f'{f.name} {f.stat().st_size} byte' for f in srm.glob('*')]}", flush=True)
     b.dong()
     b.nhat_ky()
+    if he == "gba":
+        save_bi_giu(he, "srm")
     ma = b.du_lieu / "ma-cheat" / b.loi / "Chơi thử.txt"
     ma.parent.mkdir(parents=True)
     ma.write_text(b.cheat, encoding="utf-8")
     b = Ban(he, "cheat")
     b.choi("vàng")
+    b.dong()
+
+
+def save_bi_giu(he: str, duoi: str) -> None:
+    """Chương trình khác đang giữ tệp save: Monika không được mở game như chưa có save rồi ghi đè, mà phải báo và để yên save."""
+    b = Ban(he, "save-bi-giu")
+    tep = [f for f in (b.du_lieu / "save").rglob(f"*.{duoi}") if "save-cu" not in f.parts]
+    kiem(len(tep) > 0, f"{he}: có save để thử")
+    cu = [f.read_bytes() for f in tep]
+    k = ctypes.windll.kernel32
+    k.CreateFileW.restype = ctypes.c_void_p
+    giu = [k.CreateFileW(str(f), 0x80000000, 0, None, 3, 0, None) for f in tep]
+    phim(CTRL, 0x32)
+    time.sleep(1.5)
+    t, r, _, _ = b.khung()
+    chuot(t + LE + 200, r + LE + 290)
+    time.sleep(1)
+    phim(ENTER)
+    time.sleep(8)
+    b.anh("bao")
+    kiem(not co_chay("monika-khung.exe"), f"{he}: save đang bị giữ thì không mở game")
+    for g in giu:
+        k.CloseHandle(ctypes.c_void_p(g))
+    time.sleep(1)
+    kiem([f.read_bytes() for f in tep] == cu, f"{he}: save cũ còn nguyên từng byte")
     b.dong()
 
 
@@ -263,6 +290,7 @@ def java() -> None:
         b.anh("menu")
         b.dong()
         b.nhat_ky()
+    save_bi_giu("java", "rms")
 
 
 ra, app, jar = (Path(a).resolve() for a in sys.argv[1:4])

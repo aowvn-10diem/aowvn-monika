@@ -74,9 +74,10 @@ class RetroArch(
         if (game.system.isJava) {
             val dir = runCatching { slots.javaDir(game, library).also { Files.createDirectories(it.toPath()) } }.getOrElse { return noSaves(it) }
             if (inFrame && host.isFile) playNano(game, rom, dir, out)?.let { return it }
-            runCatching { JavaSaves(dir, rom).bring(JavaEngine.MACHINE) }.onFailure { return noSaves(it) }
+            runCatching { JavaSaves(dir, rom).bring(JavaEngine.MACHINE) }.onFailure { return if (it is SaveHeldException) Result.Failed(it.message!!) else noSaves(it) }
             return java.play(game, rom, dir, out, onSession.takeIf { inFrame })
         }
+        runCatching { checkSavesFree(sessionFiles(game, rom, slot).let { listOf(it.save, File(it.save.parentFile, "${it.name}.rtc")) }) }.onFailure { return Result.Failed(it.message!!) }
         writeConfigs(slot)
         if (inFrame && host.isFile) playInside(game, core, rom, slot, out, trial)?.let { return it }
         val code = runCatching {
@@ -115,7 +116,12 @@ class RetroArch(
         if (JavaEngine.of(dir) != JavaEngine.NANO) return null
         val saves = JavaSaves(dir, jar)
         // Save cũ có chỗ không đọc được thì chơi tiếp bằng máy Java, không để người chơi mất save.
-        runCatching { saves.bring(JavaEngine.NANO); Files.createDirectories(saves.nano.toPath()) }.onFailure { log.writeText("Không chuyển được save sang nano_j2me: $it\n"); JavaEngine.choose(dir, JavaEngine.MACHINE); return null }
+        runCatching { saves.bring(JavaEngine.NANO); Files.createDirectories(saves.nano.toPath()) }.onFailure {
+            if (it is SaveHeldException) return Result.Failed(it.message!!)
+            log.writeText("Không chuyển được save sang nano_j2me: $it\n")
+            JavaEngine.choose(dir, JavaEngine.MACHINE)
+            return null
+        }
         val process = runCatching { ProcessBuilder(host.path).directory(home).redirectError(log).start() }.getOrElse { return null }
         val nothing = File(dir, "khong-dung") // game tự ghi save, không có ô lưu, mã cheat hay tùy chọn lõi
         val session = CoreSession(game, SessionFiles(nothing, nothing, game.title, nothing, nothing), process, JavaEngine.settings(jar, saves) + mapOf("home" to home.path, "sdl" to File(home, "SDL2.dll").path, "system" to own("he-thong")), hosted = true)
@@ -152,7 +158,9 @@ class RetroArch(
             if (trial == null) runCatching { log.appendText("[khung] ${session.stats}\n") }
             if (trial?.shot != null) session.withPicture { it.image.encodeToData(EncodedImageFormat.PNG)?.bytes }?.let(trial.shot::writeBytes)
             return when {
+                session.saveTrouble != null -> Result.Failed(session.saveTrouble!!)
                 code == 0 -> Result.Played
+                code == SAVE_HELD -> Result.Failed(SaveHeldException(files.save).message!!)
                 trial == null && (code == CORE_MISSING || session.noGraphics) -> null
                 code == GAME_REFUSED || code == CORE_MISSING -> Result.Failed(failure(game, 1, log))
                 else -> Result.Failed(failure(game, code, log))
@@ -249,6 +257,7 @@ class RetroArch(
         /** Mã thoát của monika-khung: không nạp được lõi, lõi không nhận game. */
         private const val CORE_MISSING = 3
         private const val GAME_REFUSED = 4
+        private const val SAVE_HELD = 7
         /** Hỏng trong khoảng này thì coi là không vào được game. */
         private const val JUST_OPENED = 15_000_000_000L
         private const val READ_AHEAD = 600L shl 20

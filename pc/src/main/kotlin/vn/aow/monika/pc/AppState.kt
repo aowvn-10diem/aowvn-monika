@@ -199,7 +199,7 @@ internal class AppState(private val scope: CoroutineScope, val data: PcData = Pc
 
     /** Game đang chạy phải kịp ghi save rồi mới tắt Monika. */
     fun finishGame() {
-        playing?.session?.quitAndWait(3_000)
+        playing?.session?.quitAndWait(6_000)
         retroArch.forgetPrepared()
     }
 
