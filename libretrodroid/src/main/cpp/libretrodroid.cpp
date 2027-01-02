@@ -64,7 +64,7 @@ void LibretroDroid::callback_hw_video_refresh(
 }
 
 void LibretroDroid::callback_audio_sample(int16_t left, int16_t right) {
-    LOGE("callback audio sample (left, right) has been called");
+    LibretroDroid::getInstance().handleAudioSample(left, right);
 }
 
 size_t LibretroDroid::callback_set_audio_sample_batch(const int16_t *data, size_t frames) {
@@ -285,6 +285,8 @@ void LibretroDroid::onMotionEvent(
     float yAxis
 ) {
     LOGD("Received motion event: %d %.2f, %.2f", source, xAxis, yAxis);
+    // Aow Monika: chạy trên GLThread, cùng lúc UI có thể đang pause() và gỡ input. GLThread không giữ coreLock lúc này nên khoá không kẹt.
+    std::lock_guard<std::mutex> lock(coreLock);
     if (input) {
         input->onMotionEvent(port, source, xAxis, yAxis);
     }
@@ -292,6 +294,7 @@ void LibretroDroid::onMotionEvent(
 
 void LibretroDroid::onTouchEvent(float xAxis, float yAxis) {
     LOGD("Received touch event: %.2f, %.2f", xAxis, yAxis);
+    std::lock_guard<std::mutex> lock(coreLock);
     if (input && video) {
         auto [x, y] = video->getLayout().getRelativePosition(xAxis, yAxis);
         input->onMotionEvent(0, Input::MOTION_SOURCE_POINTER, x, y);
@@ -300,6 +303,7 @@ void LibretroDroid::onTouchEvent(float xAxis, float yAxis) {
 
 void LibretroDroid::onKeyEvent(unsigned int port, int action, int keyCode) {
     LOGD("Received key event with action (%d) and keycode (%d)", action, keyCode);
+    std::lock_guard<std::mutex> lock(coreLock);
     if (input) {
         input->onKeyEvent(port, action, keyCode);
     }
@@ -336,6 +340,8 @@ void LibretroDroid::create(
     this->immersiveModeConfig = immersiveModeConfig.value_or(ImmersiveMode::Config{});
     audioEnabled = true;
     frameSpeed = 1;
+    hasSkippedFrame = false;
+    singleSamples.clear();
 
     core = std::make_unique<Core>(soFilePath);
 
@@ -383,17 +389,15 @@ void LibretroDroid::loadGameFromPath(const std::string& gamePath, const std::fun
     game_info.path = pathHolder.get();
     game_info.meta = nullptr;
 
-    std::unique_ptr<char[]> dataHolder;
+    std::unique_ptr<Utils::GameData> dataHolder;
     if (system_info.need_fullpath) {
         game_info.data = nullptr;
         game_info.size = 0;
     } else {
-        struct Utils::ReadResult file = Utils::readFileAsBytes(gamePath);
-        // V202: lõi need_fullpath=false tự sao chép dữ liệu trong retro_load_game, nên bản sao
-        // ROM 128–512 MB này chỉ sống tới hết lời gọi; giải phóng ngay sau đó.
-        dataHolder.reset(file.data);
-        game_info.data = dataHolder.get();
-        game_info.size = file.size;
+        // V202: lõi need_fullpath=false tự sao chép dữ liệu trong retro_load_game, nên vùng ROM này chỉ sống tới hết lời gọi.
+        dataHolder = std::make_unique<Utils::GameData>(gamePath);
+        game_info.data = dataHolder->data();
+        game_info.size = dataHolder->size();
     }
 
     if (progress) progress("core-load-game");
@@ -589,25 +593,46 @@ void LibretroDroid::step() {
         unsigned requestedFrames = fpsSync->advanceFrames();
 
         // If the application runs too slow it's better to just skip those frames.
-        frames = std::min(requestedFrames, 2u);
+        // Aow Monika: đang tua nhanh thì không có giờ thật để đuổi.
+        frames = frameSpeed > 1 ? 1 : std::min(requestedFrames, 2u);
     }
 
-    for (size_t i = 0; i < frames * frameSpeed; i++) {
+    unsigned coreFrames = frames * frameSpeed;
+    for (unsigned i = 0; i < coreFrames; i++) {
+        // Aow Monika: chỉ khung cuối lên màn hình; các khung trước lõi khỏi vẽ (nếu biết hỏi) và ta khỏi vẽ.
+        drawCurrentFrame = i + 1 == coreFrames;
+        Environment::getInstance().setVideoEnabled(drawCurrentFrame);
+        if (Environment::getInstance().wantsAudioBufferStatus()) {
+            // Tua nhanh thì bộ đệm lúc nào cũng thất thường, không nói lên máy nhanh hay chậm.
+            bool active = audio && audio->isPlaying() && audioEnabled && frameSpeed == 1;
+            Environment::getInstance().reportAudioBufferStatus(active, active ? audio->getOccupancy() : 0);
+        }
         Environment::getInstance().beforeCoreFrame();
         core->retro_run();
         Environment::getInstance().afterCoreFrame();
+        flushAudioSamples();
         if (achievements) achievements->doFrame(); // Aow Monika: mỗi khung hình lõi
     }
 
+    applyTimingUpdates();
+
     if (video && !video->rendersInVideoCallback()) {
         video->renderFrame();
+    } else if (video && hasSkippedFrame) {
+        // Aow Monika: hình mới nằm ở khung bị bỏ, còn khung cuối lõi báo "giống khung trước": vẫn phải đưa hình đó lên màn.
+        video->renderFrame();
     }
+    hasSkippedFrame = false;
 
     // Aow Monika: đo trước khi chờ nhịp, để biết lõi cần bao lâu cho một lượt.
+    auto stepEnd = PerfStats::Clock::now();
+    if (fpsSync) {
+        fpsSync->reportFrameCost(std::chrono::duration_cast<Duration>(stepEnd - stepBegin) / coreFrames, !video || video->rendersInVideoCallback());
+    }
     auto perfLine = perfStats.onStep(
         stepBegin,
-        PerfStats::Clock::now(),
-        frames * frameSpeed,
+        stepEnd,
+        coreFrames,
         fpsSync ? fpsSync->getFrameMicros() : 16667,
         audio ? audio->getMissingSamples() : 0
     );
@@ -696,7 +721,12 @@ void LibretroDroid::handleVideoRefresh(
         video->onNewFrame(data, width, height, pitch);
 
         if (video->rendersInVideoCallback()) {
-            video->renderFrame();
+            if (drawCurrentFrame && data != nullptr) {
+                video->renderFrame();
+                hasSkippedFrame = false;
+            } else if (data != nullptr) {
+                hasSkippedFrame = true;
+            }
         }
     }
 }
@@ -706,6 +736,54 @@ size_t LibretroDroid::handleAudioCallback(const int16_t *data, size_t frames) {
         audio->write(data, frames);
     }
     return frames;
+}
+
+// Aow Monika: libretro cho lõi gửi tiếng từng mẫu một. Gom lại rồi ghi một lần sau mỗi khung.
+void LibretroDroid::handleAudioSample(int16_t left, int16_t right) {
+    singleSamples.push_back(left);
+    singleSamples.push_back(right);
+}
+
+void LibretroDroid::flushAudioSamples() {
+    if (singleSamples.empty()) return;
+    handleAudioCallback(singleSamples.data(), singleSamples.size() / 2);
+    singleSamples.clear();
+}
+
+// Aow Monika: PS1 đổi NTSC/PAL, mGBA đổi tần số tiếng giữa game. Trước đây bỏ qua nên tiếng sai cao độ, game sai tốc độ.
+void LibretroDroid::applyTimingUpdates() {
+    unsigned latency = 0;
+    if (audio && Environment::getInstance().takeMinimumAudioLatency(latency)) {
+        audio->setMinimumLatency(latency);
+    }
+
+    if (fpsSync && fpsSync->isScreenFasterThanDeclared()) {
+        LOGI("Screen is faster than the declared %f Hz, following the clock instead of vsync", screenRefreshRate);
+        screenRefreshRate = 120; // Chỉ cần khác tốc độ game để FPSSync theo đồng hồ; số thật tới sau qua setRefreshRate().
+        rebuildClock();
+    }
+
+    struct retro_system_timing timing {};
+    if (!Environment::getInstance().takeTimingUpdate(timing) || timing.fps <= 0 || timing.sample_rate <= 0) return;
+    if (timing.fps == coreTiming.fps && timing.sample_rate == coreTiming.sample_rate) return;
+    coreTiming = timing;
+    rebuildClock();
+}
+
+void LibretroDroid::setRefreshRate(float refreshRate) {
+    std::lock_guard<std::mutex> lock(coreLock);
+
+    if (refreshRate < 20 || std::abs(refreshRate - screenRefreshRate) < 0.5) return;
+    LOGI("Screen refresh rate changed from %f to %f", screenRefreshRate, refreshRate);
+    screenRefreshRate = refreshRate;
+    if (fpsSync) rebuildClock();
+}
+
+void LibretroDroid::rebuildClock() {
+    fpsSync = std::make_unique<FPSSync>(coreTiming.fps, screenRefreshRate);
+    if (audio) {
+        audio->setInput((int32_t) std::lround(coreTiming.sample_rate * fpsSync->getTimeStretchFactor()), coreTiming.fps);
+    }
 }
 
 int16_t LibretroDroid::handleSetInputState(
@@ -805,6 +883,7 @@ void LibretroDroid::afterGameLoad() {
     struct retro_system_av_info system_av_info {};
     core->retro_get_system_av_info(&system_av_info);
 
+    coreTiming = system_av_info.timing;
     fpsSync = std::make_unique<FPSSync>(system_av_info.timing.fps, screenRefreshRate);
 
     double inputSampleRate = system_av_info.timing.sample_rate * fpsSync->getTimeStretchFactor();

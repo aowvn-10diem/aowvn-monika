@@ -21,6 +21,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.graphics.PointF
 import android.graphics.RectF
+import android.hardware.display.DisplayManager
 import android.opengl.GLSurfaceView
 import android.util.Log
 import android.view.InputDevice
@@ -154,6 +155,30 @@ class GLRetroView(
         else LibretroDroid.destroy()
         lifecycle = null
         }
+    }
+
+    /**
+     * Aow Monika: màn hình đổi tần số quét lúc đang chơi (tiết kiệm pin, máy tự lên 90/120 Hz khi chạm). Nhịp game tính theo tần số này;
+     * giữ số cũ thì game chạy nhanh gấp rưỡi, gấp đôi.
+     */
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            val current = display?.takeIf { it.displayId == displayId } ?: return
+            val rate = current.refreshRate
+            EmulationCall.post(deliverToGlThread) { LibretroDroid.setRefreshRate(rate) }
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        context.getSystemService(DisplayManager::class.java)?.registerDisplayListener(displayListener, null)
+    }
+
+    override fun onDetachedFromWindow() {
+        context.getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(displayListener)
+        super.onDetachedFromWindow()
     }
 
     private fun getDeviceLanguage() = Locale.getDefault().language
@@ -392,9 +417,13 @@ class GLRetroView(
         override fun onDrawFrame(gl: GL10) = catchExceptions {
             if (isEmulationReady) {
                 LibretroDroid.step(this@GLRetroView)
-                hasRenderedFrame = true // Aow Monika: chỉ nhận chạm sau khi step hoàn tất.
-                lifecycle?.coroutineScope?.launch {
-                    retroGLEventsSubject.emit(GLRetroEvents.FrameRendered)
+                // Aow Monika: chỉ báo khung đầu sau khi mở hoặc quay lại game. Báo từng khung là đánh thức luồng giao diện
+                // 60 lần mỗi giây mà không ai dùng.
+                if (!hasRenderedFrame) {
+                    hasRenderedFrame = true // Aow Monika: chỉ nhận chạm sau khi step hoàn tất.
+                    lifecycle?.coroutineScope?.launch {
+                        retroGLEventsSubject.emit(GLRetroEvents.FrameRendered)
+                    }
                 }
             }
         }

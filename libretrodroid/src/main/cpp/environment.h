@@ -118,6 +118,20 @@ public:
     void beforeCoreFrame();
     void afterCoreFrame();
 
+    // Aow Monika: khung sắp chạy có lên màn hình không. Tua nhanh và đuổi kịp giờ thật thì chỉ khung cuối lên màn; lõi hỏi
+    // RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE sẽ khỏi vẽ các khung bị bỏ.
+    void setVideoEnabled(bool enabled) { videoEnabled = enabled; }
+
+    // Aow Monika: lõi tự bỏ khung khi bộ đệm âm thanh sắp cạn (frameskip "auto" của pcsx_rearmed, mGBA, Genesis Plus GX…).
+    // Không nhận callback này thì tùy chọn đó không có tác dụng gì.
+    bool wantsAudioBufferStatus() const { return audioBufferStatusCallback.callback != nullptr; }
+    void reportAudioBufferStatus(bool active, unsigned occupancy);
+
+    // Aow Monika: lõi đổi tốc độ khung hoặc tần số âm thanh giữa game (RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO).
+    bool takeTimingUpdate(struct retro_system_timing& timing);
+    // Aow Monika: 0 = lõi không xin gì.
+    bool takeMinimumAudioLatency(unsigned& milliseconds);
+
 private:
     bool environment_handle_set_memory_maps(const struct retro_memory_map* received);
     bool environment_handle_set_variables(const struct retro_variable* received);
@@ -134,6 +148,12 @@ private:
     struct retro_frame_time_callback frameTimeCallback {};
     struct retro_audio_callback audioCallback {};
     bool audioCallbackEnabled = false;
+    struct retro_audio_buffer_status_callback audioBufferStatusCallback {};
+    bool videoEnabled = true;
+    bool timingUpdated = false;
+    struct retro_system_timing timing {};
+    bool minimumAudioLatencyUpdated = false;
+    unsigned minimumAudioLatency = 0;
 
     std::string savesDirectory;
     std::string systemDirectory;

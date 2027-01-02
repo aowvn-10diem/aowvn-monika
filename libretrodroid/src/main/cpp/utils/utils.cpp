@@ -19,12 +19,39 @@
 #include <fstream>
 #include <cstring>
 #include <stdexcept>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "utils.h"
 #include "../log.h"
 
 namespace libretrodroid {
+
+Utils::GameData::GameData(const std::string& filePath) {
+    int fd = open(filePath.c_str(), O_RDONLY | O_CLOEXEC);
+    struct stat info {};
+    if (fd >= 0 && fstat(fd, &info) == 0 && S_ISREG(info.st_mode) && (size_t) info.st_size >= MAP_FROM) {
+        // Ghi được nhưng riêng: lõi nào sửa ROM tại chỗ thì chỉ sửa bản trong RAM, không đụng tệp của người chơi.
+        void* address = mmap(nullptr, info.st_size, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+        if (address != MAP_FAILED) {
+            madvise(address, info.st_size, MADV_SEQUENTIAL);
+            mapped = address;
+            length = info.st_size;
+        }
+    }
+    if (fd >= 0) close(fd);
+    if (mapped != nullptr) return;
+
+    ReadResult file = readFileAsBytes(filePath);
+    owned.reset(file.data);
+    length = file.size;
+}
+
+Utils::GameData::~GameData() {
+    if (mapped != nullptr) munmap(mapped, length);
+}
 
 Utils::ReadResult Utils::readFileAsBytes(const std::string &filePath) {
     // V202: mở nhị phân + đo kích thước bằng tellg; tellg < 0 (không mở được) phải ném lỗi rõ,

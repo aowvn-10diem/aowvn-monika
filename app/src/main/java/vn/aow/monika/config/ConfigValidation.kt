@@ -3,6 +3,9 @@ package vn.aow.monika.config
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
+/** Cấu hình vừa tải cũ hơn bản đang dùng. Nơi gọi tự phân biệt: app mới ra trước cấu hình thì bình thường, máy chủ bị lùi bản thì phải báo. */
+internal class OlderConfigException : IllegalArgumentException("configVersion thấp hơn bản đang dùng")
+
 /** Kiểm dữ liệu gốc trước parse: coerceInputValues không được làm mất giá trị sai kiểu. */
 internal object ConfigValidation {
     private val runners = setOf("libretro", "web", "apk", "external", "j2me")
@@ -38,7 +41,7 @@ internal object ConfigValidation {
         visit(root, "config")
         val cfg = ConfigRepository.parse(text)
         cfg.saveTransfer.validate()
-        require(cfg.configVersion >= minimumVersion) { "configVersion thấp hơn bản đang dùng" }
+        if (cfg.configVersion < minimumVersion) throw OlderConfigException()
         return cfg
     }
 

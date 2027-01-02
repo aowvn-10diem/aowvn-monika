@@ -134,6 +134,9 @@ public:
 
     void setFrameSpeed(unsigned int speed);
 
+    // Aow Monika: màn hình đổi tần số quét lúc đang chơi (tiết kiệm pin, tự tăng khi chạm).
+    void setRefreshRate(float refreshRate);
+
     void setAudioEnabled(bool enabled);
 
     void setShaderConfig(ShaderManager::Config shaderConfig);
@@ -145,6 +148,7 @@ public:
     // Handle callbacks
     void handleVideoRefresh(const void *data, unsigned width, unsigned height, size_t pitch);
     size_t handleAudioCallback(const int16_t* data, size_t frames);
+    void handleAudioSample(int16_t left, int16_t right);
     int16_t handleSetInputState(unsigned port, unsigned device, unsigned index, unsigned id);
     uintptr_t handleGetCurrentFrameBuffer();
 
@@ -153,6 +157,9 @@ private:
     void refreshAspectRatioLocked();
     float findDefaultAspectRatio(const retro_system_av_info &system_av_info);
     void afterGameLoad();
+    void flushAudioSamples();
+    void applyTimingUpdates();
+    void rebuildClock();
 
 protected:
     static void callback_hw_video_refresh(const void *data, unsigned width, unsigned height, size_t pitch);
@@ -196,6 +203,12 @@ private:
     std::optional<Achievements::Config> achievementsConfig;
     std::unique_ptr<Achievements> achievements;
     std::string currentGamePath;
+
+    // Aow Monika: tua nhanh và đuổi kịp giờ thật chạy nhiều khung trong một lượt vẽ.
+    bool drawCurrentFrame = true;
+    bool hasSkippedFrame = false;
+    std::vector<int16_t> singleSamples;
+    struct retro_system_timing coreTiming {};
 
     PerfStats perfStats; // Aow Monika: số đo lúc chơi, chỉ GLThread đụng tới.
 };
