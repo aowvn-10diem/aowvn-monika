@@ -18,7 +18,7 @@ for chu in sys.argv[4:]:
                     hinh.append(time.perf_counter()); mau.append((time.perf_counter(), b[i + 1] > 128))
         threading.Thread(target=doc, daemon=True).start(); time.sleep(2.5)
         q = psutil.Process(p.pid); q.cpu_percent(); tre = []
-        for i in range(60):
+        for i in range(40):
             for xuong in (True, False):
                 time.sleep(0.15 + random.random() * 0.05); a = time.perf_counter(); gui(b"K", bytes([18, xuong]))
                 het = a + 0.5

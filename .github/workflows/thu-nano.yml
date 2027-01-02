@@ -14,13 +14,8 @@ jobs:
           mkdir -p m/pc/build/kem-theo/windows
           D=m/pc/dong-goi/dung-nano.py
           python $D | cut -c1-120 && cp m/pc/build/kem-theo/windows/nano/nano_j2me_libretro.dll ra/h60.dll
-          python - <<'P'
-          p='m/pc/dong-goi/dung-nano.py'; s=open(p).read()
-          s=s.replace(']\nCUA_WINDOWS', '    (CONG, "info->timing.fps            = 60.0;", "info->timing.fps = 120.0;"),\n    (CONG, "if (ff) {\\n            delta = 16667ull;", "if (ff) {\\n            delta = 8333ull;"),\n]\nCUA_WINDOWS')
-          open(p,'w').write(s)
-          P
-          grep -n "timing.fps" m/pc/build/nano/ma-nguon/src/port/libretro/nj_port_libretro.c
-          python $D | cut -c1-120 && cp m/pc/build/kem-theo/windows/nano/nano_j2me_libretro.dll ra/h120.dll
+          python thu/pc/thu-nano/sua.py
+          python $D | cut -c1-120 && cp m/pc/build/kem-theo/windows/nano/nano_j2me_libretro.dll ra/cho.dll
       - uses: actions/upload-artifact@v7
         with: {name: nano, path: ra, retention-days: 3}
   goi:
@@ -46,4 +41,4 @@ jobs:
           "$JAVA_HOME_21_X64/bin/javac" -nowarn -encoding UTF-8 -source 8 -target 8 -cp D:/v/goi/freej2me.jar -d D:/lop D:/m/pc/dong-goi/thu-java/do/DoToc.java
           printf 'Manifest-Version: 1.0\nMIDlet-1: Do,,DoToc\nMIDlet-Name: Do\nMIDlet-Vendor: M\nMIDlet-Version: 1.0\nMicroEdition-Configuration: CLDC-1.1\nMicroEdition-Profile: MIDP-2.0\n' > D:/mf.txt
           "$JAVA_HOME_21_X64/bin/jar" cfm D:/do.jar D:/mf.txt -C D:/lop .
-          N=D:/v/nano; python $N/tre.py D:/v/goi/monika-khung.exe D:/do.jar - h60-60=$N/h60.dll,60 h60-30=$N/h60.dll,30 h60-0=$N/h60.dll,0 h120-60=$N/h120.dll,60 h120-0=$N/h120.dll,0 h60-60b=$N/h60.dll,60 h120-60b=$N/h120.dll,60
+          N=D:/v/nano; python $N/tre.py D:/v/goi/monika-khung.exe D:/do.jar - goc=$N/h60.dll,60 cho=$N/cho.dll,60 goc2=$N/h60.dll,60 cho2=$N/cho.dll,60
