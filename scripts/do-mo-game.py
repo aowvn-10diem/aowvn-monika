@@ -6,8 +6,9 @@
 Tính từ lúc hệ thống nhận lệnh mở màn chơi (như bấm Chơi) tới hình đầu tiên CỦA GAME, không phải màn chờ:
 - hệ chạy lõi libretro: dòng log "picture-visible" (luồng giao diện đã vẽ lại sau khung hình đầu, lúc đó Android mới cho thấy khung game);
   nếu màn chờ đã hiện thì tính tới lúc nó được gỡ ("loading-dismissed"). Cột phím: lúc phím ảo đã lên màn ("pad-ready").
-  GBA được chụp màn hình thêm một lượt để đối chiếu mốc này với hình thật;
-- Java, Flash, game web: ảnh màn hình đầu tiên có màu đỏ thuần của game thử, sai số khoảng một lần chụp (0,1 tới 0,2 giây).
+  Số "sf" trong dòng MO là lúc khung hình đầu lên màn theo SurfaceFlinger, để đối chiếu;
+- Java: lúc hệ thống đưa khung hình đầu của game lên màn (SurfaceFlinger), không chụp màn hình vì chụp liên tục làm máy ảo chậm đi gần gấp đôi;
+- Flash, game web: ảnh màn hình đầu tiên có màu đỏ thuần của game thử. Chụp liên tục nên số này cao hơn thật.
 Hai kiểu: "đầu" = app đang mở ở Thư viện nhưng chưa chơi game nào; "lại" = vừa thoát game đó rồi mở lại.
 Lõi và trình chạy đã tải sẵn từ vòng làm nóng; không tính thời gian tải từ mạng.
 """
@@ -49,6 +50,22 @@ def moc_libretro(text: str, mo: float, bat: float) -> dict[str, float]:
     if m := re.search(r"overlay-warmup=(.*)", text):
         print(f"SẴN PHÍM {m[1].strip()}", flush=True)
     return {"mo": mo} | ({"phim": round((phim - bat) * 1000)} if phim else {}) | chang
+
+
+def khung_dau(text: str) -> int:
+    """`dumpsys SurfaceFlinger --latency`: lúc khung hình đầu lên màn (ns, đồng hồ máy). 0 khi chưa có, hoặc sổ 128 khung đã trôi mất khung đầu."""
+    gio = [int(c[1]) for d in text.splitlines()[1:] if len(c := d.split()) == 3 and c[1].isdigit() and 0 < int(c[1]) < 2**62]
+    return gio[0] if gio and len(gio) < 120 else 0
+
+
+def len_man(man: str) -> float:
+    """Giờ (epoch) khung hình đầu của lớp SurfaceView thuộc màn [man]; 0 khi không đọc được."""
+    lop = [d.strip() for d in sh("dumpsys SurfaceFlinger --list").splitlines() if "SurfaceView" in d and man in d and "Background" not in d]
+    lop = [d for d in lop if "BLAST" in d] or lop
+    if not lop or not (ns := khung_dau(sh(f"dumpsys SurfaceFlinger --latency '{lop[0]}'"))):
+        return 0
+    chay, gio = sh("cut -d' ' -f1 /proc/uptime; date +%s.%N").split()
+    return float(gio[:17]) - float(chay) + ns / 1e9
 
 
 def moc_he_thong(text: str, bat: float) -> dict[str, float]:
@@ -115,8 +132,32 @@ def mo(he, game: str) -> dict[str, float]:
         ms = do.mo(he, game, 120)
         time.sleep(1)
         text = do.doc_log()
-        return moc_libretro(text, ms, do.lay_gio(text, "START u0", "RetroActivity", tu))
-    return mo_chup(he, game, tu)
+        bat = do.lay_gio(text, "START u0", "RetroActivity", tu)
+        thay = len_man("RetroActivity")
+        return moc_libretro(text, ms, bat) | ({"sf": round((thay - bat) * 1000)} if thay else {})
+    return mo_java(game, tu) if he.kieu == "java" else mo_chup(he, game, tu)
+
+
+def mo_java(game: str, tu: float) -> dict[str, float]:
+    chay_java(game)
+    het = time.time() + 60
+    while time.time() < het:
+        time.sleep(3)
+        text = do.doc_log()
+        if s := may.sap(text):
+            raise may.Hong("sập: " + s)
+        bat = do.lay_gio(text, "START u0", PKG, tu)
+        if bat and (thay := len_man("MicroActivity")):
+            return {"mo": round((thay - bat) * 1000)} | moc_he_thong(text, bat)
+    raise may.Hong("60 giây chưa thấy hình game")
+
+
+def chay_java(game: str) -> None:
+    if den := java_da_san(sh(f"cat {may.DATA}/shared_prefs/monika_j2me_ready.xml 2>/dev/null"), game):
+        # Như GameLauncher: game Java đã chuẩn bị xong thì vào thẳng màn chơi.
+        sh(f"am start -n {PKG}/javax.microedition.shell.MicroActivity -a android.intent.action.DEFAULT -d '{den}' --es midletName Do")
+    else:
+        sh(f"am start -n {PKG}/ru.woesss.j2me.installer.MonikaLaunchActivity -a android.intent.action.VIEW -d 'file://{game}' -t application/java-archive --es monika_source '{game}'")
 
 
 def mo_chup(he, game: str, tu: float) -> dict[str, float]:
@@ -124,16 +165,7 @@ def mo_chup(he, game: str, tu: float) -> dict[str, float]:
     q = Quay()
     q.start()
     time.sleep(0.6)
-    if he.kieu == "libretro":
-        sh(f"am start -n {PKG}/vn.aow.monika.runner.RetroActivity --es core {he.sys['core']} --es game '{game}' --es system '{he.sys['name']}' "
-           f"--es system_id {he.ma} --es title Do")
-    elif he.kieu == "web":
-        sh(f"am start -n {PKG}/vn.aow.monika.runner.WebGameActivity --es entry '{game}' --es player {he.cf['player']} --es title Do")
-    elif den := java_da_san(sh(f"cat {may.DATA}/shared_prefs/monika_j2me_ready.xml 2>/dev/null"), game):
-        # Như GameLauncher: game Java đã chuẩn bị xong thì vào thẳng màn chơi.
-        sh(f"am start -n {PKG}/javax.microedition.shell.MicroActivity -a android.intent.action.DEFAULT -d '{den}' --es midletName Do")
-    else:
-        sh(f"am start -n {PKG}/ru.woesss.j2me.installer.MonikaLaunchActivity -a android.intent.action.VIEW -d 'file://{game}' -t application/java-archive --es monika_source '{game}'")
+    sh(f"am start -n {PKG}/vn.aow.monika.runner.WebGameActivity --es entry '{game}' --es player {he.cf['player']} --es title Do")
     q.join(60)
     q.dung = True
     q.tt.kill()
@@ -146,7 +178,7 @@ def mo_chup(he, game: str, tu: float) -> dict[str, float]:
     if not q.thay or not bat:
         raise may.Hong(f"60 giây chưa thấy hình game ({q.so} ảnh)")
     thay = round((q.thay - bat) * 1000)
-    return {"mo": thay, "moc": moc_libretro(text, 0, bat)["mo"]} if he.kieu == "libretro" else {"mo": thay} | moc_he_thong(text, bat) | doc_chang(text)
+    return {"mo": thay} | moc_he_thong(text, bat) | doc_chang(text)
 
 
 def main() -> int:
@@ -190,7 +222,7 @@ def main() -> int:
         v = {k: do.trung_vi(x) for k, x in b.items()}
         o = [f"{v[k]['mo']:g}" if k in v else "–" for k in ("goc đầu", "moi đầu", "goc lại", "moi lại")]
         sau = v.get("moi lại", {})
-        chang = sorted(((x, k) for k, x in sau.items() if k not in ("mo", "total", "phim")), reverse=True)[:4]
+        chang = sorted(((x, k) for k, x in sau.items() if k not in ("mo", "total", "phim", "sf", "man-hien")), reverse=True)[:4]
         note(f"| {ma} | " + " | ".join(o) + f" | {sau.get('phim', '–')} | " + ", ".join(f"{k} {x:g}" for x, k in chang) + " |")
     for d in loi:
         note(f"- LỖI {d}")
@@ -215,12 +247,6 @@ def do_dot(a, viec: list, mau: dict, loi: list[str]) -> None:
                     sh(f"am start -W -f 0x04000000 -n {app.MAN} --ez open_library true")  # về Thư viện: màn chơi phía trên bị đóng
                     time.sleep(5)
                     lai = mo(he, game)
-                    if ma == "gba" and vong >= 0:
-                        sh(f"am start -W -f 0x04000000 -n {app.MAN} --ez open_library true")
-                        time.sleep(5)
-                        adb("logcat", "-c")
-                        anh = mo_chup(he, game, float(sh("date +%s.%N").strip()[:17]) - 1)
-                        print(f"KIEM {nhan} vòng {vong} gba ảnh chụp={anh['mo']} mốc={anh['moc']}", flush=True)
                     print(f"MO {nhan} vòng {vong} {ma} đầu={json.dumps(dau)} lại={json.dumps(lai)}", flush=True)
                     if vong >= 0:
                         for kieu, k in (("đầu", dau), ("lại", lai)):

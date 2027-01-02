@@ -260,7 +260,10 @@ class RetroActivity : ComponentActivity() {
             ?.let { Diagnostics.crumb(this, "core-sysdata", it) }
         updateStartup("game-prepare", "Đang chuẩn bị ROM: ${megabytes(run.game.length())}")
         // Nạp file lõi ngay ở luồng này trong lúc khung game còn đang dựng; luồng vẽ dùng lại phần đã nạp.
-        lifecycleScope.launch(Dispatchers.IO) { com.swordfish.libretrodroid.LibretroDroid.preloadCore(core.absolutePath) }
+        lifecycleScope.launch(Dispatchers.IO) {
+            com.swordfish.libretrodroid.LibretroDroid.preloadCore(core.absolutePath)
+            GamePreload.rememberCore(this@RetroActivity, core)
+        }
         fillData(data, run, core)
         return Prepared.Ready
     }
