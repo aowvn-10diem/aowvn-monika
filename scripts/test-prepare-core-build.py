@@ -342,6 +342,42 @@ class CoreBuildTest(unittest.TestCase):
         self.assertIn("pcsx_rearmed", corebuild.RECIPES)
         self.assertNotIn("pcsx_rearmed", corebuild.CMAKE_CORES)
 
+    def test_patches_are_bound_to_recipe_and_hash(self):
+        mds = self.load()["cores"]["melondsds"]
+        self.assertEqual([p["file"] for p in mds["patches"]], sorted(corebuild.RECIPES["melondsds"]["patches"]))
+        changes = (lambda c: c["patches"].pop(), lambda c: c["patches"][0].update(sha256="0" * 64),
+                   lambda c: c["patches"][0].update(file="engines/khac.patch"), lambda c: c["patches"][0].update(target="."))
+        for change in changes:
+            data = copy.deepcopy(self.raw)
+            change(data["cores"]["melondsds"])
+            self.write(data)
+            with self.assertRaises(ValueError):
+                self.load()
+        data = copy.deepcopy(self.raw)
+        data["cores"]["mgba"]["patches"] = data["cores"]["melondsds"]["patches"]
+        self.write(data)
+        with self.assertRaisesRegex(ValueError, "Bản vá"):
+            self.load()
+
+    def test_patches_become_commits_so_the_source_archive_matches_the_build(self):
+        source, dep = self.root / "src", self.root / "src" / corebuild.MDS_DEPS_DIR / "melonds-src"
+        for tree in (source, dep):
+            tree.mkdir(parents=True)
+            subprocess.run(["git", "init", "-q", str(tree)], check=True)
+            (tree / "a.txt").write_text("cu\n")
+            subprocess.run(["git", "-C", str(tree), "add", "a.txt"], check=True)
+            subprocess.run(["git", "-C", str(tree), "-c", "user.name=x", "-c", "user.email=x@x", "commit", "-qm", "goc"], check=True)
+        diff = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-cu\n+moi\n"
+        (self.root / "chinh.patch").write_text(diff)
+        (self.root / "phu.patch").write_text(diff)
+        core = {"patches": [{"file": "chinh.patch"}, {"file": "phu.patch"}]}
+        recipe = {"patches": {"chinh.patch": None, "phu.patch": "melonDS"}}
+        with patch.object(corebuild, "ROOT", self.root):
+            corebuild.apply_patches(core, recipe, source)
+        for tree in (source, dep):
+            self.assertEqual(corebuild.run(["git", "show", "HEAD:a.txt"], tree), "moi")
+            self.assertEqual(corebuild.run(["git", "status", "--porcelain", "--untracked-files=no"], tree), "")
+
     def test_melondsds_checkout_fetches_each_pinned_dependency_into_fetch_content_dir(self):
         core = copy.deepcopy(self.raw["cores"]["melondsds"])
         source = self.root / "source"

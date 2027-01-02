@@ -618,7 +618,16 @@
           "commit": "da607da739fa6047df13e66a2af6b8bec7c2a498"
         }
       ],
-      "patches": [],
+      "patches": [
+        {
+          "file": "engines/patches/melondsds/libretro-rom-mmap.patch",
+          "sha256": "1ab7c138b5a24752dfde8b6aebf13a26dbdcda3047d9d47780964149e02af478"
+        },
+        {
+          "file": "engines/patches/melondsds/melonds-it-ram.patch",
+          "sha256": "f1a48ba841e7ca6dd1f1417941e13716682aa34107005dece304d42e948ee45f"
+        }
+      ],
       "dependencies": []
     }
   }

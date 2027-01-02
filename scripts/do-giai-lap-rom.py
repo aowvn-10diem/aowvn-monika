@@ -2,6 +2,7 @@
 """Game nặng tự viết để đo giả lập (do-giai-lap.py), không chứa mã hay dữ liệu của ai. Game thử ở choi-thu-rom.py quá nhẹ,
 chip hình gần như không làm gì nên không thấy được máy yếu bị chậm ở đâu.
 
+    to/nds-to.nds  nds.nds của choi-thu-rom.py đóng như game bán ngoài tiệm, độn cho đủ 256 MB trên máy ảo: đo lõi giữ ROM lớn thế nào
     nds-3d.nds   mỗi khung vẽ 4 hình 3D kín màn, chồng lên nhau, trong suốt: nặng phần vẽ 3D bằng CPU của melonDS DS
     ps1-nang/    mỗi khung vẽ 20 hình chuyển màu kín màn, lật hai vùng hình như game thật
 
@@ -10,12 +11,39 @@ Dùng: do-giai-lap-rom.py <thư mục ra>
 from __future__ import annotations
 
 import importlib.util
+import struct
 import sys
 from pathlib import Path
 
 _spec = importlib.util.spec_from_file_location("choi_thu_rom", Path(__file__).with_name("choi-thu-rom.py"))
 ct = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ct)
+
+
+def ban_le(rom: bytes) -> bytes:
+    """ROM tự viết → dạng game bán lẻ (mã game riêng, vùng bảo mật đã giải mã ở 0x4000). Lõi coi ROM tự viết là homebrew
+    và dựng thẻ nhớ ảo chứa cả tệp, không đúng cách nó giữ game thật."""
+    dau = bytearray(rom[:0x200])
+    a9, a9_vao, a9_ram, a9_dai = struct.unpack_from("<4I", dau, 0x20)
+    a7, a7_vao, a7_ram, a7_dai = struct.unpack_from("<4I", dau, 0x30)
+    bao_mat = (struct.pack("<I", 0xE7FFDEFF) * 2).ljust(0x800, b"\0")
+    arm9 = bao_mat + rom[a9:a9 + a9_dai]
+    a7_moi = (0x4000 + len(arm9) + 0x1FF) & ~0x1FF
+    dau[0:16] = b"MONIKATHU\0\0\0ZMKE"
+    struct.pack_into("<4I", dau, 0x20, 0x4000, a9_vao, a9_ram + 0x400000 - 0x800, len(arm9))
+    struct.pack_into("<4I", dau, 0x30, a7_moi, a7_vao, a7_ram, a7_dai)
+    struct.pack_into("<H", dau, 0x15C, 0xCF56)
+    crc = 0xFFFF
+    for b in dau[:0x15E]:
+        crc ^= b
+        for _ in range(8):
+            crc = crc >> 1 ^ 0xA001 if crc & 1 else crc >> 1
+    struct.pack_into("<H", dau, 0x15E, crc)
+    ra = bytearray(a7_moi + a7_dai)
+    ra[:0x200] = dau
+    ra[0x4000:0x4000 + len(arm9)] = arm9
+    ra[a7_moi:] = rom[a7:a7 + a7_dai]
+    return bytes(ra)
 
 
 def nds_3d(so_hinh: int = 4) -> bytes:
@@ -90,7 +118,7 @@ def ps1_nang(so_hinh: int = 20) -> bytes:
 
 def tao(ra: Path) -> None:
     for ten, data in {
-        "nds-3d.nds": nds_3d(), "ps1-nang/game.bin": ps1_nang(),
+        "nds-3d.nds": nds_3d(), "to/nds-to.nds": ban_le(ct.nds()), "ps1-nang/game.bin": ps1_nang(),
         "ps1-nang/game.cue": b'FILE "game.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n',
     }.items():
         (ra / ten).parent.mkdir(parents=True, exist_ok=True)

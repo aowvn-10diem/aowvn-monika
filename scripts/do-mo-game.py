@@ -189,6 +189,7 @@ def main() -> int:
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--he", default="tat-ca")
     p.add_argument("--vong", type=int, default=2)
+    p.add_argument("--loi-moi", type=Path, help="như do-giai-lap.py: lõi tự dựng, chỉ thay vào bản mới")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     may.CONFIG = json.loads((GOC / "config/monika-config.json").read_text(encoding="utf-8"))
@@ -237,6 +238,8 @@ def do_dot(a, viec: list, mau: dict, loi: list[str]) -> None:
         for nhan in ("goc", "moi") if vong % 2 == 0 else ("moi", "goc"):
             adb("install", "-r", "-g", getattr(a, nhan), check=True, timeout=300)
             sh(f"cmd package compile -m speed-profile -f {PKG}", timeout=300)
+            if a.loi_moi:
+                do.thay_loi(a.loi_moi, nhan)
             for ma, he, game in viec:
                 try:
                     sh(f"am force-stop {PKG}")
