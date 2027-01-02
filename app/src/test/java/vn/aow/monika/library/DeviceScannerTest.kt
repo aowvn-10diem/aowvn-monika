@@ -25,6 +25,8 @@ class DeviceScannerTest {
         systems = listOf(
             SystemDef("gba", "GBA", "libretro", extensions = listOf("gba")),
             SystemDef("nds", "NDS", "libretro", extensions = listOf("nds")),
+            SystemDef("ps1", "PS1", "libretro", extensions = listOf("cue", "chd")),
+            SystemDef("dc", "Dreamcast", "libretro", extensions = listOf("gdi")),
             SystemDef("genesis", "Genesis", "libretro", extensions = listOf("md")),
             SystemDef("kirikiri", "Kirikiri", "external", extensions = listOf("xp3"), extensionsSniffed = listOf("exe")),
             SystemDef("apk", "APK", "apk", extensions = listOf("apk")),
@@ -53,6 +55,20 @@ class DeviceScannerTest {
 
         assertEquals(2, count)
         assertEquals(setOf("Games/a.gba", "Games/b.NDS"), names(scanner))
+    }
+
+    /** Tệp .cue thật chỉ vài chục byte: trước đây bị mức 8 KB loại, game PS1 chép sẵn trong máy không bao giờ hiện. */
+    @Test fun tinyDiscListsAreGamesWhenTheirImageIsThere() {
+        fun cue(path: String, image: String) = put(path).writeText("FILE \"$image\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n")
+        cue("Games/Xe tang.cue", "Xe tang.bin"); put("Games/Xe tang.bin")
+        cue("Games/Mat dia.cue", "Khong co.bin")
+        cue("Games/Album nhac.cue", "album.flac"); put("Games/album.flac")
+        put("Games/dc/disc.gdi", size = 120)
+
+        val scanner = DeviceScanner(context)
+        scanner.scan(cfg)
+
+        assertEquals(setOf("Games/Xe tang.cue", "Games/dc/disc.gdi"), names(scanner))
     }
 
     @Test fun scanSkipsHiddenAndSystemFoldersAndMonikaOwnLibrary() {

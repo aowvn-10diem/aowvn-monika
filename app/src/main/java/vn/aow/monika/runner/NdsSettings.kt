@@ -46,9 +46,9 @@ object NdsSettings {
     fun isNds(coreId: String, options: List<CoreOption>): Boolean =
         coreId.startsWith("melonds") || (options.isNotEmpty() && options.all { it.key.startsWith("melonds_") })
 
-    /** Nhãn hiển thị: config thắng → bảng theo khoá → tên gốc đã biết → tên gốc của lõi. */
+    /** Nhãn hiển thị: config thắng → bảng theo khoá (ở đây, rồi [CoreOptionVi]) → tên gốc đã biết → tên gốc của lõi. */
     fun label(key: String, original: String, text: CoreOptionText): String =
-        text.labels[original] ?: labels[key] ?: knownLabels[original] ?: original
+        text.labels[original] ?: labels[key] ?: CoreOptionVi.label(key) ?: knownLabels[original] ?: original
 
     /** Bản dịch giá trị để hiển thị: config thắng, bổ sung các giá trị NDS còn thiếu. */
     fun valueText(text: CoreOptionText): Map<String, String> = values + text.values

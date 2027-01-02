@@ -33,6 +33,9 @@ object DiscSet {
         "cue", "m3u", "bin", "iso", "img", "chd", "pbp", "ccd", "sub", "wav", "flac", "mp3", "ogg",
     )
 
+    /** Đuôi tệp chứa chính ảnh đĩa mà `.cue` nhắc tới. */
+    private val DISC_IMAGES = setOf("bin", "img", "iso")
+
     /** Đuôi tệp danh sách đĩa. */
     private val LIST_EXTENSIONS = setOf("cue", "m3u")
 
@@ -69,6 +72,19 @@ object DiscSet {
         val message = "Thiếu tệp đĩa của game.\n\nTệp ${game.name} cần những tệp sau$where:\n$listed$more\n\n" +
             "Hãy nhập lại game kèm đủ tệp đĩa (.cue phải đi cùng tệp .bin của nó), rồi mở lại.\nBấm Quay lại để thoát."
         return Suspicion(message, certain = clean.size == references.size)
+    }
+
+    /**
+     * `.cue`/`.gdi` chỉ vài trăm byte nên mức cỡ tối thiểu lúc dò game trong máy không áp cho nó: nhận khi nó là danh
+     * sách đĩa thật. `.cue` phải nhắc tới tệp ảnh đĩa đang có (loại `.cue` của album nhạc và `.cue` mất `.bin`).
+     */
+    fun isDiscList(file: File): Boolean {
+        if (file.extension.equals("gdi", ignoreCase = true)) return true
+        if (!file.extension.equals("cue", ignoreCase = true)) return false
+        val dir = file.parentFile ?: return false
+        return references(file).orEmpty().any {
+            it.substringAfterLast('.', "").lowercase() in DISC_IMAGES && resolvable(it) && exists(dir, it)
+        }
     }
 
     /**
