@@ -6,7 +6,7 @@
 Đưa hai bản vào thì đo xen kẽ trên cùng một máy, nên số so được với nhau. Dùng lõi đo tự viết (pc/khung/loi-do.c) thay lõi GBA trong một
 bản chép của app, không cần game. Mỗi kiểu hình đo: thời gian mở game, bấm phím tới lúc màn hình đổi, CPU của hai tiến trình, RAM, và hai
 dòng số đo trong nhật ký lần chơi (khoảng cách giữa hai hình, hình nằm chờ, tiếng). Loa là loa giả (pc/khung/loa-gia.c): lấy tiếng đúng nhịp
-như loa thật, đếm số lần bị ngắt. Kiểu "Mở app" không chơi game: đo lúc mở app, lúc mở Thư viện 300 game có ảnh bìa, và RAM ở từng chỗ. Số CPU gồm cả phần vẽ bằng phần mềm khi máy không có card đồ họa. Cần psutil, Pillow, gcc và javac.
+như loa thật, đếm số lần bị ngắt. Kiểu "Mở game" dùng lõi thật của từng hệ: đo từ lúc bấm Chơi tới hình đầu tiên, lần đầu và mở lại (--game "nds;ps1 lớn" để chọn). Kiểu "Mở app" không chơi game: đo lúc mở app, lúc mở Thư viện 300 game có ảnh bìa, và RAM ở từng chỗ. Số CPU gồm cả phần vẽ bằng phần mềm khi máy không có card đồ họa. Cần psutil, Pillow, gcc và javac.
 """
 import ctypes
 import hashlib
@@ -20,6 +20,7 @@ import statistics
 import subprocess
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 import psutil
@@ -34,7 +35,10 @@ KIEU = {
     "Game 64 hình mỗi giây": "240 160 16 64 dong",  # bằng nhịp màn của máy CI, để thử phần khớp nhịp
     "Game Java": "",
     "Mở app": "",
+    "Mở game": "",
 }
+# Kiểu "Mở game": từng hệ với lõi thật và game thử của tao-rom-thu.py, thêm game lớn và game nén như người chơi hay tải về.
+GAME = ["gba", "gba lớn, nén", "nds", "nds nén", "nds lớn", "nds lớn, nén", "gbc", "nes", "pce", "a2600", "a7800", "ws", "ngp", "lynx", "ps1", "ps1 lớn", "ps1 lớn, nén", "dreamcast", "dreamcast lớn", "java"]
 X, SO_5, ENTER, CTRL, SO_1, SO_2, ESC = 0x58, 0x35, 0x0D, 0x11, 0x31, 0x32, 0x1B
 TRAI, TREN, RONG, CAO, THANH = 40, 20, 900, 640, 36  # vừa màn 1024 x 768 của máy CI; cửa sổ 900 thì thanh trái thu gọn
 GIAY = 10
@@ -278,13 +282,127 @@ def do_app(app: Path, java: str, ra: Path, anh: Path | None) -> dict:
     return so
 
 
+def bot(co: int) -> bytes:
+    """Ruột game giả: nén được một phần, như hình và tiếng trong game thật."""
+    mot = bytes(b & 0x3F for b in random.Random(1).randbytes(1 << 20))
+    return (mot * (co // len(mot) + 1))[:co]
+
+
+def tao_game(kho: Path, ten: str) -> None:
+    """Đúng một game trong thư mục [kho]."""
+    spec = importlib.util.spec_from_file_location("rom", GOC / "pc/dong-goi/tao-rom-thu.py")
+    rom = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rom)
+    he, lon, nen = ten.split(" ")[0].rstrip(","), "lớn" in ten, "nén" in ten
+    mb = 1 << 20
+    if he in ("ps1", "dreamcast"):
+        if he == "ps1":
+            tep = {"Đo.bin": rom.ps1() + (bot(600 * mb // 2352 * 2352) if lon else b""), "Đo.cue": 'FILE "Đo.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n'.encode()}
+        else:
+            tep = {"ranh1.bin": bytes(300 * 2048), "ranh2.raw": bytes(300 * 2352), "ranh3.bin": rom.dreamcast() + (bot(1000 * mb) if lon else b""),
+                   "Đo.gdi": b"3\n1 0 4 2048 ranh1.bin 0\n2 450 0 2352 ranh2.raw 0\n3 45000 4 2048 ranh3.bin 0\n"}
+    elif he == "java":
+        shutil.copy(kho.parents[1] / "do.jar", kho / "Đo.jar")
+        return
+    else:
+        ham, duoi = {"gba": (rom.gba, "gba"), "nds": (rom.nds, "nds"), "gbc": (rom.gbc, "gbc"), "nes": (rom.nes, "nes"), "pce": (rom.pce, "pce"), "a2600": (rom.a2600, "a26"),
+                     "a7800": (rom.a7800, "a78"), "ws": (rom.wsc, "wsc"), "ngp": (rom.ngc, "ngc"), "lynx": (rom.lnx, "lnx")}[he]
+        ruot = ham()
+        if lon:
+            ruot += bot({"gba": 32, "nds": 256}[he] * mb - len(ruot))
+        tep = {f"Đo.{duoi}": ruot}
+    if nen:
+        with zipfile.ZipFile(kho / "Đo.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+            for t, r in tep.items():
+                z.writestr(t, r)
+    else:
+        for t, r in tep.items():
+            (kho / t).write_bytes(r)
+
+
+def co_hinh(x: int, tren: int, duoi: int) -> bool:
+    """Hình đầu tiên của game thử: một màu đỏ, lục hay lam rực. Nền và nút của Monika không có màu nào như vậy ở giữa cửa sổ."""
+    for y in (tren, duoi):
+        c = g.GetPixel(man, x, y)
+        m = sorted((c & 255, c >> 8 & 255, c >> 16 & 255))
+        if m[2] > 150 and m[1] < 125 and m[2] - m[1] > 70:
+            return True
+    return False
+
+
+def do_game(app: Path, java: str, ten: str, ra: Path, anh: Path | None) -> dict:
+    """Từ lúc bấm Chơi tới lúc hình game hiện trên màn: lần đầu sau khi mở app, rồi thoát ra mở lại."""
+    shutil.rmtree(ra, ignore_errors=True)
+    kho, du_lieu = ra / "kho", ra / "AowVN Monika PC"
+    kho.mkdir(parents=True)
+    du_lieu.mkdir()
+    tao_game(kho, ten)
+    (du_lieu / "cai-dat.properties").write_text(f"thuMucGame={kho.as_posix()}\ngiaoDien=DARK\nbaiViet=false\ncuaSo={TRAI},{TREN},{RONG},{CAO},false\n", encoding="utf-8")
+    p = subprocess.Popen([app / "MonikaPC.exe"], env=os.environ | {"LOCALAPPDATA": str(ra), "_JAVA_OPTIONS": java})
+    so: dict = {}
+    nhat_ky = du_lieu / "nhat-ky/lan-choi-cuoi.txt"
+    try:
+        het = time.time() + 40
+        while not (h := u.FindWindowW(None, "AowVN Monika")) or not u.IsWindowVisible(ctypes.c_void_p(h)):
+            if time.time() > het:
+                return {"lỗi": "không thấy cửa sổ"}
+            time.sleep(0.1)
+        time.sleep(5)
+        u.SetForegroundWindow(ctypes.c_void_p(h))
+        go(CTRL, SO_2)
+        time.sleep(1.2)
+        bam(TRAI + 200, TREN + 290)  # thẻ game đầu tiên
+        x, tren, duoi = TRAI + RONG // 2 + 5, TREN + THANH + (CAO - THANH) // 4, TREN + THANH + (CAO - THANH) // 2 + 5
+        for lan in ("lần đầu", "mở lại"):
+            time.sleep(2)  # người chơi đọc tên game rồi mới bấm
+            t = time.perf_counter()
+            phim(ENTER, False)
+            phim(ENTER, True)
+            het = t + 30
+            while not (thay := co_hinh(x, tren, duoi)) and time.perf_counter() < het:
+                time.sleep(0.001)
+            so[lan] = (time.perf_counter() - t) * 1000
+            if not thay or (anh and lan == "lần đầu"):
+                tep = anh or ra.parent / "khong-hien.png"
+                ImageGrab.grab().convert("RGB").save(tep)
+                subprocess.run([sys.executable, str(GOC / "pc/dong-goi/in-anh.py"), str(tep), tep.stem], check=True)
+            if not thay:
+                so[lan] = None
+                print("    nhật ký: " + (nhat_ky.read_text(encoding="utf-8", errors="replace")[:3000] if nhat_ky.is_file() else "không có"), flush=True)
+                return so
+            time.sleep(2)
+            for dong in nhat_ky.read_text(encoding="utf-8", errors="replace").splitlines():
+                if "mở game" in dong:
+                    print(f"    {lan}: {dong}", flush=True)
+            go(ESC)
+            time.sleep(0.6)
+            for m in (0x28, 0x27, 0x27, 0x27, ENTER):  # xuống, phải ba lần: Thoát game
+                u.keybd_event(m, u.MapVirtualKeyW(m, 0), m != ENTER, 0)
+                time.sleep(0.05)
+                u.keybd_event(m, u.MapVirtualKeyW(m, 0), 2 | (m != ENTER), 0)
+                time.sleep(0.2)
+            het = time.time() + 10
+            while co_hinh(x, tren, duoi) and time.time() < het:
+                time.sleep(0.05)
+    finally:
+        if h := u.FindWindowW(None, "AowVN Monika"):
+            u.PostMessageW(ctypes.c_void_p(h), 0x0010, 0, 0)
+        try:
+            p.wait(15)
+        except subprocess.TimeoutExpired:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
+    return so
+
+
 def main() -> None:
     chu = [a for a in sys.argv[1:] if not a.startswith("--")]
     vong = 2
     if "--vong" in sys.argv:
         vong = int(sys.argv[sys.argv.index("--vong") + 1])
         chu.remove(str(vong))
-    kieu_do = list(KIEU)
+    if "--game" in sys.argv:
+        chu.remove(sys.argv[sys.argv.index("--game") + 1])
+    kieu_do = [k for k in KIEU if k != "Mở game"]
     if "--kieu" in sys.argv:
         kieu_do = sys.argv[sys.argv.index("--kieu") + 1].split(",")
         chu.remove(",".join(kieu_do))
@@ -307,9 +425,26 @@ def main() -> None:
         o = ban[ten][0]
         shutil.copytree(app, o)
         subprocess.run(["attrib", "-R", str(o / "*"), "/S"], check=True)
-        shutil.copy(ra / "loi-do.dll", o / "app/resources/retroarch/cores/mgba_libretro.dll")
+        if kieu_do != ["Mở game"]:
+            shutil.copy(ra / "loi-do.dll", o / "app/resources/retroarch/cores/mgba_libretro.dll")
         shutil.copy(ra / "loa-gia.dll", o / "app/resources/retroarch/SDL2.dll")
     ket: dict = {}
+    if kieu_do == ["Mở game"]:
+        chi = sys.argv[sys.argv.index("--game") + 1].split(";") if "--game" in sys.argv else GAME
+        print("\n### Từ lúc bấm Chơi tới hình đầu tiên (ms)")
+        for ten_game in chi:
+            for v in range(vong):
+                for ten, (app, java) in ban.items() if v % 2 == 0 else reversed(ban.items()):
+                    print(f"== vòng {v + 1}, {ten_game}, bản {ten}", flush=True)
+                    so = do_game(app, java, ten_game, ra / "du-lieu", ra / f"{ten_game}-{ten}.png" if v == 0 else None)
+                    print(f"    {so}", flush=True)
+                    for k, x in so.items():
+                        ket.setdefault(ten_game, {}).setdefault(k, {}).setdefault(ten, []).append(x)
+        print("\n| Game | " + " | ".join(f"{ten}, {lan}" for lan in ("lần đầu", "mở lại") for ten in ban) + " |\n|---|" + "---:|" * len(ban) * 2)
+        for ten_game, bang in ket.items():
+            o = [[x for x in bang.get(lan, {}).get(ten, []) if x] for lan in ("lần đầu", "mở lại") for ten in ban]
+            print(f"| {ten_game} | " + " | ".join(f"{statistics.mean(c):.0f}" if c else "không hiện" for c in o) + " |")
+        return
     for v in range(vong):
         for kieu in kieu_do:
             for ten, (app, java) in ban.items() if v % 2 == 0 else reversed(ban.items()):

@@ -116,10 +116,10 @@ compose.desktop.application {
     jvmArgs("-Dmonika.maPhienBan=$maPhienBan")
     jvmArgs("-splash:\$APPDIR/resources/chao/chao.png")
     // Máy Java tự để dành bộ nhớ theo cỡ RAM của máy; app này không cần. Số đo từng mục: docs/dac-ta/V217, phần "RAM và lúc mở".
-    jvmArgs("-XX:+UseSerialGC", "-Xms12m", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=20")
+    // Vùng lớp mới 3 MB: dọn thường xuyên hơn nhưng mỗi lần rất nhanh, và bộ nhớ gốc của các hình, chữ đã vẽ xong được trả sớm.
+    jvmArgs("-XX:+UseSerialGC", "-Xms8m", "-Xmn3m", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=20")
     jvmArgs("-XX:TieredStopAtLevel=1") // chỉ dịch mã một bước: bớt RAM, mở và cuộn nhẹ hơn. Chỗ nặng nhất là SHA-1 thì gọi Windows (WindowsSha1.kt)
-    // Kho lớp ghi sẵn (dong-goi/tao-cds.py). Không khớp, như khi giải nén làm đổi giờ của tệp, thì máy Java bỏ qua rồi tự ghi lại lúc thoát.
-    jvmArgs("-XX:SharedArchiveFile=\$APPDIR/monika.jsa", "-XX:+AutoCreateSharedArchive")
+    jvmArgs("-XX:SharedArchiveFile=\$APPDIR/monika.jsa") // kho lớp ghi sẵn (dong-goi/tao-cds.py); không khớp thì máy Java bỏ qua, app vẫn mở, chỉ chậm hơn
     jvmArgs("-Djava.security.manager=allow") // chỉ là cho phép dựng rào khi chạy game Java (JavaGame.kt), app thường không bật
     // CI của kho chính đặt biến này; bản tự dựng thì không (V193: bài viết tắt mặc định).
     if (System.getenv("MONIKA_CHINH_CHU") == "true") jvmArgs("-Dmonika.chinhChu=true")

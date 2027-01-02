@@ -48,6 +48,7 @@ fun main(args: Array<String>) {
     if (args.firstOrNull() == "--ve-chao") return drawSplashImages(File(args[1])) // Gradle gọi lúc đóng gói
     // JavaPlayer gọi, ở tiến trình riêng: <trình chạy.jar> <game.jar> <thư mục dữ liệu> <rộng> <cao> [khung]
     if (args.firstOrNull() == "--choi-java") return runJavaGame(File(args[1]), File(args[2]), File(args[3]), args[4].toInt(), args[5].toInt(), inFrame = args.getOrNull(6) == "khung")
+    if (args.firstOrNull() == "--kiem-kho") return // dong-goi/tao-cds.py xem kho lớp có dùng được không
     app()
 }
 
