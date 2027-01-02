@@ -36,14 +36,7 @@ jobs:
       - shell: bash
         timeout-minutes: 4
         run: |
-          (sleep 45; jps -l; for p in $(jps -q); do jstack $p | grep -A25 'AWT-EventQueue\|hop-thoai'; done) &
+          sed -i 's/"Thư mục thử"/"Thu muc thu"/' pc/dich-thang/dich.py # java.exe đọc tham số theo bảng mã máy
           python -c "
           import sys, glob; sys.path.insert(0, 'pc/dich-thang'); import dich
-          dich.thu_hop(['java', '-Dskiko.renderApi=SOFTWARE', '-cp', ';'.join(glob.glob('D:/nen/app/*.jar')), 'vn.aow.monika.pc.MainKt'])"
-          wait
-      - shell: bash
-        run: |
-          mkdir -p D:/thang && cp -r D:/nen D:/thang/MonikaPC
-          python -c "from PIL import Image; Image.open('app/src/main/res/drawable-nodpi/monika_logo.webp').convert('RGBA').save('pc/build/monika.ico', sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])"
-          python pc/dich-thang/dich.py dich D:/thang/MonikaPC
-          python pc/dich-thang/dich.py thu D:/thang/MonikaPC D:/rom | grep -v "^\[khung\]" | tail -8
+          sys.exit(not dich.thu_hop(['java', '-Dskiko.renderApi=SOFTWARE', '-cp', ';'.join(glob.glob('D:/nen/app/*.jar')), 'vn.aow.monika.pc.MainKt']))"

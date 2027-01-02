@@ -269,16 +269,16 @@ def cua_so(pid: int) -> list[str]:
 
 
 def thu_hop(lenh: list) -> bool:
-    """Chọn tệp, lưu tệp, chọn thư mục, rồi trả lời Có và Không, như người dùng; tên có dấu."""
+    """Chọn tệp, lưu tệp, chọn luôn thư mục đang mở, rồi trả lời Có và Không, như người dùng; tên có dấu."""
     import ctypes
     u = ctypes.windll.user32
     u.FindWindowW.restype = u.GetDlgItem.restype = ctypes.c_void_p
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tam:
         cho = Path(tam).resolve() / "Thư mục thử"
-        (cho / "thư mục con").mkdir(parents=True)
+        cho.mkdir()
         (cho / "ghi chú.txt").write_text("x")
         p = subprocess.Popen([*lenh, "--tu-kiem-hop", cho, cho / "ket-qua"], stderr=subprocess.PIPE)
-        for ten, chu, nut in (("Thử chọn tệp", cho / "ghi chú.txt", 1), ("Thử lưu tệp", cho / "của tôi", 1), ("Thử chọn thư mục", cho / "thư mục con", 1), ("Thử hỏi", None, 6), ("Thử hỏi", None, 7)):
+        for ten, chu, nut in (("Thử chọn tệp", cho / "ghi chú.txt", 1), ("Thử lưu tệp", cho / "của tôi", 1), ("Thử chọn thư mục", None, 1), ("Thử hỏi", None, 6), ("Thử hỏi", None, 7)):
             het = time.time() + 20
             while not ((h := u.FindWindowW("#32770", ten)) and u.IsWindowVisible(ctypes.c_void_p(h))) and time.time() < het and p.poll() is None:
                 time.sleep(0.05)
@@ -309,7 +309,7 @@ def thu_hop(lenh: list) -> bool:
             p.kill()
         loi = p.stderr.read().decode("utf-8", "replace")
         duoc = (cho / "ket-qua").read_text(encoding="utf-8").splitlines() if (cho / "ket-qua").is_file() else []
-        can = [str(cho / "ghi chú.txt"), str(cho / "của tôi.zip"), str(cho / "thư mục con"), "true", "false"]
+        can = [str(cho / "ghi chú.txt"), str(cho / "của tôi.zip"), str(cho), "true", "false"]
         print(f"{'ĐẠT' if duoc == can else 'LỖI'}: các hộp của Windows {duoc}", loi[:3000])
         return duoc == can
 
