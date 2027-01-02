@@ -443,15 +443,6 @@
       "type": "com.sun.jna.win32.DLLCallback"
     },
     {
-      "type": "com.sun.org.apache.xerces.internal.jaxp.DocumentBuilderFactoryImpl",
-      "methods": [
-        {
-          "name": "<init>",
-          "parameterTypes": []
-        }
-      ]
-    },
-    {
       "type": "com.sun.swing.internal.plaf.basic.resources.basic"
     },
     {
@@ -4245,9 +4236,6 @@
     },
     {
       "glob": "META-INF/services/java.time.zone.ZoneRulesProvider"
-    },
-    {
-      "glob": "META-INF/services/javax.xml.parsers.DocumentBuilderFactory"
     },
     {
       "glob": "META-INF/services/kotlinx.coroutines.internal.MainDispatcherFactory"
