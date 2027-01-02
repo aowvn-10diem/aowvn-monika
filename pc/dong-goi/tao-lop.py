@@ -73,17 +73,27 @@ def ghi(tho: Path, ra: Path) -> None:
 
 
 def lop_app(app: Path, game: Path) -> None:
+    """Hai lượt, vì máy có card đồ họa và máy vẽ bằng CPU đi qua các lớp khác nhau. Máy dựng không có card nhưng Direct3D của Windows tự giả được."""
+    gop: dict[str, None] = {}
+    for kieu in ("DIRECT3D", "SOFTWARE_FAST"):
+        gop |= dict.fromkeys(mot_luot(app, game, f"-Dskiko.renderApi={kieu}"))
+    (app / "lop-tho.txt").write_text("\n".join(gop), encoding="utf-8")
+    ghi(app / "lop-tho.txt", app / "app/lop-monika.txt")
+
+
+def mot_luot(app: Path, game: Path, ve: str) -> list[str]:
     tho = app / "lop-tho.txt"
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tam:
         du_lieu = Path(tam) / "AowVN Monika PC"
         du_lieu.mkdir()
         (du_lieu / "cai-dat.properties").write_text(f"thuMucGame={game.as_posix()}\nbaiViet=false\ncuaSo={TRAI},{TREN},{RONG},{CAO},false\n", encoding="utf-8")
-        p = mo(app / "MonikaPC.exe", Path(tam), f"-XX:DumpLoadedClassList={tho}")
+        p = mo(app / "MonikaPC.exe", Path(tam), f"{ve} -XX:DumpLoadedClassList={tho}")
         dung_thu(p)
-        print(f"app: mã thoát {p.wait(120)}")
+        print(f"app, {ve}: mã thoát {p.wait(120)}")
         if not (du_lieu / "nhat-ky/lan-choi-cuoi.txt").is_file():
             sys.exit("LỖI: game thử không mở, danh sách sẽ thiếu lớp của màn chơi")
-    ghi(tho, app / "app/lop-monika.txt")
+    # Số thứ tự của lớp chỉ cần cho lớp do trình nạp riêng đưa vào, app không có; để lại thì hai lượt trùng số.
+    return [re.sub(r" id: \d+$", "", d) for d in tho.read_text(encoding="utf-8").splitlines()]
 
 
 def lop_java(app: Path) -> None:
