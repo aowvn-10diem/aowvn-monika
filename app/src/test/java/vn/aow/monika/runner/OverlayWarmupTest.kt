@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
 import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w411dp-h891dp-xhdpi", application = vn.aow.monika.TestApp::class)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xhdpi", application = vn.aow.monika.ui.TestApp::class)
 class OverlayWarmupTest {
     private val app = ApplicationProvider.getApplicationContext<Context>()
     private val marks = app.getSharedPreferences("monika_warmup", Context.MODE_PRIVATE)
