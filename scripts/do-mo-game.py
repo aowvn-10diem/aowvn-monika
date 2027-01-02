@@ -128,6 +128,9 @@ def main() -> int:
         if api in may.HE[ma].get("bo", {}):
             print(f"== bỏ {ma}: {may.HE[ma]['bo'][api]}")
             continue
+        if not (a.rom / may.HE[ma]["tep"]).exists():
+            print(f"== bỏ {ma}: chưa có game thử {may.HE[ma]['tep']}")
+            continue
         he = may.MotHe(ma, a.rom, a.out)
         viec.append((ma, he, he.dat_game("do")))
     mau: dict = {}
