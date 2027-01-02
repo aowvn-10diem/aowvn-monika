@@ -189,4 +189,33 @@ PS1 600 MB: hai lần đo lần đầu ra 546 và 96 ms, lần chậm là lần 
 | Giải nén song song | Một tệp trong `.zip` là một dòng nén liền, không chia ra được |
 | Bắt Windows dọn bộ nhớ của app | Số trong Task Manager đẹp hơn nhưng app phải đọc lại ngay sau đó, không phải nhẹ thật |
 
-**Chưa tới.** RAM lúc chơi GBA giảm khoảng ba phần tư chứ chưa tới 80%: phần còn lại là kho lớp 53 MB, heap 17 MB và mã đã dịch 10 MB của máy Java. Muốn thấp hơn phải viết lại giao diện không dùng Java.
+**Chưa tới.** RAM lúc chơi GBA giảm khoảng ba phần tư chứ chưa tới 80%: phần còn lại là kho lớp 53 MB, heap 17 MB và mã đã dịch 10 MB của máy Java. Mục 11 làm nốt phần này.
+
+### 11. Bỏ máy Java khỏi giao diện (0.3.0)
+
+`MonikaPC.exe` là bản dịch thẳng của đúng mã Kotlin hiện có, bằng GraalVM native-image (bản Community, GPLv2 kèm ngoại lệ Classpath). Máy Java còn lại trong gói chỉ để `MonikaGame.exe` chạy game Java cho điện thoại, và chỉ bật khi mở loại game đó.
+
+**So các đường.**
+
+| Đường | Kết quả | Chọn |
+|---|---|---|
+| Dịch thẳng app hiện có (GraalVM native-image) | Làm thật, số đo bên dưới. Giữ trọn mã, save và cài đặt | Có |
+| Nucleus 3 (Compose trên cửa sổ không AWT, vẫn dịch bằng GraalVM) | Phải lên Compose 1.13, Kotlin 2.4 và Gradle 9, mà phiên bản thư viện dùng chung với Android. Bớt được phần AWT, khoảng 7 MB mã | Để sau |
+| Compose trên Kotlin/Native (SDL3) | Còn thử nghiệm, không có `java.*` nên phải viết lại toàn bộ phần dữ liệu và mã dùng chung với Android | Không |
+| Tắt giao diện lúc đang chơi | Không giúp gì ở trang chủ và Thư viện, mà thoát game phải mở lại app | Không |
+
+<<SO_DO>>
+
+**Cách làm.**
+
+| Việc | Cách làm |
+|---|---|
+| Dịch | `dich-thang/dich.py dich <gói>`, chạy sau `tao-lop.py`. Thay `MonikaPC.exe`, đặt thư viện `.dll` cạnh nó, bỏ các `.jar` mà game Java không cần |
+| Thứ được gọi bằng tên | native-image chỉ giữ những gì nó thấy có người gọi. Mã Java gọi bằng tên thì khai ở `dich-thang/khai/`, ghi lại bằng `dich.py ghi-nhan`. Mã C gọi thì `QuetDll.java` tự tìm trong các tệp `.dll` mỗi lần dựng |
+| Lỗi chỉ lộ lúc chạy | Thiếu một mục khai thì app vẫn dịch được, chỉ hỏng khi người chơi bấm tới. Vì vậy `dich.py thu` dùng app như người chơi (chuột lăn, gõ, chép dán, hộp chọn thư mục, phóng to, chơi, đóng giữa lúc chơi), và cả bộ kiểm cũ cũng chạy trên tệp `.exe` này. **Thêm chức năng dùng lớp mới của Java thì thêm bước vào `di_vong`.** |
+| Hộp chọn tệp, hộp hỏi | Gọi thẳng Windows (`Dialogs.kt`), vì bản của Java cần Swing |
+| Ảnh, biểu tượng | `Pictures.kt` thay `painterResource` |
+| Lỗi không ai đỡ | Ghi `nhat-ky/loi-app.txt`, báo bằng tiếng Việt rồi đóng |
+| Game Java | Máy Java 21 như cũ, vì rào an toàn cần SecurityManager mà bản mới hơn đã bỏ. Bớt phần bộ nhớ xin sẵn |
+
+**Giữ lại vì nơi khác cần.** `app/MonikaPC.cfg` (chỉ còn số phiên bản) và `chao.png`: `scripts/build-pack.py` coi gói thiếu hai tệp này là gói hỏng.
