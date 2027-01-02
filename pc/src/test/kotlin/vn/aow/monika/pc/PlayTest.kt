@@ -282,6 +282,40 @@ class PlayTest {
         scene(control) { shot("choi-java"); control.open(PlayControl.Sheet.MAIN); repeat(6) { settle() }; shot("menu-java") }
     }
 
+    /** Bên ghi đóng giả khung.c; vùng nhớ chung ngoài Windows là một tệp, trên Windows thì kiem-khung-choi.py thử bằng game thật. */
+    @Test fun newestPictureComesThroughSharedMemory() {
+        org.junit.Assume.assumeFalse(System.getProperty("os.name").startsWith("Windows"))
+        val slot = 4096
+        val file = tmp.newFile().apply { writeBytes(ByteArray(64 + 3 * slot)) }
+        java.io.RandomAccessFile(file, "rw").use { raw ->
+            val b = raw.channel.map(java.nio.channels.FileChannel.MapMode.READ_WRITE, 0, file.length()).order(ByteOrder.LITTLE_ENDIAN)
+            var back = 0
+            b.putInt(0, 1)
+            fun write(color: Int) {
+                val at = 64 + back * slot
+                b.putShort(at, 4).putShort(at + 2, 2).put(at + 4, 1).putFloat(at + 8, 2f)
+                repeat(8) { b.putInt(at + 64 + 4 * it, color) }
+                b.getInt(0).let { old -> b.putInt(0, back or 4); back = old and 3 }
+            }
+            SharedFrames("${file.path}\n${file.length()}\n$slot").use { shared ->
+                fun color() = shared.take()?.let { Bitmap.makeFromImage(it.image).getColor(1, 1) }
+                assertNull("chưa ghi gì", color())
+                write(0xFF112233.toInt()); assertEquals(0xFF112233.toInt(), color())
+                assertNull("đọc rồi", color())
+                for (c in 1..5) write(0xFF000000.toInt() + c)
+                assertEquals("bỏ hình cũ", 0xFF000005.toInt(), color())
+                for (c in 6..9) { write(0xFF000000.toInt() + c); assertEquals(0xFF000000.toInt() + c, color()) }
+            }
+            assertTrue("vùng nhỏ hơn đã hẹn", runCatching { SharedFrames("${file.path}\n${file.length()}\n${2 * slot}") }.isFailure)
+        }
+    }
+
+    @Test fun fallsBackToThePipeWhenSharedMemoryIsRefused() {
+        val s = start()
+        s.cheats("VÙNG NHỚ HỎNG"); sent("h ")
+        s.cheats("còn sống"); sent("c còn sống")
+    }
+
     @Test fun crashOfTheCoreOnlyEndsTheGame() {
         val s = start()
         s.cheats("HỎNG")

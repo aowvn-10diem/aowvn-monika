@@ -1,7 +1,8 @@
 /*
  * SDL2 giả để ĐO tiếng của khung chơi trên máy không có loa (pc/dong-goi/do-toc-do.py, test-khung.py). Loa giả lấy tiếng đúng như loa thật:
  * mỗi 10 ms một lần, theo đồng hồ riêng chạy lệch MONIKA_LOA_LECH phần triệu. Thiếu tiếng lúc cần thì đếm là một lần ngắt. MONIKA_LOA_TEP là
- * tệp ghi lại những gì loa đã phát (số nguyên 16 bit, hai kênh). Chỉ có các hàm mà khung.c gọi, không có tay cầm nào. GPLv3, AowVN.
+ * tệp ghi lại những gì loa đã phát (số nguyên 16 bit, hai kênh). Chỉ có các hàm mà khung.c gọi. MONIKA_TAY_CAM=1
+ * thì cắm một tay cầm giả: cứ 200 ms bấm rồi 200 ms nhả nút phải (A của libretro). GPLv3, AowVN.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -69,17 +70,18 @@ API int SDL_QueueAudio(uint32_t d, const void *data, uint32_t size) {
 }
 API uint32_t SDL_GetQueuedAudioSize(uint32_t d) { (void)d; play(); return (uint32_t)count * 4; }
 API int SDL_GetAudioDeviceStatus(uint32_t d) { (void)d; return playing ? 1 : 2; }
-API int SDL_NumJoysticks(void) { return 0; }
-API int SDL_IsGameController(int i) { (void)i; return 0; }
-API int SDL_JoystickGetDeviceInstanceID(int i) { (void)i; return -1; }
-API void *SDL_GameControllerOpen(int i) { (void)i; return NULL; }
+static bool pad(void) { return getenv("MONIKA_TAY_CAM") != NULL; }
+API int SDL_NumJoysticks(void) { return pad(); }
+API int SDL_IsGameController(int i) { (void)i; return 1; }
+API int SDL_JoystickGetDeviceInstanceID(int i) { (void)i; return 7; }
+API void *SDL_GameControllerOpen(int i) { (void)i; return &rate; }
 API void SDL_GameControllerClose(void *c) { (void)c; }
 API void SDL_GameControllerUpdate(void) {}
 API void SDL_PumpEvents(void) {}
-API int SDL_GameControllerGetAttached(void *c) { (void)c; return 0; }
-API uint8_t SDL_GameControllerGetButton(void *c, int b) { (void)c; (void)b; return 0; }
+API int SDL_GameControllerGetAttached(void *c) { (void)c; return 1; }
+API uint8_t SDL_GameControllerGetButton(void *c, int b) { (void)c; return b == 1 && (int)(now() * 5) % 2; }
 API int16_t SDL_GameControllerGetAxis(void *c, int a) { (void)c; (void)a; return 0; }
 API void *SDL_GameControllerGetJoystick(void *c) { return c; }
-API int SDL_JoystickInstanceID(void *c) { (void)c; return -1; }
+API int SDL_JoystickInstanceID(void *c) { (void)c; return 7; }
 API int SDL_GameControllerRumble(void *c, uint16_t a, uint16_t b, uint32_t ms) { (void)c; (void)a; (void)b; (void)ms; return -1; }
-API const char *SDL_GameControllerName(void *c) { (void)c; return NULL; }
+API const char *SDL_GameControllerName(void *c) { (void)c; return "Tay cầm giả"; }

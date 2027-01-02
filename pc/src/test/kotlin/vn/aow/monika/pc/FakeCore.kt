@@ -37,6 +37,7 @@ fun main() {
             's' -> { log("s "); send('S', "save nhanh của FakeCore".toByteArray()) }
             'c' -> when (val text = data.decodeToString()) {
                 "TAY CẦM: menu" -> event("menu")
+                "VÙNG NHỚ HỎNG" -> send('M', "khong-co-vung-nay\n4096\n1024".toByteArray())
                 "HỎNG" -> { event("tin sắp hỏng"); exitProcess(7) }
                 else -> log("c $text")
             }

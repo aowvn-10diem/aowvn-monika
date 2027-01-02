@@ -171,6 +171,23 @@ class TestKhung(unittest.TestCase):
         self.assertLess(time.time() - t, 0.1)
         v.thoat()
 
+    def test_tay_cam(self) -> None:
+        """Nút tay cầm vào game; mở menu thì vào menu (gói E "nut"), không vào game."""
+        v = Van("240 160 16 60 tinh", moi_truong={"MONIKA_TAY_CAM": "1"})
+        self.assertIn("Tay cầm giả", v.cho("E").decode())
+        c = Chung(v.cho("M"))
+        for _ in range(4):  # hình đứng yên nên chỉ lúc nút đổi mới có hình
+            v.cho("H", 1)
+            self.assertIsNotNone(c.doc())
+        v.gui("P", b"\x01")
+        het = time.time() + 2
+        while v.cho("E") != b"nut 256" and time.time() < het:
+            pass
+        self.assertLess(time.time(), het)
+        v.dem("H", 0.1)
+        self.assertEqual(0, v.dem("H", 0.8))
+        v.thoat()
+
     @unittest.skipIf(WIN, "màn hình giả chỉ có trên Linux")
     def test_chay_dung_nhip_man(self) -> None:
         for hz, khop in (("60", True), ("59.94", True), ("120", True), ("144", False), ("50", False)):

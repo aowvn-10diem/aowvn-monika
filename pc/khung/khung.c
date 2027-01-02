@@ -79,16 +79,15 @@ static double now(void) {
   QueryPerformanceCounter(&t);
   return (double)t.QuadPart / f.QuadPart;
 }
-static void sleep_until(double when) {
-  static HANDLE timer;
-  static bool tried;
+static void nap(double left) {
+  static __thread HANDLE timer;
+  static __thread bool tried;
   if (!tried) {
     tried = true;
     timer = CreateWaitableTimerExW(NULL, NULL, 2 /* HIGH_RESOLUTION, Windows 10 1803 */, TIMER_ALL_ACCESS);
     if (!timer) timeBeginPeriod(1);
   }
   /* Không quay vòng chờ cho đúng từng phần nghìn giây: hình đằng nào cũng đợi nhịp của màn, mà quay thì tốn CPU suốt ván. */
-  double left = when - now();
   if (left <= 0) return;
   if (timer) {
     LARGE_INTEGER due = {.QuadPart = -(LONGLONG)(left * 1e7)};
@@ -106,8 +105,7 @@ static void *open_lib(const char *path) {
 }
 static void *symbol(void *lib, const char *name) { return dlsym(lib, name); }
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec / 1e9; }
-static void sleep_until(double when) {
-  double left = when - now();
+static void nap(double left) {
   if (left > 0) { struct timespec t = {(time_t)left, (long)((left - (time_t)left) * 1e9)}; nanosleep(&t, NULL); }
 }
 #endif
@@ -636,6 +634,7 @@ static int speaker_rate;
 static double speaker_retry;
 static bool sound_going; /* đã đưa tiếng ra loa từ lúc mở loa */
 
+static void *pads_loop(void *unused);
 static void sdl_open(const char *path) {
   void *lib = path ? open_lib(path) : NULL;
   if (!lib) return;
@@ -658,7 +657,8 @@ static void sdl_open(const char *path) {
   sdl.SetHint("SDL_NO_SIGNAL_HANDLERS", "1");
   has_sdl = true;
   if (sdl.Init(0x10)) fprintf(stderr, "[khung] không mở được âm thanh: %s\n", sdl.GetError());
-  if (sdl.Init(0x2000)) fprintf(stderr, "[khung] không mở được tay cầm: %s\n", sdl.GetError());
+  pthread_t pads_thread; /* sau phần âm thanh: SDL không cho hai luồng cùng mở một lúc */
+  pthread_create(&pads_thread, NULL, pads_loop, NULL);
 }
 
 static int16_t *sound;
@@ -766,11 +766,14 @@ static void sound_flush(void) {
   sound_count = 0;
 }
 
+/* Tay cầm có luồng riêng: dò tay cầm mới cắm có khi mất hàng trăm phần nghìn giây, nằm trong luồng của lõi thì game khựng và mở chậm. */
 #define PADS 4
-static struct { void *handle; int id; } pads[PADS];
+typedef struct { bool here; uint32_t buttons; int16_t axes[6]; } PadNow;
+static pthread_mutex_t pad_lock = PTHREAD_MUTEX_INITIALIZER;
+static PadNow pad_now[PADS];
+static struct { uint16_t strong, weak; bool set; } pad_rumble[PADS];
 static uint16_t pad_keys[PADS];
 static int16_t pad_axes[PADS][6];
-static double pad_look;
 static bool pad_wait_release;
 static uint16_t pad_told;
 /** Thứ tự nút của SDL (tên theo vị trí nút Xbox) sang nút libretro: nút dưới là B, nút phải là A. */
@@ -780,40 +783,63 @@ static const int8_t PAD_MAP[15] = {RETRO_DEVICE_ID_JOYPAD_B, RETRO_DEVICE_ID_JOY
 #define BIT(id) (1u << (id))
 #define MENU_KEYS (BIT(RETRO_DEVICE_ID_JOYPAD_SELECT) | BIT(RETRO_DEVICE_ID_JOYPAD_START))
 
-static void pads_scan(void) {
-  int count = 0;
-  for (int p = 0; p < PADS; p++) {
-    if (pads[p].handle && !sdl.GameControllerGetAttached(pads[p].handle)) { sdl.GameControllerClose(pads[p].handle); pads[p].handle = NULL; pad_keys[p] = 0; memset(pad_axes[p], 0, sizeof pad_axes[p]); event("rut-tay-cam %d", p + 1); }
+static void *pads_loop(void *unused) {
+  (void)unused;
+  static struct { void *handle; int id; } pads[PADS];
+  double began = now();
+  if (sdl.Init(0x2000)) { fprintf(stderr, "[khung] không mở được tay cầm: %s\n", sdl.GetError()); return NULL; }
+  fprintf(stderr, "[khung] tìm tay cầm mất %.0f ms\n", (now() - began) * 1000);
+  for (double look = 0;;) {
+    sdl.PumpEvents();
+    sdl.GameControllerUpdate();
+    bool any = false;
+    if (now() > look) {
+      look = now() + 1;
+      for (int p = 0; p < PADS; p++) if (pads[p].handle && !sdl.GameControllerGetAttached(pads[p].handle)) { sdl.GameControllerClose(pads[p].handle); pads[p].handle = NULL; event("rut-tay-cam %d", p + 1); }
+      for (int i = 0, n = sdl.NumJoysticks(); i < n; i++) {
+        if (!sdl.IsGameController(i)) continue;
+        int id = sdl.JoystickGetDeviceInstanceID(i), slot = -1;
+        bool open = false;
+        for (int p = PADS; p-- > 0;) { if (!pads[p].handle) slot = p; else if (pads[p].id == id) open = true; }
+        void *h = open || slot < 0 ? NULL : sdl.GameControllerOpen(i);
+        if (!h) continue;
+        pads[slot].handle = h;
+        pads[slot].id = sdl.JoystickInstanceID(sdl.GameControllerGetJoystick(h));
+        const char *name = sdl.GameControllerName(h);
+        event("tay-cam %d %s", slot + 1, name ? name : "");
+      }
+    }
+    for (int p = 0; p < PADS; p++) {
+      PadNow s = {.here = pads[p].handle != NULL};
+      if (s.here) {
+        any = true;
+        for (int b = 0; b < 15; b++) if (sdl.GameControllerGetButton(pads[p].handle, b)) s.buttons |= 1u << b;
+        for (int a = 0; a < 6; a++) s.axes[a] = sdl.GameControllerGetAxis(pads[p].handle, a);
+      }
+      pthread_mutex_lock(&pad_lock);
+      pad_now[p] = s;
+      bool shake = pad_rumble[p].set && s.here;
+      uint16_t strong = pad_rumble[p].strong, weak = pad_rumble[p].weak;
+      pad_rumble[p].set = false;
+      pthread_mutex_unlock(&pad_lock);
+      if (shake) sdl.GameControllerRumble(pads[p].handle, strong, weak, 2000);
+    }
+    nap(any ? 0.002 : 0.1);
   }
-  for (int i = 0, n = sdl.NumJoysticks(); i < n; i++) {
-    if (!sdl.IsGameController(i)) continue;
-    int id = sdl.JoystickGetDeviceInstanceID(i), slot = -1;
-    bool open = false;
-    for (int p = PADS; p-- > 0;) { if (!pads[p].handle) slot = p; else if (pads[p].id == id) open = true; }
-    if (open || slot < 0) continue;
-    void *h = sdl.GameControllerOpen(i);
-    if (!h) continue;
-    pads[slot].handle = h;
-    pads[slot].id = sdl.JoystickInstanceID(sdl.GameControllerGetJoystick(h));
-    const char *name = sdl.GameControllerName(h);
-    event("tay-cam %d %s", slot + 1, name ? name : "");
-  }
-  for (int p = 0; p < PADS; p++) count += pads[p].handle != NULL;
-  (void)count;
 }
 static void pads_read(bool paused) {
   if (!has_sdl) return;
-  sdl.PumpEvents();
-  sdl.GameControllerUpdate();
-  if (now() > pad_look) { pad_look = now() + 1; pads_scan(); }
+  PadNow pads[PADS];
+  pthread_mutex_lock(&pad_lock);
+  memcpy(pads, pad_now, sizeof pads);
+  pthread_mutex_unlock(&pad_lock);
   uint16_t all = 0;
   for (int p = 0; p < PADS; p++) {
-    void *h = pads[p].handle;
     uint16_t k = 0;
-    if (h && focused) {
-      for (int b = 0; b < 15; b++) if (PAD_MAP[b] >= 0 && sdl.GameControllerGetButton(h, b)) k |= BIT(PAD_MAP[b]);
-      if (sdl.GameControllerGetButton(h, 5)) k |= MENU_KEYS; /* nút Home */
-      for (int a = 0; a < 6; a++) pad_axes[p][a] = sdl.GameControllerGetAxis(h, a);
+    if (pads[p].here && focused) {
+      for (int b = 0; b < 15; b++) if (PAD_MAP[b] >= 0 && pads[p].buttons & BIT(b)) k |= BIT(PAD_MAP[b]);
+      if (pads[p].buttons & BIT(5)) k |= MENU_KEYS; /* nút Home */
+      memcpy(pad_axes[p], pads[p].axes, sizeof pad_axes[p]);
       if (pad_axes[p][4] > 9000) k |= BIT(RETRO_DEVICE_ID_JOYPAD_L2);
       if (pad_axes[p][5] > 9000) k |= BIT(RETRO_DEVICE_ID_JOYPAD_R2);
       if (!analog_asked || paused) { /* máy đời cũ không có cần: cần trái thay nút hướng */
@@ -835,10 +861,13 @@ static void pads_read(bool paused) {
 }
 
 static bool rumble(unsigned port, enum retro_rumble_effect effect, uint16_t strength) {
-  static uint16_t power[PADS][2];
-  if (port >= PADS || !pads[port].handle) return false;
-  power[port][effect == RETRO_RUMBLE_STRONG ? 0 : 1] = strength;
-  return sdl.GameControllerRumble(pads[port].handle, power[port][0], power[port][1], 2000) == 0;
+  if (port >= PADS) return false;
+  pthread_mutex_lock(&pad_lock);
+  bool here = pad_now[port].here;
+  if (effect == RETRO_RUMBLE_STRONG) pad_rumble[port].strong = strength; else pad_rumble[port].weak = strength;
+  pad_rumble[port].set = true;
+  pthread_mutex_unlock(&pad_lock);
+  return here;
 }
 
 static void input_poll(void) {}
@@ -1172,7 +1201,9 @@ int main(void) {
 #ifdef _WIN32
   if (option("home")) { wchar_t *home = wide(option("home")); SetDllDirectoryW(home); free(home); }
 #endif
+  double t0 = now();
   sdl_open(option("sdl"));
+  double t1 = now(), t2 = t1;
 
   int code = 0;
   if (!load_core(option("core"))) code = 3;
@@ -1184,12 +1215,15 @@ int main(void) {
     core.set_input_poll(input_poll);
     core.set_input_state(input_state);
     core.init();
+    t2 = now();
     if (!load_game()) code = 4;
   }
   if (!code) {
     long limit = option("max_frames") ? atol(option("max_frames")) : 0;
     saves_load();
+    double t3 = now();
     speaker_open();
+    fprintf(stderr, "[khung] mở game: thư viện âm thanh %.0f ms, lõi %.0f ms, game %.0f ms, loa %.0f ms\n", (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000, (now() - t3) * 1000);
     if (has_disks_ext && disks.get_num_images) has_disks = true;
     char ready[256];
     send_data('R', ready, snprintf(ready, sizeof ready, "fps=%f\nrate=%f\ndisks=%u\ndisk=%u\nstate=%d", av.timing.fps, av.timing.sample_rate,
@@ -1251,7 +1285,7 @@ int main(void) {
       }
       if (now() > next + period) late++; /* máy không kịp: hình này ra trễ hơn một nhịp */
       if (next < now() - 0.1) next = now();
-      sleep_until(next);
+      nap(next - now());
       turns++;
     }
     saves_write(true);
