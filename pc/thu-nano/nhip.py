@@ -23,3 +23,4 @@ for muc in sys.argv[5:]:
             p.wait(5)
             k = [round((y - x) * 60) for x, y in zip(luc, luc[1:])]; d = luc[-1] - luc[0]
             print(f"mức {muc}, {ten}: game vẽ {dem / d:.1f} hình/giây, hiện {len(luc) / d:.1f}; cách nhau (số lượt 1/60 giây): {dict(sorted(collections.Counter(k).items()))}", flush=True)
+            if ten.startswith("tự"): print("\n".join("  " + x for x in open(t + "/log.txt", errors="replace").read().splitlines()[40:200]))
