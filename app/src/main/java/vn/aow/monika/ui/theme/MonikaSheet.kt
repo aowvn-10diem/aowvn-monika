@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -138,7 +139,7 @@ fun BoxScope.MonikaMenuSheet(
         enter = if (motion.enabled) slideInHorizontally(tween(motion.slow, easing = motion.easing)) { it / 2 } + fadeIn(tween(motion.normal)) else fadeIn(tween(0)),
         exit = if (motion.enabled) slideOutHorizontally(tween(motion.normal, easing = motion.easing)) { it / 2 } + fadeOut(tween(motion.fast)) else fadeOut(tween(0)),
     ) {
-        SheetCard(visible, onDismiss, actions, title, subtitle, columns, header, footer, pinned, Modifier.width(360.dp).fillMaxHeight().padding(top = 12.dp))
+        SheetCard(visible, onDismiss, actions, title, subtitle, columns, header, footer, pinned, Modifier.width(360.dp).fillMaxHeight().statusBarsPadding().padding(top = 12.dp))
     } else AnimatedVisibility(
         visible, Modifier.align(Alignment.BottomCenter),
         enter = if (motion.enabled) slideInVertically(tween(motion.slow, easing = motion.easing)) { it / 2 } + fadeIn(tween(motion.normal)) else fadeIn(tween(0)),
