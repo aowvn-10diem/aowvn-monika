@@ -163,10 +163,25 @@ class Prefs(private val context: Context) {
     /** Lần chơi gần nhất của từng game (theo đường dẫn thư mục). */
     fun markPlayed(gameDir: String) {
         val now = nowMillis()
-        sp.edit().putLong("played_$gameDir", now)
+        sp.edit().putLong("playedprev_$gameDir", lastPlayed(gameDir)).putLong("played_$gameDir", now)
             .putInt("playcount_$gameDir", playCount(gameDir) + 1)
             // Phiên chơi: game chạy ở app/tiến trình khác (Java, app ngoài) → tính giờ khi quay lại Monika.
             .putString("session_key", gameDir).putLong("session_start", now).apply()
+        playedTick.value++
+    }
+
+    /** Lần bấm Chơi vừa rồi không vào được game: trả về như trước khi bấm, để game hỏng không đứng đầu "Tiếp tục chơi". */
+    fun undoPlayed(gameDir: String) {
+        val before = sp.getLong("playedprev_$gameDir", -1L)
+        if (before < 0) return
+        sp.edit().remove("playedprev_$gameDir").putInt("playcount_$gameDir", (playCount(gameDir) - 1).coerceAtLeast(0))
+            .apply { if (before == 0L) remove("played_$gameDir") else putLong("played_$gameDir", before) }.apply()
+        playedTick.value++
+    }
+
+    /** Game đã lên hình sau một lần hỏng (đổi lõi rồi mở lại ngay trong màn chơi): tính là đã chơi. */
+    private fun confirmPlayed(gameDir: String, at: Long) {
+        sp.edit().remove("playedprev_$gameDir").putLong("played_$gameDir", maxOf(at, lastPlayed(gameDir))).apply()
         playedTick.value++
     }
 
@@ -290,6 +305,8 @@ class Prefs(private val context: Context) {
             when (p.firstOrNull()) {
                 "play" -> p.getOrNull(2)?.toLongOrNull()?.let { addPlayTime(p[1], it) }
                 "cancel" -> cancelSession()
+                "fail" -> p.getOrNull(1)?.let(::undoPlayed)
+                "open" -> p.getOrNull(2)?.toLongOrNull()?.let { confirmPlayed(p[1], it) }
             }
         }
     }

@@ -354,8 +354,12 @@ EXPORTS = {
 
 
 def run(args, cwd=None):
-    return subprocess.run([str(a) for a in args], cwd=cwd, check=True,
-                          text=True, stdout=subprocess.PIPE).stdout.strip()
+    done = subprocess.run([str(a) for a in args], cwd=cwd, text=True, stdout=subprocess.PIPE)
+    if done.returncode:
+        # Ninja in lỗi biên dịch ra stdout; không in lại thì log CI chỉ còn mã thoát.
+        print(done.stdout[-12000:], file=sys.stderr, flush=True)
+        done.check_returncode()
+    return done.stdout.strip()
 
 
 def digest(path):

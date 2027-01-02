@@ -77,6 +77,20 @@ class GripFrameTest {
         assertEquals(n3ds(412, 915, visible = false), n3ds(412, 915))
     }
 
+    private fun nds(w: Int, h: Int, visible: Boolean = true, overlay: Boolean = true) =
+        GameFrame.portrait(w, h, 1f, 30, PadLayout.NDS, DsFrame.ASPECT, overlay, null, visible)
+
+    @Test fun ndsPortraitMakesRoomForTheKeys() {
+        for ((w, h) in listOf(393 to 851, 360 to 640, 360 to 800, 412 to 915, 384 to 854)) {
+            val full = nds(w, h, visible = false)
+            val shown = nds(w, h)
+            assertTrue("$w x $h: ${shown.height} / ${full.height}", shown.height <= full.height && shown.height >= full.height * .75f - 1)
+            if (h >= 800) assertTrue("$w x $h: phím còn đè lên hình", shown.top + shown.height <= h - GameFrame.NDS_PAD_DP)
+        }
+        // Ẩn phím: hai màn rộng hết bề ngang như trước.
+        assertEquals((412 / DsFrame.ASPECT).toInt(), nds(412, 915, visible = false).height)
+    }
+
     @Test fun keysNeverLeaveTheGripArea() {
         val area = IntSize(160, 220)
         val pad = IntSize(150, 200)

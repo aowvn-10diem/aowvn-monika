@@ -26,6 +26,10 @@ jobs:
         with: {distribution: temurin, java-version: 17}
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with: {cache-provider: basic}
+      # Mỗi máy CI tự sinh một khóa debug mới, nên bản thử sau không cài đè được và phải gỡ bản trước (mất save trong bản thử).
+      # Giữ lại đúng khóa debug đó giữa các lượt; chỉ dùng cho gói `.thu`, không liên quan khóa phát hành. Mất bộ đệm thì lại phải gỡ một lần.
+      - uses: actions/cache@v4
+        with: {path: ~/.android/debug.keystore, key: khoa-debug-ban-thu}
       - name: Dựng như bản phát hành (R8), ký khóa debug
         run: |
           set -euo pipefail
@@ -35,6 +39,7 @@ jobs:
           cp app/build/outputs/apk/github/release/app-github-universal-release.apk "Monika-ban-thu-${GITHUB_SHA::8}.apk"
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -1)
           "$AAPT" dump badging Monika-ban-thu-*.apk > "$RUNNER_TEMP/nhan.txt"
+          keytool -list -keystore ~/.android/debug.keystore -storepass android 2>/dev/null | grep -i SHA-256 || true # cùng dấu này thì cài đè được
           grep -q "^package: name='com.aow.monika.thu' " "$RUNNER_TEMP/nhan.txt" || { echo "::error::Tên gói không phải bản thử, cài vào sẽ đụng app thật"; exit 1; }
       - uses: actions/upload-artifact@v7
         with: {name: ban-thu, path: Monika-ban-thu-*.apk, retention-days: 3}

@@ -470,6 +470,7 @@ class RetroActivity : ComponentActivity() {
     }
 
     private fun showBlock(run: GameRun, why: StartBlock) {
+        clock?.failed()
         startup.halt(why.message, "Quay lại") { finish() }
         Diagnostics.stage(this, why.stage)
         why.save?.let { problem ->
@@ -484,6 +485,7 @@ class RetroActivity : ComponentActivity() {
     private fun onCoreFailure(run: GameRun, what: String, detail: String, biosReset: Boolean = false) {
         if (failureHandled || loadingGone) return
         failureHandled = true
+        clock?.failed()
         startup.progress.finish()
         startup.slow = false
         showLoading(run)
@@ -529,6 +531,7 @@ class RetroActivity : ComponentActivity() {
         frames.postFrameCallback { frames.postFrameCallback {
             android.util.Log.i(LOG_TAG, "picture-visible") // scripts/do-mo-game.py
             addOverlay(run)
+            clock?.opened()
             frames.postFrameCallback { frames.postFrameCallback { android.util.Log.i(LOG_TAG, "pad-ready overlay-warmup=${OverlayWarmup.lastResult}") } }
         } }
     }
