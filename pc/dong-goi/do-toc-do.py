@@ -99,7 +99,7 @@ def do(app: Path, java: str, kieu: str, ra: Path, anh: Path | None) -> dict:
         (kho / "Đo.gba").write_text(KIEU[kieu] + "\n")
     tep_game = "monikagame.exe" if la_java else "monika-khung.exe"
     (du_lieu / "cai-dat.properties").write_text(f"thuMucGame={kho.as_posix()}\ngiaoDien=DARK\nbaiViet=false\ncuaSo={TRAI},{TREN},{RONG},{CAO},false\n", encoding="utf-8")
-    p = subprocess.Popen([app / "MonikaPC.exe", *(java.split() if (app / "bin/jawt.dll").is_file() else ())], env=os.environ | {"LOCALAPPDATA": str(ra), "MONIKA_LOA_LECH": "300", "_JAVA_OPTIONS": java})
+    p = subprocess.Popen([app / "MonikaPC.exe", *(d for d in java.split() if d.startswith("-D") and (app / "bin/jawt.dll").is_file())], env=os.environ | {"LOCALAPPDATA": str(ra), "MONIKA_LOA_LECH": "300", "_JAVA_OPTIONS": java})
     so: dict = {}
     try:
         het = time.time() + 40
@@ -254,7 +254,7 @@ def do_app(app: Path, java: str, ra: Path, anh: Path | None) -> dict:
     time.sleep(1)
     so: dict = {}
     t0 = time.perf_counter()
-    p = subprocess.Popen([app / "MonikaPC.exe", *(java.split() if (app / "bin/jawt.dll").is_file() else ())], env=os.environ | {"LOCALAPPDATA": str(ra), "_JAVA_OPTIONS": java})
+    p = subprocess.Popen([app / "MonikaPC.exe", *(d for d in java.split() if d.startswith("-D") and (app / "bin/jawt.dll").is_file())], env=os.environ | {"LOCALAPPDATA": str(ra), "_JAVA_OPTIONS": java})
     try:
         co = 0
         while not (h := u.FindWindowW(None, "AowVN Monika")) or not u.IsWindowVisible(ctypes.c_void_p(h)):
@@ -368,7 +368,7 @@ def do_game(app: Path, java: str, ten: str, ra: Path, anh: Path | None) -> dict:
     du_lieu.mkdir()
     tao_game(kho, ten)
     (du_lieu / "cai-dat.properties").write_text(f"thuMucGame={kho.as_posix()}\ngiaoDien=DARK\nbaiViet=false\ncuaSo={TRAI},{TREN},{RONG},{CAO},false\n", encoding="utf-8")
-    p = subprocess.Popen([app / "MonikaPC.exe", *(java.split() if (app / "bin/jawt.dll").is_file() else ())], env=os.environ | {"LOCALAPPDATA": str(ra), "_JAVA_OPTIONS": java})
+    p = subprocess.Popen([app / "MonikaPC.exe", *(d for d in java.split() if d.startswith("-D") and (app / "bin/jawt.dll").is_file())], env=os.environ | {"LOCALAPPDATA": str(ra), "_JAVA_OPTIONS": java})
     so: dict = {}
     nhat_ky = du_lieu / "nhat-ky/lan-choi-cuoi.txt"
     try:
