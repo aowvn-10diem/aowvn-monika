@@ -2,8 +2,11 @@
 """Dịch Monika PC thành một tệp .exe chạy thẳng, không cần máy Java (GraalVM native-image). Chạy trên Windows, cần Visual Studio C++.
 
     dich.py ghi-nhan <gói MonikaPC> <thư mục có đúng một game thử>   mở app trên máy Java của GraalVM, đi qua các màn, ghi lại thứ được gọi bằng tên
+    dich.py thu <bản đã dịch> <thư mục có game thử> [tham số]       mở thử, in mọi lời báo lỗi
     dich.py dich <gói MonikaPC> <nơi ra>                            chép gói, thay MonikaPC.exe bằng bản dịch thẳng
 """
+import base64
+import gzip
 import hashlib
 import importlib.util
 import os
@@ -11,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -59,10 +63,15 @@ def thu_vien(app: Path, ra: Path) -> None:
                     (ra / "jnidispatch.dll").write_bytes(z.read(ten))
 
 
-def ghi_nhan(app: Path, game: Path) -> None:
+def tao_lop():
     spec = importlib.util.spec_from_file_location("lop", PC / "dong-goi/tao-lop.py")
     lop = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(lop)
+    return lop
+
+
+def ghi_nhan(app: Path, game: Path) -> None:
+    lop = tao_lop()
     KHAI.mkdir(parents=True, exist_ok=True)
     thu = PC / "build/dich-thang/dll"
     thu.mkdir(exist_ok=True)
@@ -78,7 +87,7 @@ def ghi_nhan(app: Path, game: Path) -> None:
             lop.dung_thu(p)
             print(f"{ve}: mã thoát {p.wait(120)}, game {'đã' if (du_lieu / 'nhat-ky/lan-choi-cuoi.txt').is_file() else 'không'} mở", flush=True)
     for f in KHAI.iterdir():
-        print(f.name, f.stat().st_size)
+        print("KHAI|" + base64.b64encode(gzip.compress(f.read_bytes())).decode())
 
 
 def dich(app: Path, ra: Path) -> None:
@@ -104,6 +113,37 @@ def dich(app: Path, ra: Path) -> None:
     print("ĐẠT:", ", ".join(f"{f.name} {f.stat().st_size / 2**20:.1f} MB" for f in sorted(ra.iterdir()) if f.is_file()))
 
 
+def thu(app: Path, game: Path) -> None:
+    """Mở bản chạy thẳng, đi qua các màn như lúc ghi nhận; in mọi thứ nó kể. Không có cửa sổ hay game không mở là hỏng."""
+    import ctypes
+    u = ctypes.windll.user32
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tam:
+        du_lieu = Path(tam) / "AowVN Monika PC"
+        du_lieu.mkdir()
+        (du_lieu / "cai-dat.properties").write_text(f"thuMucGame={game.as_posix()}\nbaiViet=true\ncuaSo=40,20,900,640,false\n", encoding="utf-8")
+        ke = Path(tam) / "ke.txt"
+        with open(ke, "wb") as f:
+            p = subprocess.Popen([app / "MonikaPC.exe", *sys.argv[4:]], env=os.environ | {"LOCALAPPDATA": tam}, stdout=f, stderr=f)
+            lop = tao_lop()
+            thay = False
+            for _ in range(75):
+                time.sleep(0.2)
+                thay = bool(u.FindWindowW(None, "AowVN Monika") and u.IsWindowVisible(ctypes.c_void_p(u.FindWindowW(None, "AowVN Monika"))))
+                if thay or p.poll() is not None:
+                    break
+            if thay:
+                lop.dung_thu(p)
+            else:
+                p.kill()
+            ma = p.wait(60)
+        print(ke.read_text(encoding="utf-8", errors="replace")[:20000])
+        mo = (du_lieu / "nhat-ky/lan-choi-cuoi.txt").is_file()
+        for f in sorted((du_lieu / "nhat-ky").glob("*.txt")) if (du_lieu / "nhat-ky").is_dir() else []:
+            print(f"-- {f.name}\n{f.read_text(encoding='utf-8', errors='replace')[-3000:]}")
+        print(f"{'ĐẠT' if thay and mo else 'LỖI'}: cửa sổ {thay}, game mở {mo}, mã thoát {ma}")
+        sys.exit(not (thay and mo))
+
+
 if __name__ == "__main__":
     viec, app, kia = sys.argv[1], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
-    {"ghi-nhan": ghi_nhan, "dich": dich}[viec](app, kia)
+    {"ghi-nhan": ghi_nhan, "dich": dich, "thu": thu}[viec](app, kia)
