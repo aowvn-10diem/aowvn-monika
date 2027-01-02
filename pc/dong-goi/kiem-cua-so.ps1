@@ -55,26 +55,12 @@ function Chup($ten) {
 function Mo($tiLe, [switch]$Do) {
   $env:LOCALAPPDATA = $DuLieu
   # Máy CI không có card đồ họa nên app vẽ bằng CPU và bỏ tranh động. Lần đo màn chào thì bắt vẽ như máy có card.
-  $env:JAVA_TOOL_OPTIONS = "-Dsun.java2d.uiScale=$tiLe$(if ($Do) { ' -Dskiko.renderApi=DIRECT3D' })"
-  $p = Start-Process "$App\MonikaPC.exe" -PassThru -RedirectStandardError "$Ra\loi-java.txt" -RedirectStandardOutput "$Ra\in-ra.txt"
-  Remove-Item Env:JAVA_TOOL_OPTIONS
+  $them = @("-Dsun.java2d.uiScale=$tiLe"; if ($Do) { '-Dskiko.renderApi=DIRECT3D' })
   $dongHo = [System.Diagnostics.Stopwatch]::StartNew()
-  if ($Do) {
-    # Tranh chào của máy Java: giữa màn hình phải có gì đó khác nền xanh trước khi cửa sổ thật hiện.
-    $diem = [System.Drawing.Bitmap]::new(1, 1); $ve = [System.Drawing.Graphics]::FromImage($diem)
-    while ($dongHo.ElapsedMilliseconds -lt 20000) {
-      $ve.CopyFromScreen([int]($man.Bounds.Width / 2), [int]($man.Bounds.Height / 2), 0, 0, [System.Drawing.Size]::new(1, 1))
-      if (-not (LaXanh $diem.GetPixel(0, 0))) { break }
-      Start-Sleep -Milliseconds 20
-    }
-    $script:thayChao = $dongHo.ElapsedMilliseconds
-    $script:coCuaSo = [bool](Get-Process MonikaPC -ErrorAction Ignore | Where-Object MainWindowTitle -eq 'AowVN Monika')
-    [void](Chup 'chao-dau')
-  }
-  for ($i = 0; $i -lt 300; $i++) {
-    Start-Sleep -Milliseconds 100
+  $p = Start-Process "$App\MonikaPC.exe" -PassThru -ArgumentList $them -RedirectStandardError "$Ra\loi-app.txt" -RedirectStandardOutput "$Ra\in-ra.txt"
+  for ($i = 0; $i -lt 1500; $i++) {
+    Start-Sleep -Milliseconds 20
     if ($p.HasExited) { throw "App tự tắt, mã $($p.ExitCode)" }
-    # Trình mở app của jpackage tự chạy lại chính nó, nên cửa sổ nằm ở tiến trình con.
     $co = Get-Process MonikaPC -ErrorAction Ignore | Where-Object MainWindowTitle -eq 'AowVN Monika' | Select-Object -First 1
     if ($co) {
       if ($Do) { $script:thayCuaSo = $dongHo.ElapsedMilliseconds; Start-Sleep -Milliseconds 100; [void](Chup 'chao') }
@@ -84,9 +70,7 @@ function Mo($tiLe, [switch]$Do) {
   # Không mở được: ghi đủ dấu vết để biết app đang kẹt ở đâu.
   [void](Chup "khong-mo-duoc-$tiLe")
   Get-Process | Where-Object MainWindowTitle | ForEach-Object { Write-Host "Cửa sổ đang mở: $($_.ProcessName): $($_.MainWindowTitle)" }
-  Get-Content "$Ra\loi-java.txt", "$Ra\in-ra.txt" -TotalCount 60 | Write-Host
-  $java = Get-Process MonikaPC | Sort-Object WorkingSet64 | Select-Object -Last 1
-  & "$env:JAVA_HOME\bin\jstack.exe" $java.Id | Select-String -Pattern '^"(main|AWT-EventQueue|DefaultDispatcher)' -Context 0, 25 | Select-Object -First 4 | Out-Host
+  Get-Content "$Ra\loi-app.txt", "$Ra\in-ra.txt" -TotalCount 60 | Write-Host
   $p.Kill($true)
   throw 'Không thấy cửa sổ của app sau 30 giây'
 }
@@ -116,12 +100,11 @@ foreach ($tiLe in '1', '1.25', '1.5', '2') {
   }
   Kiem ($goc -notcontains $false) "tỉ lệ $tiLe, bốn góc bo tròn: $($goc -join ', ')"
   if ($tiLe -eq '1') {
-    Write-Host "Màn chào hiện sau $($script:thayChao) ms, cửa sổ sau $($script:thayCuaSo) ms"
-    Kiem (-not $script:coCuaSo) 'màn chào hiện trước khi cửa sổ sẵn sàng'
+    Kiem ($script:thayCuaSo -lt 3000) "cửa sổ hiện sau $($script:thayCuaSo) ms"
     $chao = [System.Drawing.Bitmap]::new("$Ra\chao.png")
     $giua = $chao.GetPixel([int](($k.Trai + $k.Phai) / 2), [int]($k.Tren + ($k.Duoi - $k.Tren) * 0.41)) # mặt mèo tay cầm, gần như trắng
     Kiem ($giua.R -gt 220 -and $giua.G -gt 205 -and $giua.B -gt 205) "màn chào trong cửa sổ, giữa tranh màu $($giua.Name)"
-    InAnh 'chao-dau'; InAnh 'chao'
+    InAnh 'chao'
   }
   if ($tiLe -in '1', '1.5') { InAnh "ti-le-$tiLe" }
   Dong $p
@@ -194,7 +177,7 @@ for ($x = 240; $x -lt 1000; $x += 5) { for ($y = 60; $y -lt 380; $y += 5) { $mau
 $bai = Get-ChildItem "$DuLieu\AowVN Monika PC\bo-dem" -Filter 'feed-*.json' -ErrorAction Ignore
 $hinh = Get-ChildItem "$DuLieu\AowVN Monika PC\bo-dem\anh" -ErrorAction Ignore
 Write-Host "GHI CHÚ: Trang chủ tải $(@($bai).Count) danh sách, $(@($hinh).Count) ảnh, vùng thẻ lớn có $($mau.Count) màu"
-Get-Content "$DuLieu\AowVN Monika PC\nhat-ky\bai-viet.txt", "$Ra\loi-java.txt" -ErrorAction Ignore | Select-Object -First 20 | Write-Host
+Get-Content "$DuLieu\AowVN Monika PC\nhat-ky\bai-viet.txt", "$Ra\loi-app.txt" -ErrorAction Ignore | Select-Object -First 20 | Write-Host
 if (-not $bai) { curl.exe -sSL -m 20 -A MonikaPC -o NUL -w 'curl: HTTP %{http_code}, %{num_redirects} lần chuyển, tới %{url_effective}, %{size_download} byte\n' 'https://www.aow.vn/feeds/posts/summary?alt=json&max-results=3' 2>&1 | Write-Host }
 Dong $p
 

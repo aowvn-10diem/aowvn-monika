@@ -1,5 +1,11 @@
 <!-- Mỗi bản một mục, viết cho người chơi. phat-hanh.py lấy mục của bản đang dựng vào ghi chú phát hành và lời báo bản mới. -->
 
+## 0.3.0
+- Monika giờ là một chương trình Windows thật sự, không còn chạy trên máy Java. Bấm mở là vào gần như ngay, và tốn rất ít bộ nhớ, cả ở trang chủ, Thư viện lẫn lúc chơi.
+- Chỉ game Java cho điện thoại mới cần máy Java, và phần đó chỉ chạy khi bạn mở loại game này.
+- Hộp chọn thư mục, chọn tệp và câu hỏi xác nhận là của chính Windows nên nét và quen tay hơn.
+- Nút bấm màu cam hồng với chữ đen cho dễ đọc.
+
 ## 0.2.2
 - Tốn ít bộ nhớ hơn hẳn: lúc chơi game chỉ còn khoảng một phần tư so với bản 0.2.0, lúc xem Thư viện nhiều game còn khoảng một phần năm.
 - Mở app, mở Thư viện và mở game đều nhanh hơn. Game Java gần như vào ngay khi bấm Chơi.

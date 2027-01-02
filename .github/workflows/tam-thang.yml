@@ -35,14 +35,6 @@ jobs:
           cp -r D:/ban-moi/MonikaPC D:/nen && rm D:/nen/app/*.jar && cp pc/build/compose/tmp/main-release/proguard/*.jar D:/nen/app/
       - shell: bash
         run: |
-          git fetch --depth 1 origin trang-web && git show FETCH_HEAD:config.signed.json > D:/config.json
-          python pc/dich-thang/dich.py ghi-nhan D:/nen D:/rom
-          python pc/dich-thang/dich.py ghi-nhan D:/nen D:/rom --tu-kiem D:/rom-thu D:/tu-kiem D:/config.json khung
-      - if: always()
-        uses: actions/upload-artifact@v7
-        with: {name: khai, path: pc/dich-thang/khai, retention-days: 14}
-      - shell: bash
-        run: |
           mkdir -p D:/thang && cp -r D:/nen D:/thang/MonikaPC
           python pc/dich-thang/dich.py dich D:/thang/MonikaPC
           python pc/dich-thang/dich.py thu D:/thang/MonikaPC D:/rom || echo "::error::thu hong"

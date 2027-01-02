@@ -106,20 +106,15 @@ private const val LEAVE = 250
 /** Mili giây từ lúc tiến trình này được mở. */
 internal fun sinceOpened(): Long = ProcessHandle.current().info().startInstant().map { System.currentTimeMillis() - it.toEpochMilli() }.orElse(0L)
 
-/**
- * Gradle gọi lúc đóng gói (tác vụ anhChao): vẽ ảnh mà máy Java hiện ngay khi vừa bấm mở, trước cả khi nạp xong app. Mỗi tỉ lệ màn hình
- * một ảnh, tên theo quy ước của java.awt.SplashScreen.
- */
+/** Gradle gọi lúc đóng gói (tác vụ anhChao): ảnh tĩnh của màn chào. */
 @OptIn(ExperimentalComposeUiApi::class)
-internal fun drawSplashImages(dir: File) {
+internal fun drawSplashImage(dir: File) {
     dir.mkdirs()
-    for ((scale, tail) in listOf(1f to "", 1.25f to "@125pct", 1.5f to "@150pct", 2f to "@200pct")) {
-        val scene = ImageComposeScene((720 * scale).toInt(), (450 * scale).toInt(), Density(scale)) {
-            MonikaTheme(dark = true) { SplashScene(1f, 0f, Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp))) }
-        }
-        try {
-            scene.render(0)
-            File(dir, "chao$tail.png").writeBytes(checkNotNull(scene.render(0).encodeToData(EncodedImageFormat.PNG)).bytes)
-        } finally { scene.close() }
+    val scene = ImageComposeScene(720, 450, Density(1f)) {
+        MonikaTheme(dark = true) { SplashScene(1f, 0f, Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp))) }
     }
+    try {
+        scene.render(0)
+        File(dir, "chao.png").writeBytes(checkNotNull(scene.render(0).encodeToData(EncodedImageFormat.PNG)).bytes)
+    } finally { scene.close() }
 }

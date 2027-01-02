@@ -120,8 +120,18 @@ def di_vong(p: subprocess.Popen, dong_luc_choi: bool = False) -> None:
     go(0x11, 0x46)  # Ctrl+F
     for chu in "AE":
         go(ord(chu))
-    for _ in range(2):
+    for chu in "ACV":  # chọn hết, chép, dán
+        go(0x11, ord(chu))
+    for _ in range(4):
         go(0x08)
+    go(0x1B)
+    go(0x11, 0x4F)  # Ctrl+O: hộp chọn thư mục của Windows
+    time.sleep(1.5)
+    hop = u.FindWindowW("#32770", None)
+    print("hộp chọn thư mục:", bool(hop))
+    if not hop:
+        p.kill()
+        sys.exit("LỖI: không mở được hộp chọn thư mục")
     go(0x1B)
     bam(200, 290, 8, 16)  # chuột phải
     go(0x1B)
@@ -160,10 +170,36 @@ def ghi_nhan(app: Path, game: Path) -> None:
     print("KHAI|" + base64.b64encode(gzip.compress((KHAI / "reachability-metadata.json").read_bytes())).decode())
 
 
-def sua_exe(exe: Path) -> None:
-    """Cùng tờ khai với bản Java: đọc đường dẫn có dấu, và để Windows không phóng mờ cửa sổ."""
-    mt = sorted(Path(os.environ["ProgramFiles(x86)"]).glob("Windows Kits/10/bin/*/x64/mt.exe"))[-1]
-    subprocess.run([mt, "-nologo", "-manifest", PC / "dong-goi/utf8.manifest", f"-outputresource:{exe};#1"], check=True)
+def vo_exe(app: Path, lam: Path) -> Path:
+    """Biểu tượng, tên, số phiên bản và tờ khai của .exe. Tờ khai như của bản Java: đọc đường dẫn có dấu, và để Windows không phóng mờ cửa sổ."""
+    so = thuoc_tinh(app)["jpackage.app-version"]
+    (lam / "vo.rc").write_text(f"""#pragma code_page(65001)
+1 ICON "{(PC / 'build/monika.ico').as_posix()}"
+1 24 "{(PC / 'dong-goi/utf8.manifest').as_posix()}"
+1 VERSIONINFO
+FILEVERSION {so.replace('.', ',')},0
+PRODUCTVERSION {so.replace('.', ',')},0
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "042A04B0"
+    BEGIN
+      VALUE "CompanyName", "AowVN"
+      VALUE "FileDescription", "AowVN Monika"
+      VALUE "FileVersion", "{so}"
+      VALUE "InternalName", "MonikaPC"
+      VALUE "OriginalFilename", "MonikaPC.exe"
+      VALUE "ProductName", "AowVN Monika"
+      VALUE "ProductVersion", "{so}"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x042A, 1200
+  END
+END
+""", encoding="utf-8")
+    return lam / "vo.res"
 
 
 def dich(app: Path) -> None:
@@ -177,19 +213,18 @@ def dich(app: Path) -> None:
     lop = ";".join(map(str, jar(app)))
     subprocess.run([graal() / "bin/java.exe", O_DAY / "QuetDll.java", lam / "jni/reachability-metadata.json", lop, *(graal() / f"bin/{t}.dll" for t in ("awt", "fontmanager", "javajpeg", "lcms")),
                     app / "skiko-windows-x64.dll", app / "jnidispatch.dll"], check=True)
-    lenh = [*TUY_CHON, f"-H:ConfigurationFileDirectories={KHAI.as_posix()},{(lam / 'jni').as_posix()}",
+    lenh = [*TUY_CHON, f"-H:NativeLinkerOption={vo_exe(app, lam).as_posix()}", f"-H:ConfigurationFileDirectories={KHAI.as_posix()},{(lam / 'jni').as_posix()}",
             "-cp", f"{lop};{lam / 'kem'}".replace("\\", "/"), "-o", (lam / "MonikaPC").as_posix(), "vn.aow.monika.pc.MainKt"]
     (lam / "lenh.txt").write_text("\n".join(f'"{x}"' for x in lenh), encoding="utf-8")
     vs = subprocess.run([Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe", "-latest", "-products", "*", "-property", "installationPath"], capture_output=True, text=True, check=True).stdout.strip()
     bat = lam / "dich.bat"
-    bat.write_text(f'@call "{vs}\\VC\\Auxiliary\\Build\\vcvars64.bat" >nul\n@call "{graal()}\\bin\\native-image.cmd" "@{lam / "lenh.txt"}"\n', encoding="utf-8")
+    bat.write_text(f'@call "{vs}\\VC\\Auxiliary\\Build\\vcvars64.bat" >nul\n@rc /nologo "{lam / "vo.rc"}" || exit /b 1\n@call "{graal()}\\bin\\native-image.cmd" "@{lam / "lenh.txt"}"\n', encoding="utf-8")
     if subprocess.run(["cmd", "/c", str(bat)]).returncode:
         sys.exit("LỖI: không dịch được")
     for f in [lam / "MonikaPC.exe", *lam.glob("*.dll")]:
         shutil.copy2(f, app)
     (app / "bin").mkdir(exist_ok=True)
     shutil.move(app / "jawt.dll", app / "bin/jawt.dll")  # Skia chỉ tìm tệp này ở <java.home>/bin
-    sua_exe(app / "MonikaPC.exe")
     don(app)
     print("ĐẠT:", ", ".join(f"{f.name} {f.stat().st_size / 2**20:.1f} MB" for f in sorted(app.iterdir()) if f.is_file()))
 
@@ -200,7 +235,9 @@ def don(app: Path) -> None:
     bo = [j for j in jar(app) if not can & set(zipfile.ZipFile(j).namelist())]
     cfg = app / "app/MonikaGame.cfg"
     cfg.write_text("\n".join(d for d in cfg.read_text(encoding="utf-8").splitlines() if not any(d.endswith(f"\\{j.name}") for j in bo)) + "\n", encoding="utf-8")
-    for f in [*bo, app / "app/MonikaPC.cfg", app / "app/lop-monika.txt", app / "app/skiko-windows-x64.dll", app / "app/icudtl.dat"]:
+    # Trang tạo trang ghép và phat-hanh.py đọc số phiên bản ở tệp này.
+    (app / "app/MonikaPC.cfg").write_text("[JavaOptions]\n" + "".join(f"java-options=-D{k}={v}\n" for k, v in thuoc_tinh(app).items()), encoding="utf-8")
+    for f in [*bo, app / "app/skiko-windows-x64.dll", app / "app/icudtl.dat"]:
         f.unlink(missing_ok=True)
     print("còn lại cho game Java:", ", ".join(f"{j.name} {j.stat().st_size / 2**20:.1f} MB" for j in jar(app)))
 
