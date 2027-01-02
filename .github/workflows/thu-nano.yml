@@ -13,7 +13,7 @@ jobs:
     permissions: {actions: read}
     steps:
       - uses: actions/download-artifact@v8
-        with: {name: MonikaPC-chay-thu, path: goi, run-id: 53293018785, github-token: '${{ github.token }}'}
+        with: {name: ban-thang, path: goi, run-id: 53293013104, github-token: '${{ github.token }}'}
       - run: |
           M=$(dirname "$(find goi -name MonikaGame.exe)"); mkdir -p nhe/app/resources
           cp -r "$M/MonikaGame.exe" "$M/runtime" nhe/; cp "$M"/app/*.jar "$M"/app/*.cfg "$M"/app/lop-game.txt nhe/app/; cp -r "$M/app/resources/java" nhe/app/resources/
