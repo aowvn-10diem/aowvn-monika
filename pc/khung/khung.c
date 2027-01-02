@@ -293,7 +293,7 @@ static pthread_mutex_t in_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t in_wake = PTHREAD_COND_INITIALIZER;
 static Command *in_first, *in_last;
 static bool in_closed;
-static uint16_t keys;
+static uint16_t keys, keys_hit; /* đang giữ; đã bấm từ lượt trước, kể cả đã nhả */
 static bool focused = true, touching;
 static int16_t touch_x, touch_y;
 
@@ -315,7 +315,7 @@ static void *reader(void *unused) {
   while ((c = read_command())) {
     pthread_mutex_lock(&in_lock);
     if (c->type == 'I' && c->size >= 7) {
-      keys = c->data[0] | c->data[1] << 8;
+      keys_hit |= keys = c->data[0] | c->data[1] << 8;
       focused = c->data[2] & 1;
       touching = c->data[2] & 2;
       touch_x = (int16_t)(c->data[3] | c->data[4] << 8);
@@ -469,6 +469,9 @@ static unsigned rotation;
 static bool quitting, timing_changed;
 static int speed = 1, volume = 100;
 static bool last_of_batch = true;
+/** Lượt đang chạy để làm gì: cho người chơi xem, chạy lại không hình không tiếng, hay chỉ xem hình có khác không (chay-truoc.h). */
+static enum { RUN_SHOWN, RUN_SILENT, RUN_LOOKED } run_kind;
+static void look_at(const void *data, unsigned h, size_t pitch, size_t line);
 static struct retro_frame_time_callback frame_time;
 static struct retro_audio_buffer_status_callback audio_status;
 static struct retro_disk_control_ext_callback disks;
@@ -658,12 +661,13 @@ static void gpu_frame(unsigned w, unsigned h) {
 #endif
 
 static void video(const void *data, unsigned w, unsigned h, size_t pitch) {
-  if (!data || !last_of_batch || !w || !h || w > 8192 || h > 8192) return;
+  if (!data || !last_of_batch || run_kind == RUN_SILENT || !w || !h || w > 8192 || h > 8192) return;
 #ifdef _WIN32
   if (data == RETRO_HW_FRAME_BUFFER_VALID) { if (gpu.device) gpu_frame(w, h); return; }
 #else
   if (data == RETRO_HW_FRAME_BUFFER_VALID) return;
 #endif
+  if (run_kind == RUN_LOOKED) { look_at(data, h, pitch, w * (pixels == RETRO_PIXEL_FORMAT_XRGB8888 ? 4u : 2u)); return; }
   send_frame(data, w, h, pitch, pixels);
 }
 
@@ -728,6 +732,7 @@ static void sdl_open(const char *path) {
 static int16_t *sound;
 static size_t sound_count, sound_cap; /* số mẫu, mỗi mẫu hai kênh */
 static void sound_add(const int16_t *data, size_t count) {
+  if (run_kind != RUN_SHOWN) return;
   if (sound_count + count > sound_cap) sound = have(realloc(sound, (sound_cap = (sound_count + count) * 2) * 4));
   memcpy(sound + sound_count * 2, data, count * 4);
   sound_count += count;
@@ -945,7 +950,7 @@ static void pads_read(bool paused) {
 }
 
 static bool rumble(unsigned port, enum retro_rumble_effect effect, uint16_t strength) {
-  if (port >= PADS) return false;
+  if (port >= PADS || run_kind != RUN_SHOWN) return false;
   pthread_mutex_lock(&pad_lock);
   bool here = pad_now[port].here;
   if (effect == RETRO_RUMBLE_STRONG) pad_rumble[port].strong = strength; else pad_rumble[port].weak = strength;
@@ -954,9 +959,21 @@ static bool rumble(unsigned port, enum retro_rumble_effect effect, uint16_t stre
   return here;
 }
 
+static struct {
+  double next;         /* lúc chạy lượt kế */
+  double period, own;  /* độ dài một lượt: đã khớp màn, và đúng theo game */
+  double usual;        /* lượt thường tốn bao lâu */
+  double beat, beat_at, beat_look; /* độ dài nhịp màn; 0 là không khớp được */
+  bool lock;
+  long turns, late, locked;
+  double busy, longest;
+} pace = {.usual = 0.002};
+
+#include "chay-truoc.h"
+
 static void input_poll(void) {}
-static int16_t stick_state(unsigned port, unsigned index, unsigned id, uint16_t held) {
-  const int16_t *axes = pad_axes[port];
+static int16_t stick_state(unsigned port, unsigned index, unsigned id, uint16_t down) {
+  const int16_t *axes = held.axes[port];
   if (index <= RETRO_DEVICE_INDEX_ANALOG_RIGHT) {
     if (index == RETRO_DEVICE_INDEX_ANALOG_LEFT) analog_asked = true;
     int v = axes[index * 2 + (id == RETRO_DEVICE_ID_ANALOG_Y)];
@@ -964,22 +981,22 @@ static int16_t stick_state(unsigned port, unsigned index, unsigned id, uint16_t 
   }
   if (id == RETRO_DEVICE_ID_JOYPAD_L2 && axes[4]) return axes[4];
   if (id == RETRO_DEVICE_ID_JOYPAD_R2 && axes[5]) return axes[5];
-  return id < 16 && held & BIT(id) ? 0x7FFF : 0;
+  return id < 16 && down & BIT(id) ? 0x7FFF : 0;
 }
 static int16_t touch_state(unsigned id) {
   switch (id) {
-    case RETRO_DEVICE_ID_POINTER_X: return touch_x;
-    case RETRO_DEVICE_ID_POINTER_Y: return touch_y;
-    case RETRO_DEVICE_ID_POINTER_PRESSED: case RETRO_DEVICE_ID_POINTER_COUNT: return touching;
+    case RETRO_DEVICE_ID_POINTER_X: return held.x;
+    case RETRO_DEVICE_ID_POINTER_Y: return held.y;
+    case RETRO_DEVICE_ID_POINTER_PRESSED: case RETRO_DEVICE_ID_POINTER_COUNT: return held.touching;
   }
   return 0;
 }
 static int16_t input_state(unsigned port, unsigned device, unsigned index, unsigned id) {
   if (port >= PADS) return 0;
-  uint16_t held = pad_keys[port] | (port ? 0 : keys);
+  uint16_t down = held.buttons[port];
   switch (device & RETRO_DEVICE_MASK) {
-    case RETRO_DEVICE_JOYPAD: return id == RETRO_DEVICE_ID_JOYPAD_MASK ? (int16_t)held : id < 16 && held & BIT(id);
-    case RETRO_DEVICE_ANALOG: return stick_state(port, index, id, held);
+    case RETRO_DEVICE_JOYPAD: return id == RETRO_DEVICE_ID_JOYPAD_MASK ? (int16_t)down : id < 16 && down & BIT(id);
+    case RETRO_DEVICE_ANALOG: return stick_state(port, index, id, down);
     case RETRO_DEVICE_POINTER: return port || index ? 0 : touch_state(id);
   }
   return 0;
@@ -1091,7 +1108,7 @@ static bool tell_core(unsigned cmd, void *data) {
     case RETRO_ENVIRONMENT_GET_INPUT_MAX_USERS: *(unsigned *)data = PADS; return true;
     case RETRO_ENVIRONMENT_GET_LOG_INTERFACE: ((struct retro_log_callback *)data)->log = core_log; return true;
     case RETRO_ENVIRONMENT_GET_PERF_INTERFACE: *(struct retro_perf_callback *)data = (struct retro_perf_callback){perf_time, perf_features, perf_counter, perf_nothing, perf_nothing, perf_nothing, perf_log}; return true;
-    case RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE: if (data) *(int *)data = last_of_batch ? 3 : 2; return true;
+    case RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE: if (data) *(int *)data = run_kind == RUN_SILENT ? 0 : run_kind == RUN_LOOKED ? 1 : last_of_batch ? 3 : 2; return true;
     case RETRO_ENVIRONMENT_GET_FASTFORWARDING: *(bool *)data = speed > 1; return true;
     case RETRO_ENVIRONMENT_GET_TARGET_REFRESH_RATE: *(float *)data = 60; return true;
 #ifdef _WIN32
@@ -1204,6 +1221,7 @@ static void state_load(const void *state, size_t state_size) {
   bool ok = core.unserialize(state, state_size);
   if (!ok && kept) core.unserialize(before, size);
   free(before);
+  ahead_forget();
   event("da-tai %d", ok);
 }
 static void cheats_set(char *text) {
@@ -1236,10 +1254,10 @@ static void do_command(Command *c, bool *paused) {
     case 'V': if (first >= 0) volume = first > 100 ? 100 : first; break;
     case 's': state_save(); break;
     case 'l': state_load(c->data, c->size); break;
-    case 'r': core.reset(); break;
-    case 'c': cheats_set(text); break;
+    case 'r': core.reset(); ahead_forget(); break;
+    case 'c': cheats_set(text); ahead_forget(); break;
     case 'n': if ((equal = strchr(text, '='))) { *equal = 0; change_setting(text, equal + 1); } break;
-    case 'd': if (first >= 0) disk_change(first); break;
+    case 'd': if (first >= 0) { disk_change(first); ahead_forget(); } break;
     case 'K': if (c->size >= 2) phone_press(c->data[0], c->data[1] != 0); break;
     case 'h': shared_close(); shared.broken = true; break;
     case 'q': quitting = true; break;
@@ -1369,16 +1387,6 @@ static int open_all(void) {
 
 /* ---- Nhịp chơi ---- */
 
-static struct {
-  double next;         /* lúc chạy lượt kế */
-  double period, own;  /* độ dài một lượt: đã khớp màn, và đúng theo game */
-  double usual;        /* lượt thường tốn bao lâu */
-  double beat, beat_at, beat_look; /* độ dài nhịp màn; 0 là không khớp được */
-  bool lock;
-  long turns, late, locked;
-  double busy, longest;
-} pace = {.usual = 0.002};
-
 /** Xem màn đang chạy nhịp nào. Nhịp game gần bằng (lệch dưới 1,2%) thì chạy theo màn cho hình đều. */
 static void pace_look(void) {
   pace.own = pace.period = 1.0 / (av.timing.fps > 10 && av.timing.fps < 400 ? av.timing.fps : 60);
@@ -1388,14 +1396,28 @@ static void pace_look(void) {
   if (pace.lock) { pace.period = times * pace.beat; pace.locked++; }
   beat_ratio = pace.own / pace.period;
 }
+/** Nút, cần và chỗ chạm dùng cho lượt này. Bấm rồi nhả ngay trong một lượt vẫn tính là có bấm. */
+static Held held_now(void) {
+  Held h;
+  memset(&h, 0, sizeof h); /* cả chỗ trống giữa các ô, vì hai lượt được so bằng memcmp */
+  for (int p = 0; p < PADS; p++) h.buttons[p] = pad_keys[p];
+  if (analog_asked) memcpy(h.axes, pad_axes, sizeof h.axes);
+  pthread_mutex_lock(&in_lock);
+  h.buttons[0] |= keys | keys_hit;
+  keys_hit = 0;
+  h.x = touch_x; h.y = touch_y; h.touching = touching;
+  pthread_mutex_unlock(&in_lock);
+  return h;
+}
 /** Một lượt: chạy lõi (nhiều lần khi chơi nhanh) rồi đưa tiếng ra loa. */
 static void pace_run(void) {
   double began = now();
   for (int i = 0; i < speed && !quitting; i++) {
     last_of_batch = i == speed - 1;
-    if (frame_time.callback) frame_time.callback(speed > 1 ? frame_time.reference : (retro_usec_t)(pace.own * 1e6));
     if (audio_status.callback) { double q = queued(); audio_status.callback(speaker != 0, q > 0.1 ? 100 : (unsigned)(q * 1000), q < 0.01); }
-    core.run();
+    Held h = held_now();
+    if (speed == 1) ahead_turn(&h);
+    else { ahead_forget(); held = ahead.last = h; core_turn(RUN_SHOWN); }
     frames++;
   }
   sound_flush();
@@ -1457,6 +1479,7 @@ static void play(void) {
   }
   saves_write(true);
   pace_report();
+  ahead_report();
   if (limit) shared_wait_read();
   if (speaker) sdl.CloseAudioDevice(speaker);
 #ifdef _WIN32
