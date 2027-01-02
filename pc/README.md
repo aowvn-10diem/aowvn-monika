@@ -19,7 +19,7 @@ Tốc độ khung chơi: hình đi qua vùng nhớ chung ba ô (`SharedFrames.kt
 
 Chạy thẳng, không cần máy Java ([V217, mục 11](../docs/dac-ta/V217-monika-pc-khung-choi.md)): CI dịch app bằng GraalVM (`dich-thang/dich.py`) rồi chạy mọi bài kiểm trên tệp `.exe` đó. Lúc lập trình vẫn chạy trên máy Java bằng Gradle như thường. Dùng thêm thứ gì được gọi bằng tên (reflection, tệp đi kèm, serialization) thì thêm vào `dich-thang/khai/` và thêm bước vào `di_vong` trong `dich.py`.
 
-Game Java là phần duy nhất còn cần máy Java: `MonikaGame.exe`. Nó đọc lớp từ kho dựng sẵn (`ClassArchive.kt`). Kho ghi đường dẫn tuyệt đối và giờ sửa của tệp `.jar`, nên không đóng gói theo được: gói chỉ mang danh sách lớp (`dong-goi/tao-lop.py`), bộ cài gọi `MonikaGame.exe --ghi-kho`, bản `.zip` thì app tự dựng sau khi mở 20 giây. Không có kho game vẫn chạy, chỉ mở chậm hơn.
+Game Java ([V217, mục 12](../docs/dac-ta/V217-monika-pc-khung-choi.md)): mặc định chạy bằng nano_j2me, một lõi trong `monika-khung`, dựng bằng `dong-goi/dung-nano.py`. `JavaEngine.kt` chọn trình chạy, `JavaSaves.kt` chuyển save giữa hai trình. Máy Java (`MonikaGame.exe`) là dự phòng, cũng là phần duy nhất còn cần máy Java. Nó đọc lớp từ kho dựng sẵn (`ClassArchive.kt`). Kho ghi đường dẫn tuyệt đối và giờ sửa của tệp `.jar`, nên không đóng gói theo được: gói chỉ mang danh sách lớp (`dong-goi/tao-lop.py`), bộ cài gọi `MonikaGame.exe --ghi-kho`, bản `.zip` thì app tự dựng sau khi mở 20 giây. Không có kho game vẫn chạy, chỉ mở chậm hơn.
 
 Mở trang một game là bắt đầu chuẩn bị (`RetroArch.prepare`): đọc trước lõi và ROM, giải nén `.zip` (`Unpacked.kt`), game Java thì mở sẵn tiến trình rồi chờ bấm Chơi (`JavaPlayer.prepare`).
 

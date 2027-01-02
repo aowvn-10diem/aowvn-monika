@@ -68,6 +68,7 @@ jobs:
           python pc/dong-goi/chuan-bi-retroarch.py
           python pc/dong-goi/dung-freej2me.py
           python pc/dong-goi/dung-khung.py
+          python pc/dong-goi/dung-nano.py
           python pc/dong-goi/test-khung.py
           python pc/dong-goi/tao-rom-thu.py pc/build/rom-thu
       - name: Lấy config đã ký đang dùng thật

@@ -243,27 +243,35 @@ def choi(goc: Path) -> None:
         sai("hai game trùng tên phải có hai chỗ lưu save")
 
 
-def trong_khung(goc: Path) -> None:
-    """Game Java trong khung Monika (V217): không có cửa sổ riêng, hình về đúng màu và cỡ, phím và chạm tới game, save còn giữa hai lần."""
+def gan(a: tuple | None, b: tuple) -> bool:
+    """nano_j2me vẽ 16 bit màu nên lệch vài đơn vị."""
+    return a is not None and all(abs(x - y) < 9 for x, y in zip(a, b))
+
+
+def trong_khung(goc: Path, lop_game: str, cach: list[tuple[str, str]]) -> None:
+    """Game Java trong khung Monika (V217): không có cửa sổ riêng, hình về đúng màu và cỡ, phím và chạm tới game, save còn giữa hai lần.
+    [cach]: mỗi lần mở chọn trình nào, và phải chơi bằng trình nào."""
     from PIL import Image
 
     kho = goc / "Trò chơi"
     kho.mkdir(parents=True)
-    midlet(kho / "màu.jar", {k: v for k, v in LOP_PHA.items() if k.startswith("MauRms")}, "MauRms")
-    for lan, mau in enumerate(MAU, 1):
-        print(f"== Trong khung, lần {lan}")
-        kq = thoat_ma(mo(kho, goc, "khung"), 90)
+    midlet(kho / "màu.jar", {k: v for k, v in LOP_PHA.items() if k.startswith(("MauRms", "CanMayJava"))}, lop_game)
+    for lan, (mau, (chon, dung_trinh)) in enumerate(zip(MAU, cach), 1):
+        print(f"== Trong khung, {lop_game}, lần {lan}: {chon or 'để Monika tự chọn'}")
+        kq = thoat_ma(mo(kho, goc, "khung", *([chon] if chon else [])), 90)
         bao = ket_qua(goc)
         anh = goc / "ket-qua.tsv-Trò chơi.png"
         thay = Image.open(anh).convert("RGB").getpixel((5, 5)) if anh.is_file() else None
         co = Image.open(anh).size if thay else None
+        anh.unlink(missing_ok=True)
         dong = nhat_ky(goc).splitlines()
-        nhan = {int(d.split()[1]) for d in dong if d.startswith("PHIM ")}
-        cham = [d for d in dong if d.startswith("CHAM ")]
+        nhan = {int(d.split("PHIM ")[1]) for d in dong if "PHIM " in d}
+        cham = [d for d in dong if "CHAM " in d]
         print(f"  {kq}, {bao}, hình {co} màu {thay}, {len(nhan)} phím, {cham}")
-        if thay != mau or not set(PHIM.values()) <= nhan or [d[2] for d in bao] != ["Played"] or len(cham) != 1:
-            sai(f"trong khung, lần {lan}: màu {thay} cần {mau}, thiếu phím {sorted(set(PHIM.values()) - nhan)}")
+        if not gan(thay, mau) or co != (240, 320) or not set(PHIM.values()) <= nhan or [d[2:5:2] for d in bao] != [["Played", dung_trinh]] or len(cham) != 1:
+            sai(f"trong khung, {lop_game}, lần {lan}: màu {thay} cần {mau}, cỡ {co}, thiếu phím {sorted(set(PHIM.values()) - nhan)}, báo {bao}")
             in_nhat_ky(goc)
+    print("  Save: " + ", ".join(sorted(p.relative_to(goc).as_posix() for p in (goc / DU_LIEU / "save").rglob("*") if p.is_file())))
 
 
 def bao_loi(goc: Path) -> None:
@@ -312,12 +320,17 @@ GIA |= {p.relative_to(O_DAY.parent / "build/java/lop").as_posix(): p for p in (O
         if p.name != "FreeJ2ME.class"}
 
 
-trong_khung(tam / "trong-khung")
+trong_khung(tam / "trong-khung", "MauRms", [("", "NANO"), ("", "NANO")])
+trong_khung(tam / "khung-may-java", "MauRms", [("may-java", "MACHINE"), ("", "MACHINE")])
+# Màu thứ hai chỉ hiện khi save của lần trước, ghi bằng trình kia, đã được chuyển sang đúng.
+trong_khung(tam / "khung-sang-nano", "MauRms", [("may-java", "MACHINE"), ("nano", "NANO")])
+trong_khung(tam / "khung-sang-may-java", "MauRms", [("", "NANO"), ("may-java", "MACHINE")])
+trong_khung(tam / "khung-tu-doi", "CanMayJava", [("", "MACHINE"), ("", "MACHINE")])
 choi(tam / "choi")
 bao_loi(tam / "bao-loi")
 pha("Đối chứng: không rào", tam / "doi-chung", None, False)
 pha("Game xấu, có rào", tam / "game-xau", None, True)
-pha("Game xấu trong khung, có rào", tam / "game-xau-khung", None, True, "khung")
+pha("Game xấu trong khung, có rào", tam / "game-xau-khung", None, True, "khung", "may-java")
 pha("Trình chạy bị chiếm, có rào", tam / "trinh-chay-xau", GIA, True)
 print("ĐẠT" if not loi else "LỖI: " + "; ".join(loi))
 sys.exit(bool(loi))

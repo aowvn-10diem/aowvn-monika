@@ -168,6 +168,8 @@ internal class AppState(private val scope: CoroutineScope, val data: PcData = Pc
     /** Game đang mở trang riêng trong Thư viện. */
     val viewedGame get() = library.open?.takeIf { shell.page == Page.LIBRARY }?.let { path -> state.games.find { it.file.path == path } }
 
+    val engines = EngineChoice({ retroArch.engineOf(it, state.games) }, { game, engine -> retroArch.chooseEngine(game, state.games, engine) })
+
     fun saveButtonsOf(game: PcGame) = saveButtons.takeIf { transfer.supports(game) }
 
     fun openLibrary(game: PcGame?) {

@@ -240,6 +240,47 @@ Mở game tới khi có hình, tính bằng ms, kể cả chờ Monika (0.2.0 �
 | Hộp chọn tệp, hộp hỏi | Gọi thẳng Windows (`Dialogs.kt`), vì bản của Java cần Swing |
 | Ảnh, biểu tượng | `Pictures.kt` thay `painterResource` |
 | Lỗi không ai đỡ | Ghi `nhat-ky/loi-app.txt`, báo bằng tiếng Việt rồi đóng |
-| Game Java | Máy Java 21 như cũ, vì rào an toàn cần SecurityManager mà bản mới hơn đã bỏ. Bớt phần bộ nhớ xin sẵn |
+| Game Java (0.3.0; từ 0.4.0 xem mục 12) | Máy Java 21 như cũ, vì rào an toàn cần SecurityManager mà bản mới hơn đã bỏ. Bớt phần bộ nhớ xin sẵn |
 
 **Giữ lại vì nơi khác cần.** `app/MonikaPC.cfg` (chỉ còn số phiên bản) và `chao.png`: `scripts/build-pack.py` coi gói thiếu hai tệp này là gói hỏng.
+
+### 12. Game Java bằng nano_j2me (0.4.0)
+
+Sếp chốt ngày 02/01/2027: chạy song song hai trình. Mặc định là nano_j2me; máy Java (FreeJ2ME-Plus) giữ cho game mà nano_j2me chạy chưa đúng.
+
+**Vì sao không bỏ hẳn máy Java.** Mới thử được với 113 game mã nguồn mở: hai bên vào game như nhau. Game thương mại và game Việt hóa thật thì [CHƯA KIỂM].
+
+**Số đo, 0.3.0 → 0.4.0.** Đo trên cùng một máy ảo Windows, hai bản chạy xen kẽ, game thử của dự án.
+
+| Lúc chơi game Java | Trước → sau |
+|---|---|
+| Từ lúc bấm Chơi tới hình đầu tiên, lần đầu (ms) | 595 → 52 |
+| Như trên, mở lại (ms) | 378 → 33 |
+| RAM cả hai tiến trình, cột Memory của Task Manager (MB) | 60 → 30 |
+| RAM đã xin, cả hai tiến trình (MB) | 131 → 118 |
+| CPU của Monika (% một nhân) | 30 → 29 |
+| Bấm phím tới hình (ms) | 46 → 51 |
+| Hai hình cách nhau, chậm nhất trong 99% số hình (ms); đều thì là 33 | 38 → 34 |
+| Lần khựng lâu nhất (ms) | 383 tới 850 → 34 tới 49 |
+
+RAM đã xin giảm ít vì nano_j2me xin trước trọn 32 MB cho game dù chưa dùng. Bấm phím chậm hơn 5 ms vì lõi chạy theo nhịp 60 lượt mỗi giây, còn máy Java vẽ lúc nào cũng được. Trang chủ, Thư viện và game GBA không đổi.
+
+**Cách làm.**
+
+| Việc | Cách làm |
+|---|---|
+| Lõi | `dong-goi/dung-nano.py` dựng từ đúng commit đã ghim, không dùng tệp dựng sẵn. Chỗ sửa ghi ở `SUA` trong tệp đó và phát kèm thành `SUA-DOI.txt`. Không bật phần mạng; dựng xong kiểm lõi chỉ cần `kernel32` và `msvcrt` |
+| Chạy | Là một lõi libretro nên chạy luôn trong `monika-khung` như các hệ khác. Phím điện thoại đi bằng lệnh `K`, tay cầm vẫn do Monika đọc |
+| Hàng rào | Lời dặn `rao=<thư mục save>`: tiến trình tự hạ xuống mức tin cậy thấp của Windows trước khi nạp game, nên chỉ ghi được vào thư mục save của đúng game đó, và không mở được chương trình con. Không dựng được rào thì không chạy, chuyển sang máy Java. Game vẫn đọc được tệp trên máy, nhưng không có mạng để gửi đi |
+| Chọn trình | `JavaEngine.kt`. Nhớ theo từng game bằng tệp `dung-may-java.txt` trong thư mục save của game. Nút đổi ở trang game |
+| Tự quay về | Lõi không nhận game, hoặc game hỏng trong 15 giây đầu: đổi sang máy Java, mở lại ngay và nhớ từ đó. Hỏng muộn hơn thì báo và chỉ chỗ đổi |
+| Save | `JavaSaves.kt` chuyển hai chiều, bên nào mới hơn thì theo bên đó. Save của trình kia không bị đụng; bản bị thay cất vào `save-cu`. Kho không đọc được thì game ở lại máy Java |
+| Chữ | Arial của Windows, phông mà máy Java vẫn dùng. Để mặc định thì nano_j2me lấy phông Trung: nặng thêm 38 MB và mất chữ Việt |
+| Màu | Vẽ 32 bit màu như máy Java; mặc định của lõi là 16 bit, chuyển màu bị thành vệt |
+| Đồng hồ | Trên Windows bản gốc đo giờ bằng `GetTickCount64`, chỉ nhích 15,6 ms một lần, nên bốn lần mỗi giây game bị lệch một lượt. Đổi sang `QueryPerformanceCounter`: số hình ra lệch 3 lượt từ 20 trong 212 còn 0 |
+| Độ trễ phím | Bản gốc hay đưa ra hình của lượt trước. Sửa để chờ game vẽ xong ngay trong lượt (nhiều nhất 4 ms, game ngủ thì thôi): từ 35 còn 13 tới 16 ms, tính tới lúc `monika-khung` có hình |
+| Bộ nhớ, nhịp hình | 32 MB cho game, tối đa 60 hình mỗi giây. Cỡ màn lấy từ `J2meScreenDetector` như trước |
+
+**Kiểm.** `test-khung.py` cho lõi giả phá rào, có và không có rào. `kiem-java.py` chơi game thử bằng cả hai trình, đổi qua lại và xem save có theo sang. `JavaSavesTest.kt` kiểm từng byte của hai kiểu save.
+
+**Chưa kiểm.** [CHƯA KIỂM] tiếng nghe bằng tai (máy thử không có loa), game thương mại, game cần hơn 32 MB. Game ghi tệp riêng qua FileConnection thì tệp đó không theo sang khi đổi trình; chỉ save RMS theo sang.

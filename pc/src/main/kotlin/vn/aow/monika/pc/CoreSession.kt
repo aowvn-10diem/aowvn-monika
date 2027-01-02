@@ -37,7 +37,7 @@ class SessionFiles(val save: File, val states: File, val name: String, val optio
  * Một ván chơi trong khung Monika: nói chuyện với tiến trình `monika-khung` (pc/khung/khung.c, xem giao thức ở đầu tệp đó).
  * Các thuộc tính đọc được ngay từ Compose. Lệnh gửi đi qua một luồng riêng nên không hàm nào ở đây làm đứng giao diện.
  */
-class CoreSession(val game: PcGame, val files: SessionFiles, private val process: Process, settings: Map<String, String>) {
+class CoreSession(val game: PcGame, val files: SessionFiles, private val process: Process, settings: Map<String, String>, /** Chạy trong `monika-khung`, nhận đủ mọi lệnh; máy Java thì không. */ val hosted: Boolean = false) {
     /** Tăng lên mỗi khi có hình mới; đọc ở phần vẽ để chỉ vẽ lại hình, không dựng lại màn. */
     var frame by mutableIntStateOf(0)
         private set
@@ -193,7 +193,7 @@ class CoreSession(val game: PcGame, val files: SessionFiles, private val process
                 val told = data.decodeToString().lines().associate { it.substringBefore('=') to it.substringAfter('=') }
                 discs = told["disks"]?.toIntOrNull() ?: 0
                 disc = told["disk"]?.toIntOrNull() ?: 0
-                canSave = told["state"] == "1"
+                canSave = told["state"] == "1" && !game.system.isJava // game Java tự ghi save, không có ô lưu
                 started = true
             }
             'M' -> {

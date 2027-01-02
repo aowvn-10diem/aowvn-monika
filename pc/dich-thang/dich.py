@@ -74,7 +74,7 @@ def di_vong(p: subprocess.Popen, dong_luc_choi: bool = False) -> bool:
     """Dùng app như người chơi: chuột, chuột lăn, gõ chữ, phóng to, hộp chọn thư mục, qua mọi trang, chơi, mở menu, rồi đóng. Trả về mọi bước có chạy không."""
     import ctypes
     u = ctypes.windll.user32
-    u.FindWindowW.restype = ctypes.c_void_p
+    u.FindWindowW.restype = u.GetForegroundWindow.restype = ctypes.c_void_p
 
     def go(*ma: int) -> None:
         for m in ma:
@@ -133,7 +133,10 @@ def di_vong(p: subprocess.Popen, dong_luc_choi: bool = False) -> bool:
         time.sleep(0.1)
     time.sleep(1)
     if hop:
-        go(0x1B)
+        # Lần đầu mở hộp này Windows dựng khá lâu, phím Esc bấm sớm bị bỏ qua: bấm tới khi hộp đóng, không thì app kẹt sau hộp.
+        het = time.time() + 15
+        while u.IsWindow(ctypes.c_void_p(hop)) and time.time() < het:
+            go(0x1B)
     else:
         print("LỖI: không mở được hộp chọn thư mục")
     bam(200, 290, 8, 16)  # chuột phải
@@ -142,6 +145,9 @@ def di_vong(p: subprocess.Popen, dong_luc_choi: bool = False) -> bool:
     bam(200, 290)  # thẻ game đầu tiên
     go(0x0D)
     time.sleep(3)
+    ten = ctypes.create_unicode_buffer(200)
+    u.GetWindowTextW(ctypes.c_void_p(u.GetForegroundWindow()), ten, 200)
+    print(f"Bấm Chơi xong, cửa sổ đứng trước: {ten.value}")
     for ma in (0x58, 0x26, 0x0D):
         go(ma)
     if not dong_luc_choi:

@@ -63,6 +63,8 @@ class PlayControl(val session: CoreSession, private val data: PcData, private va
 
     /** Game Java: phím là phím điện thoại, tay cầm do Monika đọc, không có ô lưu, cheat hay tùy chọn lõi. */
     val phone = session.game.system.isJava
+    /** Máy Java chưa nhận lệnh âm lượng và chơi lại; nano_j2me thì nhận. */
+    val basic = phone && !session.hosted
     private var phoneHeld = emptySet<PhoneKey>()
     private var padKeys = emptySet<PhoneKey>()
     private var padRested = true

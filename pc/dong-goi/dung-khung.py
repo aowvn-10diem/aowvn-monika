@@ -20,8 +20,12 @@ def main() -> None:
         sys.exit(f"LỖI: không có {dau}gcc")
     ra = GOC / "pc/build/kem-theo/windows/khung/monika-khung.exe"
     ra.parent.mkdir(parents=True, exist_ok=True)
+    # Đường dẫn có dấu: lõi chơi game Java và phông chữ mở tệp bằng hàm cũ của C, chỉ đúng khi bảng mã của tiến trình là UTF-8.
+    rc = GOC / "pc/build/khung.rc"
+    rc.write_text(f'1 24 "{(GOC / "pc/dong-goi/utf8.manifest").as_posix()}"\n', encoding="utf-8")
+    subprocess.run([dau + "windres", "-c", "65001", str(rc), str(rc.with_suffix(".o"))], check=True)
     subprocess.run([dau + "gcc", "-O2", "-Wall", "-Wextra", "-Werror", "-s", "-static", "-mwindows", f"-I{GOC / 'libretrodroid/src/main/cpp/libretro/libretro-common/include'}",
-                    str(GOC / "pc/khung/khung.c"), "-o", str(ra), "-lwinmm", "-lpthread"], check=True)
+                    str(GOC / "pc/khung/khung.c"), str(rc.with_suffix(".o")), "-o", str(ra), "-lwinmm", "-lpthread"], check=True)
     can = subprocess.run([dau + "objdump", "-p", str(ra)], check=True, capture_output=True, text=True).stdout
     can = {t.lower() for t in re.findall(r"DLL Name: (\S+)", can)}
     la = {t for t in can if t not in CUA_WINDOWS and not t.startswith("api-ms-win-crt-")}

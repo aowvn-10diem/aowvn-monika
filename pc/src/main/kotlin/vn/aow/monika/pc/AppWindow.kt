@@ -161,7 +161,7 @@ private fun BoxScope.AppContent(app: AppState, motion: Boolean) {
 @Composable
 private fun AppPage(app: AppState, page: Page) = when (page) {
     Page.HOME -> HomePage(app.config, app.state, app.plays, app.feed, app.feedOn, turnOnFeed = { app.feedOn = true }, openLibrary = app::openLibrary, play = app::play)
-    Page.LIBRARY -> LibraryScreen(app.state, app.library, app.plays, app.retroArch.slots::filesOf, app::saveButtonsOf, app::pickFolder, app::rescan, app::play, ::openFolder)
+    Page.LIBRARY -> LibraryScreen(app.state, app.library, app.plays, app.retroArch.slots::filesOf, app::saveButtonsOf, app::pickFolder, app::rescan, app::play, ::openFolder, app.engines)
     Page.KEYS -> KeysScreen()
     Page.SETTINGS -> SettingsScreen(
         app.state.folders, app.appearance, app.feedOn, VERSION, app::pickFolder,

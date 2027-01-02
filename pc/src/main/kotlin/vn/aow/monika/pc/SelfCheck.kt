@@ -29,9 +29,9 @@ internal fun selfCheck(games: File, out: File, config: File, inFrame: Boolean): 
 
 /**
  * CI gọi (kiem-java.py): mở lần lượt từng game Java bằng đúng đường của Thư viện; [pad] thì đóng giả tay cầm bấm lần lượt mọi nút.
- * [inFrame] thì chơi trong khung: bấm lần lượt mọi phím, chạm giữa hình, chụp hình cạnh [out] rồi thoát.
+ * [engine] khác null thì chọn trình chạy đó trước, như người chơi bấm đổi ở trang game. [inFrame] thì chơi trong khung: bấm lần lượt mọi phím, chạm giữa hình, chụp hình cạnh [out] rồi thoát.
  */
-internal fun selfCheckJava(games: File, out: File, pad: Boolean, inFrame: Boolean): Int {
+internal fun selfCheckJava(games: File, out: File, pad: Boolean, inFrame: Boolean, engine: JavaEngine?): Int {
     val data = PcData()
     data.playInside = inFrame
     val buttons = Pad.entries.map { PadState(it.mask, 0, 0, if (it == Pad.LT) 255 else 0, if (it == Pad.RT) 255 else 0) }
@@ -49,7 +49,8 @@ internal fun selfCheckJava(games: File, out: File, pad: Boolean, inFrame: Boolea
     }
     val retroArch = RetroArch(data = data, onSession = onSession, java = if (pad) JavaPlayer(data, pad = { port -> if (port == 0) steps.next() else null }) else JavaPlayer(data))
     val found = GameScanner.scan(games).sortedBy { it.file.path }
-    out.writeText(found.joinToString("") { "${it.system.id}\t${it.file.name}\t${retroArch.play(it, found)}\t${retroArch.slots.filesOf(it)}\n" })
+    if (engine != null) found.forEach { retroArch.chooseEngine(it, found, engine) }
+    out.writeText(found.joinToString("") { "${it.system.id}\t${it.file.name}\t${retroArch.play(it, found)}\t${retroArch.slots.filesOf(it)}\t${retroArch.engineOf(it, found)}\n" })
     return 0
 }
 

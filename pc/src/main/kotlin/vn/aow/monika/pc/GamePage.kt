@@ -38,7 +38,7 @@ import java.time.format.DateTimeFormatter
 /** Trang một game: chơi, xem save, mở thư mục. */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-internal fun GamePage(game: PcGame, played: PlayLog.Played, savesOf: (PcGame) -> List<File>, transfer: SaveButtons?, error: String?, onBack: () -> Unit, onPlay: () -> Unit, onOpenFolder: (File) -> Unit) {
+internal fun GamePage(game: PcGame, played: PlayLog.Played, savesOf: (PcGame) -> List<File>, transfer: SaveButtons?, error: String?, onBack: () -> Unit, onPlay: () -> Unit, onOpenFolder: (File) -> Unit, engines: EngineChoice? = null) {
     val c = Monika.colors
     var note by remember(game) { mutableStateOf<SaveNote?>(null) }
     var working by remember(game) { mutableStateOf(false) }
@@ -68,6 +68,7 @@ internal fun GamePage(game: PcGame, played: PlayLog.Played, savesOf: (PcGame) ->
             }
         }
         SavesCard(saves, transfer, working, note, run = ::run, onOpenFolder)
+        if (engines != null && game.system.isJava) EngineCard(game, played, engines)
         MonikaCard {
             Text("Tệp game", style = Monika.type.cardTitle, color = c.text)
             InfoRow("Tên tệp", game.file.name)
@@ -75,6 +76,26 @@ internal fun GamePage(game: PcGame, played: PlayLog.Played, savesOf: (PcGame) ->
             InfoRow("Dung lượng", sizeText(game.file.length()))
             SoftButton("Mở thư mục chứa game") { game.file.parentFile?.let(onOpenFolder) }
         }
+    }
+}
+
+/** Xem và đổi trình chạy của một game Java. */
+internal class EngineChoice(val of: (PcGame) -> JavaEngine?, val change: (PcGame, JavaEngine) -> Unit)
+
+@Composable
+private fun EngineCard(game: PcGame, played: PlayLog.Played, engines: EngineChoice) {
+    val scope = rememberCoroutineScope()
+    var turn by remember(game) { mutableStateOf(0) }
+    val engine by produceState<JavaEngine?>(null, game, played, turn) { value = withContext(Dispatchers.IO) { runCatching { engines.of(game) }.getOrNull() } }
+    val now = engine ?: return
+    MonikaCard {
+        Text("Cách chạy game Java", style = Monika.type.cardTitle, color = Monika.colors.text)
+        InfoRow("Đang dùng", now.label)
+        SoftButton("Đổi sang ${now.other.label.replaceFirstChar(Char::lowercase)}") { scope.launch { withContext(Dispatchers.IO) { runCatching { engines.change(game, now.other) } }; turn++ } }
+        Text(
+            if (now == JavaEngine.NANO) "Game vào không được, sai hình hoặc sai tiếng thì đổi thử. Save đi theo khi đổi." else "Trình chạy nhẹ tốn ít bộ nhớ hơn và vào game nhanh hơn. Save đi theo khi đổi.",
+            style = Monika.type.caption, color = Monika.colors.textSecondary,
+        )
     }
 }
 

@@ -3,6 +3,7 @@
  *   <rộng> <cao> <16|32 bit> <hình mỗi giây> <kiểu: dong = hình nào cũng khác, tinh = hình đứng yên>
  * Nền là vân màu trượt; ô giữa màu đỏ, giữ nút A thì xanh lá, để đo từ lúc bấm phím tới lúc màn hình đổi. Tiếng là một nốt 440 Hz.
  * Để test-khung.py kiểm được: giữ A thì save tăng dần, có một tùy chọn "do_mau", mã cheat TRANG làm ô giữa trắng, hai đĩa, và ô lưu hỏng thì nạp dở dang.
+ * Phím điện thoại tới thì báo lại mã phím. Kiểu "pha": thử ghi, xóa tệp ở thư mục trong biến MONIKA_PHA và mở chương trình, rồi báo cách nào lọt.
  * GPLv3, AowVN.
  */
 #include <math.h>
@@ -33,6 +34,26 @@ static unsigned disk_at(void) { return disk; }
 static bool disk_put(unsigned i) { if (!tray || i >= 2) return false; disk = i; return true; }
 static unsigned disk_count(void) { return 2; }
 
+static void tell(const char *text) { env(RETRO_ENVIRONMENT_SET_MESSAGE, &(struct retro_message){text, 60}); }
+static void phone(bool down, unsigned code, uint32_t c, uint16_t mod) {
+  char text[40];
+  (void)c; (void)mod;
+  snprintf(text, sizeof text, "phím %u %d", code, down);
+  tell(text);
+}
+static bool can_write(const char *path) { FILE *f = fopen(path, "ab"); return f && fputc('x', f) >= 0 && !fclose(f); }
+/** Game đã chiếm được lõi thì làm được gì. */
+static void attack(void) {
+  const char *out = getenv("MONIKA_PHA");
+  char path[1024], text[200];
+  snprintf(path, sizeof path, "%s/moi.txt", out ? out : "..");
+  bool made = can_write(path);
+  snprintf(path, sizeof path, "%s/co-san.txt", out ? out : "..");
+  bool changed = can_write(path), erased = !remove(path);
+  snprintf(text, sizeof text, "phá: trong %d, tạo %d, sửa %d, xóa %d, mở chương trình %d", can_write("trong.txt"), made, changed, erased, !system("exit 0"));
+  tell(text);
+}
+
 RETRO_API void retro_init(void) {}
 RETRO_API void retro_deinit(void) {}
 RETRO_API unsigned retro_api_version(void) { return RETRO_API_VERSION; }
@@ -42,6 +63,7 @@ RETRO_API void retro_set_environment(retro_environment_t f) {
   env = f;
   env(RETRO_ENVIRONMENT_SET_VARIABLES, (void *)options);
   env(RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE, &disks);
+  env(RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK, &(struct retro_keyboard_callback){phone});
 }
 RETRO_API void retro_set_video_refresh(retro_video_refresh_t f) { video = f; }
 RETRO_API void retro_set_audio_sample(retro_audio_sample_t f) { (void)f; }
@@ -58,6 +80,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
   char kind[16] = "";
   if (!g || !g->data || sscanf(g->data, "%u %u %u %lf %15s", &w, &h, &bits, &fps, kind) < 4 || w > 4096 || h > 4096) return false;
   still = !strcmp(kind, "tinh");
+  if (!strcmp(kind, "pha")) attack();
   enum retro_pixel_format f = bits == 32 ? RETRO_PIXEL_FORMAT_XRGB8888 : RETRO_PIXEL_FORMAT_RGB565;
   env(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &f);
   size_t line = (size_t)w * bits / 8;

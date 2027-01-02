@@ -83,7 +83,7 @@ class SaveSlots(private val data: PcData) {
 
     /** Một game Java có thể chia save ra nhiều kho: lấy kho ghi sau cùng. */
     private fun javaSaves(root: File, name: String): File? =
-        javaDirs(root, name).flatMap { File(it, "rms").walk() }.filter { it.isFile && it.extension == "rms" }.maxByOrNull { it.lastModified() }
+        javaDirs(root, name).flatMap { File(it, "rms").walk() + File(it, "nano").walk() }.filter { it.isFile && it.extension == "rms" }.maxByOrNull { it.lastModified() }
 
     private fun javaDirs(root: File, name: String) = File(root, JavaPlayer.FOLDER).listFiles { f -> f.isDirectory && f.name.equals(name, ignoreCase = true) }.orEmpty().toList()
 
