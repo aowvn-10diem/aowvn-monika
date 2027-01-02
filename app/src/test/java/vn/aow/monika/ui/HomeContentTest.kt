@@ -232,6 +232,14 @@ class HomeContentTest {
         rule.onNodeWithText("Báo khi có bài mới").assertDoesNotExist()
     }
 
+    @Test fun postsOffPutsTheGamesInTheMachineFirst() {
+        show(feedOn = false)
+        rule.awaitComposeLayout { true }
+        rule.onNodeWithText("Tiếp tục chơi").assertIsDisplayed()
+        // Chip hệ máy mở danh sách bài viết: bài đang tắt thì không mời bấm.
+        rule.onNodeWithText("Duyệt theo hệ máy").assertDoesNotExist()
+    }
+
     @Test fun failedAndEmptyShelvesLeaveNoFrame() {
         show(mapOf(shelfLabels[0] to HomeList(failed = true), shelfLabels[1] to HomeList(emptyList())))
         rule.awaitComposeLayout { true }

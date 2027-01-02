@@ -50,13 +50,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 
-private val tileGradients = listOf(
-    Brush.linearGradient(listOf(Color(0xFFFFB052), Color(0xFFE95CC8))),
-    Brush.linearGradient(listOf(Color(0xFF8076FF), Color(0xFF628DF4))),
-    Brush.linearGradient(listOf(Color(0xFF63D68A), Color(0xFF66CFF3))),
-    Brush.linearGradient(listOf(Color(0xFFFF806E), Color(0xFFFFC95C))),
-)
-
 /** Ô game: ảnh bìa gradient + minh họa 3D (chưa có ảnh bìa thật), tên, hệ máy. Bấm ô = mở trang chi tiết (V139). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -79,7 +72,7 @@ internal fun GameTile(g: Game, onPlay: () -> Unit, onExtract: () -> Unit, onMenu
                     else Modifier.pointerInput(g.key) { detectTapGestures(onLongPress = { onMenu() }) },
                 )
                 .semantics { contentDescription = "Mở trang game ${g.name}" }
-                .background(if (waiting) Brush.linearGradient(listOf(c.surfaceSoft, c.track)) else tileGradients[(g.name.hashCode() and 0x7fffffff) % tileGradients.size]),
+                .background(if (waiting) Brush.linearGradient(listOf(c.surfaceSoft, c.track)) else systemGradient(g.system, c)),
             contentAlignment = Alignment.Center,
         ) {
             val cover = g.meta?.cover
@@ -91,7 +84,8 @@ internal fun GameTile(g: Game, onPlay: () -> Unit, onExtract: () -> Unit, onMenu
                 AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(artworkScrim(0.4f)))
             } else {
-                Illustration(if (waiting) R.drawable.fluent3d_package else R.drawable.fluent3d_joystick, Modifier.size(72.dp))
+                // Chừa đáy cho nút "Chơi" để hình nằm giữa phần còn trống.
+                CoverPlaceholder(g, waiting, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 40.dp))
             }
             Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                 CircleButton(R.drawable.ic_fluent_more_horizontal_24_regular, "Menu game", onMenu, style = vn.aow.monika.ui.theme.CircleStyle.Glass, size = 36.dp)

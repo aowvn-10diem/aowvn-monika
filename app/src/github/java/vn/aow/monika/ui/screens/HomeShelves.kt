@@ -214,7 +214,7 @@ internal fun GameShelf(title: String, games: List<Game>, onOpen: (Game) -> Unit,
         LazyRow(contentPadding = ShelfPadding, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(games, key = { it.key }) { g ->
                 val cover = g.meta?.cover?.takeUnless { GameInfoResolver.isIcon(it) }
-                Cover(width, 0.8f, cover, g.key, g.name, g.system?.name.orEmpty()) { onOpen(g) }
+                Cover(width, 0.8f, cover, g.key, g.name, g.system?.name.orEmpty(), game = g) { onOpen(g) }
             }
         }
     }
@@ -225,12 +225,13 @@ internal fun GameShelf(title: String, games: List<Game>, onOpen: (Game) -> Unit,
  * mà không có khoảng trống giữa tên một dòng và dòng phụ.
  */
 @Composable
-private fun Cover(width: Dp, ratio: Float, image: String?, seed: String, title: String, subtitle: String, titleLines: Int = 2, onClick: () -> Unit) {
+private fun Cover(width: Dp, ratio: Float, image: String?, seed: String, title: String, subtitle: String, titleLines: Int = 2, game: Game? = null, onClick: () -> Unit) {
     val c = Monika.colors
     val interaction = remember { MutableInteractionSource() }
     Column(Modifier.width(width).pressable(interaction, onClick, target = 0.97f, shape = Radius.medium)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(ratio).clip(Radius.medium).background(placeholderBrush(seed))) {
-            if (image == null) Box(Modifier.align(Alignment.Center)) { Emoji("fluent3d_video_game", width / 2) }
+        Box(Modifier.fillMaxWidth().aspectRatio(ratio).clip(Radius.medium).background(if (game == null) placeholderBrush(seed) else systemGradient(game.system, c))) {
+            if (image == null && game != null) CoverPlaceholder(game, waiting = false, Modifier.align(Alignment.Center).padding(8.dp))
+            else if (image == null) Box(Modifier.align(Alignment.Center)) { Emoji("fluent3d_video_game", width / 2) }
             else AsyncImage(image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
         Column(Modifier.padding(top = 8.dp)) {
@@ -299,7 +300,11 @@ internal fun CommunityRow(title: String, channels: List<CommunityChannel>, onOpe
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Emoji(channel.emoji, 24.dp)
+                    // Hình kênh có cái màu tím than, có cái trắng: nền tối thì lót một đốm tím vừa để cái nào cũng thấy.
+                    Box(
+                        Modifier.size(32.dp).clip(Radius.pill).background(if (c.isDark) c.accentPurple else Color.Transparent),
+                        contentAlignment = Alignment.Center,
+                    ) { Emoji(channel.emoji, 24.dp) }
                     Text(channel.name, style = Monika.type.bodyStrong, color = c.text, maxLines = 1)
                 }
             }

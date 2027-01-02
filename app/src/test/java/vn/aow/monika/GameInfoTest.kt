@@ -99,6 +99,20 @@ class GameInfoTest {
         assertEquals(emptyList<String>(), asked2)
     }
 
+    /** Header GBA chỉ có 12 ký tự: tên tệp đọc được thì giữ, tệp "0001" mới lấy tên trong header. */
+    @Test fun gbaKeepsTheFileNameInsteadOfTheCutHeaderTitle() = runBlocking {
+        fun gba(name: String) = File(tmp.root, "$name.gba").apply {
+            writeBytes(ByteArray(0x200).also { "THI TRAN TRO".toByteArray().copyInto(it, 0xA0) })
+        }.let { Game(tmp.root, it.nameWithoutExtension, vn.aow.monika.config.SystemDef(id = "gba", name = "Game Boy Advance", runner = "libretro"), it, external = true) }
+        val (feed, _) = feedReturning()
+        val r = GameInfoResolver(app, feed)
+        val readable = gba("Thi tran trong suong")
+        val number = gba("0001")
+        r.resolveAll(listOf(readable, number))
+        assertEquals("Thi tran trong suong", r.apply(readable).name)
+        assertEquals("Thi Tran Tro", r.apply(number).name)
+    }
+
     @Test fun jarManifest() = runBlocking {
         val jar = File(tmp.root, "game.jar")
         java.util.zip.ZipOutputStream(jar.outputStream()).use { z ->

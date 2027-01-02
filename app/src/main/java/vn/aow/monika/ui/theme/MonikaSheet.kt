@@ -1,5 +1,7 @@
 package vn.aow.monika.ui.theme
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInHorizontally
@@ -33,6 +35,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -111,6 +114,8 @@ fun BoxScope.MonikaMenuSheet(
     header: (@Composable ColumnScope.() -> Unit)? = null,
     /** Nội dung dưới lưới nút (vd. danh sách thông báo). */
     footer: (@Composable ColumnScope.() -> Unit)? = null,
+    /** Nút chốt luôn nằm yên dưới đáy thẻ, không trôi theo nội dung (vd. "Xem 12 game"). */
+    pinned: (@Composable ColumnScope.() -> Unit)? = null,
     /** true = bảng trượt từ mép phải (màn ngang), false = thẻ trượt từ dưới lên. */
     side: Boolean = false,
 ) {
@@ -136,13 +141,13 @@ fun BoxScope.MonikaMenuSheet(
         enter = if (motion.enabled) slideInHorizontally(tween(motion.slow, easing = motion.easing)) { it / 2 } + fadeIn(tween(motion.normal)) else fadeIn(tween(0)),
         exit = if (motion.enabled) slideOutHorizontally(tween(motion.normal, easing = motion.easing)) { it / 2 } + fadeOut(tween(motion.fast)) else fadeOut(tween(0)),
     ) {
-        SheetCard(visible, onDismiss, actions, title, subtitle, columns, header, footer, Modifier.width(360.dp).fillMaxHeight().padding(top = 12.dp))
+        SheetCard(visible, onDismiss, actions, title, subtitle, columns, header, footer, pinned, Modifier.width(360.dp).fillMaxHeight().statusBarsPadding().padding(top = 12.dp))
     } else AnimatedVisibility(
         visible, Modifier.align(Alignment.BottomCenter),
         enter = if (motion.enabled) slideInVertically(tween(motion.slow, easing = motion.easing)) { it / 2 } + fadeIn(tween(motion.normal)) else fadeIn(tween(0)),
         exit = if (motion.enabled) slideOutVertically(tween(motion.normal, easing = motion.easing)) { it / 2 } + fadeOut(tween(motion.fast)) else fadeOut(tween(0)),
     ) {
-        SheetCard(visible, onDismiss, actions, title, subtitle, columns, header, footer, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = 620.dp))
+        SheetCard(visible, onDismiss, actions, title, subtitle, columns, header, footer, pinned, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = 620.dp))
     }
 }
 
@@ -157,6 +162,7 @@ private fun SheetCard(
     columns: Int,
     header: (@Composable ColumnScope.() -> Unit)?,
     footer: (@Composable ColumnScope.() -> Unit)?,
+    pinned: (@Composable ColumnScope.() -> Unit)?,
     size: Modifier,
 ) {
     val shape = Radius.hero
@@ -178,7 +184,6 @@ private fun SheetCard(
                 // Chạm vào thẻ không làm đóng menu.
                 .pointerInput(Unit) { detectTapGestures {} }
                 .then(trap)
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             Box(Modifier.align(Alignment.CenterHorizontally).width(40.dp).height(4.dp).clip(Radius.pill).background(Color(0x40FFFFFF)))
@@ -192,20 +197,29 @@ private fun SheetCard(
                     SheetClose(onDismiss)
                 }
             }
-            if (header != null) {
-                Spacer(Modifier.height(12.dp))
-                header()
-            }
-            Spacer(Modifier.height(14.dp))
-            actions.chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-                    row.forEach { a -> SheetTile(a, onDismiss, Modifier.weight(1f)) }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            // Tiêu đề, nút đóng và nút chốt đứng yên; chỉ phần giữa cuộn khi thẻ dài hơn màn.
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                if (header != null) {
+                    Spacer(Modifier.height(12.dp))
+                    header()
+                }
+                Spacer(Modifier.height(14.dp))
+                actions.chunked(columns).forEach { row ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                        row.forEach { a -> SheetTile(a, onDismiss, Modifier.weight(1f)) }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                if (footer != null) {
+                    Spacer(Modifier.height(4.dp))
+                    footer()
+                    Spacer(Modifier.height(6.dp))
                 }
             }
-            if (footer != null) {
-                Spacer(Modifier.height(4.dp))
-                footer()
+            if (pinned != null) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(SheetColors.tile))
+                Spacer(Modifier.height(12.dp))
+                pinned()
                 Spacer(Modifier.height(6.dp))
             }
         }
@@ -285,12 +299,13 @@ fun SheetRow(
 
 /** Nút chọn dạng viên thuốc trong menu (ô lưu 1/2/3, cỡ phím…). */
 @Composable
-fun SheetChip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun SheetChip(text: String, on: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     Box(
-        modifier.clip(Radius.pill)
+        modifier.heightIn(min = 48.dp).alpha(if (enabled) 1f else 0.4f).clip(Radius.pill)
             .background(if (on) primaryGradient() else Brush.linearGradient(listOf(SheetColors.tile, SheetColors.tile)))
             .focusRing(Radius.pill)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled, role = Role.Button, onClick = onClick)
+            .semantics { selected = on }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, style = Monika.type.bodyStrong, color = Color.White, maxLines = 1) }

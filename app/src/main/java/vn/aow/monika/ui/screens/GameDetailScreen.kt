@@ -1,5 +1,10 @@
 package vn.aow.monika.ui.screens
 
+import vn.aow.monika.ui.theme.LocalGamepadMode
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
@@ -12,7 +17,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -113,11 +116,17 @@ internal fun GameDetailScreen(game: Game, onPlay: (Game) -> Unit, onBack: () -> 
     var saveReload by remember(game.key) { mutableIntStateOf(0) }
     val saveList by rememberSaveList(game, saveReload)
     val saveActions = rememberGameSaveActions(game) { saveReload++ }
+    // Vá xong: Thư viện quét lại để hiện bản "(Việt hóa)" vừa tạo.
+    val patch = rememberPatchAction(onPatched = { vn.aow.monika.ghep.GhepRequests.completed.value++ })
     // Giữ cả hai vị trí cuộn ngoài nhánh bố cục để xoay máy không mất chỗ.
     val scroll = rememberScrollState()
     val leftScroll = rememberScrollState()
     val kind = LocalWindowKind.current
     val scope = rememberCoroutineScope()
+    // Tay cầm: mở trang là khung chọn nằm ở "Chơi", bấm A lần nữa là vào game (nút B đã là quay lại).
+    val playFocus = remember { FocusRequester() }
+    val gamepad = LocalGamepadMode.current
+    if (gamepad) LaunchedEffect(game.key) { runCatching { playFocus.requestFocus() } }
     var saveTop by remember(game.key) { mutableIntStateOf(0) }
     // Đỉnh khung cuộn chứa Save: trừ đi để không tính cả thanh tiêu đề vào quãng cuộn.
     var viewportTop by remember(game.key) { mutableIntStateOf(0) }
@@ -144,6 +153,10 @@ internal fun GameDetailScreen(game: Game, onPlay: (Game) -> Unit, onBack: () -> 
                     onPlay = { onPlay(game) },
                     onDelete = { confirmDelete = true },
                     onSave = { scope.launch { scroll.animateScrollTo(saveTop - viewportTop) } },
+                    onPatch = if (canPatch(game)) ({ patch.start(game) }) else null,
+                    patching = patch.busy,
+                    external = game.external,
+                    playModifier = Modifier.focusRequester(playFocus),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -164,10 +177,6 @@ internal fun GameDetailScreen(game: Game, onPlay: (Game) -> Unit, onBack: () -> 
                         onExport = saveActions.onExport,
                     )
                 }
-                Text(
-                    "Bản vá sẽ có ở bản cập nhật sau. Xóa game không xóa dữ liệu lưu trong máy.",
-                    style = Monika.type.caption, color = c.textSecondary,
-                )
             }
             // Xoay ngang (V211): hai cột. Trái là bìa và nút Chơi, phải là thông tin và save.
             if (kind == WindowKind.PORTRAIT) Column(
@@ -175,11 +184,12 @@ internal fun GameDetailScreen(game: Game, onPlay: (Game) -> Unit, onBack: () -> 
                     .padding(start = 16.dp, end = 16.dp, bottom = bottom),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                GameArtwork(game, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                GameArtwork(game, Modifier.fillMaxWidth().aspectRatio(ArtworkRatio))
                 title()
-                details()
+                // Nút Chơi ngay dưới tên: người chơi mở trang này để chơi, thông tin tệp để cuối trang.
                 actions()
                 saves()
+                details()
             } else Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(
                     Modifier.weight(0.45f).fillMaxHeight().verticalScroll(leftScroll).padding(bottom = bottom),
@@ -188,11 +198,11 @@ internal fun GameDetailScreen(game: Game, onPlay: (Game) -> Unit, onBack: () -> 
                     if (kind == WindowKind.SHORT_LANDSCAPE) {
                         // Màn thấp: bìa thu nhỏ cạnh tên để nút Chơi không bị đẩy khỏi màn.
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            GameArtwork(game, Modifier.size(80.dp))
+                            GameArtwork(game, Modifier.size(80.dp), compact = true)
                             Box(Modifier.weight(1f)) { title() }
                         }
                     } else {
-                        GameArtwork(game, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                        GameArtwork(game, Modifier.fillMaxWidth().aspectRatio(ArtworkRatio))
                         title()
                     }
                     actions()
@@ -232,7 +242,7 @@ internal fun GameDetailScreen(game: Game, onPlay: (Game) -> Unit, onBack: () -> 
             }
         },
         confirmButton = {
-            GradientButton(if (game.external) "Ẩn" else "Xóa game", { confirmDelete = false; onDelete(game) }, height = 44.dp)
+            GradientButton(if (game.external) "Ẩn" else "Xóa game", { confirmDelete = false; onDelete(game) }, height = 52.dp)
         },
         dismissButton = { DarkButton("Hủy", { confirmDelete = false }) },
         containerColor = c.surface, shape = Radius.large,
@@ -241,13 +251,13 @@ internal fun GameDetailScreen(game: Game, onPlay: (Game) -> Unit, onBack: () -> 
 
 /** Ảnh bìa từ bài viết, icon đọc trong file game, hoặc minh họa 3D khi chưa có ảnh. */
 @Composable
-private fun GameArtwork(game: Game, modifier: Modifier) {
+private fun GameArtwork(game: Game, modifier: Modifier, compact: Boolean = false) {
     val c = Monika.colors
     val cover = game.meta?.cover
     val icon = cover != null && GameInfoResolver.isIcon(cover)
     Box(
         modifier.clip(Radius.hero)
-            .background(if (icon) Brush.linearGradient(listOf(c.surfaceSoft, c.track)) else primaryGradient()),
+            .background(if (icon) Brush.linearGradient(listOf(c.surfaceSoft, c.track)) else systemGradient(game.system, c)),
         contentAlignment = Alignment.Center,
     ) {
         when {
@@ -260,7 +270,7 @@ private fun GameArtwork(game: Game, modifier: Modifier) {
                 AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(artworkScrim(0.4f)))
             }
-            else -> Illustration(R.drawable.fluent3d_joystick, Modifier.sizeIn(maxWidth = 96.dp, maxHeight = 96.dp).fillMaxSize())
+            else -> CoverPlaceholder(game, waiting = false, compact = compact)
         }
     }
 }
@@ -269,63 +279,58 @@ private fun GameArtwork(game: Game, modifier: Modifier) {
 @Composable
 private fun DetailRow(label: String, value: String) {
     val c = Monika.colors
+    // Cột nhãn nở theo cỡ chữ hệ thống để nhãn không dính vào giá trị khi người chơi phóng chữ.
+    val labelWidth = with(LocalDensity.current) { 12.sp.toDp() } * 6.5f + 12.dp
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-        Text(label, style = Monika.type.caption, color = c.textSecondary, modifier = Modifier.width(96.dp))
+        Text(label, style = Monika.type.caption, color = c.textSecondary, modifier = Modifier.width(labelWidth))
         Text(value, style = Monika.type.body, color = c.text, modifier = Modifier.weight(1f), maxLines = 4, overflow = TextOverflow.Ellipsis)
     }
 }
 
+/** Khung bìa theo tỉ lệ vàng: trên điện thoại dọc, phần bìa và phần tên kèm nút Chơi cùng nằm trong nửa trên màn. */
+private const val ArtworkRatio = 1.618f
+
 /**
- * Thanh Tác vụ của trang game: Chơi · Save · Bản vá · Xóa.
- * Save mở mục Save ngay dưới thanh; Bản vá còn là nút + nhãn "Sắp có" (V143 làm nội dung).
+ * Thanh Tác vụ của trang game: nút "Chơi" rộng cả hàng, dưới là Save · Vá Việt hóa · Xóa.
+ * Save cuộn tới mục Save bên dưới. Game không vá được trong app ([canPatch]) thì không hiện nút Vá.
  */
 @Composable
-internal fun GameTaskBar(onPlay: () -> Unit, onDelete: () -> Unit, onSave: (() -> Unit)? = null, modifier: Modifier = Modifier) {
-    MonikaCard(modifier, shape = Radius.large, padding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TaskAction("Chơi", R.drawable.ic_fluent_play_24_filled, onPlay, primary = true)
-            TaskAction("Save", R.drawable.ic_fluent_save_24_regular, onClick = onSave, soon = onSave == null)
-            TaskAction("Bản vá", R.drawable.ic_fluent_archive_24_regular, onClick = null, soon = true)
-            TaskAction("Xóa", R.drawable.ic_fluent_delete_24_regular, onDelete, danger = true)
+internal fun GameTaskBar(
+    onPlay: () -> Unit,
+    onDelete: () -> Unit,
+    onSave: () -> Unit,
+    modifier: Modifier = Modifier,
+    onPatch: (() -> Unit)? = null,
+    patching: Boolean = false,
+    external: Boolean = false,
+    playModifier: Modifier = Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        GradientButton("Chơi", onPlay, playModifier.fillMaxWidth(), icon = R.drawable.ic_fluent_play_24_filled)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TaskAction("Save", R.drawable.ic_fluent_save_24_regular, onSave)
+            if (onPatch != null) TaskAction(if (patching) "Đang vá…" else "Vá Việt hóa", R.drawable.ic_fluent_archive_24_regular, onPatch, enabled = !patching)
+            TaskAction(if (external) "Ẩn" else "Xóa", R.drawable.ic_fluent_delete_24_regular, onDelete)
         }
     }
 }
 
 @Composable
-private fun RowScope.TaskAction(
-    label: String,
-    @DrawableRes icon: Int,
-    onClick: (() -> Unit)?,
-    primary: Boolean = false,
-    danger: Boolean = false,
-    soon: Boolean = false,
-) {
+private fun RowScope.TaskAction(label: String, @DrawableRes icon: Int, onClick: () -> Unit, enabled: Boolean = true) {
     val c = Monika.colors
     val interaction = remember { MutableInteractionSource() }
-    val background = when {
-        primary -> primaryGradient()
-        soon -> Brush.linearGradient(listOf(c.track, c.track))
-        else -> Brush.linearGradient(listOf(c.surfaceSoft, c.surfaceSoft))
-    }
-    val tint = when {
-        primary -> Color.White
-        danger -> c.danger
-        soon -> c.textTertiary
-        else -> c.text
-    }
     Column(
-        Modifier.weight(1f).then(if (onClick != null) Modifier.pressable(interaction, onClick) else Modifier).padding(vertical = 6.dp),
+        Modifier.weight(1f).clip(Radius.small).background(c.surface)
+            .then(if (enabled) Modifier.pressable(interaction, onClick, shape = Radius.small) else Modifier)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box(Modifier.size(56.dp).clip(Radius.pill).background(background), contentAlignment = Alignment.Center) {
-            MonikaIcon(icon, null, Modifier.size(24.dp), tint = tint)
-        }
-        Spacer(Modifier.height(6.dp))
+        MonikaIcon(icon, null, Modifier.size(24.dp), tint = c.text)
         Text(
             label, style = Monika.type.caption.copy(fontWeight = Monika.type.bodyStrong.fontWeight),
-            color = if (soon) c.textTertiary else c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        if (soon) Text("Sắp có", style = Monika.type.caption, color = c.textTertiary, maxLines = 1)
     }
 }
 
@@ -557,7 +562,7 @@ fun GameDetailRoute(gameKey: String, onBack: () -> Unit) {
         }
         AlertDialog(
             onDismissRequest = close,
-            confirmButton = { GradientButton("OK", close, height = 44.dp) },
+            confirmButton = { GradientButton("OK", close, height = 52.dp) },
             // Bản sao lưu nằm trong filesDir (vùng riêng của app): cho gửi/lưu ra Drive, Zalo, Files…
             dismissButton = backupToShare?.let { file ->
                 { DarkButton("Chia sẻ bản sao lưu", { GameSaveBackup.share(context, file)?.let { message = it } }) }

@@ -243,7 +243,15 @@ private fun ColumnScope.OnboardingActionsColumn(
     when (phase) {
         is OnboardingPhase.Found -> {
             val games = phase.games
-            Text(if (games.size == 1) "Có 1 game sẵn sàng" else "Có ${games.size} game sẵn sàng", style = Monika.type.sectionTitle, color = c.text)
+            val title = if (games.size == 1) "Có 1 game sẵn sàng" else "Có ${games.size} game sẵn sàng"
+            // "Vào Thư viện" nằm trên danh sách: máy có nhiều game thì không phải cuộn hết mới thấy.
+            if (isLargeText()) {
+                Text(title, style = Monika.type.sectionTitle, color = c.text)
+                DarkButton("Vào Thư viện", onFinish, Modifier.fillMaxWidth())
+            } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(title, style = Monika.type.sectionTitle, color = c.text, modifier = Modifier.weight(1f))
+                DarkButton("Vào Thư viện", onFinish)
+            }
             Text("Bấm Chơi để vào game ngay. Mọi game đều nằm trong Thư viện.", style = Monika.type.caption, color = c.textSecondary)
             games.take(ONBOARDING_MAX_GAMES).forEachIndexed { i, game ->
                 OnboardingGameRow(game, { onPlay(game) }, if (i == 0) Modifier.focusRequester(playFocus) else Modifier)
@@ -251,7 +259,6 @@ private fun ColumnScope.OnboardingActionsColumn(
             if (games.size > ONBOARDING_MAX_GAMES) Text(
                 "Và ${games.size - ONBOARDING_MAX_GAMES} game khác trong Thư viện.", style = Monika.type.caption, color = c.textSecondary,
             )
-            DarkButton("Vào Thư viện", onFinish, Modifier.fillMaxWidth())
             actions.secondaryLabel?.let { label -> SoftPillButton(label, { actions.onSecondary?.invoke() }, R.drawable.ic_fluent_folder_add_24_regular) }
         }
         else -> {
@@ -301,7 +308,7 @@ fun OnboardingNotice(message: String?, onDismiss: () -> Unit, onOpenLibrary: () 
     MonikaDialog(
         onDismissRequest = onDismiss,
         title = "Chưa vào được game",
-        confirm = { GradientButton("Vào Thư viện", onOpenLibrary, height = 44.dp) },
+        confirm = { GradientButton("Vào Thư viện", onOpenLibrary, height = 52.dp) },
         dismiss = { DarkButton("Đóng", onDismiss) },
     ) { Text(message, style = Monika.type.body, color = Monika.colors.textSecondary) }
 }

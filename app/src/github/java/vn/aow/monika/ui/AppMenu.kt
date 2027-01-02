@@ -81,9 +81,13 @@ fun BoxScope.AppMenuSheet(visible: Boolean, onDismiss: () -> Unit, onGo: (String
 
     val actions = buildList {
         add(SheetAction("Tải xuống", R.drawable.ic_fluent_arrow_download_24_regular) { onGo(Routes.DOWNLOADS) })
-        add(SheetAction("Thành tựu (RetroAchievements)", R.drawable.ic_fluent_star_24_regular) { onGo(Routes.ACHIEVEMENTS) })
+        add(SheetAction("Thành tựu", R.drawable.ic_fluent_star_24_regular) { onGo(Routes.ACHIEVEMENTS) })
         add(SheetAction("Cài đặt", R.drawable.ic_fluent_settings_24_regular) { onGo(Routes.SETTINGS) })
-        add(SheetAction("Nhận thông báo", R.drawable.ic_fluent_alert_24_regular) { onGo(Routes.SETTINGS) })
+        add(SheetAction("Nhận thông báo", R.drawable.ic_fluent_alert_24_regular) {
+            // Bài viết đang tắt thì không có gì để báo: đưa tới công tắc bật bài viết trước.
+            vn.aow.monika.ui.screens.SettingsRequest.group.value = if (AppGraph.feedEnabled) "notify" else "feed"
+            onGo(Routes.SETTINGS)
+        })
         if (cfg.community.facebookGroup.isNotBlank()) add(SheetAction("Group Facebook", R.drawable.ic_fluent_people_community_24_regular) { Community.open(context, cfg.community.facebookGroup) })
         if (cfg.community.discord.isNotBlank()) add(SheetAction("Discord", R.drawable.ic_fluent_chat_multiple_24_regular) { Community.open(context, cfg.community.discord) })
         add(SheetAction("Web aow.vn", R.drawable.ic_fluent_globe_24_regular) { vn.aow.monika.browser.InAppBrowserActivity.start(context, "https://www.aow.vn/") })

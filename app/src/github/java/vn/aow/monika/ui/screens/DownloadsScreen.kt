@@ -1,5 +1,6 @@
 package vn.aow.monika.ui.screens
 
+import vn.aow.monika.ui.theme.StatusBarCover
 import vn.aow.monika.ui.theme.MonikaIcon
 import kotlinx.coroutines.launch
 import vn.aow.monika.ui.theme.Spinner
@@ -148,7 +149,7 @@ fun DownloadsScreen(
                 }
             }
             if (loaded != null && done.isEmpty() && active.isEmpty()) item {
-                EmptyState(R.drawable.fluent3d_package, "Chưa tải gì", "Game tải xong sẽ tự giải nén vào tab Giả lập.")
+                EmptyState(R.drawable.fluent3d_package, "Chưa tải gì", "Game tải xong sẽ tự giải nén vào Thư viện.")
             }
             items(done, key = { it.id }) { r ->
                 DoneRow(r, ok = true, onOpen = { openDone(context, r, onOpenLibrary) }) { dm.remove(r.id); tick++ }
@@ -156,6 +157,7 @@ fun DownloadsScreen(
         }
 
         if (linkOpen) LinkDownloadDialog(startDownload = startDownload, onDismiss = { linkOpen = false })
+        StatusBarCover()
     }
 }
 
@@ -307,7 +309,7 @@ private fun ActiveRow(r: DownloadRow, onCancel: () -> Unit) {
                         DownloadManager.STATUS_PAUSED -> "Tạm dừng (chờ mạng)"
                         else -> "Đang tải… ${mb(r.speed)}/s" + if (eta >= 0) " • Còn ${formatEta(eta)}" else ""
                     },
-                    style = Monika.type.caption, color = c.textTertiary,
+                    style = Monika.type.caption, color = c.textSecondary,
                 )
             }
             CircleButton(R.drawable.ic_fluent_dismiss_24_regular, "Hủy tải", onCancel, size = 44.dp)

@@ -50,9 +50,9 @@ import vn.aow.monika.ui.theme.MonikaTheme
 import java.io.File
 
 /**
- * V139 — trang chi tiết game + thanh Tác vụ (Chơi · Save · Bản vá · Xóa).
+ * V139 — trang chi tiết game + thanh Tác vụ (Chơi · Save · Vá Việt hóa · Xóa).
  * Kiểm: mở trang từ danh sách, hộp thoại xác nhận xóa, nút Chơi đi đúng luồng chạy của Thư viện,
- * Save/Bản vá chỉ là nút "Sắp có".
+ * Vá chỉ hiện với game vá được.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -74,8 +74,8 @@ class GameDetailTest {
 
     /**
      * Mục Save đọc danh sách save trên luồng IO, nên khung đầu còn "Đang đọc save…". Chờ đúng nó
-     * đọc xong rồi mới assert. Nhãn "Sắp có" của nút Bản vá thì có ngay từ khung đầu nên **không**
-     * dùng làm mốc chờ được — đó là lý do #572 đỏ trên CI Linux (máy nhanh kịp, máy chậm thì chưa).
+     * đọc xong rồi mới assert. Nút và tên game có ngay từ khung đầu nên **không** dùng làm mốc chờ
+     * được — đó là lý do #572 đỏ trên CI Linux (máy nhanh kịp, máy chậm thì chưa).
      */
     private fun settleSaveSection() = settleUntil {
         rule.onAllNodesWithText("Đang đọc save", substring = true).fetchSemanticsNodes().isEmpty()
@@ -150,19 +150,28 @@ class GameDetailTest {
         assertEquals(g, deleted)
     }
 
-    /** V140: Save đã có nội dung thật (mục Save ngay dưới thanh Tác vụ); chỉ Bản vá còn "Sắp có". */
-    @Test fun saveSectionIsRealAndOnlyPatchStaysComingSoon() {
+    /** Save có nội dung thật; hệ không vá được trong app thì không bày nút "Vá Việt hóa" bấm không ra gì. */
+    @Test fun saveSectionIsRealAndPatchOnlyShowsForGamesThatCanBePatched() {
         val g = game()
-        var played = 0
-        var deleted: Game? = null
-        rule.setContent { MonikaTheme { GameDetailScreen(g, { played++ }, {}, onDelete = { deleted = it }) } }
+        rule.setContent { MonikaTheme { GameDetailScreen(g, {}, {}) } }
         settleSaveSection()
-        rule.onAllNodesWithText("Sắp có").assertCountEquals(1)
-        rule.onNodeWithText("Bản vá").assertExists().assertHasNoClickAction()
+        rule.onAllNodesWithText("Sắp có").assertCountEquals(0)
+        rule.onNodeWithText("Vá Việt hóa").assertDoesNotExist()
         // Hệ "test" chưa hỗ trợ chuyển save → mục Save nói rõ thay vì để trống.
         rule.onNodeWithText("Hệ này chưa hỗ trợ chuyển save", substring = true).assertExists()
-        assertEquals(0, played)
-        assertNull(deleted)
+    }
+
+    /** ROM chạy bằng lõi giả lập: nút Vá mở trình chọn tệp, và nút Chơi nằm trên mọi thông tin tệp. */
+    @Test fun patchButtonOpensThePickerAndPlayComesBeforeFileDetails() {
+        val rom = File(rule.activity.cacheDir, "va.gba").apply { writeBytes(ByteArray(16)) }
+        val g = Game(rom.parentFile!!, "Game vá", SystemDef("gba", "Game Boy Advance", "libretro"), rom, external = true)
+        rule.setContent { MonikaTheme { GameDetailScreen(g, {}, {}) } }
+        settle("Vá Việt hóa")
+        val play = rule.onNodeWithText("Chơi").fetchSemanticsNode().positionInRoot.y
+        assertTrue(play < rule.onNodeWithText("Đường dẫn").fetchSemanticsNode().positionInRoot.y)
+        rule.shot("trang-game-va")
+        rule.onNodeWithText("Vá Việt hóa").performClick()
+        assertEquals(android.content.Intent.ACTION_OPEN_DOCUMENT, shadowOf(rule.activity).nextStartedActivityForResult.intent.action)
     }
 
     @Test fun sizeIsMeasuredFromTheGameFolderAndShownWithComma() {
@@ -330,12 +339,12 @@ class GameDetailTest {
     private fun landscapeDetail(shot: String) {
         val g = game()
         rule.setContent { MonikaTheme { WindowKindProvider { GameDetailScreen(g, {}, {}) } } }
-        // Nút này có ngay từ khung đầu: bố cục không phụ thuộc việc đọc save trên luồng IO.
-        settle("Chia sẻ save")
+        // Hệ "test" không chuyển được save: cột phải chỉ có câu giải thích, không có nút.
+        settleSaveSection()
         rule.shot(shot)
         rule.onNodeWithText("Chơi").assertIsDisplayed()
         val play = rule.onNodeWithText("Chơi").fetchSemanticsNode().boundsInRoot
-        val save = rule.onNodeWithText("Chia sẻ save").fetchSemanticsNode().boundsInRoot
+        val save = rule.onNodeWithText("Hệ này chưa hỗ trợ", substring = true).fetchSemanticsNode().boundsInRoot
         val xoa = rule.onNodeWithText("Xóa").fetchSemanticsNode().boundsInRoot
         assertTrue("save phải nằm ở cột phải", save.left > xoa.right && save.left > play.right)
     }
@@ -354,7 +363,7 @@ class GameDetailTest {
     fun tappingSaveInLandscapeKeepsTheSaveTitleOnScreen() {
         val g = game()
         rule.setContent { MonikaTheme { WindowKindProvider { GameDetailScreen(g, {}, {}) } } }
-        settle("Chia sẻ save")
+        settleSaveSection()
         // "Save" xuất hiện hai lần: nút trên thanh Tác vụ (bấm được) và tiêu đề mục ở cột phải.
         fun title() = rule.onAllNodes(hasText("Save") and hasNoClickAction()).onFirst()
         val before = title().fetchSemanticsNode().positionInRoot.y

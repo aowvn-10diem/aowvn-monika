@@ -21,7 +21,7 @@ internal fun LibraryStorageAccess(granted: Boolean, prefs: Prefs, onRequest: () 
         title = { Text("Tự tìm game trong máy", style = Monika.type.sectionTitle, color = c.text) },
         text = { Text("Cho phép Monika đọc bộ nhớ để tự quét và đưa game có sẵn vào Thư viện. File gốc không bị chép hay di chuyển. Bạn có thể từ chối và chọn từng file bằng Thêm game từ máy.",
             style = Monika.type.body, color = c.textSecondary) },
-        confirmButton = { GradientButton("Cấp quyền", { explain = false; onRequest() }, height = 44.dp) },
+        confirmButton = { GradientButton("Cấp quyền", { explain = false; onRequest() }, height = 52.dp) },
         dismissButton = { DarkButton("Thêm game từ máy", { explain = false; onManual() }) },
         containerColor = c.surface, shape = Radius.large,
     )

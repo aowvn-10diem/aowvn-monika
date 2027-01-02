@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <style name="Theme.Monika" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/cream</item>
+        <!-- Hết màn chờ, thư viện splash đặt lại thanh trạng thái theo đúng các dòng này (đè lên enableEdgeToEdge).
+             Thiếu chúng thì app có dải xám trên đầu, giờ và pin màu trắng trên nền sáng. -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/light_system_bars</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">@bool/light_system_bars</item>
     </style>
     <style name="Theme.Monika.Fullscreen" parent="android:Theme.Material.NoActionBar.Fullscreen">
         <item name="android:windowBackground">@android:color/black</item>
@@ -15,5 +21,7 @@
     </style>
     <color name="charcoal">#202124</color>
     <color name="brand">#FF7F78</color>
+    <!-- Nền cửa sổ trước khi Compose vẽ: trùng Monika.colors.bg, bản tối ở values-night. -->
     <color name="cream">#F4F5F2</color>
+    <bool name="light_system_bars">true</bool>
 </resources>
