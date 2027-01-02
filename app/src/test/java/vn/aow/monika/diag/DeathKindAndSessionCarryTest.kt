@@ -120,4 +120,15 @@ class DeathKindAndSessionCarryTest {
         assertFalse(Diagnostics.carrySession(opFail, death).fromGame)
         assertEquals(report(kind = "native"), Diagnostics.carrySession(report(kind = "native"), opFail))
     }
+
+    /** Mở lại app ngay sau khi tắt: Android chưa kịp ghi lý do dừng, hỏi một lần rồi kết luận thì người chơi tự tắt cũng bị báo là văng. */
+    @Test fun exitReasonWrittenLateIsStillFound() {
+        var asked = 0
+        val found = Diagnostics.awaitExit(pause = {}) { if (++asked < 4) null else "tự tắt" }
+        assertEquals("tự tắt", found)
+        assertEquals(4, asked)
+        var never = 0
+        assertEquals(null, Diagnostics.awaitExit<String>(pause = {}) { never++; null })
+        assertEquals(9, never)
+    }
 }
