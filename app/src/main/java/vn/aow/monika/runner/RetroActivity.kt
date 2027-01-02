@@ -365,7 +365,8 @@ class RetroActivity : ComponentActivity() {
                     hintPadMenu()
                     view.queueEvent { vn.aow.monika.diag.GameEnvironment.cacheGl(this@RetroActivity) }
                     Diagnostics.stage(this@RetroActivity, "first-frame")
-                    if (!raWanted) cheats.applyAll() // lõi đã nạp game → áp các mã đang bật (hardcore: không áp cheat)
+                    // Lõi đã nạp game → áp các mã đang bật (hardcore: không áp cheat). Mã đọc từ đĩa ở luồng khác nên phải chờ đọc xong.
+                    if (!raWanted) lifecycleScope.launch { cheats.loaded.await(); cheats.applyAll() }
                 }
                 if (e is GLRetroView.GLRetroEvents.FrameRendered) {
                     dismissLoading()

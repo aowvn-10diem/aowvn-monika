@@ -42,6 +42,8 @@ class CheatController(
     var busy by mutableStateOf(false)
     private var applied: List<CheatEntry> = emptyList()
     private var attempted = false
+    /** Xong khi mã đã lưu đọc lên rồi; game lên hình trước lúc đó thì phải chờ mới áp mã được. */
+    val loaded = kotlinx.coroutines.CompletableDeferred<Unit>()
 
     private val file = File(File(context.filesDir, "cheats").apply { mkdirs() }, "$gameKey.json")
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -61,6 +63,7 @@ class CheatController(
      */
     suspend fun prepare(): Boolean = withContext(Dispatchers.IO) {
         load()
+        loaded.complete(Unit)
         var added = false
         if (!attempted && db.supports(systemId)) {
             val found = db.match(systemId, names)
