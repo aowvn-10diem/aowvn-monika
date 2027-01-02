@@ -47,6 +47,8 @@ class GameSaveSectionTest {
         }
     }
 
+    private val oneSave = listOf(GameSaveEntry("State: lưu nhanh 1", 1_800_000_000_000, 300))
+
     private fun settle() {
         rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
@@ -77,6 +79,7 @@ class GameSaveSectionTest {
         rule.onNodeWithText("Chưa có save nào.").assertExists()
         rule.onNodeWithText("Chơi game rồi lưu", substring = true).assertExists()
         rule.onNodeWithText("Nhập save từ tệp").assertExists().assertIsEnabled()
+        rule.onNodeWithText("Chia sẻ save").assertDoesNotExist() // chưa có gì để chia sẻ
         rule.shot("v140-muc-save-trong")
     }
 
@@ -88,13 +91,13 @@ class GameSaveSectionTest {
         rule.onNodeWithText("Nhập save từ tệp").assertIsEnabled()
     }
 
-    /** Hệ chưa hỗ trợ chuyển save → nói rõ, hai nút không còn hành động thay vì bấm rồi lỗi. */
-    @Test fun unsupportedSystemExplainsAndDisablesActions() {
+    /** Hệ chưa hỗ trợ chuyển save → chỉ nói rõ, không bày nút bấm không được. */
+    @Test fun unsupportedSystemExplainsAndHidesActions() {
         section(SaveListState.Unsupported)
         settle()
         rule.onNodeWithText("Hệ này chưa hỗ trợ chuyển save", substring = true).assertExists()
-        rule.onNodeWithText("Chia sẻ save").assertHasNoClickAction()
-        rule.onNodeWithText("Nhập save từ tệp").assertHasNoClickAction()
+        rule.onNodeWithText("Chia sẻ save").assertDoesNotExist()
+        rule.onNodeWithText("Nhập save từ tệp").assertDoesNotExist()
     }
 
     /** Danh sách còn đang đọc → nói "Đang đọc save…" thay vì nháy trạng thái rỗng. */
@@ -108,7 +111,7 @@ class GameSaveSectionTest {
     @Test fun importAndShareButtonsCallTheirActions() {
         var imported = 0
         var exported = 0
-        section(SaveListState.Ready(emptyList()), onImport = { imported++ }, onExport = { exported++ })
+        section(SaveListState.Ready(oneSave), onImport = { imported++ }, onExport = { exported++ })
         settle()
         rule.onNodeWithText("Chia sẻ save").performClick()
         rule.onNodeWithText("Nhập save từ tệp").performClick()
@@ -118,7 +121,7 @@ class GameSaveSectionTest {
 
     /** Đang chuyển save thì khoá hai nút (không nhập hai lần). */
     @Test fun busyStateDisablesBothButtons() {
-        section(SaveListState.Ready(emptyList()), busy = true)
+        section(SaveListState.Ready(oneSave), busy = true)
         settle()
         rule.onNodeWithText("Đang chuyển save…").assertExists()
         rule.onNodeWithText("Chia sẻ save").assertHasNoClickAction()

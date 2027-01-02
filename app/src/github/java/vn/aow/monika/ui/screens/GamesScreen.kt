@@ -1,5 +1,11 @@
 package vn.aow.monika.ui.screens
 
+import vn.aow.monika.ui.theme.WindowKind
+import vn.aow.monika.ui.theme.LocalWindowKind
+import vn.aow.monika.ui.theme.StatusBarCover
+import vn.aow.monika.ui.theme.DarkTopStatusBar
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.lazy.rememberLazyListState
 import vn.aow.monika.ui.theme.MonikaIcon
 import vn.aow.monika.feed.Thumbs
 import androidx.compose.foundation.background
@@ -139,7 +145,13 @@ fun GamesScreen(onOpen: (Post) -> Unit, focusSearch: Boolean = false, vm: FeedVi
     Screen {
         // V152 (targetSdk 36, edge-to-edge bắt buộc): chừa thêm đúng phần thanh hệ thống dưới, không chỉ 110dp của menu nổi.
         val bottomClearance = vn.aow.monika.ui.theme.dockContentClearance()
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomClearance), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val list = rememberLazyListState()
+        // Có thanh menu dọc (ngang, máy tính bảng) thì đồng hồ nằm trên thanh sáng đó: giữ chữ theo nền app, lót nền cho phần pin.
+        val noRail = LocalWindowKind.current == WindowKind.PORTRAIT
+        val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 } }
+        val onHeader = noRail && atTop
+        DarkTopStatusBar(active = onHeader)
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = bottomClearance), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Đầu trang tối kiểu "Tìm kiếm" của design: ô tìm + bộ lọc.
             item {
                 Column(
@@ -154,7 +166,7 @@ fun GamesScreen(onOpen: (Post) -> Unit, focusSearch: Boolean = false, vm: FeedVi
                         MonikaIcon(R.drawable.ic_fluent_search_24_regular, null, Modifier.size(22.dp), tint = c.text)
                         Spacer(Modifier.width(10.dp))
                         Box(Modifier.weight(1f)) {
-                            if (text.isEmpty()) Text("Tìm game, hướng dẫn, tin tức…", style = Monika.type.body, color = c.textTertiary)
+                            if (text.isEmpty()) Text("Tìm game, hướng dẫn, tin tức…", style = Monika.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis, color = c.textSecondary)
                             BasicTextField(
                                 text, { text = it }, singleLine = true,
                                 textStyle = Monika.type.body.copy(color = c.text), cursorBrush = SolidColor(c.accentCoral),
@@ -203,6 +215,7 @@ fun GamesScreen(onOpen: (Post) -> Unit, focusSearch: Boolean = false, vm: FeedVi
                 }
             }
         }
+        if (!onHeader) StatusBarCover()
     }
 }
 
@@ -235,7 +248,7 @@ private fun ArticleRow(p: Post, onClick: () -> Unit) {
                     Text(shortLabel(it).uppercase(), style = Monika.type.caption, color = c.accentCoral, maxLines = 1)
                 }
                 Text(p.title, style = Monika.type.bodyStrong, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(formatDate(p.published), style = Monika.type.caption, color = c.textTertiary)
+                Text(formatDate(p.published), style = Monika.type.caption, color = c.textSecondary)
             }
         }
     }

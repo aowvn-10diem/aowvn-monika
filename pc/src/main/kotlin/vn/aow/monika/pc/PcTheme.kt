@@ -40,7 +40,7 @@ data class MonikaColors(
 internal val LightColors = MonikaColors(
     bg = Color(0xFFF4F5F2), surface = Color(0xFFFFFFFF), surfaceSoft = Color(0xFFF1F2EF),
     chip = Color(0xFFECEDEA), chipText = Color(0xFF353337),
-    text = Color(0xFF181719), textSecondary = Color(0xFF737077), track = Color(0xFFE1E1DE), isDark = false,
+    text = Color(0xFF181719), textSecondary = Color(0xFF69666D), track = Color(0xFFE1E1DE), isDark = false,
 )
 internal val DarkColors = MonikaColors(
     bg = Color(0xFF141315), surface = Color(0xFF1E1D1F), surfaceSoft = Color(0xFF29272A),

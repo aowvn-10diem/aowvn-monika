@@ -164,9 +164,8 @@ class GameInfoResolver(
                     continue
                 }
                 val hit = boxArts.find(repo, candidates, names) ?: continue
-                val junkName = tokens(fromName).none { t -> t.length >= 2 && t.any(Char::isLetter) }
                 return Info(
-                    title = if (g.meta?.title.isNullOrBlank() && (junkName || local?.title != null)) cleanName(hit) else null,
+                    title = if (g.meta?.title.isNullOrBlank() && (junkName(fromName) || local?.title != null)) cleanName(hit) else null,
                     cover = boxArts.url(repo, hit), checkedAt = now, v = VERSION,
                     localTitle = local?.title, localIcon = local?.cover, feedOff = posts == null && !feed.isEnabled,
                 )
@@ -174,7 +173,9 @@ class GameInfoResolver(
         }
         // Nguồn ảnh bìa đang hỏng: giữ ảnh đã tìm được lần trước.
         val kept = old?.takeIf { o -> o.cover?.let { BoxArts.alternatives(config().boxArt.imageSources, it) } != null }
-        val title = kept?.title ?: local?.title?.takeIf { g.external || g.meta == null }?.let(::pretty)
+        // Header GBA chỉ chứa 12 ký tự nên tên bị cắt ("THI TRAN TRO"): tên tệp đọc được thì giữ tên tệp.
+        val cutTitle = entry.extension.equals("gba", ignoreCase = true) && !junkName(fromName)
+        val title = kept?.title ?: local?.title?.takeIf { !cutTitle && (g.external || g.meta == null) }?.let(::pretty)
         // Bài viết tắt (bản Play) là đã tra xong, hẹn lần sau; mất mạng thì lần mở kế tiếp tra lại.
         val off = posts == null && !feed.isEnabled
         return Info(
@@ -182,6 +183,9 @@ class GameInfoResolver(
             localTitle = local?.title, localIcon = local?.cover, feedOff = off,
         )
     }
+
+    /** Tên vô nghĩa như "0001": chỉ có số hoặc chữ lẻ. */
+    private fun junkName(name: String) = tokens(name).none { t -> t.length >= 2 && t.any(Char::isLetter) }
 
     private fun save() = runCatching { synchronized(map) { file.writeText(json.encodeToString(ser, map.toMap())) } }
 

@@ -97,7 +97,7 @@ private val LightColors = MonikaColors(
     bg = Color(0xFFF4F5F2), bgWarm = Color(0xFFF7F2EC), surface = Color(0xFFFFFFFF), surfaceSoft = Color(0xFFF1F2EF),
     surfaceDark = Color(0xFF1E1D1F), surfaceDarkSoft = Color(0xFF29272A),
     glass = Color(0xB8181719), glassBorder = Color(0x24FFFFFF),
-    text = Color(0xFF181719), textSecondary = Color(0xFF737077), textTertiary = Color(0xFFA4A1A6),
+    text = Color(0xFF181719), textSecondary = Color(0xFF69666D), textTertiary = Color(0xFFA4A1A6),
     textOnDark = Color.White, textOnDarkSecondary = Color(0xFFC8C5CB),
     chip = Color(0xFFECEDEA), chipText = Color(0xFF353337), track = Color(0xFFE1E1DE), isDark = false,
 )

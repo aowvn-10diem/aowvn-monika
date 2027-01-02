@@ -1,5 +1,13 @@
 package vn.aow.monika.ui.theme
 
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.DisposableEffect
+import android.app.Activity
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -161,7 +169,8 @@ fun GradientButton(
             Spacer(Modifier.width(10.dp))
         }
         Column {
-            Text(text, style = Monika.type.button, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Tắt: chữ trắng trên nền xám nhạt không đọc được.
+            Text(text, style = Monika.type.button, color = if (enabled) Color.White else c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, style = Monika.type.caption, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
         }
     }
@@ -183,7 +192,7 @@ fun DarkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
             Spacer(Modifier.width(8.dp))
         }
         Column {
-            Text(text, style = Monika.type.button, color = if (enabled) Color.White else c.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text, style = Monika.type.button, color = if (enabled) Color.White else c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, style = Monika.type.caption, color = c.textOnDarkSecondary, maxLines = 1)
         }
     }
@@ -362,8 +371,8 @@ fun EmptyState(@DrawableRes image: Int, title: String, message: String, action: 
     val c = Monika.colors
     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Illustration(image, Modifier.size(96.dp))
-        Text(title, style = Monika.type.cardTitle, color = c.text)
-        Text(message, style = Monika.type.body, color = c.textSecondary)
+        Text(title, style = Monika.type.cardTitle, color = c.text, textAlign = TextAlign.Center)
+        Text(message, style = Monika.type.body, color = c.textSecondary, textAlign = TextAlign.Center)
         action?.invoke()
     }
 }
@@ -413,6 +422,28 @@ fun MonikaWordmark(modifier: Modifier = Modifier) {
 @Composable
 fun Screen(content: @Composable BoxScope.() -> Unit) {
     Box(Modifier.fillMaxSize().background(Monika.colors.bg), content = content)
+}
+
+/** Trang cuộn cả phần đầu: nền che sau đồng hồ và pin để chữ cuộn lên không đè vào. Đặt cuối [Screen]. */
+@Composable
+fun BoxScope.StatusBarCover() {
+    Box(
+        Modifier.align(Alignment.TopCenter).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
+            .background(Monika.colors.bg.copy(alpha = 0.94f)),
+    )
+}
+
+/** Đầu trang màu tối nằm dưới đồng hồ và pin: [active] thì hai thứ đó chuyển sang chữ trắng; rời trang thì trả về theo nền app. */
+@Composable
+fun DarkTopStatusBar(active: Boolean) {
+    val view = LocalView.current
+    val window = (LocalContext.current as? Activity)?.window ?: return
+    val night = Monika.colors.isDark
+    DisposableEffect(active, night) {
+        val bars = WindowCompat.getInsetsController(window, view)
+        bars.isAppearanceLightStatusBars = !active && !night
+        onDispose { bars.isAppearanceLightStatusBars = !night }
+    }
 }
 
 /** Khoảng đệm đáy nội dung để menu nổi không che (spec: 110dp). */

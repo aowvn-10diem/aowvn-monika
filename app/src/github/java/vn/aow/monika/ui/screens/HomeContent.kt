@@ -67,6 +67,11 @@ internal class HomeSlots(
     val notify: @Composable () -> Unit = {},
 )
 
+private const val FEED_OFF_SECTION = "feed-off"
+
+/** Mục lấy từ game trong máy, không cần bài viết. */
+private val OWN_GAME_SECTIONS = setOf("continue", "unplayed")
+
 @Composable
 internal fun HomeContent(
     ui: HomeUi,
@@ -81,9 +86,14 @@ internal fun HomeContent(
     val shelves = ui.sections.filter { it.type == "shelf" && it.label.isNotBlank() }
     LazyColumn(modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = bottomClearance)) {
         item(key = "header") { slots.header(); slots.warning() }
-        if (!ui.feedOn) item(key = "feed-off") { slots.feedNotice() }
-        ui.sections.forEach { section ->
+        // Bài viết đang tắt: game có trong máy đứng đầu trang, lời mời bật bài viết đứng sau.
+        val sections = if (ui.feedOn) ui.sections else {
+            val (mine, rest) = ui.sections.partition { it.type in OWN_GAME_SECTIONS }
+            mine + HomeSection(FEED_OFF_SECTION) + rest
+        }
+        sections.forEach { section ->
             when (section.type) {
+                FEED_OFF_SECTION -> item(key = "feed-off") { slots.feedNotice() }
                 "hero" -> if (ui.feedOn) item(key = "hero") {
                     LaunchedEffect(Unit) { actions.loadHome() }
                     val posts = ui.home.posts
@@ -144,7 +154,8 @@ internal fun HomeContent(
                 "support" -> item(key = "support") { Box(gap.padding(horizontal = 16.dp, vertical = 8.dp)) { slots.support() } }
                 "checkin" -> item(key = "checkin") { slots.checkin() }
                 "notify" -> if (ui.feedOn) item(key = "notify") { slots.notify() }
-                "chips" -> item(key = "chips") { Box(Modifier.padding(top = 12.dp)) { slots.chips() } }
+                // Chip mở danh sách bài theo hệ máy; bài viết tắt thì bấm vào chỉ gặp trang trống.
+                "chips" -> if (ui.feedOn) item(key = "chips") { Box(Modifier.padding(top = 12.dp)) { slots.chips() } }
             }
         }
     }

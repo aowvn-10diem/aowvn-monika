@@ -1,5 +1,6 @@
 package vn.aow.monika.ui.screens
 
+import vn.aow.monika.ui.theme.StatusBarCover
 import androidx.compose.runtime.LaunchedEffect
 import vn.aow.monika.ui.theme.MonikaWordmark
 import kotlinx.coroutines.withContext
@@ -139,7 +140,7 @@ fun HomeScreen(onOpenPost: (Post) -> Unit, onGo: (String) -> Unit) {
         notify = { NewPostNotifyCard() },
     )
 
-    Screen { HomeContent(ui, actions, slots, vn.aow.monika.ui.theme.dockContentClearance()) }
+    Screen { HomeContent(ui, actions, slots, vn.aow.monika.ui.theme.dockContentClearance()); StatusBarCover() }
 }
 
 internal const val HOME_KEY = "home"

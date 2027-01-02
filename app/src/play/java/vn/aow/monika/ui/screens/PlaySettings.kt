@@ -1,5 +1,8 @@
 package vn.aow.monika.ui.screens
 
+import vn.aow.monika.ui.theme.StatusBarCover
+import androidx.compose.ui.draw.rotate
+import androidx.compose.animation.core.animateFloatAsState
 import vn.aow.monika.ui.theme.MonikaIcon
 import vn.aow.monika.ui.theme.DockClearance
 import android.content.Context
@@ -281,6 +284,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, header: (@Composable () -> Unit
                 reading?.let { row -> LicenseTextDialog(row) { reading = null } }
             }
         }
+        StatusBarCover()
     }
 }
 
@@ -319,6 +323,7 @@ private fun SettingGroup(
     val c = Monika.colors
     val motion = Monika.motion
     val expanded = open == id
+    val turn by animateFloatAsState(if (expanded) 90f else 0f, tween(if (motion.enabled) motion.normal else 0), label = "chevron")
     MonikaCard(Modifier.fillMaxWidth(), shape = Radius.medium, padding = PaddingValues(14.dp), onClick = { onToggle(if (expanded) null else id) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(Radius.pill).background(iconBrush), contentAlignment = Alignment.Center) {
@@ -328,7 +333,8 @@ private fun SettingGroup(
                 Text(title, style = Monika.type.cardTitle, color = c.text)
                 Text(subtitle, style = Monika.type.caption, color = c.textSecondary)
             }
-            MonikaIcon(R.drawable.ic_fluent_chevron_right_24_regular, null, Modifier.size(22.dp), tint = c.textSecondary)
+            // Mũi tên chỉ xuống khi mục đang mở.
+            MonikaIcon(R.drawable.ic_fluent_chevron_right_24_regular, null, Modifier.size(22.dp).rotate(turn), tint = c.textSecondary)
         }
         AnimatedVisibility(
             expanded,

@@ -352,6 +352,8 @@ fun InGameOverlay(
         MonikaMenuSheet(
             state.menuOpen, { state.menuOpen = false },
             title = title, subtitle = system,
+            // Màn ngang thấp: bảy cột để mọi nút, kể cả "Thoát game", nằm gọn không phải cuộn.
+            columns = if (landscape) 7 else 4,
             header = {
                 // Chọn ô lưu: chấm = ô đã có dữ liệu.
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -588,7 +590,8 @@ internal fun VirtualPad(layout: PadLayout, state: InGameState, send: (Int, Int) 
                     if (useStick) AnalogStick { x, y -> motion(STICK_LEFT, x, y) } else DPad(send)
                     if (layout.hasStick) {
                         Spacer(Modifier.height(if (tight) 4.dp else 12.dp))
-                        val chipAlpha = autoHideAlpha(chipVisible)
+                        // Nằm trên mặt máy (không che game) thì luôn hiện: PSP, PS1 mở ra là cần, ẩn nút này thì không biết đổi sang D-pad ở đâu.
+                        val chipAlpha = autoHideAlpha(chipVisible || below)
                         SwapPill(if (useStick) "Cần → D-pad" else "D-pad → Cần", chipAlpha) {
                             state.stickMode = !useStick
                             // Đổi chế độ khi đang nghiêng cần → nhả cần để game không bị kẹt hướng.

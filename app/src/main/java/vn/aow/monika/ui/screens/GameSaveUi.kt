@@ -22,15 +22,17 @@ import vn.aow.monika.library.*
 import vn.aow.monika.ui.theme.*
 import java.io.File
 
-/** Hai thao tác của game, cùng bộ thành phần Monika; không xin quyền bộ nhớ. */
+/** Xuất và nhập save trong menu ⋯ của game; không xin quyền bộ nhớ. Hai nút ngang hàng, nhẹ hơn nút Chơi. */
 @Composable
 internal fun GameSaveButtons(enabled: Boolean, busy: Boolean, onExport: () -> Unit, onImport: () -> Unit) {
     if (!enabled) return
-    Column {
-        GradientButton("Xuất save", onExport, Modifier.fillMaxWidth(), enabled = !busy)
-        DarkButton("Nhập save", onImport, Modifier.fillMaxWidth(), enabled = !busy)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SheetChip("Xuất save", false, Modifier.weight(1f), enabled = !busy, onClick = onExport)
+            SheetChip("Nhập save", false, Modifier.weight(1f), enabled = !busy, onClick = onImport)
+        }
         Text(if (busy) "Đang chuyển save…" else "Thoát màn chơi trước khi chuyển save. Nhập luôn sao lưu bản cũ.",
-            style = Monika.type.caption, color = Monika.colors.textSecondary)
+            style = Monika.type.caption, color = SheetColors.textSecondary)
     }
 }
 
@@ -88,7 +90,6 @@ internal fun GameSaveSection(
     modifier: Modifier = Modifier,
 ) {
     val c = Monika.colors
-    val actionsEnabled = !busy && state !is SaveListState.Unsupported
     MonikaCard(modifier.fillMaxWidth(), shape = Radius.large, padding = PaddingValues(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Save", style = Monika.type.cardTitle, color = c.text, modifier = Modifier.weight(1f))
@@ -112,10 +113,14 @@ internal fun GameSaveSection(
                 state.saves.forEach { SaveRow(it) }
             }
         }
+        // Hệ không chuyển được save: chỉ giữ câu giải thích, không bày nút bấm không được.
+        if (state is SaveListState.Unsupported) return@MonikaCard
         Spacer(Modifier.height(12.dp))
-        GradientButton("Chia sẻ save", onExport, Modifier.fillMaxWidth(), enabled = actionsEnabled)
-        Spacer(Modifier.height(8.dp))
-        DarkButton("Nhập save từ tệp", onImport, Modifier.fillMaxWidth(), enabled = actionsEnabled)
+        if (state is SaveListState.Ready && state.saves.isNotEmpty()) {
+            DarkButton("Chia sẻ save", onExport, Modifier.fillMaxWidth(), enabled = !busy)
+            Spacer(Modifier.height(8.dp))
+        }
+        DarkButton("Nhập save từ tệp", onImport, Modifier.fillMaxWidth(), enabled = !busy)
         Spacer(Modifier.height(8.dp))
         Text(
             if (busy) "Đang chuyển save…" else "Save cũ luôn được sao lưu trong app trước khi ghi đè. Game không bị xóa.",
