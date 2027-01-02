@@ -1,0 +1,82 @@
+name: Dùng thử như người chơi
+
+# Bấm từng thao tác của người chơi trên máy ảo Android 14 và chụp từng màn: mở lần đầu, thư viện, trang game, thêm tệp nén, vá Việt hóa,
+# chơi, menu trong game, lưu và tải, cài đặt, lúc gặp lỗi. Năm cách: dọc nền sáng, nền tối, chữ 150%, ngang, tay cầm.
+# Ảnh và số đo in thẳng ra log (scripts/dung-thu.py). Để người nhìn ảnh và chấm, không phải cửa chặn: bước kẹt không làm đỏ.
+on:
+  workflow_dispatch:
+    inputs:
+      cach: {description: "Chỉ chạy các cách này (vd. [\"doc\",\"ngang\"])", required: false, default: '["doc","toi","chu","ngang","taycam"]'}
+  pull_request:
+    paths:
+      - 'scripts/dung-thu.py'
+      - '.github/workflows/dung-thu.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dung-thu-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dung:
+    name: Dựng APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 17}
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with: {cache-provider: basic}
+      - name: Dựng bản debug và game mẫu tự viết
+        run: |
+          set -euo pipefail
+          bash scripts/ci-tai-gradle.sh
+          bash scripts/ci-install-j2me-ndk.sh
+          ./gradlew :app:assembleGithubDebug --console=plain
+          mkdir -p ra
+          cp app/build/outputs/apk/github/debug/app-github-universal-debug.apk ra/app.apk
+          python3 scripts/choi-thu-rom.py ra/rom
+      - uses: actions/upload-artifact@v7
+        with: {name: dung-thu-apk, path: ra/, retention-days: 1}
+
+  dung-thu:
+    name: ${{ matrix.cach }}
+    needs: dung
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        cach: ${{ fromJSON(inputs.cach || '["doc","toi","chu","ngang","taycam"]') }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v8
+        with: {name: dung-thu-apk, path: ra}
+      - name: Bật KVM và cài thư viện đọc ảnh
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          python3 -m pip install --quiet --break-system-packages pillow==11.3.0
+      - name: Dùng thử
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 6G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          script: python3 scripts/dung-thu.py "${{ matrix.cach }}" app=ra/app.apk
+      - uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with: {name: 'dung-thu-anh-${{ matrix.cach }}', path: anh/, if-no-files-found: ignore, retention-days: 7}
