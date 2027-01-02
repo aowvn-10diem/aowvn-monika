@@ -5,7 +5,7 @@ name: Dùng thử Monika PC như người chơi
 on:
   workflow_dispatch:
     inputs:
-      luot: {description: "Mã lượt chạy có artifact MonikaPC-chay-thu (trống: bản mới nhất của nhánh này, không có thì của main)", required: false, default: ''}
+      luot: {description: "Mã lượt chạy có artifact MonikaPC-chay-thu (trống: bản mới nhất của nhánh này hoặc main)", required: false, default: ''}
   pull_request:
     paths:
       - 'scripts/dung-thu-pc.py'
@@ -42,7 +42,7 @@ jobs:
           set -euo pipefail
           if [ -z "$LUOT" ]; then
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=MonikaPC-chay-thu&per_page=50" > ds.json
-            LUOT=$(NHANH="$NHANH" python -c "import json,os; a=[x['workflow_run'] for x in json.load(open('ds.json'))['artifacts'] if not x['expired']]; print(next(r['id'] for n in (os.environ['NHANH'],'main') for r in a if r['head_branch']==n))")
+            LUOT=$(NHANH="$NHANH" python -c "import json,os; a=[x['workflow_run'] for x in json.load(open('ds.json'))['artifacts'] if not x['expired']]; print(next(r['id'] for r in a if r['head_branch'] in (os.environ['NHANH'],'main')))")
           fi
           echo "Bản của lượt $LUOT: $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$LUOT" --jq '.head_branch + " " + .head_sha[0:8]')"
           echo "luot=$LUOT" >> "$GITHUB_OUTPUT"

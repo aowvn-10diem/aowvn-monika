@@ -309,7 +309,7 @@ def di_vong(p: NguoiChoi, kho: Path) -> None:
     p.buoc("xoa-bo-loc", lambda: p.bam("Xóa bộ lọc"))
     p.buoc("loc-he", lambda: p.bam("Nintendo DS", chon=lambda x, y: x > 0.2 and y < 0.35))
     p.buoc("loc-het", lambda: p.bam("Tất cả", chon=giua), anh=False)
-    p.buoc("xep-theo", lambda: p.bam("Xếp theo", chon=giua))
+    p.buoc("xep-theo", lambda: p.bam("Xếp theo", chon=giua, diem=0.6))
     p.buoc("trang-game", lambda: p.bam("Cuộc phiêu lưu", chon=giua, cho=1.5))
     p.buoc("trang-game-cuon", lambda: p.cuon(-8))
     if p.buoc("gba-dang-mo", lambda: (p.cuon(20), p.bam("Chơi", chon=lambda x, y: x > 0.3 and 0.15 < y < 0.6, cho=0.4))):
