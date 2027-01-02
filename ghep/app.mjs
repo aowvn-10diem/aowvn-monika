@@ -86,7 +86,7 @@ $('rom').addEventListener('change', async (ev) => {
   $('romInfo').replaceChildren();
   const file = ev.target.files[0];
   if (!file || !pack) return;
-  if (file.size > MAX_ROM_BYTES) { msg($('romInfo'), 'Tệp game lớn hơn 256 MB. Hãy ghép bằng app Monika trên Android.', 'bad'); return; }
+  if (file.size > MAX_ROM_BYTES) { msg($('romInfo'), 'Tệp game lớn hơn 256 MB. Hãy ghép bằng app Monika trên Android hoặc Windows.', 'bad'); return; }
   msg($('romInfo'), 'Đang kiểm tệp game…');
   try {
     if (pack.raw) {

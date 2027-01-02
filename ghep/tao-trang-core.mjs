@@ -1,13 +1,18 @@
 // Lõi trang tạo trang ghép: ROM chỉ được đọc trên máy; thứ gửi đi là gói .monikapatch và tệp bản vá.
 import {
-  buildPackage, detectFormat, hashRomFile, extOf, guessRegion, slug, GhepError, MAX_ROM_BYTES,
+  buildPackage, detectFormat, hashRomFile, extOf, guessRegion, slug, GhepError, MAX_ROM_BYTES, MAX_PATCH_BYTES, MAX_PLAIN_PATCH, LARGE_FORMAT,
 } from './ghep-core.mjs';
 import { createBps } from './tao-bps.mjs';
+import { createXdelta } from './tao-xdelta.mjs';
 
 export const REPO = 'aowvn-10diem/aowvn-monika';
 export const WORKFLOW = 'tao-trang-ghep.yml';
-export const MAX_SEND = 40 * 1024 * 1024;
+/** Game to nhất trang nhận. Game chỉ được đọc trên máy, từng khúc một. */
+export const MAX_GAME = 20 * 1024 * 1024 * 1024;
+/** Gói gửi lên GitHub theo từng phần cỡ này, lượt dựng ghép lại. */
+export const PART = 24 * 1024 * 1024;
 const API = `https://api.github.com/repos/${REPO}`;
+const PACK = 'ban-va.monikapatch';
 const fail = (m) => { throw new GhepError(m); };
 const bytesOf = async (file) => new Uint8Array(await file.arrayBuffer());
 
@@ -37,9 +42,11 @@ export async function preparePatch({ original, second }, onProgress = () => {}) 
     fail(isPatch ? 'Hãy chọn thêm game gốc để trang lấy mã kiểm tra.'
       : 'Cần thêm game gốc. Trang so hai bản để tách ra bản vá, vì trang cho người chơi không được chứa cả game.');
   }
-  if (original.size > MAX_ROM_BYTES || second.size > MAX_ROM_BYTES) fail('Tệp lớn hơn 256 MB, trang ghép chưa hỗ trợ.');
+  if (original.size > MAX_GAME || second.size > MAX_GAME * 1.2) fail('Game lớn hơn 20 GB, trang chưa nhận.'); // bản Việt hóa thường to hơn bản gốc một chút
+  if (isPatch && second.size > MAX_PATCH_BYTES) fail('Bản vá lớn hơn 256 MB, app Monika không nhận.');
   const archive = /^(zip|rar|7z|gz)$/;
   if (archive.test(extOf(original.name)) || (!isPatch && archive.test(extOf(second.name)))) fail('Tệp đang nén. Hãy giải nén rồi chọn đúng tệp game bên trong.');
+  if (original.size > MAX_ROM_BYTES || (!isPatch && second.size > MAX_ROM_BYTES)) return prepareLarge(original, second, isPatch && detectFormat(head), onProgress);
   onProgress('Đang đọc game gốc…');
   const rom = await hashRomFile(original);
   const romBytes = await bytesOf(original);
@@ -50,8 +57,24 @@ export async function preparePatch({ original, second }, onProgress = () => {}) 
     patch = await createBps(romBytes, translated, (p) => onProgress(`Đang tách bản vá… ${Math.round(p * 100)}%`));
     if (patch.length > translated.length / 2) fail('Hai tệp khác nhau quá nhiều nên có vẻ không cùng một bản game. Hãy chọn đúng game gốc đã dùng để dịch.');
   }
-  if (patch.length > MAX_SEND) fail('Bản vá lớn hơn 40 MB, trang chưa gửi được.');
   return { patch, rom, romBytes, fromRom: !isPatch };
+}
+
+const TOO_DIFFERENT = 'Hai tệp khác nhau quá nhiều: hoặc không cùng một bản game, hoặc phần Việt hóa nặng hơn 256 MB. Hãy chọn đúng game gốc đã dùng để dịch.';
+
+/** Game lớn: không nạp cả tệp vào bộ nhớ. Hai bản game thì tách ra xdelta, loại mà app ghép được ở mọi cỡ game. */
+async function prepareLarge(original, second, format, onProgress) {
+  const percent = (text) => (p) => onProgress(`${text} ${Math.floor(p * 100)}%`);
+  if (format) {
+    if (/^(IPS|BPS|UPS)$/.test(format)) fail(LARGE_FORMAT(format));
+    const rom = await hashRomFile(original, (p) => onProgress(`Đang đọc game gốc… ${p}%`));
+    return { patch: await bytesOf(second), rom, romBytes: null, romFile: original, fromRom: false, onProgress: percent('Đang ghép thử…') };
+  }
+  const limit = Math.min(MAX_PATCH_BYTES, Math.max(MAX_PLAIN_PATCH, Math.floor(original.size / 2)));
+  const { patch, crc32, changed } = await createXdelta(original, second, percent('Đang tách bản vá…'), { maxPatch: limit, tooBig: TOO_DIFFERENT });
+  if (!changed) fail('Hai tệp giống hệt nhau. Hãy chọn lại game gốc hoặc game đã Việt hóa.');
+  const rom = { name: original.name, size: original.size, crc32: crc32.toString(16).padStart(8, '0'), sha1: null, headerless: null };
+  return { patch, rom, romBytes: null, romFile: original, fromRom: true, onProgress: percent('Đang ghép thử…') };
 }
 
 export function toBase64(bytes) {
@@ -71,19 +94,31 @@ export function github(token, fetcher = fetch) {
         headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' },
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
-    } catch { fail('Không kết nối được GitHub. Hãy kiểm mạng rồi thử lại.'); }
+    } catch { failRetry('Không kết nối được GitHub. Hãy kiểm mạng rồi thử lại.'); }
     if (res.status === 401) fail('Khóa GitHub sai hoặc đã hết hạn. Hãy tạo khóa mới.');
     if (res.status === 403 || res.status === 404) fail('Khóa GitHub chưa đủ quyền. Khóa cần kho aowvn-monika với quyền Contents và Actions (Read and write).');
+    if (res.status >= 500) failRetry(`GitHub báo lỗi ${res.status}. Hãy thử lại sau ít phút.`);
     if (!res.ok) fail(`GitHub báo lỗi ${res.status}. Hãy thử lại sau ít phút.`);
     return res.status === 204 ? null : res.json().catch(() => null);
   };
 }
 
+/** Gửi lại khi mạng chập chờn: gói lớn gồm nhiều phần, rớt một phần không phải làm lại từ đầu. */
+async function again(action, pause = 3000) {
+  for (let tries = 1; ; tries++) {
+    try { return await action(); } catch (e) {
+      if (tries >= 4 || !e.retry) throw e;
+      await new Promise((r) => setTimeout(r, pause * tries));
+    }
+  }
+}
+const failRetry = (m) => { throw Object.assign(new GhepError(m), { retry: true }); };
+
 /**
  * Gửi gói lên nhánh tạm rồi gọi lượt dựng. Trả { name, commit }.
- * Bản vá và gói nằm chung một commit không có cha, trên nhánh goi/<commit>; lượt dựng xong thì xóa nhánh.
+ * Gói (bản vá nằm trong đó) là một commit không có cha, trên nhánh goi/<commit>; lượt dựng xong thì xóa nhánh.
  */
-export async function send(api, prepared, meta, onProgress = () => {}) {
+export async function send(api, prepared, meta, onProgress = () => {}, partSize = PART) {
   const name = pageName(meta.game);
   if (!name) fail('Tên game cần có chữ Latin để đặt tên trang.');
   const folder = `ghep/va/${name}`;
@@ -92,18 +127,22 @@ export async function send(api, prepared, meta, onProgress = () => {}) {
   const made = await buildPackage({ ...prepared, ...meta });
   const [source] = made.manifest.sources;
   if (source.headerless) fail('Bản vá này làm cho ROM đã bỏ phần đầu (header). Hãy chọn ROM gốc không có header.');
-  if (made.zip.length > MAX_SEND + 65536) fail('Gói lớn hơn 40 MB, trang chưa gửi được.');
 
-  onProgress('Đang gửi bản vá…');
-  const blob = async (bytes) => (await api('POST', '/git/blobs', { content: toBase64(bytes), encoding: 'base64' })).sha;
-  const file = (path, sha) => ({ path: `${folder}/${path}`, mode: '100644', type: 'blob', sha });
-  const patchFile = made.manifest.patchFile;
-  const tree = await api('POST', '/git/trees', { tree: [file(patchFile, await blob(prepared.patch)), file('ban-va.monikapatch', await blob(made.zip))] });
+  // Một phần thì giữ tên gói; nhiều phần thì thêm .001, .002… để lượt dựng nối lại theo thứ tự.
+  const parts = Math.ceil(made.zip.length / partSize);
+  const files = [];
+  for (let i = 0; i < parts; i++) {
+    onProgress(`Đang gửi bản vá…${parts > 1 ? ` ${Math.round((i / parts) * 100)}%` : ''}`);
+    const body = { content: toBase64(made.zip.subarray(i * partSize, (i + 1) * partSize)), encoding: 'base64' };
+    const { sha } = await again(() => api('POST', '/git/blobs', body));
+    files.push({ path: `${folder}/${PACK}${parts > 1 ? `.${String(i + 1).padStart(3, '0')}` : ''}`, mode: '100644', type: 'blob', sha });
+  }
+  const tree = await api('POST', '/git/trees', { tree: files });
   const { sha: commit } = await api('POST', '/git/commits', { message: `Gói tạm cho trang ghép ${name}`, tree: tree.sha, parents: [] });
   await api('POST', '/git/refs', { ref: `refs/heads/goi/${commit}`, sha: commit });
 
   onProgress('Đang gọi lượt dựng…');
-  const patchUrl = `https://raw.githubusercontent.com/${REPO}/${commit}/${folder}/${patchFile}`;
+  const patchUrl = `https://raw.githubusercontent.com/${REPO}/${commit}/${folder}/${PACK}`;
   const { id, game: title, system, version, patchSha256 } = made.manifest;
   const entry = {
     id, title, system, version, patchSha256, patchUrl, romCrc32: source.crc32, romSha1: source.sha1 || '', romSize: source.size,
@@ -111,7 +150,7 @@ export async function send(api, prepared, meta, onProgress = () => {}) {
   };
   const goi = JSON.stringify({ formatVersion: 1, patches: [entry] });
   await api('POST', `/actions/workflows/${WORKFLOW}/dispatches`, {
-    ref: 'main', inputs: { goi, thu_muc: name, commit, ghi_de: String(Boolean(meta.replace)) },
+    ref: 'main', inputs: { goi, thu_muc: name, commit, so_phan: String(parts), ghi_de: String(Boolean(meta.replace)) },
   });
   return { name, commit, warnings: made.warnings };
 }

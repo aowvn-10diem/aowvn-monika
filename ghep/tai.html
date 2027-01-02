@@ -27,7 +27,7 @@
     <p class="muted">Tải tệp bản vá rồi chạm vào tệp để mở bằng Monika.</p>
     <a id="pack" class="button" download>Tải tệp bản vá</a>
   </section>
-  <p class="muted"><a href="#" data-view="pc">Tôi muốn ghép ngay trên trình duyệt</a></p>
+  <p class="muted" id="toBrowser"><a href="#" data-view="pc">Tôi muốn ghép ngay trên trình duyệt</a></p>
 </div>
 
 <div id="ios" hidden>
@@ -40,7 +40,8 @@
     <p class="muted">Tải về, giải nén, chạy MonikaPC.exe rồi bấm “Tự động tìm game”. Monika ghép bản Việt hóa và mở game luôn. Windows có thể hỏi trước khi chạy vì tệp chưa ký số.</p>
     <a id="pcLink" class="button">Tải Monika PC kèm bản Việt hóa</a>
   </section>
-  <p class="muted">Hoặc ghép ngay trên trình duyệt:</p>
+  <div id="browser">
+  <p class="muted" id="orBrowser">Hoặc ghép ngay trên trình duyệt:</p>
   <section>
     <label for="rom">1. Chọn tệp game gốc trên máy</label>
     <input id="rom" type="file">
@@ -52,6 +53,7 @@
     <button id="apply" type="button" disabled>Ghép bản Việt hóa</button>
     <div id="result" role="status" aria-live="polite"></div>
   </section>
+  </div>
   <p class="muted"><a href="#" data-view="android">Tôi dùng điện thoại Android</a></p>
 </div>
 
