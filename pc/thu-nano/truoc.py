@@ -37,3 +37,29 @@ def mot(rom):
 chon = [r for k in theo for r in random.Random(3).sample(theo[k], min(moi, len(theo[k])))]
 with cf.ThreadPoolExecutor(4) as x:
     for d in x.map(mot, chon): print(d, flush=True)
+
+def tieng(rom, truoc):
+    """Chơi 25 giây thật, trả về tiếng đã phát và dòng thống kê."""
+    with tempfile.TemporaryDirectory() as t:
+        p = subprocess.Popen([khung], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=open(t + "/log", "wb"), env=os.environ | {"MONIKA_LOA_TEP": t + "/tieng.raw"})
+        def gui(k, d): p.stdin.write(k + struct.pack("<I", len(d)) + d); p.stdin.flush()
+        duoi = rom.suffix.lower()
+        gui(b"O", f"core={loi / (LOI[duoi] + '_libretro.so')}\nrom={rom}\nsystem={t}\nsavedir={t}\nsave={t}/s.srm\nsdl={os.getcwd()}/loa.so\nchung=1\ntruoc={truoc}".encode())
+        r = random.Random(rom.name); het = time.time() + 25
+        while time.time() < het:
+            k = r.choice([8, 8, 8, 0, 3, 4, 5, 6, 7, 3])
+            gui(b"I", struct.pack("<HBhh", 1 << k, 1, 0, 0)); time.sleep(r.choice([.05, .1, .2]))
+            gui(b"I", struct.pack("<HBhh", 0, 1, 0, 0)); time.sleep(r.choice([.05, .1]))
+        gui(b"q", b""); p.wait(10)
+        import numpy as np
+        x = np.fromfile(t + "/tieng.raw", dtype=np.int16)[::2].astype(np.int32)
+        return x, " | ".join(d[8:] for d in open(t + "/log", errors="replace").read().splitlines() if "chạy trước" in d or "lượt hình" in d or "tiếng:" in d)
+def so(rom):
+    import numpy as np
+    a, _ = tieng(rom, 0); b, d = tieng(rom, 1)
+    if len(a) < 1000 or len(b) < 1000: return f"TIẾNG {rom.parent.name}: không có tiếng | {d}"
+    da, db = abs(np.diff(a, 2)), abs(np.diff(b, 2)); moc = max(np.percentile(da, 99.9), 200)
+    return f"TIẾNG {rom.suffix} {rom.parent.name}: bước nhảy quá {moc:.0f}: {(da > moc).mean() * 1e6:.0f} và {(db > moc).mean() * 1e6:.0f} phần triệu; lớn nhất {da.max()} và {db.max()} | {d}"
+nghe = [r for k in theo for r in random.Random(3).sample(theo[k], min(6, len(theo[k])))]
+with cf.ThreadPoolExecutor(6) as x:
+    for d in x.map(so, nghe): print(d, flush=True)
