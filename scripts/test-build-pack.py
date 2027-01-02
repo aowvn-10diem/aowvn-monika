@@ -73,8 +73,10 @@ class BuildPackTest(unittest.TestCase):
                 bp.newest_pc(none)
         workflow = (ROOT / ".github/workflows/build-pack.yml").read_text(encoding="utf-8")
         job = workflow[workflow.index("\n  pc:"):]
-        self.assertIn("select(.draft | not)", job)  # bản nháp là bản chưa được duyệt
-        self.assertIn("sha256sum --check --strict", job)
+        self.assertIn("scripts/lay-monika-pc.sh", job)
+        fetch = (ROOT / "scripts/lay-monika-pc.sh").read_text(encoding="utf-8")
+        self.assertIn("select(.draft | not)", fetch)  # bản nháp là bản chưa được duyệt
+        self.assertIn("sha256sum --check --strict", fetch)
         self.assertNotIn("gradlew", job)  # dựng lại từ main là đưa bản chưa phát hành tới người chơi
 
     def test_pack_with_several_roms(self):

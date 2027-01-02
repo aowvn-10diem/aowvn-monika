@@ -129,13 +129,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft | not) | .tag_name' | python3 scripts/build-pack.py ban-pc)
-          echo "Monika PC: $TAG" | tee -a "$GITHUB_STEP_SUMMARY"
-          mkdir "$RUNNER_TEMP/goc" "$RUNNER_TEMP/app"
-          cd "$RUNNER_TEMP/goc"
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "MonikaPC-${TAG#pc-v}.zip" --pattern "SHA256SUMS-$TAG.txt"
-          grep -F "  MonikaPC-${TAG#pc-v}.zip" "SHA256SUMS-$TAG.txt" | sha256sum --check --strict
-          unzip -q "MonikaPC-${TAG#pc-v}.zip" -d "$RUNNER_TEMP/app"
+          scripts/lay-monika-pc.sh "$RUNNER_TEMP/app" | tee "$RUNNER_TEMP/tag.txt"
+          echo "Monika PC: $(tail -1 "$RUNNER_TEMP/tag.txt")" >> "$GITHUB_STEP_SUMMARY"
       - name: Kiểm đủ thành phần, đặt gói cạnh MonikaPC.exe
         run: python3 scripts/build-pack.py pc --pack "$RUNNER_TEMP/vao/monika-pack.json" --patches "$RUNNER_TEMP/vao/va" --app "$RUNNER_TEMP/app/MonikaPC"
       - uses: actions/upload-artifact@v7
