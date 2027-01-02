@@ -532,6 +532,7 @@ class RetroActivity : ComponentActivity() {
             android.util.Log.i(LOG_TAG, "picture-visible") // scripts/do-mo-game.py
             val t0 = SystemClock.uptimeMillis(); val c0 = SystemClock.currentThreadTimeMillis()
             SoiChinh.start()
+            android.os.Trace.beginSection("SOI-hinh-da-hien"); SystemClock.sleep(45); android.os.Trace.endSection()
             addOverlay(run)
             val t1 = SystemClock.uptimeMillis()
             frames.postFrameCallback { frames.postFrameCallback {

@@ -129,8 +129,10 @@ def mo(he, game: str) -> dict[str, float]:
     time.sleep(0.5)
     tu = float(sh("date +%s.%N").strip()[:17]) - 1
     if he.kieu == "libretro":
+        sh(f"atrace --async_start -c -b 32768 -a {PKG} gfx view wm am sched")
         ms = do.mo(he, game, 120)
         time.sleep(3)
+        soi_vet(sh("atrace --async_stop"), he.ma)
         text = do.doc_log()
         for d in text.splitlines():
             if "SoiChinh" in d:
@@ -139,6 +141,26 @@ def mo(he, game: str) -> dict[str, float]:
         thay = len_man("RetroActivity")
         return moc_libretro(text, ms, bat) | ({"sf": round((thay - bat) * 1000)} if thay else {})
     return mo_java(game, tu) if he.kieu == "java" else mo_chup(he, game, tu)
+
+
+def soi_vet(text: str, ma: str) -> None:
+    """TẠM: các đoạn từ 40 ms trở lên, theo luồng."""
+    chong: dict = {}
+    ra = []
+    for d in text.splitlines():
+        m = re.match(r"\s*(.+?)-(\d+)\s+\(\s*([\d-]+)\).*?\s(\d+\.\d+): tracing_mark_write: (.*)", d)
+        if not m:
+            continue
+        ten, tid, pid, gio, noi = m.groups()
+        if noi.startswith("B|"):
+            chong.setdefault(tid, []).append((float(gio), noi.split("|", 2)[2]))
+        elif noi.startswith("E") and chong.get(tid):
+            bat, nhan = chong[tid].pop()
+            if float(gio) - bat >= 0.04:
+                ra.append((bat, float(gio) - bat, f"{ten}-{tid}", len(chong[tid]), nhan))
+    print(f"VET {ma} {len(text)} byte, {len(ra)} đoạn", flush=True)
+    for bat, dai, luong, sau, nhan in sorted(ra)[:140]:
+        print(f"VET {bat:.3f} {dai * 1000:5.0f}ms {luong:24} {'  ' * sau}{nhan[:110]}", flush=True)
 
 
 def mo_java(game: str, tu: float) -> dict[str, float]:
