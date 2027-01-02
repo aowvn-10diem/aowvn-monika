@@ -71,3 +71,4 @@ jobs:
           X() { dirname "$(find D:/ban/$1 -name MonikaPC.exe)"; }
           python pc/dong-goi/do-toc-do.py D:/do goc=$(X ban-goc) moi=$(X ban-moi) thang=$(X ban-thang) --vong 2 ${{ matrix.viec }}
 # lần 4
+# lần 6
