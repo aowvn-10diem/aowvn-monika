@@ -280,6 +280,23 @@ def resolve(value: str, config: dict, fetcher=fetch) -> dict:
         raise PackError("nội dung không phải JSON hợp lệ") from None
 
 
+def fetch_from_pack(pack: Path):
+    """Thay cho [fetch_patch] khi đã có sẵn gói .monikapatch: lấy tệp vá trong gói. SHA-256 vẫn được [prepare] kiểm như tệp tải về."""
+    def read(url: str, limit: int, sink) -> None:
+        with zipfile.ZipFile(pack) as z:
+            names = [n for n in z.namelist() if n != "manifest.json"]
+            if len(names) != 1:
+                raise PackError("gói .monikapatch phải có đúng một tệp vá")
+            total = 0
+            with z.open(names[0]) as f:
+                while block := f.read(1 << 20):
+                    total += len(block)
+                    if total > limit:
+                        raise PackError(f"tệp vá quá lớn (tối đa {limit // (1024 * 1024)} MB)")
+                    sink(block)
+    return read
+
+
 def prepare(value: str, config: dict, fetcher=fetch, patch_fetcher=fetch_patch, patches: Path | None = None,
             mask=lambda url: None) -> bytes:
     """Kiểm gói và tải từng tệp vá. Kết quả chỉ giữ patchUrl là link công khai app tải được; link khác bị bỏ."""
@@ -439,6 +456,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("prepare")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--patches", type=Path)
+    p.add_argument("--goi-san", type=Path, help="gói .monikapatch đã kiểm: lấy tệp vá ở đây, không tải từ patchUrl")
     p.add_argument("--event", type=Path, help="tệp sự kiện workflow_dispatch, đọc inputs.goi")
     i = sub.add_parser("inject")
     i.add_argument("--apk", type=Path, required=True)
@@ -458,7 +476,8 @@ def main(argv: list[str] | None = None) -> int:
             value = os.environ.get("GOI", "")
             if args.event:
                 value = json.loads(args.event.read_text(encoding="utf-8"))["inputs"]["goi"]
-            data = prepare(value, config, patches=args.patches, mask=mask_in_log)
+            patch_fetcher = fetch_from_pack(args.goi_san) if args.goi_san else fetch_patch
+            data = prepare(value, config, patch_fetcher=patch_fetcher, patches=args.patches, mask=mask_in_log)
             args.out.parent.mkdir(parents=True, exist_ok=True)
             args.out.write_bytes(data)
             ids = [e["id"] for e in json.loads(data)["patches"]]

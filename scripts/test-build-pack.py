@@ -180,6 +180,22 @@ class BuildPackTest(unittest.TestCase):
             self.assertEqual((tmp / hashlib.sha256(PATCH).hexdigest()).read_bytes(), PATCH)
         self.assertIn(URL.encode(), bp.prepare(text(entry()), CONFIG, patch_fetcher=fake))
 
+    def test_patch_can_come_from_the_pack_already_checked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+
+            def pack(*names, data=PATCH):
+                with zipfile.ZipFile(tmp / "g.monikapatch", "w", zipfile.ZIP_DEFLATED) as z:
+                    for name in ("manifest.json", *names):
+                        z.writestr(name, b"{}" if name == "manifest.json" else data)
+                return bp.fetch_from_pack(tmp / "g.monikapatch")
+
+            bp.prepare(text(entry()), CONFIG, patch_fetcher=pack("patch.ips"), patches=tmp / "va")
+            self.assertEqual((tmp / "va" / hashlib.sha256(PATCH).hexdigest()).read_bytes(), PATCH)
+            for names, data, message in ((("patch.ips",), b"PATCHkhac", "không khớp patchSha256"), (("a", "b"), PATCH, "đúng một tệp vá")):
+                with self.assertRaisesRegex(bp.PackError, message):
+                    bp.prepare(text(entry()), CONFIG, patch_fetcher=pack(*names, data=data))
+
     def test_only_https_patch_files(self):
         self.fails(text(entry(patchUrl="http://aow.vn/a.ips")), "https")
         self.fails(text(entry(patchUrl="https://u@aow.vn/a.ips")), "https")
