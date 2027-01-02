@@ -2,7 +2,7 @@ name: Tạo Monika Pack
 
 # Chạy tay. Lấy APK bản CHÍNH THỨC mới nhất, thêm assets/monika-pack.json và tệp vá, ký lại bằng khóa phát hành sẵn có.
 # Không tạo release, tag hay đăng đi đâu: APK chỉ nằm trong artifact của lượt chạy.
-# Tải tệp vá ở job `va` (không secret, chỉ đọc), tách khỏi job ký. Job `pc` đóng Monika PC kèm cùng gói, không ký. Đầu vào đọc từ tệp sự kiện nên link không vào log.
+# Tải tệp vá ở job `va` (không secret, chỉ đọc), tách khỏi job ký. Job `pc` đặt cùng gói vào bản Monika PC đã phát hành mới nhất, không ký. Đầu vào đọc từ tệp sự kiện nên link không vào log.
 on:
   workflow_dispatch:
     inputs:
@@ -109,50 +109,38 @@ jobs:
           path: ${{ runner.temp }}/ra/
           if-no-files-found: error
           retention-days: 14
+  # Như job `pack`: lấy bản Monika PC ĐÃ PHÁT HÀNH mới nhất, không dựng lại từ main. Main có thể là bản chưa ai duyệt,
+  # và dựng riêng ở đây từng thiếu khung chơi và trình chạy game Java.
   pc:
     needs: va
     if: github.repository == 'aowvn-10diem/aowvn-monika' && github.ref == 'refs/heads/main'
-    runs-on: windows-latest
-    timeout-minutes: 30
-    env:
-      PYTHONUTF8: '1'
-      MONIKA_CHINH_CHU: ${{ github.repository == 'aowvn-10diem/aowvn-monika' }} # bật sẵn bài viết, bản tự dựng thì tắt
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v6
-        with: {distribution: temurin, java-version: 21}
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
-        with: {cache-provider: basic}
-      - uses: actions/cache@v4
-        with:
-          path: pc/build/tai-ve
-          key: retroarch-${{ hashFiles('pc/dong-goi/chuan-bi-retroarch.py') }}
       - uses: actions/download-artifact@v8
         with:
           name: monika-pack-vao
           path: ${{ runner.temp }}/vao
-      - name: Đóng Monika PC
-        shell: pwsh
+      - name: Lấy Monika PC đã phát hành mới nhất, kiểm SHA-256
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python -m pip install --quiet pillow==11.3.0
-          python pc/dong-goi/chuan-bi-retroarch.py
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          ./gradlew.bat -p pc createDistributable --console=plain
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          # Như monika-pc.yml: cho phép đặt app trong thư mục có dấu.
-          $mt = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\mt.exe" | Sort-Object FullName | Select-Object -Last 1
-          $exe = 'pc\build\compose\binaries\main\app\MonikaPC\MonikaPC.exe'
-          Set-ItemProperty $exe IsReadOnly $false
-          & $mt.FullName -nologo -manifest pc\dong-goi\utf8.manifest "-updateresource:$exe;#1"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Đặt gói cạnh MonikaPC.exe
-        shell: bash
-        run: python scripts/build-pack.py pc --pack "$RUNNER_TEMP/vao/monika-pack.json" --patches "$RUNNER_TEMP/vao/va" --app pc/build/compose/binaries/main/app/MonikaPC
+          set -euo pipefail
+          TAG=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft | not) | .tag_name' | python3 scripts/build-pack.py ban-pc)
+          echo "Monika PC: $TAG" | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir "$RUNNER_TEMP/goc" "$RUNNER_TEMP/app"
+          cd "$RUNNER_TEMP/goc"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "MonikaPC-${TAG#pc-v}.zip" --pattern "SHA256SUMS-$TAG.txt"
+          grep -F "  MonikaPC-${TAG#pc-v}.zip" "SHA256SUMS-$TAG.txt" | sha256sum --check --strict
+          unzip -q "MonikaPC-${TAG#pc-v}.zip" -d "$RUNNER_TEMP/app"
+      - name: Kiểm đủ thành phần, đặt gói cạnh MonikaPC.exe
+        run: python3 scripts/build-pack.py pc --pack "$RUNNER_TEMP/vao/monika-pack.json" --patches "$RUNNER_TEMP/vao/va" --app "$RUNNER_TEMP/app/MonikaPC"
       - uses: actions/upload-artifact@v7
         with:
           name: monika-pack-pc
-          path: pc/build/compose/binaries/main/app
+          path: ${{ runner.temp }}/app
           if-no-files-found: error
           retention-days: 14
