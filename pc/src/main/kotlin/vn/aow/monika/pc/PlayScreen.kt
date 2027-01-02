@@ -46,7 +46,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -243,7 +242,7 @@ private val CAPTION_BUTTONS = 46.dp * 3 + 6.dp
 @Composable
 private fun BarButton(frame: WindowFrame?, icon: String?, label: String, dim: Boolean = false, onClick: () -> Unit) {
     Box(Modifier.width(36.dp).fillMaxHeight().onTitleBar(frame).tap(Radius.thumb, label = label, onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(painterResource(if (icon == null) FULLSCREEN_ICON else "icon/ic_fluent_${icon}_24_regular.xml"), label, Modifier.size(18.dp).alpha(if (dim) 0.35f else 1f), tint = Color.White)
+        Icon(picture(if (icon == null) FULLSCREEN_ICON else "icon/ic_fluent_${icon}_24_regular.xml"), label, Modifier.size(18.dp).alpha(if (dim) 0.35f else 1f), tint = Color.White)
     }
 }
 

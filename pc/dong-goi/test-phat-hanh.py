@@ -18,9 +18,10 @@ class ReleaseTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.app = Path(temp.name, "MonikaPC")
         self.put("MonikaPC.exe")
-        for f in ("MonikaGame.exe", "app/MonikaGame.cfg", "app/lop-monika.txt", "app/lop-game.txt", "runtime/bin/server/classes.jsa", "app/resources/chao/chao.png", "khung/monika-khung.exe"):
+        for f in ("MonikaGame.exe", "bin/jawt.dll", "app/lop-game.txt", "runtime/bin/server/classes.jsa", "app/resources/chao/chao.png", "khung/monika-khung.exe"):
             self.put(f)
-        self.put("app/MonikaPC.cfg", "[JavaOptions]\njava-options=-Dmonika.maPhienBan=2\njava-options=-Dmonika.chinhChu=true\njava-options=-Djava.security.manager=allow\n")
+        self.put("app/MonikaPC.cfg", "[JavaOptions]\njava-options=-Dmonika.maPhienBan=2\njava-options=-Dmonika.chinhChu=true\n")
+        self.put("app/MonikaGame.cfg", "[JavaOptions]\njava-options=-Djava.security.manager=allow\n")
         for f in ("retroarch/retroarch.exe", "retroarch/cores/mgba_libretro.dll", "giay-phep/DOC-TRUOC.txt", "giay-phep/AowVN-Monika-GPLv3.txt",
                   "java/freej2me.jar", "giay-phep/freej2me/SUA-DOI.txt"):
             self.put(f"app/resources/{f}")
@@ -71,7 +72,7 @@ class ReleaseTest(unittest.TestCase):
             m.check_app(self.app, 2, ("mgba",))
 
     def test_java_runner_needs_its_fence_and_its_license(self):
-        self.put("app/MonikaPC.cfg", "java-options=-Dmonika.maPhienBan=2\njava-options=-Dmonika.chinhChu=true\n")
+        self.put("app/MonikaGame.cfg", "[JavaOptions]\n")
         (self.app / "app/resources/giay-phep/freej2me/SUA-DOI.txt").unlink()
         with self.assertRaisesRegex(ValueError, "thiếu SUA-DOI.txt.*java.security.manager"):
             m.check_app(self.app, 2, ("mgba",))

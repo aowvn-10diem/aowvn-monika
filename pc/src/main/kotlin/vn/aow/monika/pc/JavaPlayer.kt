@@ -100,7 +100,7 @@ class JavaPlayer(
     /** Lệnh mở lại chính Monika: tệp .exe của gói, hoặc `java` khi chạy từ Gradle. */
     private fun monika(): List<String> {
         val exe = ProcessHandle.current().info().command().get()
-        // MonikaGame.exe y hệt MonikaPC.exe, chỉ khác là không hiện màn chào (monika-pc.yml tạo lúc đóng gói).
+        // MonikaPC.exe là bản dịch thẳng, không chạy được mã Java lạ; MonikaGame.exe cạnh nó mới mang theo máy Java (dich-thang/dich.py).
         if (File(exe).nameWithoutExtension.lowercase() !in setOf("java", "javaw")) return listOf(File(File(exe).parentFile, "MonikaGame.exe").takeIf { it.isFile }?.path ?: exe)
         return listOf(exe, "-Djava.security.manager=allow", "-cp", System.getProperty("java.class.path"), "vn.aow.monika.pc.MainKt")
     }
@@ -110,7 +110,7 @@ class JavaPlayer(
         internal val RUNNER = File(System.getProperty("compose.application.resources.dir") ?: "build/kem-theo/windows", "java/freej2me.jar")
 
         /** Game điện thoại cần vài MB, còn máy Java tự để dành theo cỡ RAM của máy tính. */
-        private const val SMALL_HEAP = "-XX:+UseSerialGC -Xms16m -Xmx512m"
+        private const val SMALL_HEAP = "-XX:+UseSerialGC -Xms4m -Xmn3m -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=20 -Xmx512m"
 
         /** Thư mục save của game Java, ngang hàng với thư mục của từng lõi. */
         internal const val FOLDER = "Java"

@@ -47,7 +47,7 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     env:
       PYTHONUTF8: '1'
       MONIKA_CHINH_CHU: ${{ github.repository == 'aowvn-10diem/aowvn-monika' }} # bật sẵn bài viết, bản tự dựng thì tắt
@@ -61,7 +61,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: pc/build/tai-ve
-          key: retroarch-${{ hashFiles('pc/dong-goi/chuan-bi-retroarch.py') }}
+          key: retroarch-${{ hashFiles('pc/dong-goi/chuan-bi-retroarch.py', 'pc/dich-thang/dich.py') }}
       - name: Tải RetroArch và lõi đã ghim, dựng trình chạy game Java, tạo game thử
         run: |
           python -m pip install --quiet pillow==11.3.0
@@ -78,26 +78,29 @@ jobs:
           git show FETCH_HEAD:config.signed.json > pc/build/config-da-ky.json
       - name: Test và đóng gói
         run: ./gradlew.bat -p pc test createReleaseDistributable --console=plain
-      - name: Cho phép đặt app trong thư mục có dấu
+      - name: Chuẩn bị tiến trình chơi game Java
         shell: pwsh
         run: |
-          # Trình mở app của jpackage đọc đường dẫn bằng bảng mã cũ của Windows, nên thư mục có dấu làm app không mở được.
+          # Trình mở app của jpackage đọc đường dẫn bằng bảng mã cũ của Windows, nên thư mục có dấu làm nó không mở được.
           $mt = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\mt.exe" | Sort-Object FullName | Select-Object -Last 1
-          $exe = 'pc\build\compose\binaries\main-release\app\MonikaPC\MonikaPC.exe'
-          Set-ItemProperty $exe IsReadOnly $false
-          & $mt.FullName -nologo -manifest pc\dong-goi\utf8.manifest "-updateresource:$exe;#1"
+          $app = 'pc\build\compose\binaries\main-release\app\MonikaPC'
+          Set-ItemProperty "$app\MonikaPC.exe" IsReadOnly $false
+          & $mt.FullName -nologo -manifest pc\dong-goi\utf8.manifest "-updateresource:$app\MonikaPC.exe;#1"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          # Game Java và việc ghi kho lớp chạy bằng một tiến trình Java riêng, cùng tệp mở app.
-          $app = Split-Path $exe
-          Copy-Item $exe "$app\MonikaGame.exe"
-      - name: Ghi danh sách lớp để app mở nhanh, thử dựng kho lớp ở thư mục khác
+          Copy-Item "$app\MonikaPC.exe" "$app\MonikaGame.exe"
+          python pc/dong-goi/tao-lop.py $app
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Dịch giao diện thành tệp chạy thẳng, không cần máy Java
+        run: python pc/dich-thang/dich.py dich pc/build/compose/binaries/main-release/app/MonikaPC
+      - name: Dùng thử như người chơi, thử dựng kho lớp ở thư mục có dấu
         shell: bash
         run: |
           app=pc/build/compose/binaries/main-release/app/MonikaPC
           mkdir -p pc/build/rom-mau && cp pc/build/rom-thu/*.gbc pc/build/rom-mau/
-          python pc/dong-goi/tao-lop.py "$app" pc/build/rom-mau
-          # Người dùng giải nén hay cài vào đâu thì kho lớp dựng ở đó, kể cả thư mục có dấu.
+          # Không mở app ngay trong gói: nó tự dựng kho lớp ở đó, mà kho ghi đường dẫn của máy này. Người dùng giải nén hay cài vào đâu
+          # thì kho dựng ở đó, kể cả thư mục có dấu.
           mkdir -p 'D:/Kho thử' && cp -r "$app" 'D:/Kho thử/Monika' && python pc/dong-goi/tao-lop.py 'D:/Kho thử/Monika' --kiem
+          python pc/dich-thang/dich.py thu 'D:/Kho thử/Monika' pc/build/rom-mau
       - name: Tự chạy thử bằng tệp .exe
         shell: pwsh
         run: |

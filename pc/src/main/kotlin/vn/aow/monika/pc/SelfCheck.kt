@@ -1,6 +1,7 @@
 package vn.aow.monika.pc
 
 import vn.aow.monika.library.SavePack
+import java.awt.EventQueue
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -85,4 +86,16 @@ private fun checkSaves(transfer: SaveTransfer, retroArch: RetroArch, found: List
     transfer.import(ps1, found, pack)
     check(retroArch.play(ps1, found, TRIAL) == RetroArch.Result.Played && exported(ps1).contentEquals(card)) { "thẻ nhớ PS1 đổi sau khi nhập" }
     return "${sizes.joinToString()}, thẻ PS1 ${card.size} byte"
+}
+
+/** CI gọi (dich-thang/dich.py): mở lần lượt từng hộp của Windows với [dir] là thư mục đang đứng, ghi điều người dùng chọn vào [out]. */
+internal fun selfCheckDialogs(dir: File, out: File): Int {
+    EventQueue.invokeAndWait {
+        val picked = listOf(
+            Dialogs.file("Thử chọn tệp", "Tệp chữ", listOf("txt", "md"), dir), Dialogs.saveAs("Thử lưu tệp", "bản lưu.zip"),
+            Dialogs.folder("Thử chọn thư mục", dir), Dialogs.confirm("Thử hỏi", "Có chạy không?"), Dialogs.confirm("Thử hỏi", "Còn lần này?"),
+        )
+        out.writeText(picked.joinToString("\n"))
+    }
+    return 0
 }

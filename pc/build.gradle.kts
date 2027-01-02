@@ -99,10 +99,10 @@ tasks.test {
 }
 
 /** Phiên bản của gói PC, riêng với app Android. Phát hành bản mới thì tăng cả hai và thêm mục trong dong-goi/co-gi-moi.md; mã là số mà `pcApp` trong config so với. */
-val tenPhienBan = "0.2.2"
-val maPhienBan = 7
+val tenPhienBan = "0.3.0"
+val maPhienBan = 8
 
-/** Ảnh hiện ngay lúc bấm mở, vẽ bằng chính mã của màn chào. Gradle dựng cho cả bốn tỉ lệ màn hình. */
+/** Ảnh màn chào. Bản dịch thẳng mở nhanh nên app không cần ảnh chờ nữa; còn để đây vì trang tạo trang ghép coi gói thiếu ảnh này là gói hỏng. */
 val anhChao = tasks.register<JavaExec>("anhChao") {
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass = "vn.aow.monika.pc.MainKt"
@@ -115,15 +115,12 @@ tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(an
 compose.desktop.application {
     mainClass = "vn.aow.monika.pc.MainKt"
     jvmArgs("-Dmonika.maPhienBan=$maPhienBan")
-    jvmArgs("-splash:\$APPDIR/resources/chao/chao.png")
-    // Máy Java tự để dành bộ nhớ theo cỡ RAM của máy; app này không cần. Số đo từng mục: docs/dac-ta/V217, phần "RAM và lúc mở".
-    // Vùng lớp mới 3 MB: dọn thường xuyên hơn nhưng mỗi lần rất nhanh, và bộ nhớ gốc của các hình, chữ đã vẽ xong được trả sớm.
-    jvmArgs("-XX:+UseSerialGC", "-Xms8m", "-Xmn3m", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=20")
-    jvmArgs("-XX:TieredStopAtLevel=1") // chỉ dịch mã một bước: bớt RAM, mở và cuộn nhẹ hơn. Chỗ nặng nhất là SHA-1 thì gọi Windows (WindowsSha1.kt)
-    // Đặt kho lớp đúng địa chỉ đã ghi: Windows dùng thẳng trang nhớ của tệp, khỏi chép cả kho thành RAM riêng của app rồi sửa từng con trỏ.
+    // Giao diện không chạy bằng máy Java: dich-thang/dich.py thay MonikaPC.exe bằng bản dịch thẳng. Các dòng dưới là cho MonikaGame.exe, tiến trình chơi game Java.
+    jvmArgs("-XX:+UseSerialGC", "-Xlog:disable") // không dòng nào của máy Java được lọt vào ống đang chở hình
+    // Đặt kho lớp đúng địa chỉ đã ghi: Windows dùng thẳng trang nhớ của tệp, khỏi chép cả kho thành RAM riêng rồi sửa từng con trỏ.
     jvmArgs("-XX:+UnlockDiagnosticVMOptions", "-XX:ArchiveRelocationMode=0")
-    jvmArgs("-XX:SharedArchiveFile=\$APPDIR/monika.jsa") // kho lớp dựng lúc cài (ClassArchive.kt); không có hay không khớp thì máy Java bỏ qua, app vẫn mở, chỉ chậm hơn
-    jvmArgs("-Djava.security.manager=allow") // chỉ là cho phép dựng rào khi chạy game Java (JavaGame.kt), app thường không bật
+    jvmArgs("-XX:SharedArchiveFile=\$APPDIR/game.jsa") // kho lớp dựng lúc cài (ClassArchive.kt); không có hay không khớp thì máy Java bỏ qua, game vẫn mở, chỉ chậm hơn
+    jvmArgs("-Djava.security.manager=allow") // cho phép dựng rào khi chạy game Java (JavaGame.kt)
     // CI của kho chính đặt biến này; bản tự dựng thì không (V193: bài viết tắt mặc định).
     if (System.getenv("MONIKA_CHINH_CHU") == "true") jvmArgs("-Dmonika.chinhChu=true")
     // Bỏ lớp và hàm không ai gọi: bộ thư viện còn một nửa, máy Java nạp ít hơn nên mở nhanh và tốn ít RAM hơn. Không đổi tên, nên nhật ký lỗi vẫn đọc được.

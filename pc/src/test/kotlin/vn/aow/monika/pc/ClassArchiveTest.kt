@@ -13,7 +13,7 @@ class ClassArchiveTest {
     private val app = File(root, "app").apply { mkdirs() }
     private val jar = File(app, "monika-pc.jar").apply { writeText("jar") }
 
-    init { for (name in listOf("monika", "game")) File(app, "lop-$name.txt").writeText("java/lang/Object") }
+    init { File(app, "lop-game.txt").writeText("java/lang/Object") }
 
     @After fun clean() { root.deleteRecursively() }
 
@@ -24,11 +24,11 @@ class ClassArchiveTest {
         if (dump(made)) { File(dir, made).writeText("kho ${options[1]}"); true } else false
     }
 
-    @Test fun `ghi đủ hai kho rồi thôi`() {
+    @Test fun `ghi kho rồi thôi`() {
         assertTrue(archive().isMissing())
         assertTrue(archive().write())
         assertFalse(archive().isMissing())
-        assertEquals(listOf("game.jsa", "monika.jsa"), app.list { _, n -> ".jsa" in n }!!.sorted())
+        assertEquals(listOf("game.jsa"), app.list { _, n -> ".jsa" in n }!!.toList())
     }
 
     @Test fun `dời thư mục, đổi tệp jar hay danh sách lớp thì ghi lại`() {
@@ -44,10 +44,10 @@ class ClassArchiveTest {
 
     @Test fun `ghi hỏng thì giữ kho cũ và lần sau thử lại`() {
         archive().write()
-        val old = File(app, "monika.jsa").readText()
+        val old = File(app, "game.jsa").readText()
         jar.writeText("jar mới")
         assertFalse(archive { false }.write())
-        assertEquals(old, File(app, "monika.jsa").readText())
+        assertEquals(old, File(app, "game.jsa").readText())
         assertTrue(archive().isMissing())
     }
 

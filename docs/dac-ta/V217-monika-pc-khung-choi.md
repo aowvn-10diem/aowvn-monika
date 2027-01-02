@@ -189,4 +189,57 @@ PS1 600 MB: hai lần đo lần đầu ra 546 và 96 ms, lần chậm là lần 
 | Giải nén song song | Một tệp trong `.zip` là một dòng nén liền, không chia ra được |
 | Bắt Windows dọn bộ nhớ của app | Số trong Task Manager đẹp hơn nhưng app phải đọc lại ngay sau đó, không phải nhẹ thật |
 
-**Chưa tới.** RAM lúc chơi GBA giảm khoảng ba phần tư chứ chưa tới 80%: phần còn lại là kho lớp 53 MB, heap 17 MB và mã đã dịch 10 MB của máy Java. Muốn thấp hơn phải viết lại giao diện không dùng Java.
+**Chưa tới.** RAM lúc chơi GBA giảm khoảng ba phần tư chứ chưa tới 80%: phần còn lại là kho lớp 53 MB, heap 17 MB và mã đã dịch 10 MB của máy Java. Mục 11 làm nốt phần này.
+
+### 11. Bỏ máy Java khỏi giao diện (0.3.0)
+
+`MonikaPC.exe` là bản dịch thẳng của đúng mã Kotlin hiện có, bằng GraalVM native-image (bản Community, GPLv2 kèm ngoại lệ Classpath). Máy Java còn lại trong gói chỉ để `MonikaGame.exe` chạy game Java cho điện thoại, và chỉ bật khi mở loại game đó.
+
+**So các đường.**
+
+| Đường | Kết quả | Chọn |
+|---|---|---|
+| Dịch thẳng app hiện có (GraalVM native-image) | Làm thật, số đo bên dưới. Giữ trọn mã, save và cài đặt | Có |
+| Nucleus 3 (Compose trên cửa sổ không AWT, vẫn dịch bằng GraalVM) | Phải lên Compose 1.13, Kotlin 2.4 và Gradle 9, mà phiên bản thư viện dùng chung với Android. Bớt được phần AWT, khoảng 7 MB mã | Để sau |
+| Compose trên Kotlin/Native (SDL3) | Còn thử nghiệm, không có `java.*` nên phải viết lại toàn bộ phần dữ liệu và mã dùng chung với Android | Không |
+| Tắt giao diện lúc đang chơi | Không giúp gì ở trang chủ và Thư viện, mà thoát game phải mở lại app | Không |
+
+**Số đo.** Cùng máy Windows của GitHub, cách đo như mục 10; mỗi ô là **0.2.0 → 0.3.0**. "RAM đã xin" là phần Windows phải giữ chỗ cho app; "Task Manager" là cột Memory, tức phần thật sự nằm trong RAM.
+
+| Màn | RAM đã xin (MB) | Đổi | Task Manager (MB) | Đổi |
+|---|---|---|---|---|
+| Trang chủ | 297 → 79 | −73% | 217 → 27 | −88% |
+| Thư viện, mới mở | 298 → 85 | −72% | 231 → 30 | −87% |
+| Thư viện, cuộn hết 300 game | 774 → 112 | −86% | 608 → 59 | −90% |
+| Chơi GBA, cả hai tiến trình | 408 → 82 | −80% | 297 → 29 | −90% |
+| Chơi game Java, cả hai tiến trình | 629 → 135 | −79% | 407 → 63 | −85% |
+
+Trong phần đã xin có khoảng 40 MB là vùng dữ liệu đóng sẵn trong tệp `.exe`, phần lớn không bao giờ được đụng tới nên không chiếm RAM thật. Vì vậy trang chủ mới giảm 73% nếu tính theo cột này.
+
+| Số đo | 0.2.0 → 0.3.0 | Nhanh hoặc nhẹ gấp |
+|---|---|---|
+| Mở app tới trang chủ (ms) | 3479 → 281 | 12,4 |
+| CPU để mở app (ms) | 6078 → 563 | 10,8 |
+| Mở Thư viện (ms) | 487 → 169 | 2,9 |
+| CPU để cuộn hết 300 game (ms) | 13964 → 6755 | 2,1 |
+| Mở game GBA (ms) | 242 → 113 | 2,1 |
+| Mở game Java (ms) | 963 → 346 | 2,8 |
+| Bấm phím tới hình, GBA (ms) | 86 → 39 | 2,2 |
+| CPU lúc chơi GBA (% một nhân) | 95 → 32 | 3,0 |
+
+Mở game tới khi có hình, tính bằng ms, kể cả chờ Monika (0.2.0 → 0.3.0, lần đầu): GBC 200 → 147, NES 163 → 116, PC Engine 162 → 36, Atari 2600 179 → 76, Atari 7800 185 → 46, WonderSwan 179 → 35, Neo Geo Pocket 156 → 47, Lynx 162 → 68, GBA 158 → 99, GBA lớn nén 383 → 186, NDS 276 → 181, NDS lớn 583 → 467, NDS lớn nén 1850 → 548, PS1 222 → 88, PS1 600 MB nén 4554 → 3163 (từ lần hai 69), Dreamcast 506 → 291, game Java 1364 → 452. Riêng đĩa PS1 nén chưa dưới 1 giây ở lần đầu khi bấm Chơi ngay; đứng ở trang game vài giây trước khi bấm thì đĩa đã được giải nén sẵn.
+
+
+**Cách làm.**
+
+| Việc | Cách làm |
+|---|---|
+| Dịch | `dich-thang/dich.py dich <gói>`, chạy sau `tao-lop.py`. Thay `MonikaPC.exe`, đặt thư viện `.dll` cạnh nó, bỏ các `.jar` mà game Java không cần |
+| Thứ được gọi bằng tên | native-image chỉ giữ những gì nó thấy có người gọi. Mã Java gọi bằng tên thì khai ở `dich-thang/khai/`, ghi lại bằng `dich.py ghi-nhan`. Mã C gọi thì `QuetDll.java` tự tìm trong các tệp `.dll` mỗi lần dựng |
+| Lỗi chỉ lộ lúc chạy | Thiếu một mục khai thì app vẫn dịch được, chỉ hỏng khi người chơi bấm tới. Vì vậy `dich.py thu` dùng app như người chơi (chuột lăn, gõ, chép dán, hộp chọn thư mục, phóng to, chơi, đóng giữa lúc chơi), và cả bộ kiểm cũ cũng chạy trên tệp `.exe` này. **Thêm chức năng dùng lớp mới của Java thì thêm bước vào `di_vong`.** |
+| Hộp chọn tệp, hộp hỏi | Gọi thẳng Windows (`Dialogs.kt`), vì bản của Java cần Swing |
+| Ảnh, biểu tượng | `Pictures.kt` thay `painterResource` |
+| Lỗi không ai đỡ | Ghi `nhat-ky/loi-app.txt`, báo bằng tiếng Việt rồi đóng |
+| Game Java | Máy Java 21 như cũ, vì rào an toàn cần SecurityManager mà bản mới hơn đã bỏ. Bớt phần bộ nhớ xin sẵn |
+
+**Giữ lại vì nơi khác cần.** `app/MonikaPC.cfg` (chỉ còn số phiên bản) và `chao.png`: `scripts/build-pack.py` coi gói thiếu hai tệp này là gói hỏng.

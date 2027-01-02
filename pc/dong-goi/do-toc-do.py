@@ -99,7 +99,7 @@ def do(app: Path, java: str, kieu: str, ra: Path, anh: Path | None) -> dict:
         (kho / "Đo.gba").write_text(KIEU[kieu] + "\n")
     tep_game = "monikagame.exe" if la_java else "monika-khung.exe"
     (du_lieu / "cai-dat.properties").write_text(f"thuMucGame={kho.as_posix()}\ngiaoDien=DARK\nbaiViet=false\ncuaSo={TRAI},{TREN},{RONG},{CAO},false\n", encoding="utf-8")
-    p = subprocess.Popen([app / "MonikaPC.exe"], env=os.environ | {"LOCALAPPDATA": str(ra), "MONIKA_LOA_LECH": "300", "_JAVA_OPTIONS": java})
+    p = subprocess.Popen([app / "MonikaPC.exe", *(d for d in java.split() if d.startswith("-D") and (app / "bin/jawt.dll").is_file())], env=os.environ | {"LOCALAPPDATA": str(ra), "MONIKA_LOA_LECH": "300", "_JAVA_OPTIONS": java})
     so: dict = {}
     try:
         het = time.time() + 40
@@ -137,7 +137,7 @@ def do(app: Path, java: str, kieu: str, ra: Path, anh: Path | None) -> dict:
             so[f"RAM {ten} (MB)"] = ho[tep].memory_info().private / 2**20
         so["RAM cả hai (MB)"] = so["RAM Monika (MB)"] + so["RAM khung (MB)"]
         so["RAM cả hai, cột Memory của Task Manager (MB)"] = rieng(ho["monikapc.exe"].pid) + rieng(ho[tep_game].pid)
-        mo_xe(ho["monikapc.exe"].pid, java, "lúc chơi")
+        mo_xe(ho["monikapc.exe"].pid, "lúc chơi")
         if anh:
             ImageGrab.grab().convert("RGB").save(anh)
             subprocess.run([sys.executable, str(GOC / "pc/dong-goi/in-anh.py"), str(anh), anh.stem], check=True)
@@ -197,14 +197,29 @@ def rieng(pid: int) -> float:
     return int(chu) / 2**20 if chu.isdigit() else 0
 
 
-def mo_xe(pid: int, java: str, luc: str) -> None:
-    """Bản chạy với -XX:NativeMemoryTracking=summary thì in RAM từng phần của máy Java."""
-    if "NativeMemoryTracking" in java:
-        chu = subprocess.run(["jcmd", str(pid), "VM.native_memory", "summary", "scale=MB"], capture_output=True, text=True, errors="replace").stdout
-        phan = re.findall(r"^(?:-\s+)?(\S.*?)(?: \(|:) ?reserved=(\d+)MB, committed=(\d+)MB", chu, re.M)
-        print(f"    [nmt {luc}] " + ", ".join(f"{t.strip()} {c}" for t, _, c in phan if c != "0"), flush=True)
-        dong = subprocess.run(["jcmd", str(pid), "GC.heap_info"], capture_output=True, text=True, errors="replace").stdout
-        print(f"    [heap {luc}] " + " | ".join(d.strip() for d in dong.splitlines()[1:]), flush=True)
+class Vung(ctypes.Structure):
+    _fields_ = [("dau", ctypes.c_uint64), ("goc", ctypes.c_uint64), ("quyen_goc", ctypes.c_uint32), ("_", ctypes.c_uint32), ("co", ctypes.c_uint64), ("tinh_trang", ctypes.c_uint32), ("quyen", ctypes.c_uint32), ("loai", ctypes.c_uint32), ("__", ctypes.c_uint32)]
+
+
+def mo_xe(pid: int, luc: str) -> None:
+    """RAM riêng của tiến trình nằm ở đâu: phần ghi được của từng tệp .exe, .dll, rồi các vùng xin thêm lúc chạy, to trước nhỏ sau."""
+    k, ps = ctypes.windll.kernel32, ctypes.windll.psapi
+    k.OpenProcess.restype = ctypes.c_void_p
+    ho = ctypes.c_void_p(k.OpenProcess(0x0410, False, pid))
+    v, dia_chi, gop = Vung(), 0, {}
+    while k.VirtualQueryEx(ho, ctypes.c_void_p(dia_chi), ctypes.byref(v), ctypes.sizeof(v)):
+        dia_chi = v.dau + v.co
+        if v.tinh_trang != 0x1000 or (v.loai == 0x1000000 and not v.quyen & 0xCC) or v.loai == 0x40000:  # chưa dùng, mã chỉ đọc, tệp ánh xạ
+            continue
+        ten = ctypes.create_unicode_buffer(260)
+        if v.loai == 0x1000000:
+            ps.GetModuleBaseNameW(ho, ctypes.c_void_p(v.goc), ten, 260)
+        cot = gop.setdefault(v.goc, [ten.value or "vùng", 0, 0])
+        cot[1] += v.co
+        cot[2] += 1
+    k.CloseHandle(ho)
+    to = sorted(gop.values(), key=lambda c: -c[1])
+    print(f"    [RAM {luc}] tổng {sum(c[1] for c in to) / 2**20:.1f} MB: " + ", ".join(f"{t} {c / 2**20:.1f}" + (f" ({n} mảnh)" if n > 1 else "") for t, c, n in to[:22]), flush=True)
 
 
 def lang(diem: list[tuple[int, int]], giay: float) -> list[tuple[float, tuple]]:
@@ -239,7 +254,7 @@ def do_app(app: Path, java: str, ra: Path, anh: Path | None) -> dict:
     time.sleep(1)
     so: dict = {}
     t0 = time.perf_counter()
-    p = subprocess.Popen([app / "MonikaPC.exe"], env=os.environ | {"LOCALAPPDATA": str(ra), "_JAVA_OPTIONS": java})
+    p = subprocess.Popen([app / "MonikaPC.exe", *(d for d in java.split() if d.startswith("-D") and (app / "bin/jawt.dll").is_file())], env=os.environ | {"LOCALAPPDATA": str(ra), "_JAVA_OPTIONS": java})
     try:
         co = 0
         while not (h := u.FindWindowW(None, "AowVN Monika")) or not u.IsWindowVisible(ctypes.c_void_p(h)):
@@ -260,7 +275,7 @@ def do_app(app: Path, java: str, ra: Path, anh: Path | None) -> dict:
         def ram(luc: str) -> None:
             bo = tt.memory_full_info()
             so[f"RAM {luc} (MB)"], so[f"RAM {luc}, cột Memory của Task Manager (MB)"] = bo.private / 2**20, rieng(tt.pid)
-            mo_xe(tt.pid, java, luc)
+            mo_xe(tt.pid, luc)
 
         ram("trang chủ")
         u.SetForegroundWindow(ctypes.c_void_p(h))
@@ -353,7 +368,7 @@ def do_game(app: Path, java: str, ten: str, ra: Path, anh: Path | None) -> dict:
     du_lieu.mkdir()
     tao_game(kho, ten)
     (du_lieu / "cai-dat.properties").write_text(f"thuMucGame={kho.as_posix()}\ngiaoDien=DARK\nbaiViet=false\ncuaSo={TRAI},{TREN},{RONG},{CAO},false\n", encoding="utf-8")
-    p = subprocess.Popen([app / "MonikaPC.exe"], env=os.environ | {"LOCALAPPDATA": str(ra), "_JAVA_OPTIONS": java})
+    p = subprocess.Popen([app / "MonikaPC.exe", *(d for d in java.split() if d.startswith("-D") and (app / "bin/jawt.dll").is_file())], env=os.environ | {"LOCALAPPDATA": str(ra), "_JAVA_OPTIONS": java})
     so: dict = {}
     nhat_ky = du_lieu / "nhat-ky/lan-choi-cuoi.txt"
     try:
@@ -429,7 +444,7 @@ def main() -> None:
     spec = importlib.util.spec_from_file_location("dung", GOC / "pc/dong-goi/dung-freej2me.py")
     dung = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(dung)
-    trinh_chay = next(Path(chu[1].partition("=")[2].partition("?")[0]).rglob("freej2me.jar"))
+    trinh_chay = shutil.copy(next(Path(chu[1].partition("=")[2].partition("?")[0]).rglob("freej2me.jar")), ra)  # javac không đọc được đường dẫn có dấu
     dung.dong_jar(ra / "do.jar", dung.bien_dich([GOC / "pc/dong-goi/thu-java/do/DoToc.java"], ra / "lop", "-cp", str(trinh_chay)),
                   "MIDlet-1: Do,,DoToc\nMIDlet-Name: Do\nMIDlet-Vendor: Monika\nMIDlet-Version: 1.0\nMicroEdition-Configuration: CLDC-1.1\nMicroEdition-Profile: MIDP-2.0")
     ban = {}
@@ -443,7 +458,7 @@ def main() -> None:
         if kieu_do != ["Mở game"]:
             shutil.copy(ra / "loi-do.dll", o / "app/resources/retroarch/cores/mgba_libretro.dll")
         shutil.copy(ra / "loa-gia.dll", o / "app/resources/retroarch/SDL2.dll")
-        if (o / "app/lop-monika.txt").is_file():
+        if (o / "app/lop-game.txt").is_file():
             if subprocess.run([o / "MonikaGame.exe", "--ghi-kho"]).returncode:  # như bộ cài làm sau khi chép tệp
                 sys.exit("LỖI: không dựng được kho lớp\n" + (o / "app/kho-lop-nhat-ky.txt").read_text(encoding="utf-8", errors="replace")[-3000:])
     ket: dict = {}
