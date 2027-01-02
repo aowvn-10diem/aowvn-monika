@@ -1,0 +1,28 @@
+name: Đo hai bản Monika PC (tạm, không gộp)
+on: {push: {branches: [claude/toi-uu-pc-8qoc7l], paths: ['.github/workflows/do-ban.yml']}}
+permissions: {contents: read, actions: read}
+env: {PYTHONUTF8: '1'}
+jobs:
+  do:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: {viec: ['--kieu "Game Java" --vong 3', '--kieu "Mở game" --vong 2 --game "java;gba"', '--kieu "Mở app,GBA 240x160" --vong 2']}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, ref: claude/pc-nano-j2me-1798897737}
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 21}
+      - uses: actions/download-artifact@v8
+        with: {name: MonikaPC-chay-thu, path: 'D:/ban/b3', run-id: 53306559812, github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@v8
+        with: {name: MonikaPC-chay-thu, path: 'D:/ban/b4', run-id: 53307196716, github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@v8
+        with: {name: nano, path: 'D:/nano', run-id: 53311224300, github-token: '${{ github.token }}'}
+      - shell: bash
+        run: |
+          python -m pip install --quiet pillow==11.3.0 psutil==6.1.1
+          X() { dirname "$(find D:/ban/$1 -name MonikaPC.exe)"; }
+          cp D:/nano/cho.dll "$(find D:/ban/b4 -name nano_j2me_libretro.dll)"
+          python pc/dong-goi/do-toc-do.py D:/do b030=$(X b3) b040=$(X b4) ${{ matrix.viec }}
