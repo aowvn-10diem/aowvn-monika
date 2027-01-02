@@ -10,10 +10,9 @@ jobs:
           git clone -q --depth 1 -b claude/toi-uu-pc-8qoc7l https://github.com/aowvn-10diem/aowvn-monika thu
           git clone -q --depth 1 -b claude/pc-nano-j2me-1798897737 https://github.com/aowvn-10diem/aowvn-monika m
           sudo apt-get install -y -qq gcc-mingw-w64-x86-64 > /dev/null
-          mkdir ra && cp thu/pc/thu-nano/tre.py ra/
+          mkdir ra && cp thu/pc/thu-nano/*.py ra/
           mkdir -p m/pc/build/kem-theo/windows
           D=m/pc/dong-goi/dung-nano.py
-          python $D | cut -c1-120 && cp m/pc/build/kem-theo/windows/nano/nano_j2me_libretro.dll ra/h60.dll
           python thu/pc/thu-nano/sua.py
           python $D | cut -c1-120 && cp m/pc/build/kem-theo/windows/nano/nano_j2me_libretro.dll ra/cho.dll
       - uses: actions/upload-artifact@v7
@@ -41,4 +40,7 @@ jobs:
           "$JAVA_HOME_21_X64/bin/javac" -nowarn -encoding UTF-8 -source 8 -target 8 -cp D:/v/goi/freej2me.jar -d D:/lop D:/m/pc/dong-goi/thu-java/do/DoToc.java
           printf 'Manifest-Version: 1.0\nMIDlet-1: Do,,DoToc\nMIDlet-Name: Do\nMIDlet-Vendor: M\nMIDlet-Version: 1.0\nMicroEdition-Configuration: CLDC-1.1\nMicroEdition-Profile: MIDP-2.0\n' > D:/mf.txt
           "$JAVA_HOME_21_X64/bin/jar" cfm D:/do.jar D:/mf.txt -C D:/lop .
-          N=D:/v/nano; python $N/tre.py D:/v/goi/monika-khung.exe D:/do.jar - goc=$N/h60.dll,60 cho=$N/cho.dll,60 goc2=$N/h60.dll,60 cho2=$N/cho.dll,60
+          sed 's/public class DoToc/public class VongNhanh/; s/try { Thread.sleep.*$//' D:/m/pc/dong-goi/thu-java/do/DoToc.java > D:/VongNhanh.java
+          "$JAVA_HOME_21_X64/bin/javac" -nowarn -encoding UTF-8 -source 8 -target 8 -cp D:/v/goi/freej2me.jar -d D:/lop2 D:/VongNhanh.java
+          sed 's/DoToc/VongNhanh/' D:/mf.txt > D:/mf2.txt; "$JAVA_HOME_21_X64/bin/jar" cfm D:/nhanh.jar D:/mf2.txt -C D:/lop2 .
+          N=D:/v/nano; python $N/nhip.py D:/v/goi/monika-khung.exe $N/cho.dll D:/do.jar D:/nhanh.jar 60 62 64 75 90 120 0
