@@ -111,7 +111,7 @@ class ConfigRepository(
     suspend fun refresh(force: Boolean = false): Result<MonikaConfig> = withContext(Dispatchers.IO) {
         refreshLock.withLock {
             // V112: tải cấu hình từ xa là thao tác → lỗi thật thành op-fail (mất mạng/hủy chỉ ghi vệt); hủy coroutine được ném lại.
-            Diagnostics.opSuspend(context, Diagnostics.Op.FETCH_CONFIG) {
+            Diagnostics.opSuspend(context, Diagnostics.Op.FETCH_CONFIG, expected = { it is OlderConfigException }) {
                 if (!force && System.currentTimeMillis() - checkedFile.lastModified() < MIN_REFRESH_MS) return@opSuspend current
                 step("tai-pages")
                 // V181: Pages trước (giảm lượt gọi Worker); lỗi mạng/HTTP/JSON/phiên bản mới thử Worker.

@@ -100,5 +100,7 @@ class ConfigUpdateTest {
         assertNull(detected(repo))
         assertFalse(CoreManager(app, OkHttpClient(), repo).supports("v132core"))
         assertTrue(!cache.exists())
+        // App mới ra trước khi máy chủ có cấu hình mới: từng gửi về một báo cáo lỗi giả mỗi lần mở app.
+        assertEquals(emptyList<String>(), File(app.filesDir, "diag/reports").list().orEmpty().toList())
     }
 }
