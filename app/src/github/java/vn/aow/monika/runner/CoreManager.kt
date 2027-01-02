@@ -3,6 +3,8 @@ package vn.aow.monika.runner
 import android.content.Context
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -84,11 +86,11 @@ class CoreManager(
     }
 
     /** Khóa theo tiến trình (Mutex) rồi khóa theo file (giữa tiến trình chính và tiến trình :game) → không ghi đè lõi của nhau. */
-    suspend fun ensureCore(id: String, onProgress: (CoreProgress) -> Unit = {}, onStatus: (String) -> Unit = {}): File = withContext(Dispatchers.IO) {
-        PackTransaction.locked(coreDir(id)) { ensureCoreLocked(id, onProgress, onStatus) }
+    suspend fun ensureCore(id: String, onProgress: (CoreProgress) -> Unit = {}): File = withContext(Dispatchers.IO) {
+        PackTransaction.locked(coreDir(id)) { ensureCoreLocked(id, onProgress) }
     }
 
-    private suspend fun ensureCoreLocked(id: String, onProgress: (CoreProgress) -> Unit, onStatus: (String) -> Unit): File = withContext(Dispatchers.IO) {
+    private suspend fun ensureCoreLocked(id: String, onProgress: (CoreProgress) -> Unit): File = withContext(Dispatchers.IO) {
         val def = configRepo.current.cores[id] ?: throw IOException("Cấu hình chưa có lõi '$id'")
         if (!def.supportsAbi()) {
             val allowed = if (def.artifacts.isEmpty()) def.abis else def.artifacts.keys.filter { def.abis.isEmpty() || it in def.abis }
@@ -97,16 +99,12 @@ class CoreManager(
             throw vn.aow.monika.ui.UserFacingIOException(vn.aow.monika.ui.UserErrorText.deviceNotSupported(systems, abi),
                 IOException("Lõi $id chỉ chạy trên ${allowed.joinToString(" / ")} (máy: $abi)"))
         }
-        suspend fun emit(progress: CoreProgress) {
-            onProgress(progress)
-            withContext(Dispatchers.Main) { onStatus(progress.text) }
-        }
-        emit(CoreProgress("core-check"))
+        onProgress(CoreProgress("core-check"))
         val wantedVersion = def.wantedVersion()
         val artifact = def.artifacts[abi]
         val so = File(coreDir(id), "${id}_libretro_android.so")
         if (!so.isFile || so.length() == 0L || installedVersion(id) != wantedVersion) {
-            emit(CoreProgress("core-download"))
+            onProgress(CoreProgress("core-download"))
             if (artifact == null) {
                 coreDir(id).mkdirs()
                 val tmp = File(coreDir(id), "download.tmp").apply { delete() }
@@ -118,10 +116,10 @@ class CoreManager(
                         serverDate = response.header("Last-Modified").orEmpty()
                         val body = response.body ?: throw IOException("Gói lõi không có nội dung")
                         body.byteStream().use { input ->
-                            downloadCore(input, archive, body.contentLength()) { read, total -> emit(CoreProgress("core-download", read, total)) }
+                            downloadCore(input, archive, body.contentLength()) { read, total -> onProgress(CoreProgress("core-download", read, total)) }
                         }
                     }
-                    emit(CoreProgress("core-unzip"))
+                    onProgress(CoreProgress("core-unzip"))
                     ZipInputStream(archive.inputStream().buffered()).use { zip ->
                         while (true) {
                             val entry = zip.nextEntry ?: throw IOException("Gói lõi không chứa file .so")
@@ -164,12 +162,12 @@ class CoreManager(
                                 val pct = if (total > 0) (read * 100 / total).toInt().coerceIn(0, 100) else -1
                                 if (pct != lastPct || read - lastBytes >= 256 * 1024 || read == total) {
                                     lastPct = pct; lastBytes = read
-                                    emit(CoreProgress("core-download", read, total))
+                                    onProgress(CoreProgress("core-download", read, total))
                                 }
                             }, wrapNetwork = vn.aow.monika.diag.Diagnostics::networkStream)
                         }
                     }
-                    emit(CoreProgress("core-unzip"))
+                    onProgress(CoreProgress("core-unzip"))
                     PackTransaction.unzip(archive, candidate)
                     PackTransaction.validate(candidate, so.name, abi)
                     File(candidate, "version").writeText(wantedVersion)
@@ -177,13 +175,13 @@ class CoreManager(
                 }
             }
         } else {
-            emit(CoreProgress("core-cache", so.length(), so.length()))
+            onProgress(CoreProgress("core-cache", so.length(), so.length()))
         }
         def.systemFiles?.let { url ->
             // Một số lõi (PPSSPP...) cần thêm file hệ thống: font, dữ liệu...
             val cache = SystemFilesCache(systemDir())
             if (!cache.ready(id, url, wantedVersion)) {
-                emit(CoreProgress("system-download"))
+                onProgress(CoreProgress("system-download"))
                 download(url) { cache.install(id, url, wantedVersion, it) }
             }
         }
@@ -213,6 +211,7 @@ class CoreManager(
             val buffer = ByteArray(64 * 1024)
             var read = 0L; var lastBytes = 0L; var lastPct = -1
             while (true) {
+                currentCoroutineContext().ensureActive() // người chơi rời màn thì thôi tải
                 val n = source.read(buffer)
                 if (n < 0) break
                 output.write(buffer, 0, n); read += n

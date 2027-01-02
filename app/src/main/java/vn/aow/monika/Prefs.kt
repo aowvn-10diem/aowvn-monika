@@ -12,6 +12,15 @@ class Prefs(private val context: Context) {
      */
     private val gsp = context.getSharedPreferences("monika_game", Context.MODE_PRIVATE)
 
+    /**
+     * Đọc lại thiết lập nếu tiến trình chính vừa đổi. Tiến trình ":game" có thể được dựng sẵn từ trước lúc người chơi
+     * sửa Cài đặt, nên mỗi lần mở màn chơi phải gọi hàm này (cờ cũ nhưng là cách duy nhất của Android để nạp lại tệp đã mở).
+     */
+    @Suppress("DEPRECATION")
+    fun reread() {
+        context.getSharedPreferences("monika", Context.MODE_MULTI_PROCESS)
+    }
+
     /** Đã giới thiệu quyền quét ở lần đầu vào Thư viện; từ chối không bị hỏi lại. */
     var libraryStorageExplained: Boolean
         get() = sp.getBoolean("library_storage_explained", false)

@@ -35,12 +35,14 @@ open class MonikaApp : Application(), coil.ImageLoaderFactory {
         // ANR xảy ra trước khi mở game vẫn phải có ngữ cảnh tiến trình (#534 #419 #415 #414 #413 #399 #398).
         runOptionalStep(StartupSteps.DIAG_PROCESS) { vn.aow.monika.diag.Diagnostics.startProcess(this) }
         AppGraph.init(this)
+        if (Build.VERSION.SDK_INT >= 28 && getProcessName().endsWith(":game")) vn.aow.monika.runner.GamePreload.primeGameProcess(this)
         // #302: game Java chạy ở tiến trình ":midlet" → gắn phiên chẩn đoán ngay tại tiến trình đó.
         runOptionalStep(StartupSteps.MIDLET_DIAG) { vn.aow.monika.diag.MidletDiagnostics.install(this) }
         // #739: tiến trình game (`:game`, `:midlet`) không quét lại thư viện, không tạo kênh thông báo (giống bản GitHub).
         if (StartupSteps.isGameProcess(if (Build.VERSION.SDK_INT >= 28) getProcessName() else "")) return
         runOptionalStep(StartupSteps.CHANNELS) { vn.aow.monika.notify.Notifier.createChannels(this, webChannels = false) }
         // #739: quét thư viện chỉ khi người chơi mở app, không chạy khi Android đánh thức tiến trình ở nền.
+        vn.aow.monika.runner.GamePreload.install(this)
         StartupSteps.onFirstActivity(this) {
             scope.launch(Dispatchers.IO) {
                 vn.aow.monika.diag.Diagnostics.op(this@MonikaApp, "doc-thu-vien") { AppGraph.library.listShared() }
