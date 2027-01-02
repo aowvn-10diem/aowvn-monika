@@ -54,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        viec: ['--kieu "Mở app"', '--kieu "GBA 240x160"', '--kieu "Game Java"', '--kieu "Mở game" --game "gba;gba lớn, nén;nds;nds nén;gbc;nes;pce;a2600;a7800;ws"', '--kieu "Mở game" --game "ngp;lynx;ps1;dreamcast;java;nds lớn;nds lớn, nén"', '--kieu "Mở game" --game "ps1 lớn;ps1 lớn, nén;dreamcast lớn"']
+        viec: ['--kieu "Mở app"']
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: {persist-credentials: false}
@@ -72,3 +72,4 @@ jobs:
 
 # lần 7
 # lần 8
+# lần 9

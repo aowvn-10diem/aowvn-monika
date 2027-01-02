@@ -250,7 +250,9 @@ def do_app(app: Path, java: str, ra: Path, anh: Path | None) -> dict:
         print(f"    cửa sổ được tạo sau {((co or time.perf_counter()) - t0) * 1000:.0f} ms", flush=True)
         so["thấy cửa sổ (ms)"] = (time.perf_counter() - t0) * 1000
         diem = [(TRAI + x, TREN + y) for x, y in ((30, 600), (450, 50), (860, 600))]
-        so["vào được trang chủ (ms)"] = (lang(diem, 6)[-1][0] - t0) * 1000
+        doi = lang(diem, 6)
+        print("    lúc mở app đổi hình lúc " + ", ".join(f"{(t - t0) * 1000:.0f} {m}" for t, m in doi[-12:]), flush=True)
+        so["vào được trang chủ (ms)"] = (doi[-1][0] - t0) * 1000
         ma = [c.pid for c in [psutil.Process(p.pid), *psutil.Process(p.pid).children(recursive=True)] if c.name().lower() == "monikapc.exe"]
         tt = max((psutil.Process(m) for m in ma), key=lambda c: c.memory_info().private)
         so["CPU để mở app (ms)"] = sum(tt.cpu_times()[:2]) * 1000
