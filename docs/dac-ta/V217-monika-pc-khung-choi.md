@@ -250,7 +250,18 @@ Sếp chốt ngày 02/01/2027: chạy song song hai trình. Mặc định là na
 
 **Vì sao không bỏ hẳn máy Java.** Mới thử được với 113 game mã nguồn mở: hai bên vào game như nhau. Game thương mại và game Việt hóa thật thì [CHƯA KIỂM].
 
-<<SO_DO_NANO>>
+**Số đo, 0.3.0 → 0.4.0.** Đo trên cùng một máy ảo Windows, hai bản chạy xen kẽ, game thử của dự án.
+
+| Lúc chơi game Java | Trước → sau |
+|---|---|
+| Từ lúc bấm Chơi tới hình đầu tiên, lần đầu (ms) | 500 → 42 |
+| Như trên, mở lại (ms) | 309 → 42 |
+| RAM cả hai tiến trình, cột Memory của Task Manager (MB) | 62 → 28 |
+| RAM đã xin, cả hai tiến trình (MB) | 134 → 117 |
+| CPU của Monika (% một nhân) | 20 → 9 |
+| Bấm phím tới hình (ms) | 41 → 47 |
+
+RAM đã xin giảm ít vì nano_j2me xin trước trọn 32 MB cho game dù chưa dùng. Bấm phím chậm hơn 6 ms vì lõi chạy theo nhịp 60 lượt mỗi giây, còn máy Java vẽ lúc nào cũng được. Trang chủ, Thư viện và game GBA không đổi.
 
 **Cách làm.**
 
@@ -263,6 +274,7 @@ Sếp chốt ngày 02/01/2027: chạy song song hai trình. Mặc định là na
 | Tự quay về | Lõi không nhận game, hoặc game hỏng trong 15 giây đầu: đổi sang máy Java, mở lại ngay và nhớ từ đó. Hỏng muộn hơn thì báo và chỉ chỗ đổi |
 | Save | `JavaSaves.kt` chuyển hai chiều, bên nào mới hơn thì theo bên đó. Save của trình kia không bị đụng; bản bị thay cất vào `save-cu`. Kho không đọc được thì game ở lại máy Java |
 | Chữ | Arial của Windows, phông mà máy Java vẫn dùng. Để mặc định thì nano_j2me lấy phông Trung: nặng thêm 38 MB và mất chữ Việt |
+| Màu | Vẽ 32 bit màu như máy Java; mặc định của lõi là 16 bit, chuyển màu bị thành vệt |
 | Độ trễ phím | Bản gốc luôn đưa ra hình của lượt trước. Sửa để chờ game vẽ xong ngay trong lượt (nhiều nhất 4 ms, game ngủ thì thôi): từ 35 còn 16 ms, tính tới lúc `monika-khung` có hình |
 | Bộ nhớ, nhịp hình | 32 MB cho game, tối đa 60 hình mỗi giây. Cỡ màn lấy từ `J2meScreenDetector` như trước |
 

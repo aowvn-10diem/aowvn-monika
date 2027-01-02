@@ -3,7 +3,7 @@ import javax.microedition.lcdui.Display;
 import javax.microedition.lcdui.Graphics;
 import javax.microedition.midlet.MIDlet;
 
-/** Game Java để đo tốc độ (do-toc-do.py): nền chuyển động 30 hình mỗi giây như đa số game điện thoại, ô giữa đỏ, giữ phím 5 thì xanh lá. */
+/** Game Java để đo tốc độ (do-toc-do.py): nền chuyển động 30 hình mỗi giây như đa số game điện thoại, mỗi hình đổi đủ 8 nấc để màn 16 bit màu cũng thấy khác, ô giữa đỏ, giữ phím 5 thì xanh lá. */
 public class DoToc extends MIDlet {
     protected void startApp() {
         Man man = new Man();
@@ -38,7 +38,7 @@ public class DoToc extends MIDlet {
         protected void paint(Graphics g) {
             int w = getWidth(), h = getHeight();
             for (int y = 0; y < h; y += 8) {
-                g.setColor((y * 3 + luot * 4 & 255) << 16 | 0x2040);
+                g.setColor((y * 3 + luot * 8 & 255) << 16 | 0x2040);
                 g.fillRect(0, y, w, 8);
             }
             g.setColor(giu ? 0x00FF00 : 0xFF0000);
