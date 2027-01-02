@@ -1,0 +1,17 @@
+name: Thử chạy trước với game mã mở (tạm, không gộp)
+on: {push: {branches: [claude/toi-uu-pc-8qoc7l], paths: ['.github/workflows/truoc.yml', 'pc/thu-nano/truoc.py']}}
+permissions: {contents: read}
+env: {PYTHONUTF8: '1'}
+jobs:
+  thu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          git clone -q --depth 1 -b claude/toi-uu-pc-8qoc7l https://github.com/aowvn-10diem/aowvn-monika thu
+          git clone -q --depth 1 -b claude/pc-truoc-1798903677 https://github.com/aowvn-10diem/aowvn-monika m
+          gcc -O2 -Im/libretrodroid/src/main/cpp/libretro/libretro-common/include m/pc/khung/khung.c -o khung -ldl -lpthread -lm
+          curl -sSLf -o loi.7z https://buildbot.libretro.com/stable/1.22.2/linux/x86_64/RetroArch_cores.7z && 7z e -y -oloi loi.7z '*/mgba_libretro.so' '*/gambatte_libretro.so' '*/fceumm_libretro.so' '*/mednafen_pce_fast_libretro.so' -r > /dev/null; ls loi
+          mkdir kho; for r in gbdev/database gbadev-org/games nesdev-org/homebrew-db nesdev-org/database; do git ls-remote https://github.com/$r HEAD > /dev/null 2>&1 && git clone -q --depth 1 https://github.com/$r kho/$(basename $r)-$(dirname $r) && echo "có $r"; done
+          python thu/pc/thu-nano/truoc.py ./khung loi kho 20
+        env: {GIT_TERMINAL_PROMPT: '0'}
