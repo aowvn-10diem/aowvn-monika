@@ -28,6 +28,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.WindowManager
+import android.opengl.EGL14
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -82,6 +83,11 @@ class GLRetroView(
 
     private val openGLESVersion: Int
 
+    // Aow Monika: bốn biến này chỉ đụng trên luồng vẽ (xem [GLRetroViewData.startLater]).
+    private var waitingForData = data.startLater
+    private var coreRequested = false
+    private var surfaceWidth = 0
+    private var surfaceHeight = 0
     private var isCoreCreated = false
     private var isGameLoaded = false
     private val earlyStart = EarlyStart() // Aow Monika
@@ -120,6 +126,20 @@ class GLRetroView(
     fun onCreate(lifecycleOwner: LifecycleOwner) = catchExceptions {
         lifecycle = lifecycleOwner.lifecycle
         if (!data.initializeOnGlThread) createCore()
+    }
+
+    /** Aow Monika: [data] đã đủ → nạp lõi ngay khi có chỗ vẽ. Chỉ cần gọi khi [GLRetroViewData.startLater]. */
+    fun start() = queueEvent {
+        waitingForData = false
+        startCoreIfReady()
+    }
+
+    /** Luồng vẽ. Chưa có chỗ vẽ (màn đang ẩn) thì onSurfaceChanged lần tới gọi lại. */
+    private fun startCoreIfReady() = catchExceptions {
+        if (waitingForData || coreRequested || isDestroyed || surfaceWidth == 0) return@catchExceptions
+        if (EGL14.eglGetCurrentContext() == EGL14.EGL_NO_CONTEXT) return@catchExceptions
+        initializeCore()
+        LibretroDroid.onSurfaceChanged(surfaceWidth, surfaceHeight)
     }
 
     private fun createCore() {
@@ -427,18 +447,22 @@ class GLRetroView(
                         retroGLEventsSubject.emit(GLRetroEvents.FrameRendered)
                     }
                 }
+            } else if (!hasRenderedFrame && !isGameLoaded) {
+                gl.glClear(GL10.GL_COLOR_BUFFER_BIT) // Aow Monika: chưa có game thì khung đen, không để lộ bộ nhớ hình cũ.
             }
         }
 
         override fun onSurfaceChanged(gl: GL10, width: Int, height: Int) = catchExceptions {
             Thread.currentThread().priority = Thread.MAX_PRIORITY
-            LibretroDroid.onSurfaceChanged(width, height)
+            surfaceWidth = width
+            surfaceHeight = height
+            if (coreRequested) LibretroDroid.onSurfaceChanged(width, height) else startCoreIfReady()
         }
 
 
         override fun onSurfaceCreated(gl: GL10, config: EGLConfig) = catchExceptions {
             Thread.currentThread().priority = Thread.MAX_PRIORITY
-            initializeCore()
+            if (!waitingForData) initializeCore()
             lifecycle?.coroutineScope?.launch {
                 retroGLEventsSubject.emit(GLRetroEvents.SurfaceCreated)
             }
@@ -447,6 +471,7 @@ class GLRetroView(
 
     // These functions are called from the GL thread.
     private fun initializeCore() = catchExceptions {
+        coreRequested = true
         if (isGameLoaded) {
             // Aow Monika: GLSurfaceView dựng lại surface/EGL context (khóa-mở máy, đổi độ phân giải, mất context).
             // Phải dựng lại Video + context HW của lõi, nếu không lõi vẽ vào FBO/texture của context đã chết

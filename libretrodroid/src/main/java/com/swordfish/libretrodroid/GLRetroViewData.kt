@@ -24,6 +24,11 @@ class GLRetroViewData(context: Context) {
     var startupListener: LibretroDroid.StartupListener? = null
     /** Giữ luồng UI đáp ứng trong retro_init; mặc định cũ cho các client khác. */
     var initializeOnGlThread: Boolean = false
+    /**
+     * Aow Monika: gắn khung game vào màn trước, điền nốt dữ liệu sau rồi gọi [GLRetroView.start]. Chỗ vẽ (cửa sổ, surface, EGL)
+     * được dựng song song với việc chuẩn bị lõi và save, thay vì nối đuôi.
+     */
+    var startLater: Boolean = false
     var coreFilePath: String? = null
     var gameFilePath: String? = null
     var gameFileBytes: ByteArray? = null

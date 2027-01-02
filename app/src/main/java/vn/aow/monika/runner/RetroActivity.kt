@@ -54,6 +54,8 @@ import java.io.File
  */
 class RetroActivity : ComponentActivity() {
     private var retroView: GLRetroView? = null
+    /** Khung game đã gắn vào màn từ đầu; [retroView] chỉ có giá trị khi dữ liệu đã đủ và lõi bắt đầu nạp. */
+    private var gameFrame: GLRetroView? = null
     private var saveTransferLease: java.io.Closeable? = null
     private lateinit var sramFile: File
     /** #714: có tệp .srm nhưng đọc không được → báo người chơi sau khi game đã lên khung hình đầu. */
@@ -132,12 +134,14 @@ class RetroActivity : ComponentActivity() {
         locateSaves(run)
         val progress = StartupProgress(SystemClock::elapsedRealtime) { message -> Diagnostics.crumb(this, "libretro-startup", message) }
         startup = StartupState(progress)
-        // Kiểm tệp, kiểm lõi, đọc save… chạy ở luồng nền ngay từ đây, song song với lúc dựng giao diện.
-        val prepared = lifecycleScope.async(Dispatchers.IO) { prepare(run) }
+        // Kiểm tệp, kiểm lõi, đọc save… chạy ở luồng nền ngay từ đây, song song với lúc dựng giao diện và chỗ vẽ.
+        val data = GLRetroViewData(this).apply { initializeOnGlThread = true; startLater = true }
+        val prepared = lifecycleScope.async(Dispatchers.IO) { prepare(run, data) }
         // Tệp nhỏ thì lõi đọc hết vào RAM: đọc trước song song để lúc đó khỏi chờ đĩa.
         if (run.game.length() <= START_READAHEAD) lifecycleScope.launch(Dispatchers.IO) { runCatching { GamePreload.readahead(run.game) } } // diag: bỏ qua lỗi đọc trước, lõi đọc lại và tự báo lỗi
         activityMs = SystemClock.elapsedRealtime() - createdAt
         buildRoot(run)
+        attachFrame(data)
         Diagnostics.stage(this, "retro:chuan-bi-loi") // #714: lỗi Java của đoạn chuẩn bị/tải lõi báo đúng bước này
         lifecycleScope.launch {
             // Game lên hình nhanh thì người chơi không thấy màn chờ; chỉ dựng nó khi phải chờ thật.
@@ -153,7 +157,7 @@ class RetroActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             when (val result = prepared.await()) {
-                is Prepared.Ready -> openGame(run, result.data)
+                is Prepared.Ready -> openGame(run)
                 is Prepared.Blocked -> showBlock(run, result.why)
                 is Prepared.CoreMissing -> {
                     startup.progress.finish()
@@ -234,13 +238,13 @@ class RetroActivity : ComponentActivity() {
     }
 
     private sealed interface Prepared {
-        class Ready(val data: GLRetroViewData) : Prepared
+        data object Ready : Prepared
         class Blocked(val why: StartBlock) : Prepared
         class CoreMissing(val error: Throwable) : Prepared
     }
 
     /** Mọi việc đọc đĩa trước khi dựng khung game. Chạy ở luồng IO, không đụng giao diện và không ghi `Diagnostics.stage`. */
-    private suspend fun prepare(run: GameRun): Prepared {
+    private suspend fun prepare(run: GameRun, data: GLRetroViewData): Prepared {
         val saveDir = sramFile.parentFile!!
         StartChecks.first(run.coreId, run.game, saveDir, { discFolderLabel(run.game.path) }) { tag, text -> Diagnostics.crumb(this, tag, text) }
             ?.let { return Prepared.Blocked(it) }
@@ -257,13 +261,13 @@ class RetroActivity : ComponentActivity() {
         updateStartup("game-prepare", "Đang chuẩn bị ROM: ${megabytes(run.game.length())}")
         // Nạp file lõi ngay ở luồng này trong lúc khung game còn đang dựng; luồng vẽ dùng lại phần đã nạp.
         lifecycleScope.launch(Dispatchers.IO) { com.swordfish.libretrodroid.LibretroDroid.preloadCore(core.absolutePath) }
-        return Prepared.Ready(viewData(run, core))
+        fillData(data, run, core)
+        return Prepared.Ready
     }
 
-    private fun viewData(run: GameRun, core: File): GLRetroViewData {
+    private fun fillData(data: GLRetroViewData, run: GameRun, core: File) {
         val tier = EmuTier.detect(this, AppGraph.prefs.emuPerf)
-        return GLRetroViewData(this).apply {
-            initializeOnGlThread = true
+        data.apply {
             startupListener = com.swordfish.libretrodroid.LibretroDroid.StartupListener { stage ->
                 val message = when (stage) {
                     "core-init" -> "Lõi đang khởi tạo (retro_init)…"
@@ -321,23 +325,30 @@ class RetroActivity : ComponentActivity() {
         }
     }
 
-    /** Lõi đã sẵn sàng: dựng khung game. Lớp phím và menu thêm sau hình đầu ([onPicture]). */
-    private fun openGame(run: GameRun, data: GLRetroViewData) {
+    /** Gắn khung game (còn đen) ngay lúc dựng màn, để Android tạo chỗ vẽ trong lúc lõi và save đang được chuẩn bị. */
+    private fun attachFrame(data: GLRetroViewData) {
+        val view = GLRetroView(this, data)
+        root.addView(view, 0, skinnedParams().also(::reportGameBottom)) // Dưới màn chờ; màn chờ bỏ đi khi có khung hình đầu.
+        gameFrame = view
+        // Lưới LCD nằm ngay trên khung game, dưới màn chờ và lớp giao diện.
+        gridView = LcdGridView(this).also { root.addView(it, 1, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+    }
+
+    /** Lõi đã sẵn sàng: cho khung game nạp lõi. Lớp phím và menu thêm sau hình đầu ([onPicture]). */
+    private fun openGame(run: GameRun) {
+        val view = gameFrame ?: return
         Diagnostics.coreInfo(this, AppGraph.cores.info(run.coreId))
         Diagnostics.stage(this, "core-ready")
         updateStartup("surface-wait", "Đang chuẩn bị khung game…")
         Diagnostics.stage(this, "loading-game") // lõi nạp file game ngay sau dòng này — chết ở đây = lõi hoặc file game hỏng
-        val view = GLRetroView(this, data)
         // Cầu nối chẩn đoán (t1–t3) đã gán sink trong onStart (pauseOriginGate); t0 cũng ở đó.
         lifecycle.addObserver(view)
-        root.addView(view, 0, skinnedParams().also(::reportGameBottom)) // Dưới màn chờ; màn chờ bỏ đi khi có khung hình đầu.
         retroView = view
         applyScreenLayout(resources.configuration.orientation)
-        // Lưới LCD nằm ngay trên khung game, dưới màn chờ và lớp giao diện.
-        gridView = LcdGridView(this).also { root.addView(it, 1, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
         applyLayout()
         Diagnostics.stage(this, "view-created")
         watchGame(run, view)
+        view.start() // sau cùng: tùy chọn lõi ở trên phải tới trước khi lõi được dựng
     }
 
     /** Khung hình đầu, lỗi lõi, mã cheat, nhịp lưu save trong lúc chơi. */
@@ -683,7 +694,7 @@ class RetroActivity : ComponentActivity() {
     private fun applyLayout() {
         val lp = skinnedParams()
         reportGameBottom(lp)
-        retroView?.layoutParams = lp
+        gameFrame?.layoutParams = lp
         gridView?.let { g ->
             g.layoutParams = FrameLayout.LayoutParams(lp)
             g.set(intScale, style?.grid ?: 0f)
